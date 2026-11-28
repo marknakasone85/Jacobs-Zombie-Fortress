@@ -432,6 +432,7 @@ const Sound = (() => {
   //                pitch (Hz)    mouth size  rattle      rattle speed  breathiness  loudness
   const ZV = {
     walker: { f0: [85, 115], shift: 0.9, rasp: 0.7, raspHz: 28, breath: 0.25, vol: 0.4 },
+    lumberjack: { f0: [72, 96], shift: 0.9, rasp: 0.7, raspHz: 28, breath: 0.25, vol: 0.4 },
     digger: { f0: [85, 115], shift: 0.9, rasp: 0.7, raspHz: 28, breath: 0.25, vol: 0.4 },
     runner: { f0: [230, 300], shift: 1.15, rasp: 0.45, raspHz: 42, breath: 0.45, vol: 0.38 },
     leaper: { f0: [170, 220], shift: 1.05, rasp: 0.6, raspHz: 36, breath: 0.6, vol: 0.38 },

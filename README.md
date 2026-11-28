@@ -10,7 +10,7 @@
 By **day**, build your fort: walls, watchtowers with big mounted guns, traps and exploding barrels. By **night**, hold it! If the zombies wreck the generator in the middle of your fort, the lights go out and the fort falls.
 All the guns, grenades, armor and zombies from Part 1 are here, plus new ones. (made by a 9 year old with Claude Code)
 
-**Version 0.1, the first playable version**: 3 forts (18 nights), with more to come.
+**Version 0.2**: 4 forts (23 nights), with more to come. New in 0.2: the **Forest Fort** and its **Lumberjacks**, twice the coins from zombies, bigger bonuses, cheaper building, and fixed weapons that fire on their own as soon as you build them.
 
 ## Play it
 
@@ -32,11 +32,15 @@ The code is on GitHub: https://github.com/marknakasone85/Jacobs-Zombie-Fortress
 <table>
 <tr>
 <td width="50%"><img src="screenshots/build-the-fort.jpg" alt="Daytime at the fort with the build menu open on the left watchtower: a heavy machine gun, a cannon and a flame turret to choose from"><br><b>Build by day:</b> tap a glowing sign and pick what goes there.</td>
-<td width="50%"><img src="screenshots/arctic-outpost.jpg" alt="The Arctic Outpost at night: stone walls, watchtowers with turrets, penguins, wolves and the Yeti"><br><b>Arctic Outpost:</b> stone walls, four watchtowers and the Yeti.</td>
+<td width="50%"><img src="screenshots/forest-fort.jpg" alt="The Forest Fort at night: Lumberjack zombies with axes hacking at the outer wooden palisade, wolves and spiders, the player at the machine gun on a watchtower"><br><b>Forest Fort:</b> Lumberjacks chopping through the wooden palisade.</td>
 </tr>
 <tr>
+<td><img src="screenshots/arctic-outpost.jpg" alt="The Arctic Outpost at night: stone walls, watchtowers with turrets, penguins, wolves and the Yeti"><br><b>Arctic Outpost:</b> stone walls, four watchtowers and the Yeti.</td>
 <td><img src="screenshots/city-stronghold.jpg" alt="The City Stronghold at night: The Wall Breaker swings a spiked wrecking ball at a wall while riot zombies and a Bomb Carrier attack"><br><b>City Stronghold:</b> The Wall Breaker and his wrecking ball.</td>
+</tr>
+<tr>
 <td><img src="screenshots/three-friends.jpg" alt="Three players defending the fort together: one at the machine gun on a tower, one on top of a wall, one by the generator"><br><b>Friends on Wi-Fi:</b> up to 4 players defend the same fort.</td>
+<td></td>
 </tr>
 </table>
 
@@ -45,7 +49,7 @@ The code is on GitHub: https://github.com/marknakasone85/Jacobs-Zombie-Fortress
 - **Day and night:** every fort is a set of nights. Before each night comes a day: build, upgrade, shop, then press **START NIGHT**. Every night is one big wave of zombies coming from both sides. Survive it and the sun comes up: bonus coins, +25 health, and every wall is repaired (broken ones are rebuilt) for free.
 - **The generator** in the middle of the fort keeps the lights on. The zombies want to wreck it: if they do, **the fort falls**. If you go down, you're back at the generator 6 seconds later, as long as it's still running. Lose a night and you can try it again with your fort just as you built it.
 - **Stay behind your walls:** you can't go out past your own inner walls, but you can jump up onto the walls and the watchtowers to shoot down at the zombies.
-- **Coins** come from zombies (they fly to you like a black hole, like in Part 1) and from every night you survive. The first time you reach a fort you find a supply crate with 60 coins.
+- **Coins** come from zombies (twice as many as in Part 1, and they fly to you like a black hole) and from every night you survive (50 coins and up, more every night and at every fort). The first time you reach a fort you find a supply crate with 100 coins.
 - **Kill counter:** next to the night number, a little skull shows how many zombies you've beaten out of everything the fort sends.
 - **Bosses:** the last night of every fort brings a boss, and the City Stronghold has an extra one halfway.
 
@@ -54,8 +58,9 @@ The code is on GitHub: https://github.com/marknakasone85/Jacobs-Zombie-Fortress
 | # | Fort | Nights | What's there |
 |---|---|---|---|
 | 1 | Farmhouse Fort (a farm on a sunny morning) | 5 | wooden walls, two watchtowers. Walkers, runners, dogs, crows, charging sheep, the first Diggers... and **The Big Bad Ram** |
-| 2 | Arctic Outpost (the frozen forest under the northern lights) | 6 | it starts with **stone walls** and has **four watchtowers**. Tiny zombies, penguins, wolves, bears, giants... and **The Yeti** |
-| 3 | City Stronghold (downtown at night) | 7 | **three rings of walls** to build. Rats, riot zombies, Bomb Carriers, Screamers, Diggers, **The Rat King** on night 4... and **The Wall Breaker** |
+| 2 | Forest Fort (deep in the pine forest at dusk) | 5 | a **double wooden palisade** and **six trap spots**. Zombie wolves, spiders, **Lumberjacks** that chop through wood... and **Big Grizz** |
+| 3 | Arctic Outpost (the frozen forest under the northern lights) | 6 | it starts with **stone walls** and has **four watchtowers**. Tiny zombies, penguins, wolves, bears, giants... and **The Yeti** |
+| 4 | City Stronghold (downtown at night) | 7 | **three rings of walls** to build. Rats, riot zombies, Bomb Carriers, Screamers, Diggers, **The Rat King** on night 4... and **The Wall Breaker** |
 
 ## Building your fort
 
@@ -65,27 +70,27 @@ Click or tap a glowing sign during the day (or press **B**; **←** **→** pick
 
 | Wall | Price | Health |
 |---|---|---|
-| Wooden Barricade | 50 | 450 |
-| Stone Wall | 120 | 1,300 |
-| Steel Wall | 280 | 3,000 |
+| Wooden Barricade | 40 | 450 |
+| Stone Wall | 90 | 1,300 |
+| Steel Wall | 200 | 3,000 |
 
-**Fixed weapons** go on the watchtowers. **Jump up onto the tower and shoot** to fire one yourself (your own gun rests). Buy **Auto-Fire** and it fires on its own when nobody's on it (a bit slower and shorter range than when you fire it), then **Power Up** for 60% more damage.
+**Fixed weapons** go on the watchtowers. **They fire on their own as soon as you build them**, slowly. **Jump up onto the tower and shoot** to fire one yourself: much faster, further, and wherever you aim (your own gun rests while you're on it). Standing under a tower at night, you'll see **▲ JUMP UP TO FIRE IT!**. Buy **Rapid Fire** to make it fire faster and further on its own, then **Power Up** for 60% more damage.
 
-| Fixed weapon | Price | Auto-Fire | Power Up | What it does |
+| Fixed weapon | Price | Rapid Fire | Power Up | What it does |
 |---|---|---|---|---|
-| .50 BMG Heavy Machine Gun | 120 | 100 | 180 | big .50 rounds through 2 zombies, 12 a second |
-| Cannon | 220 | 160 | 260 | lobs iron cannonballs that blow up whole crowds (300 damage) |
-| Flame Turret | 170 | 120 | 200 | a wall of fire for zombies right below the walls |
+| .50 BMG Heavy Machine Gun | 90 | 70 | 130 | big .50 rounds through 2 zombies, 12 a second when you fire it |
+| Cannon | 160 | 120 | 190 | lobs iron cannonballs that blow up whole crowds (300 damage) |
+| Flame Turret | 120 | 90 | 150 | a wall of fire for zombies right below the walls |
 
 **Traps** go outside the walls.
 
 | Trap | Price | Level 2 | What it does |
 |---|---|---|---|
-| Spike Strip | 40 | 90 | hurts and slows every zombie that walks over it |
-| Slime Pit | 60 | 100 | sticky pink slime: zombies can only wade through, very slowly |
-| Landmines | 50 | 110 | three mines that BLOW UP when a zombie steps on one, back every night. Level 2: bigger booms, and they re-arm themselves after 12 seconds |
+| Spike Strip | 30 | 60 | hurts and slows every zombie that walks over it |
+| Slime Pit | 45 | 75 | sticky pink slime: zombies can only wade through, very slowly |
+| Landmines | 35 | 80 | three mines that BLOW UP when a zombie steps on one, back every night. Level 2: bigger booms, and they re-arm themselves after 12 seconds |
 
-**Barrels:** put any of Part 1's barrels on a barrel spot (25 to 40 coins): explosive, oil, toxic, sticky slime, liquid nitrogen, gas tank or electric. Shoot them when the zombies crowd round. They're back every night, and 30 seconds after they go off.
+**Barrels:** put any of Part 1's barrels on a barrel spot (15 to 25 coins; swapping one gives you the old one's coins back): explosive, oil, toxic, sticky slime, liquid nitrogen, gas tank or electric. Shoot them when the zombies crowd round. They're back every night, and 30 seconds after they go off.
 
 ## Zombies
 
@@ -93,6 +98,7 @@ Every zombie, zombie animal and zombie with a trick from Part 1 can turn up: wal
 
 New in the fort:
 - **Diggers** (miners with a helmet lamp and a shovel) tunnel under your walls and traps, then **pop up inside the fort**. Watch for the moving dirt.
+- **Lumberjacks** (plaid shirt, beanie, a big axe) chop through **wooden** walls four times as fast as other zombies. Build stone!
 - **The Wall Breaker** (boss of the City Stronghold): a huge zombie in an iron helmet swinging a spiked **wrecking ball**. He smashes walls six times harder than anyone else.
 
 ## Weapons
@@ -237,6 +243,7 @@ Security: only the game files are shared, read-only. Only the host's own compute
 - `js/fort.js`: **the fort**: walls, watchtowers and fixed weapons, traps, barrel spots, the generator, the build menu, Diggers, saving the fort
 - `js/fortart.js`: the fort's pictures (the keep, the generator, walls, towers, turrets, traps, build signs) and the build menu's icons
 - `js/levels.js`: the forts (build spots, nights, bosses) and the backgrounds
+- `js/forest.js`: the Forest Fort's pine forest background
 - `js/themes.js`, `js/bigcity.js`, `js/sewer.js`, `js/beachmall.js`, `js/river.js`: more backgrounds from Part 1, for forts still to come
 - `js/audio.js`: all the sounds
 - `js/fx.js`: particles, floating numbers, banners

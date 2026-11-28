@@ -134,6 +134,10 @@ const ZTYPES = {
   // The Digger: a miner zombie with a helmet lamp and a shovel.
   digger: { name: 'Digger', gear: true, dig: true, w: 30, h: 60, hp: 55, speed: [62, 76], dmg: 12, coins: [4, 6], jump: 480, mass: 1.1, atk: 0.9, eye: '#ffb02e', heart: 0.05,
     skins: ['#8fb573', '#86ad6e'], shirts: ['#6a5a3a', '#5a4e3e', '#4e5a6a'] },
+  // The Lumberjack (Forest Fort): chops through WOODEN walls four times as fast (chop = how much harder it hits each kind of wall).
+  // The answer: build stone. Its plaid shirt, beanie and axe are drawn in js/specials.js.
+  lumberjack: { name: 'Lumberjack', gear: true, chop: { wood: 4, stone: 1.5, steel: 1 }, w: 34, h: 66, hp: 70, speed: [50, 62], dmg: 14, coins: [4, 6], jump: 480, mass: 1.4, atk: 0.8, eye: '#ffb02e', heart: 0.06,
+    skins: ['#8fb573', '#86ad6e', '#7fa865'], shirts: ['#b8322a', '#2a5a8a'] },
   // The Wall Breaker (City Stronghold): a huge zombie swinging a spiked wrecking ball. wallDmg = how much harder it hits walls.
   breaker: { name: 'The Wall Breaker', boss: true, gear: true, wallDmg: 6, w: 92, h: 150, hp: 3200, speed: [40, 46], dmg: 34, coins: [80, 90], jump: 520, mass: 14, atk: 1.3, eye: '#ff3a2e', heart: 1,
     skins: ['#7aa060'], shirts: ['#4a3a2a'] },
@@ -143,6 +147,7 @@ const ZTYPES = {
 // How hard each kind of animal knocks you back when it hits you.
 const KNOCK = { sheep: 1.4, roo: 1.9, bear: 1.5, mower: 1.8, rat: 1.4, yeti: 1.6, gator: 1.8 };
 const PANTS = ['#3a3f5a', '#4a4038', '#2f3a2f', '#50463a', '#3a2f3f'];
+const COIN_MULT = 2;   // Part 2: zombies drop twice as many coins as in Part 1 (the owner: "not enough coins to spend on the fort and guns")
 const ZTYPE_NAMES = Object.keys(ZTYPES);
 // How many kills one zombie of this kind is worth in the end: itself, plus whatever pops out of it
 // (a slime blob = 3: itself and two little blobs). The kill counter uses it (waveSize in js/game.js).
@@ -410,7 +415,7 @@ function killZombie(z, kx) {
   z.chargeT = z.windT = 0; z.pose = 0;
   goo(z.x, z.y - z.h * 0.5, z.T.boss ? 60 : 14, Math.sign(kx || 1), z.T.boss ? 2 : 1);
   Sound.zombie(z, z.T.boss ? 'roar' : 'die');
-  dropCoins(z.x, z.y - z.h * 0.5, randi(z.T.coins[0], z.T.coins[1]));
+  dropCoins(z.x, z.y - z.h * 0.5, randi(z.T.coins[0], z.T.coins[1]) * COIN_MULT);   // twice Part 1's coins: there's a fort to build too
   if (Math.random() < z.T.heart) G.coins.push({ kind: 'heart', val: 25, x: z.x, y: z.y - z.h * 0.6, vx: rand(-80, 80), vy: -380, t: 0, spin: 0 });
   if (z.type === 'bloater') bloaterPop(z);
   if (z.type === 'kingbloat') kingBloatPop(z);   // js/bosses.js

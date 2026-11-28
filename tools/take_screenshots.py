@@ -25,6 +25,7 @@ CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 SCENES = {
     'night': ('fort-night', 4000),
     'build': ('build-the-fort', 3000),
+    'forest': ('forest-fort', 4000),
     'arctic': ('arctic-outpost', 4000),
     'city': ('city-stronghold', 4000),
     'wifi': ('three-friends', 4000),

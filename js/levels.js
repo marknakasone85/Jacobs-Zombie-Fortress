@@ -2,7 +2,7 @@
 // The forts: where you hold out, what it looks like, the build spots, and which zombies come each night.
 //
 // To add a new fort, copy one of these and change it:
-//   theme      the background art (from Part 1): 'suburb' 'city' 'graveyard' 'snow' 'desert' 'military' 'carnival' (in this file),
+//   theme      the background art: 'forest' (js/forest.js, new in Part 2), and Part 1's 'suburb' 'city' 'graveyard' 'snow' 'desert' 'military' 'carnival' (in this file),
 //              'farm' 'outback' 'zoo' (js/themes.js), 'nyc' 'bridge' (js/bigcity.js), 'sewer' (js/sewer.js), 'beach' 'mall' (js/beachmall.js)
 //   worldW     how wide the map is in pixels.  hp, speed = zombie toughness and speed (1 = normal)
 //   dark       how dark the nights get (0..1; the night themes are dark already)
@@ -14,8 +14,10 @@
 //              boss: true = the fort's boss (bossType) shows up halfway through, or boss: 'ratking' = that boss.
 //   boss       the boss's name, bossType = which boss (any boss in js/zombies.js), bossLine = what the banner says.
 //   zombies    every zombie from Part 1 (js/zombies.js, js/specials.js, js/creatures.js), plus the fort zombies:
-//              digger (tunnels under the walls and pops up inside) and the boss breaker (The Wall Breaker).
-//   Forts are saved by number (save.unlocked, save.beaten, save.fort.lv): add new ones at the end.
+//              digger (tunnels under the walls and pops up inside), lumberjack (chops wooden walls 4x as fast)
+//              and the boss breaker (The Wall Breaker).
+//   Forts are saved by number (save.unlocked, save.beaten, save.fort.lv, save.gifts). Add new ones at the end, or, if one
+//   goes in between, raise SAVE_V and move old saves along in loadSave (js/util.js), like the Forest Fort (v2).
 
 const LEVELS = [
   {
@@ -32,6 +34,21 @@ const LEVELS = [
     ],
   },
   {
+    // Fort 2 since v0.2 (the owner asked for a forest fort): a double wooden palisade and lots of trap spots. Lumberjacks!
+    name: 'Forest Fort', blurb: 'A log fort deep in the pine forest, with a double wooden palisade and traps everywhere. Wolves, spiders, LUMBERJACKS that chop through wood... and Big Grizz. 5 nights.', theme: 'forest',
+    worldW: 3000, hp: 1.3, speed: 1.04, dark: 0.55, boss: 'Big Grizz', bossType: 'grizz', bossLine: 'The king of the forest. Keep him off your walls!',
+    platforms: [], coins: [],
+    fort: { gen: 1500, walls: [[1050, 'wood'], [780, 'wood'], [1950, 'wood'], [2220, 'wood']], towers: [1140, 1860],
+      traps: [905, 650, 500, 2095, 2350, 2500], barrels: [995, 740, 2005, 2260] },
+    waves: [
+      { mix: { walker: 12, dog: 4, crow: 2 }, every: 1.3, max: 12 },
+      { mix: { walker: 14, runner: 4, dog: 6, lumberjack: 2, crow: 4 }, every: 1.15, max: 14 },
+      { mix: { walker: 16, runner: 6, dog: 6, spider: 4, lumberjack: 3, digger: 2 }, every: 1.05, max: 16 },
+      { mix: { walker: 16, runner: 6, dog: 8, bear: 1, spider: 6, lumberjack: 4, bombie: 2, crow: 6 }, every: 0.95, max: 18 },
+      { mix: { walker: 18, runner: 8, dog: 8, bear: 2, spider: 6, lumberjack: 5, digger: 3 }, boss: true, every: 0.9, max: 20 },
+    ],
+  },
+  {
     name: 'Arctic Outpost', blurb: 'An old stone outpost in the frozen forest, with four watchtowers. Penguins, wolves, bears... and the Yeti. 6 nights.', theme: 'snow',
     worldW: 3000, hp: 1.6, speed: 1.08, dark: 0.35, boss: 'The Yeti', bossType: 'yeti', bossLine: 'Giant snowballs incoming!',
     platforms: [], coins: [],
@@ -40,7 +57,7 @@ const LEVELS = [
       { mix: { walker: 14, tiny: 8, penguin: 4 }, every: 1.1, max: 14 },
       { mix: { walker: 14, tiny: 10, dog: 6, penguin: 6, crow: 4 }, every: 1.0, max: 16 },
       { mix: { walker: 16, runner: 6, dog: 6, penguin: 6, bear: 1, digger: 3 }, every: 0.95, max: 18 },
-      { mix: { walker: 18, tiny: 12, dog: 8, giant: 1, crow: 6, bombie: 3, riot: 2 }, every: 0.9, max: 20 },
+      { mix: { walker: 18, tiny: 12, dog: 8, giant: 1, crow: 6, bombie: 3, riot: 2, lumberjack: 2 }, every: 0.9, max: 20 },
       { mix: { walker: 18, runner: 8, dog: 8, bear: 2, penguin: 8, digger: 4, screamer: 2 }, every: 0.85, max: 22 },
       { mix: { walker: 20, tiny: 12, dog: 8, bear: 2, giant: 2, crow: 8, bombie: 3 }, boss: true, every: 0.8, max: 24 },
     ],
@@ -57,7 +74,7 @@ const LEVELS = [
       { mix: { walker: 18, runner: 8, leaper: 6, brute: 2, riot: 3, bombie: 3, digger: 3, bat: 6 }, every: 0.9, max: 20 },
       { mix: { walker: 18, runner: 8, dog: 8, rat: 12, screamer: 2, thrower: 4 }, boss: 'ratking', every: 0.85, max: 22 },
       { mix: { walker: 20, runner: 10, leaper: 8, brute: 3, riot: 4, bombie: 4, digger: 4, crow: 6 }, every: 0.8, max: 24 },
-      { mix: { walker: 22, runner: 10, leaper: 8, brute: 4, giant: 1, screamer: 3, thrower: 5, bat: 8, bloater: 4 }, every: 0.75, max: 26 },
+      { mix: { walker: 22, runner: 10, leaper: 8, brute: 4, giant: 1, screamer: 3, thrower: 5, bat: 8, bloater: 4, lumberjack: 3 }, every: 0.75, max: 26 },
       { mix: { walker: 24, runner: 12, leaper: 8, brute: 4, giant: 2, riot: 4, bombie: 5, digger: 5, rat: 12 }, boss: true, every: 0.7, max: 28 },
     ],
   },

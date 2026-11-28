@@ -131,6 +131,13 @@ function gearBody(c, z, tw, fl) {
   } else if (z.type === 'breaker') {   // a torn leather apron and a thick chain belt
     c.fillStyle = '#5a3a24'; c.fillRect(-tw * 0.8, -22, tw * 1.6, 24);
     c.fillStyle = '#9aa0aa'; for (let i = -tw; i < tw; i += 5) c.fillRect(i, -7, 3.5, 3);
+  } else if (z.type === 'lumberjack') {   // a checked flannel shirt, suspenders and a belt
+    c.fillStyle = 'rgba(16,10,12,0.42)';
+    for (let x = -tw + 1.5; x < tw - 1; x += 5.5) c.fillRect(x, -25, 2.2, 23);
+    for (let y = -24; y < -2; y += 6) c.fillRect(-tw, y, tw * 2, 2.2);
+    c.fillStyle = 'rgba(255,255,255,0.12)'; for (let y = -21; y < -2; y += 6) c.fillRect(-tw, y, tw * 2, 1);
+    c.fillStyle = '#3a2618'; c.fillRect(-tw * 0.62, -26, 2.6, 22); c.fillRect(tw * 0.42, -26, 2.6, 22);
+    c.fillRect(-tw, -6, tw * 2, 3); c.fillStyle = '#c8a050'; c.fillRect(tw * 0.1, -6, 3, 3);
   } else if (z.type === 'mannequin') {   // a joint at the waist, and a price tag on a string
     c.fillStyle = 'rgba(0,0,0,0.25)'; c.fillRect(-tw, -3, tw * 2, 1.5);
     c.strokeStyle = '#ddd'; c.lineWidth = 0.8; c.beginPath(); c.moveTo(tw * 0.6, -4); c.lineTo(tw * 0.9, 4); c.stroke();
@@ -161,6 +168,12 @@ function gearHead(c, z, fl) {
     c.fillStyle = W1 || '#5a6270'; c.beginPath(); c.ellipse(0.5, -6, 10.5, 8, 0, Math.PI, 0); c.fill();
     c.fillRect(-10, -7, 21, 3); c.fillRect(6, -6, 2.5, 7);
     c.fillStyle = W1 || '#3a4048'; circle(c, -4, -10, 1.3); circle(c, 2, -12, 1.3);
+  } else if (z.type === 'lumberjack') {   // a knitted beanie with a pom-pom, and a scruffy beard
+    if (!fl) { poly(c, [-1, 5, 10, 4, 9, 9, 5, 11, 1, 10, -3, 7], '#5a3e26'); c.fillStyle = '#2a0f12'; c.fillRect(2, 5, 6, 1.6); }
+    c.fillStyle = W1 || '#e08a2a'; c.beginPath(); c.ellipse(0.5, -8, 9.5, 8, 0, Math.PI, 0); c.fill();
+    c.fillStyle = W1 || '#b8661a'; c.fillRect(-9.2, -10, 19.5, 4);
+    if (!fl) { c.fillStyle = 'rgba(0,0,0,0.18)'; for (let x = -7; x < 9; x += 3) c.fillRect(x, -15, 1, 5); }
+    circle(c, -1, -17, 3.2, W1 || '#f4e6cc');
   } else if (z.type === 'mannequin' && z.pose !== 3 && !fl) {   // moving: cracks in its plastic face
     c.strokeStyle = 'rgba(60,40,30,0.7)'; c.lineWidth = 0.8; c.beginPath(); c.moveTo(-4, -8); c.lineTo(-1, -3); c.lineTo(-3, 1); c.moveTo(7, -7); c.lineTo(5, -4); c.stroke();
   } else if (z.type === 'screamer') {   // long stringy hair, and a HUGE mouth when it screams
@@ -181,6 +194,7 @@ function gearArm(z, atk) {
   if (z.type === 'thrower' && z.pose === 1) return -2.5;
   if (z.type === 'riot') return 0.1;   // holding the shield
   if (z.type === 'digger') return 0.5 + Math.sin(z.walkT) * 0.1 - atk * 1.4;   // a shovel over the shoulder, swung at walls
+  if (z.type === 'lumberjack') return lumberSwing(z) >= 0 ? lerp(-1.15, -2.6, Math.min(1, lumberSwing(z) / 0.4)) + Math.max(0, lumberSwing(z) - 0.4) / 0.6 * 3.2 : -1.15 + Math.sin(z.walkT) * 0.05;   // axe up, then CHOP
   if (z.type === 'breaker') return 0.35 - atk * 2.2;   // the wrecking ball hangs low, then swings up and over
   if (z.type === 'mannequin' && z.pose === 3) return -1.3;   // posing like a model in a shop window
   return walk;
@@ -196,7 +210,19 @@ function gearHand(c, z, bw, a, fl) {
     poly(c, [-6, 8, 5, 8, 4, 18, -0.5, 21, -5, 18], fl ? '#ffffff' : '#9aa2ac');
     c.restore();
   } else if (z.type === 'breaker') drawWreckingBall(c, hx, hy, Math.sin(G.t * 2.2 + z.phase) * 0.35 - a * 0.5, 7);   // js/fortart.js
+  else if (z.type === 'lumberjack') {   // a big woodcutter's axe: resting on the shoulder, swung blade-first in a chop
+    const k = lumberSwing(z);
+    c.save(); c.translate(hx, hy); c.rotate(a - (k >= 0 ? lerp(1.55, 0.35, clamp((k - 0.3) / 0.5, 0, 1)) : 1.55));
+    fillRR(c, -7, -1.7, 38, 3.4, 1.5, fl ? '#ffffff' : '#8a5a2e');
+    c.fillStyle = fl ? '#ffffff' : '#6a4422'; c.fillRect(-7, -1.7, 6, 3.4);
+    poly(c, [26, -4, 33, -4, 33, 3, 26, 3], fl ? '#ffffff' : '#4e535c');
+    poly(c, [26, 3, 33, 3, 38, 13, 21, 13], fl ? '#ffffff' : '#b8bec8');
+    if (!fl) { c.strokeStyle = '#f4f6fa'; c.lineWidth = 1.2; c.beginPath(); c.moveTo(21.5, 12.4); c.lineTo(37.5, 12.4); c.stroke(); }
+    c.restore();
+  }
 }
+// A Lumberjack's chop: how far through it is (0 = axe going up, 0.4 = over the head, 1 = blade down), or -1 when not chopping.
+const lumberSwing = z => (z.atkAnim > 0 && !z.dead ? 1 - z.atkAnim / 0.35 : -1);
 // A big round cartoon bomb with a fuse. lit = the fuse is burning down fast (and it flashes red).
 function drawBombieBomb(c, x, y, lit, fl) {
   const r = 11, blink = lit && Math.floor(G.t * 14) % 2;

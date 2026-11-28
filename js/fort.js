@@ -6,30 +6,35 @@
 
 // Walls: zombies have to smash through them. The inner walls start as wooden barricades. Players can stand on top.
 const WALLS = Object.assign(Object.create(null), {
-  wood: { name: 'Wooden Barricade', price: 50, hp: 450, w: 34, h: 92, desc: 'Sharpened logs. Zombies have to smash through it.' },
-  stone: { name: 'Stone Wall', price: 120, hp: 1300, w: 42, h: 118, desc: 'Big stone blocks: three times as tough, and taller.' },
-  steel: { name: 'Steel Wall', price: 280, hp: 3000, w: 44, h: 132, desc: 'Riveted steel with spikes. Only bosses and bombs get through fast.' },
+  wood: { name: 'Wooden Barricade', price: 40, hp: 450, w: 34, h: 92, desc: 'Sharpened logs. Zombies have to smash through it.' },
+  stone: { name: 'Stone Wall', price: 90, hp: 1300, w: 42, h: 118, desc: 'Big stone blocks: three times as tough, and taller.' },
+  steel: { name: 'Steel Wall', price: 200, hp: 3000, w: 44, h: 132, desc: 'Riveted steel with spikes. Only bosses and bombs get through fast.' },
 });
 const WALL_ORDER = ['wood', 'stone', 'steel'];
-// Fixed weapons on the watchtowers. Jump up onto the tower to fire one yourself, or buy Auto-Fire.
-// up = [Auto-Fire price, Power Up price]. Power Up = level 3: 60% more damage, fires faster.
+// Fixed weapons on the watchtowers. They fire on their own as soon as they're built (slowly); jump up onto the tower
+// and press fire to shoot one at full speed and aim it yourself. up = [Rapid Fire price, Power Up price].
+// Rapid Fire (level 2) = faster and further on its own. Power Up (level 3) = 60% more damage, fires faster.
 const TURRETS = Object.assign(Object.create(null), {
-  mg: { name: '.50 BMG Heavy Machine Gun', price: 120, up: [100, 180], kind: 'bullet', cd: 0.08, dmg: 34, pierce: 2, speed: 1600, life: 0.62, spread: 0.03, knock: 60, sfx: 'mini', range: 950,
+  mg: { name: '.50 BMG Heavy Machine Gun', price: 90, up: [70, 130], kind: 'bullet', cd: 0.08, dmg: 34, pierce: 2, speed: 1600, life: 0.62, spread: 0.03, knock: 60, sfx: 'mini', range: 950,
     desc: 'A huge mounted machine gun: big .50 rounds through 2 zombies, 12 a second.' },
-  cannon: { name: 'Cannon', price: 220, up: [160, 260], kind: 'ball', cd: 1.25, dmg: 300, blast: 300, radius: 140, knock: 620, speed: 950, life: 2.6, lob: 700, spread: 0, pierce: 1, sfx: 'hcannon', range: 1100,
+  cannon: { name: 'Cannon', price: 160, up: [120, 190], kind: 'ball', cd: 1.25, dmg: 300, blast: 300, radius: 140, knock: 620, speed: 950, life: 2.6, lob: 700, spread: 0, pierce: 1, sfx: 'hcannon', range: 1100,
     desc: 'BOOM! Lobs iron cannonballs that blow up whole crowds.' },
-  flame: { name: 'Flame Turret', price: 170, up: [120, 200], kind: 'flame', cd: 0.035, dmg: 9, pierce: 3, speed: 560, life: 0.5, spread: 0.1, knock: 10, sfx: null, range: 290,
+  flame: { name: 'Flame Turret', price: 120, up: [90, 150], kind: 'flame', cd: 0.035, dmg: 9, pierce: 3, speed: 560, life: 0.5, spread: 0.1, knock: 10, sfx: null, range: 290,
     desc: 'A wall of fire for zombies right below the walls.' },
 });
 // Traps outside the walls. up = the price of level 2. w = how wide (level 1, level 2).
 const TRAPS = Object.assign(Object.create(null), {
-  spike: { name: 'Spike Strip', price: 40, up: 90, w: [110, 130], dps: [40, 80], desc: 'Steel spikes: hurt and slow every zombie that walks over them.' },
-  slime: { name: 'Slime Pit', price: 60, up: 100, w: [120, 150], desc: 'Sticky pink slime: zombies can only wade through, very slowly.' },
-  mines: { name: 'Landmines', price: 50, up: 110, w: [150, 150], dmg: [220, 330], radius: 105, rearm: [0, 12], desc: 'Three mines that BLOW UP when a zombie steps on one. Back every night.' },
+  spike: { name: 'Spike Strip', price: 30, up: 60, w: [110, 130], dps: [40, 80], desc: 'Steel spikes: hurt and slow every zombie that walks over them.' },
+  slime: { name: 'Slime Pit', price: 45, up: 75, w: [120, 150], desc: 'Sticky pink slime: zombies can only wade through, very slowly.' },
+  mines: { name: 'Landmines', price: 35, up: 80, w: [150, 150], dmg: [220, 330], radius: 105, rearm: [0, 12], desc: 'Three mines that BLOW UP when a zombie steps on one. Back every night.' },
 });
-const BARREL_PRICE = Object.assign(Object.create(null), { boom: 25, oil: 25, acid: 30, goo: 30, ice: 35, gas: 30, zap: 40 });
+const BARREL_PRICE = Object.assign(Object.create(null), { boom: 15, oil: 15, acid: 20, goo: 20, ice: 25, gas: 20, zap: 25 });
 const GEN_HP = 1500, TOWER_H = 128, TOWER_W = 72, TURRET_PIVOT = 26;
-const AUTO_RANGE = 0.7, AUTO_SLOW = 1.7;   // Auto-Fire on its own: 70% of the range, and slower than a player firing it
+// On its own (nobody on the tower), by level: how much of the range it sees, and how much slower it fires than a player.
+// (Until v0.2 a new gun only fired with a player on the tower, and the owner couldn't see them firing.)
+const AUTO = [null, { range: 0.6, slow: 2.4 }, { range: 0.85, slow: 1.4 }, { range: 0.85, slow: 1.4 }];
+// How far the muzzle is from the gun's pivot (the barrels in js/fortart.js; level 3 guns are 15% bigger).
+const MUZZLE = { mg: 62, cannon: 38, flame: 45 };
 // Every kind of thing, by number, for Wi-Fi (index 0 = empty).
 const FORT_KINDS = ['', ...WALL_ORDER, ...Object.keys(TURRETS), ...Object.keys(TRAPS), ...Object.keys(BARREL_PRICE)];
 const KIND_OK = { wall: k => !!WALLS[k], tower: k => !!TURRETS[k], trap: k => !!TRAPS[k], barrel: k => !!BARREL_PRICE[k] };
@@ -160,8 +165,8 @@ function buildOptions(p) {
     if (!p.kind) for (const [k, T] of Object.entries(TURRETS)) out.push({ act: 'build', kind: k, name: T.name, price: T.price, desc: T.desc, icon: k });
     else if (p.lv < 3) {
       const T = TURRETS[p.kind], auto = p.lv === 1;
-      out.push({ act: 'up', kind: '', name: auto ? 'Auto-Fire' : 'Power Up', price: T.up[p.lv - 1], icon: auto ? 'auto' : 'power',
-        desc: auto ? 'A sensor box: it fires all by itself when nobody is on it.' : '60% more damage, and it fires faster. The best there is!' });
+      out.push({ act: 'up', kind: '', name: auto ? 'Rapid Fire' : 'Power Up', price: T.up[p.lv - 1], icon: auto ? 'auto' : 'power',
+        desc: auto ? 'A sensor box: it fires much faster and further all by itself.' : '60% more damage, and it fires faster. The best there is!' });
     }
   } else if (p.type === 'trap') {
     if (!p.kind) for (const [k, T] of Object.entries(TRAPS)) out.push({ act: 'build', kind: k, name: T.name, price: T.price, desc: T.desc, icon: k });
@@ -178,7 +183,7 @@ const BARREL_DESC = { boom: 'A huge boom (340 damage), and it sets off the barre
 function padSummary(p) {
   if (!p.kind) return p.type === 'wall' ? 'Empty: build a wall here to stop them further out.' : 'Empty';
   if (p.type === 'wall') return `${WALLS[p.kind].name}${p.broken ? ' (broken: rebuilt at dawn)' : ''}`;
-  if (p.type === 'tower') return `${TURRETS[p.kind].name}${p.lv >= 2 ? ' · Auto-Fire' : ''}${p.lv >= 3 ? ' · Power Up' : ''}`;
+  if (p.type === 'tower') return `${TURRETS[p.kind].name}${p.lv >= 2 ? ' · Rapid Fire' : ''}${p.lv >= 3 ? ' · Power Up' : ''}  (jump up onto the tower to fire it yourself)`;
   if (p.type === 'trap') return `${TRAPS[p.kind].name}${p.lv >= 2 ? ' (level 2)' : ''}`;
   return BARRELS[p.kind].name;
 }
@@ -320,7 +325,7 @@ function fortContact(z, target, dt) {
     if (z.T.bomb && !(z.fuse > 0)) { z.fuse = BOMB.fuse; z.pose = 1; Sound.play('fuse', z.x); }   // Bomb Carriers blow a hole in it
     if (z.atkCd <= 0 && !(z.fuse > 0)) {
       z.atkCd = z.atkRate; z.atkAnim = 0.35; Sound.zombie(z, 'attack');
-      hitWall(w, z.dmg * (z.T.wallDmg || (z.T.boss ? 3 : z.mass >= 3 ? 2 : 1)), z);
+      hitWall(w, z.dmg * (z.T.chop ? z.T.chop[w.kind] || 1 : z.T.wallDmg || (z.T.boss ? 3 : z.mass >= 3 ? 2 : 1)), z);   // Lumberjacks chop wood fast (T.chop)
     }
     z.facing = -w.side; z.chargeT = 0; z.windT = 0;
     return true;
@@ -443,7 +448,7 @@ function updateTurret(pad, i, dt) {
     for (const z of G.zombies) {
       if (z.dead) continue;
       const dx = z.x - px, dy = (z.y - z.h * 0.5) - py, d = Math.hypot(dx, dy);
-      if (d > (man ? T.range : T.range * AUTO_RANGE) || d < 30) continue;   // on its own it only sees closer zombies
+      if (d > (man ? T.range : T.range * AUTO[pad.lv].range) || d < 30) continue;   // on its own it only sees closer zombies
       if (man && dx * man.facing < -20 && G.zombies.length > 1) continue;   // a player at the gun aims the way they face
       if (d < bd) { bd = d; target = z; }
     }
@@ -454,21 +459,22 @@ function updateTurret(pad, i, dt) {
   }
   if (want !== null) pad.aim = angLerp(pad.aim, want, Math.min(1, dt * (man ? 18 : 9)));
   if (man) { man.facing = Math.cos(pad.aim) >= 0 ? 1 : -1; man.aim = pad.aim; }
-  const firing = man ? man.firing : pad.lv >= 2 && !!target && G.state === 'playing';
+  const firing = man ? man.firing : !!target && G.state === 'playing';
   if (pad.kind === 'flame') Sound.hold('tflame' + i, 'flame', firing, px);
   if (!firing || pad.cd > 0) return;
-  pad.cd = T.cd * (man ? 1 : AUTO_SLOW);
+  pad.cd = T.cd * (man ? 1 : AUTO[pad.lv].slow);
   fireTurret(pad, T, px, py);
 }
 function fireTurret(pad, T, px, py) {
-  const a = pad.aim, L = pad.kind === 'cannon' ? 40 : 36, mx = px + Math.cos(a) * L, my = py + Math.sin(a) * L;
+  const a = pad.aim, L = MUZZLE[pad.kind] * (pad.lv >= 3 ? 1.15 : 1), mx = px + Math.cos(a) * L, my = py + Math.sin(a) * L;
   const aa = a + rand(-T.spread, T.spread), sp = T.speed * (T.kind === 'flame' ? rand(0.85, 1.1) : 1), life = T.life * (T.kind === 'flame' ? rand(0.8, 1.15) : 1);
   G.bullets.push({ x: mx, y: my, vx: Math.cos(aa) * sp, vy: Math.sin(aa) * sp, life, max: life, dist: 0, hide: 0, dmg: T.dmg, pierce: T.pierce, hit: new Set(), kind: T.kind, knock: T.knock, wp: T, owner: null });
   pad.recoil = 1;
   if (T.kind === 'flame') return;
   sparks(mx, my, T.kind === 'ball' ? 10 : 3, a, 0.4, '#ffd27a', 300);
-  if (T.kind === 'ball') { smoke(mx, my, 6, 12, '#8a8090'); flashAt(mx, my, 50); G.shake = Math.max(G.shake, 6); }
-  else addPart({ type: 'shell', x: px, y: py, vx: -Math.cos(a) * rand(60, 140), vy: rand(-260, -140), g: 1500, life: 1, size: 3, col: '#d9a83a', rot: rand(6), vr: rand(-20, 20), bounce: 0.35 });
+  if (T.kind === 'ball') { smoke(mx, my, 6, 12, '#8a8090'); flashAt(mx, my, 60); G.shake = Math.max(G.shake, 6); }
+  else flashAt(mx, my, 30);   // a big muzzle flash, so you can see it firing (even at night)
+  if (T.kind !== 'ball') addPart({ type: 'shell', x: px, y: py, vx: -Math.cos(a) * rand(60, 140), vy: rand(-260, -140), g: 1500, life: 1, size: 3, col: '#d9a83a', rot: rand(6), vr: rand(-20, 20), bounce: 0.35 });
   Sound.play(T.sfx, px);
 }
 function updateTrap(pad, dt) {
@@ -519,7 +525,6 @@ function drawFortFront(c) {
   for (const z of G.diggers) drawDirtMound(c, z.x, G.t + z.phase);
   F.pads.forEach((p, i) => {
     if (p.x < G.camX - 200 || p.x > G.camX + W + 200) return;
-    if (p.type === 'tower' && p.kind) drawTurret(c, p.x, GROUND - TOWER_H, p.kind, p.lv, p.aim, p.recoil, !!p.manned, G.t);
     if (wallStanding(p) && p.hp < p.maxHp && G.state !== 'day') {
       const T = WALLS[p.kind], k = clamp(p.hp / p.maxHp, 0, 1), bw = 54, bx = p.x - bw / 2, by = GROUND - T.h - 16;
       fillRR(c, bx - 1, by - 1, bw + 2, 7, 3, 'rgba(0,0,0,.6)');
@@ -534,6 +539,20 @@ function drawFortFront(c) {
       const price = opts.length ? Math.min(...opts.map(o => o.price)) : 0;
       drawBuildSign(c, sx, sy, !opts.length ? 'MAX' : p.kind ? (p.type === 'barrel' ? 'SWAP' : 'UPGRADE') : 'BUILD', price, opts.length > 0 && coins >= price, i === buildPad || i === G.hoverPad, G.t + i);
     });
+  }
+}
+// After the dark of night: the fixed weapons (lit, so you can always see them firing), and the hint under the towers.
+function drawFortHints(c) {
+  const F = G.fort;
+  if (!F) return;
+  for (const p of F.pads) if (p.type === 'tower' && p.kind && p.x > G.camX - 200 && p.x < G.camX + W + 200) drawTurret(c, p.x, GROUND - TOWER_H, p.kind, p.lv, p.aim, p.recoil, !!p.manned, G.t);
+  if (G.state !== 'playing') return;
+  // Standing under a tower with a gun on it at night: tell them how to fire it.
+  const meP = Net.isGuest ? G.players.find(q => q.id === Net.id) : null;
+  for (const p of F.pads) {
+    if (p.type !== 'tower' || !p.kind || p.manned) continue;
+    const near = (meP ? [meP] : G.players.filter(q => !q.remote)).some(q => !q.dead && q.onGround && q.y > GROUND - 8 && Math.abs(q.x - p.x) < 70);
+    if (near) text(c, '▲ JUMP UP TO FIRE IT!', p.x, GROUND - TOWER_H - 92 + Math.sin(G.t * 5) * 3, { size: 11, color: '#FFD23F', stroke: 'rgba(0,0,0,.75)', lw: 3 });
   }
 }
 // Lights that shine through the night: the generator's lamps.

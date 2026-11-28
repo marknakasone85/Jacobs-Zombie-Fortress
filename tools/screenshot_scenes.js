@@ -6,10 +6,10 @@
   window.onerror = (m, src, l) => { document.title = 'ERR ' + m + ' @' + l; };
   setTimeout(() => {
     try {
-      save.unlocked = LEVELS.length; save.numPlayers = 1; save.fort = null; save.gifts = [0, 1, 2];
+      save.unlocked = LEVELS.length; save.numPlayers = 1; save.fort = null; save.gifts = [0, 1, 2, 3];
       const suits = ['military', 'space'];
       save.players.forEach((pr, i) => { pr.owned = ['pistol', 'shotgun', 'rifle', 'plasma', 'minigun', 'rocket', 'quad']; pr.coins = 9000; pr.armors = ARMORS.map(a => a.id); pr.armor = suits[i % 2]; });
-      const lvl = { night: 0, build: 0, wifi: 0, arctic: 1, city: 2 }[sc];
+      const lvl = { night: 0, build: 0, wifi: 0, forest: 1, arctic: 2, city: 3 }[sc];
       startLevel(lvl, true);
       const p = G.players[0];
       const pad = (type, x) => G.fort.pads.findIndex(q => q.type === type && q.x === x);
@@ -49,6 +49,21 @@
         keys[' '] = false;
         G.bullets.push({ x: 930, y: GROUND - 300, vx: -520, vy: 40, life: 2, max: 2, dist: 99, hide: 0, dmg: 0, pierce: 1, hit: new Set(), kind: 'ball', knock: 0, wp: TURRETS.cannon, owner: null });
         cam = 520;
+      } else if (sc === 'forest') {   // the Forest Fort at night: Lumberjacks chopping the outer palisade, wolves, spiders
+        build('tower', 1140, 'mg', 1); build('trap', 905, 'spike'); build('trap', 650, 'mines'); build('barrel', 995, 'goo');
+        night(3);
+        onTower(p, 1140); p.weapon = 'minigun';
+        const outer = G.fort.pads[pad('wall', 780)]; outer.hp = outer.maxHp * 0.45;   // the Lumberjacks have been at it
+        for (let i = 0; i < 4; i++) place('lumberjack', 745 - i * 34, { atkCd: i * 0.2 });
+        place('dog', 610, { facing: 1 }); place('dog', 560, { facing: 1 }); place('spider', 680); place('spider', 520);
+        place('walker', 470); place('runner', 430, { facing: 1 }); place('walker', 395);
+        for (let i = 0; i < 3; i++) place(pick(['walker', 'dog', 'lumberjack']), 1015 - i * 28);   // a few got past the outer wall
+        place('crow', 720, { y: GROUND - 250 });
+        sturdy(); keys[' '] = true;
+        run(+extra || 0.5, () => { p.facing = -1; });
+        calm(); run(0.25, () => { p.facing = -1; });
+        keys[' '] = false;
+        cam = 360;
       } else if (sc === 'arctic') {   // the Arctic Outpost: stone walls, four towers, penguins, a bear and the Yeti
         build('tower', 1150, 'flame', 1); build('tower', 1300, 'mg', 1); build('tower', 1700, 'cannon', 1); build('tower', 1850, 'mg', 1);
         build('trap', 880, 'spike'); build('barrel', 700, 'ice');
@@ -67,7 +82,7 @@
       } else if (sc === 'city') {   // the City Stronghold: three rings of walls and The Wall Breaker
         const outer = build('wall', 680, 'wood'); build('wall', 960, 'wood'); fortAct(0, pad('wall', 960), 'build', 'stone');
         fortAct(0, pad('wall', 1240), 'build', 'stone'); fortAct(0, pad('wall', 1240), 'build', 'steel');
-        build('tower', 1330, 'mg', 1); build('tower', 1500, 'cannon');   // (no Auto-Fire: no cannon blasts hiding the boss)
+        build('tower', 1330, 'mg', 1); build('tower', 1900, 'cannon');   // (on the far side: its blasts would hide the boss)
         build('trap', 800, 'slime'); build('trap', 1090, 'spike'); build('barrel', 1190, 'goo');
         night(6);   // the last night: The Wall Breaker's night
         outer.hp = 0; outer.broken = true; G.platforms = fortPlatforms();   // the outer wall is already down

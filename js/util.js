@@ -1,7 +1,7 @@
 'use strict';
 // Shared constants, helpers, input, save data and world state for JACOB'S ZOMBIE FORTRESS (Part 2 of Jacob's Zombie Survival).
 
-const VERSION = '0.1';            // shown on the title screen; tools/make_release.py names the download after it
+const VERSION = '0.2';            // shown on the title screen; tools/make_release.py names the download after it
 const W = 960, H = 540;            // the game is always drawn at 960x540 (16:9), then scaled to fit
 const RES = 2;                     // canvas pixels per game pixel (keeps everything sharp)
 const GROUND = 468;                // y of the ground everybody walks on
@@ -151,7 +151,9 @@ const MAX_PLAYERS = 2;
 // nades = how many grenades of each kind you have, nade = the kind you throw (js/grenades.js). Everyone starts with 3 frags.
 const newProfile = () => ({ coins: 0, owned: ['pistol'], equipped: 'pistol', armors: [], armor: '', boost: 0, nades: { frag: 3, he: 0, acid: 0, cryo: 0 }, nade: 'frag' });
 // fort = the fort you are building and the next night (js/fort.js, saveFort). gifts = forts where you already found the supply crate.
-const save = { players: [newProfile(), newProfile()], unlocked: 1, beaten: [], muted: false, numPlayers: 1, fort: null, gifts: [] };
+// v = which order the forts are in (SAVE_V; see loadSave).
+const SAVE_V = 2;
+const save = { players: [newProfile(), newProfile()], unlocked: 1, beaten: [], muted: false, numPlayers: 1, fort: null, gifts: [], v: SAVE_V };
 // from = a save someone pasted as a save code (js/game.js, useSaveCode): it gets exactly the same checks as a saved one.
 function loadSave(from) {
   try {
@@ -178,6 +180,15 @@ function loadSave(from) {
       const f = s.fort;
       save.fort = f && typeof f === 'object' && Number.isInteger(f.lv) && f.lv >= 0 && f.lv < 64 && Number.isInteger(f.night) && f.night >= 0 && Array.isArray(f.pads) && f.pads.length <= 64
         ? { lv: f.lv, night: f.night, pads: f.pads.map(cleanPadSave) } : null;
+      // v0.2: the Forest Fort came in as fort 2, before the Arctic Outpost: every fort from there on moves along one.
+      // A fort you could already play stays open (and so does the Forest Fort before it).
+      if (!(s.v >= 2)) {
+        const move = i => (i >= 1 ? i + 1 : i);
+        save.beaten = save.beaten.map(move); save.gifts = save.gifts.map(move);
+        if (save.unlocked >= 2) save.unlocked += 1;
+        if (save.fort) save.fort.lv = move(save.fort.lv);
+      }
+      save.v = SAVE_V;
       if (s.numPlayers === 2) save.numPlayers = 2;
       save.muted = !!s.muted;
     }
@@ -194,7 +205,7 @@ function cleanPadSave(pd) {
 }
 function writeSave() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* can't save: keep playing */ } }
 function resetSave() {
-  save.players = [newProfile(), newProfile()]; save.unlocked = 1; save.beaten = []; save.fort = null; save.gifts = [];
+  save.players = [newProfile(), newProfile()]; save.unlocked = 1; save.beaten = []; save.fort = null; save.gifts = []; save.v = SAVE_V;
   writeSave();
 }
 loadSave();

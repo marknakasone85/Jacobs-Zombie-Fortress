@@ -461,7 +461,7 @@ function startLevel(i, fresh = false) {
     toast(`You found a supply crate: +${FORT_GIFT} coins${G.players.length > 1 ? ' each' : ''}!`);
   }
 }
-const FORT_GIFT = 60;
+const FORT_GIFT = 100;
 // DAY k comes before night k: walls repaired and rebuilt, mines armed, barrels back, the generator fixed.
 function startDay(k) {
   const L = G.level;
@@ -530,7 +530,7 @@ function updateSpawning(dt) {
 // Dawn: the night is over.
 function waveCleared() {
   const L = G.level, last = G.waveIndex === L.waves.length - 1;
-  const bonus = 25 + G.waveIndex * 10 + G.levelIndex * 15 + (last ? 40 : 0);
+  const bonus = 50 + G.waveIndex * 20 + G.levelIndex * 25 + (last ? 60 : 0);
   for (const p of G.players) {
     p.prof.coins += bonus; G.run.coins[p.id] = (G.run.coins[p.id] || 0) + bonus; p.coinPulse = 1;
     if (p.dead) revive(p, G.fort.gen.x + rand(-50, 50), 50);
@@ -636,6 +636,7 @@ function render() {
   drawFortFront(c);   // the fixed weapons, wall health and the build signs
   drawNight(c);       // the dark of night, then everything that glows on top of it
   drawFortLights(c);
+  drawFortHints(c);   // "jump up to fire it" under the towers
   if (inGame) {
     drawZombieBars(c);
     drawAimMarkers(c);
@@ -1219,7 +1220,7 @@ wire('wNext', () => { if (LEVELS[G.levelIndex + 1]) startLevel(G.levelIndex + 1)
 // text, so it goes through loadSave (js/util.js), which checks every field exactly like a save from this browser.
 const SAVE_CODE_MAX = 20000;
 function makeSaveCode() {
-  const keep = { players: save.players, unlocked: save.unlocked, beaten: save.beaten, numPlayers: save.numPlayers, fort: save.fort, gifts: save.gifts };
+  const keep = { players: save.players, unlocked: save.unlocked, beaten: save.beaten, numPlayers: save.numPlayers, fort: save.fort, gifts: save.gifts, v: save.v };
   const bytes = new TextEncoder().encode(JSON.stringify(keep));   // as UTF-8, so any letter in a save can't break the code
   let bin = ''; for (const b of bytes) bin += String.fromCharCode(b);
   return 'ZF1-' + btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -1236,7 +1237,7 @@ function readSaveCode(text) {   // the save inside a code, or null if it isn't o
 }
 function useSaveCode(s) {
   const muted = save.muted;
-  Object.assign(save, { players: [newProfile(), newProfile()], unlocked: 1, beaten: [], numPlayers: 1, fort: null, gifts: [] });
+  Object.assign(save, { players: [newProfile(), newProfile()], unlocked: 1, beaten: [], numPlayers: 1, fort: null, gifts: [], v: SAVE_V });
   loadSave(s);
   save.players = save.players.map(cleanProfile);   // the same checks as a Wi-Fi friend's save (js/netgame.js): real guns and armor only, coins up to 999,999...
   save.unlocked = clamp(save.unlocked, 1, LEVELS.length); save.beaten = [...new Set(save.beaten.filter(i => i >= 0 && i < LEVELS.length))];
