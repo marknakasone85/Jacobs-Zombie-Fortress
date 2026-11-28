@@ -32,7 +32,7 @@ const BARREL_PRICE = Object.assign(Object.create(null), { boom: 15, oil: 15, aci
 const GEN_HP = 1500, TOWER_H = 128, TOWER_W = 72, TURRET_PIVOT = 26;
 // On its own (nobody on the tower), by level: how much of the range it sees, and how much slower it fires than a player.
 // (Until v0.2 a new gun only fired with a player on the tower, and the owner couldn't see them firing.)
-const AUTO = [null, { range: 0.6, slow: 2.4 }, { range: 0.85, slow: 1.4 }, { range: 0.85, slow: 1.4 }];
+const AUTO = [null, { range: 0.6, slow: 2.4 }, { range: 0.75, slow: 1.6 }, { range: 0.75, slow: 1.6 }];
 // How far the muzzle is from the gun's pivot (the barrels in js/fortart.js; level 3 guns are 15% bigger).
 const MUZZLE = { mg: 62, cannon: 38, flame: 45 };
 // Every kind of thing, by number, for Wi-Fi (index 0 = empty).

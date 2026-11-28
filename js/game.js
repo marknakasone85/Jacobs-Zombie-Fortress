@@ -28,11 +28,12 @@ const ownedList = prof => WEAPONS.filter(w => prof.owned.includes(w.id)).map(w =
 
 const PLAYING = ['playing', 'cleared', 'dying', 'day'];   // the world keeps going (day = build time at the fort)
 const slotOfKey = k => (k === '0' ? 9 : +k - 1);   // keys 1-9 pick the first nine weapons, 0 picks the tenth
-const zombiesLeft = () => (Net.isGuest ? G.netLeft || 0 : G.queue.length + aliveZombies() + G.diggers.length + (G.bossPending ? 1 : 0));
+const zombiesLeft = () => (Net.isGuest ? G.netLeft || 0 : G.queue.length + laterWaves() + aliveZombies() + G.diggers.length + (G.bossPending ? 1 : 0));
 const tagHtml = p => (G.players.length > 1 || Net.active ? `<span class="ptag p${(p.id % 4) + 1}">${p.look.tag}</span>` : '');
 function clearWorld() {
   for (const arr of [G.zombies, G.bullets, G.coins, G.particles, G.texts, G.beams, G.nades, G.pools, G.barrels, G.shots, G.diggers]) arr.length = 0;
   G.boss = null; G.banner = null; G.shake = 0; G.hurtFlash = 0; G.hitStop = 0; G.hitStopCd = 0; G.buildFocus = null; G.hoverPad = -1;
+  G.waves = []; G.subWave = 0; G.subWaves = 1; G.waveBreak = 0;   // the waves of tonight (startWave)
 }
 
 // ---- Input ----------------------------------------------------------------
@@ -465,7 +466,7 @@ const FORT_GIFT = 100;
 // DAY k comes before night k: walls repaired and rebuilt, mines armed, barrels back, the generator fixed.
 function startDay(k) {
   const L = G.level;
-  G.waveIndex = k; G.queue = []; G.bossPending = false; G.collectAll = false; G.levelDone = false;
+  G.waveIndex = k; G.queue = []; G.waves = []; G.subWave = 0; G.subWaves = 1; G.waveBreak = 0; G.bossPending = false; G.collectAll = false; G.levelDone = false;
   closeBuild();
   refreshFort(true);
   for (const p of G.players) if (p.dead) revive(p, G.fort.gen.x + rand(-50, 50), Math.round(p.maxHp * 0.6));
@@ -480,23 +481,41 @@ function startNight() {
   closeBuild(); hideOverlays();
   startWave(G.waveIndex);
 }
+// Every night comes in WAVES: a short break between them, each one bigger than the last, the boss in the last one.
+// The horde: a night sends more zombies than its mix in js/levels.js (v0.3, the owner: "needs more zombies too with
+// waves"): 1.6x on the first night of a fort, growing 0.25x a night up to 2.8x (2.5x on every night was too much for
+// night 1 with just a pistol). WAVE_BREAK = seconds between waves; a wave whose last stragglers hang about for
+// WAVE_STALL seconds after the last one came in doesn't hold up the next.
+const HORDE = [1.6, 0.25, 2.8], WAVE_BREAK = 6, WAVE_STALL = 25, MAX_ALIVE = 48;
+const wavesIn = (k, wv) => Math.min(4, (k === 0 ? 2 : 3) + (wv.boss ? 1 : 0));
+const hordeOf = k => (1 + 0.3 * (Math.max(1, G.players.length) - 1)) * Math.min(HORDE[2], HORDE[0] + HORDE[1] * k);   // more players = more zombies too
 function startWave(k) {
-  const L = G.level, wv = L.waves[k];
+  const L = G.level, wv = L.waves[k], team = Math.max(1, G.players.length), more = hordeOf(k);
   G.waveIndex = k;
-  G.queue = [];
-  // More players = more zombies (so 4 friends together still get a real fight).
-  const team = Math.max(1, G.players.length), more = 1 + 0.3 * (team - 1);
-  for (const [type, n] of Object.entries(wv.mix)) for (let i = 0; i < Math.round(n * more); i++) G.queue.push(type);
-  shuffle(G.queue);
-  G.spawnT = 2.2; G.every = wv.every; G.maxAlive = Math.round(wv.max * (1 + 0.15 * (team - 1)));
+  const all = [];
+  for (const [type, n] of Object.entries(wv.mix)) for (let i = 0; i < Math.round(n * more); i++) all.push(type);
+  shuffle(all);
+  // Split the night into waves that grow: 2 parts, then 3, 4, 5 (so the last wave is the biggest).
+  const n = wavesIn(k, wv), weights = Array.from({ length: n }, (_, i) => 2 + i), total = weights.reduce((x, y) => x + y, 0);
+  G.waves = []; let at = 0;
+  weights.forEach((w, i) => { const size = i === n - 1 ? all.length - at : Math.round(all.length * w / total); G.waves.push(all.slice(at, at + size)); at += size; });
+  G.subWave = 0; G.subWaves = n; G.queue = G.waves[0]; G.waveBreak = 0; G.idleT = 0;
+  G.spawnT = 2.2; G.every = wv.every * 0.75; G.maxAlive = Math.min(MAX_ALIVE, Math.round(wv.max * 1.5 * (1 + 0.15 * (team - 1))));
   G.killGoal = G.run.kills; for (let j = k; j < L.waves.length; j++) G.killGoal += waveSize(j);   // the kill counter (drawKillCount)
-  G.bossPending = !!wv.boss; G.bossAt = Math.floor(G.queue.length / 2);
+  G.bossPending = !!wv.boss; G.bossAt = Math.floor(G.waves[n - 1].length / 2);
   G.collectAll = false; G.levelDone = false;
   for (const p of G.players) p.armor = p.maxArmor || 0;   // armor is repaired for every night
   refillBarrels();
   saveFort();
   setState('playing');
-  banner(`NIGHT ${k + 1}`, wv.boss ? 'Something BIG is coming...' : `of ${L.waves.length}  ·  Here they come!`, 2.6, '#ff7a59');
+  banner(`NIGHT ${k + 1}`, `Wave 1 of ${n}  ·  ${wv.boss ? 'Something BIG is coming tonight...' : 'Here they come!'}`, 2.6, '#ff7a59');
+  Sound.play('wave');
+}
+// The break is over: the next wave comes.
+function nextWave() {
+  G.subWave++; G.queue = G.waves[G.subWave] || []; G.idleT = 0; G.spawnT = 0.4;
+  const last = G.subWave === G.subWaves - 1;
+  banner(`WAVE ${G.subWave + 1} OF ${G.subWaves}`, last ? (G.bossPending ? 'The last wave... and something BIG!' : 'The last wave of the night!') : 'Here they come!', 2.2, '#ff7a59');
   Sound.play('wave');
 }
 // Which boss comes on a night: boss: true = the fort's boss, or boss: 'ratking' = that one.
@@ -505,27 +524,38 @@ const bossTypeOf = wv => (typeof wv.boss === 'string' && ZTYPES[wv.boss] ? wv.bo
 // and the little zombies that come out of them (King Bloat's bloaters, the slime blobs' little blobs).
 // brood (js/zombies.js) = how many kills one zombie is worth with everything that pops out of it.
 function waveSize(k) {
-  const team = Math.max(1, G.players.length), more = 1 + 0.3 * (team - 1), wv = G.level.waves[k];
+  const more = hordeOf(k), wv = G.level.waves[k];
   const boss = wv.boss ? brood(bossTypeOf(wv)) : 0;
   return Object.entries(wv.mix).reduce((n, [type, c]) => n + Math.round(c * more) * brood(type), 0) + boss;
 }
 const aliveZombies = () => G.zombies.reduce((n, z) => n + (z.dead ? 0 : 1), 0);
+const laterWaves = () => (G.waves || []).slice(G.subWave + 1).reduce((n, w) => n + w.length, 0);
 function updateSpawning(dt) {
+  if (G.waveBreak > 0) { G.waveBreak -= dt; if (G.waveBreak <= 0) nextWave(); return; }
   G.spawnT -= dt;
   const alive = aliveZombies() + G.diggers.length;
   if (G.queue.length && G.spawnT <= 0 && alive < G.maxAlive) {
     spawnZombie(G.queue.pop());
     G.spawnT = G.every * rand(0.55, 1.35) / (1 + 0.2 * (G.players.length - 1));
-    if (G.queue.length && Math.random() < 0.18 && alive + 1 < G.maxAlive) spawnZombie(G.queue.pop());
+    if (G.queue.length && Math.random() < 0.25 && alive + 1 < G.maxAlive) spawnZombie(G.queue.pop());
   }
-  if (G.bossPending && G.queue.length <= G.bossAt) {
+  const lastWave = G.subWave >= G.subWaves - 1;
+  if (G.bossPending && lastWave && G.queue.length <= G.bossAt) {
     const wv = G.level.waves[G.waveIndex], type = bossTypeOf(wv), named = type === G.level.bossType;
     G.bossPending = false; G.shake = 12;
     const boss = spawnZombie(type);
     banner(boss.T.name.toUpperCase(), (named && G.level.bossLine) || 'Hit it with everything you have!', 2.4, '#ff5a5a');
     Sound.zombie(boss, 'roar');
   }
-  if (!G.queue.length && !G.bossPending && aliveZombies() === 0 && !G.diggers.length) waveCleared();
+  const cleared = !G.queue.length && aliveZombies() === 0 && !G.diggers.length;
+  G.idleT = G.queue.length ? 0 : (G.idleT || 0) + dt;
+  if (!lastWave && !G.queue.length && (cleared || G.idleT > WAVE_STALL)) {   // this wave is done: a short break, then the next
+    G.waveBreak = cleared ? WAVE_BREAK : 3;
+    banner(cleared ? `WAVE ${G.subWave + 1} DONE!` : 'MORE ARE COMING!', `Wave ${G.subWave + 2} of ${G.subWaves} in a few seconds...`, 2.2, '#FFD23F');
+    if (cleared) Sound.play('clear');
+    return;
+  }
+  if (lastWave && cleared && !G.bossPending) waveCleared();
 }
 // Dawn: the night is over.
 function waveCleared() {
@@ -735,7 +765,8 @@ function drawHUD(c) {
   const left = zombiesLeft(), day = G.state === 'day' || (G.state === 'paused' && G.pausedFrom === 'day');
   text(c, day ? `DAY ${G.waveIndex + 1}` : `NIGHT ${G.waveIndex + 1}/${L.waves.length}`, W / 2, ty, { size: 30, font: SPOOKY, color: day ? '#FFD23F' : '#7CFC4A', stroke: 'rgba(8,4,16,.85)', lw: 6 });
   if (!day) drawKillCount(c, ty);
-  text(c, day ? `${L.name.toUpperCase()}  ·  BUILD YOUR FORT  ·  NIGHT ${G.waveIndex + 1} OF ${L.waves.length} IS NEXT` : `${L.name.toUpperCase()}  ·  ${left} ZOMBIE${left === 1 ? '' : 'S'} LEFT`, W / 2, ty + 27, { size: 10, color: '#e4dcff', stroke: 'rgba(8,4,16,.85)', lw: 3 });
+  const waveTxt = G.subWaves > 1 ? `WAVE ${G.subWave + 1}/${G.subWaves}  ·  ` : '', brk = G.waveBreak > 0 ? `NEXT WAVE IN ${Math.ceil(G.waveBreak)}  ·  ` : '';
+  text(c, day ? `${L.name.toUpperCase()}  ·  BUILD YOUR FORT  ·  NIGHT ${G.waveIndex + 1} OF ${L.waves.length} IS NEXT` : `${L.name.toUpperCase()}  ·  ${waveTxt}${brk}${left} ZOMBIE${left === 1 ? '' : 'S'} LEFT`, W / 2, ty + 27, { size: 10, color: G.waveBreak > 0 ? '#FFD23F' : '#e4dcff', stroke: 'rgba(8,4,16,.85)', lw: 3 });
   if (G.fort) {   // the generator: if it's wrecked, the fort falls
     const g = G.fort.gen, k = clamp(g.hp / g.maxHp, 0, 1), gw = 200, gx = (W - gw) / 2, gy = ty + 38;
     fillRR(c, gx - 3, gy - 3, gw + 6, 16, 7, 'rgba(10,6,24,.7)');

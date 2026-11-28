@@ -10,7 +10,7 @@
 By **day**, build your fort: walls, watchtowers with big mounted guns, traps and exploding barrels. By **night**, hold it! If the zombies wreck the generator in the middle of your fort, the lights go out and the fort falls.
 All the guns, grenades, armor and zombies from Part 1 are here, plus new ones. (made by a 9 year old with Claude Code)
 
-**Version 0.2**: 4 forts (23 nights), with more to come. New in 0.2: the **Forest Fort** and its **Lumberjacks**, twice the coins from zombies, bigger bonuses, cheaper building, and fixed weapons that fire on their own as soon as you build them.
+**Version 0.3**: 4 forts (23 nights), with more to come. New in 0.3: **every night comes in waves**, and there are **far more zombies** (a Farmhouse Fort sends about 340 now, the City Stronghold more than 900). New in 0.2: the **Forest Fort** and its **Lumberjacks**, more coins, cheaper building, and fixed weapons that fire on their own as soon as you build them.
 
 ## Play it
 
@@ -46,10 +46,11 @@ The code is on GitHub: https://github.com/marknakasone85/Jacobs-Zombie-Fortress
 
 ## How it works
 
-- **Day and night:** every fort is a set of nights. Before each night comes a day: build, upgrade, shop, then press **START NIGHT**. Every night is one big wave of zombies coming from both sides. Survive it and the sun comes up: bonus coins, +25 health, and every wall is repaired (broken ones are rebuilt) for free.
+- **Day and night:** every fort is a set of nights. Before each night comes a day: build, upgrade, shop, then press **START NIGHT**. Survive the night and the sun comes up: bonus coins, +25 health, and every wall is repaired (broken ones are rebuilt) for free.
+- **Waves:** every night comes in **waves** of zombies from both sides: 2 on the first night, 3 after that, 4 on boss nights. Each wave is bigger than the last, with a short break before the next one (**NEXT WAVE IN 5**), and the boss comes in the last wave. The horde grows every night of a fort.
 - **The generator** in the middle of the fort keeps the lights on. The zombies want to wreck it: if they do, **the fort falls**. If you go down, you're back at the generator 6 seconds later, as long as it's still running. Lose a night and you can try it again with your fort just as you built it.
 - **Stay behind your walls:** you can't go out past your own inner walls, but you can jump up onto the walls and the watchtowers to shoot down at the zombies.
-- **Coins** come from zombies (twice as many as in Part 1, and they fly to you like a black hole) and from every night you survive (50 coins and up, more every night and at every fort). The first time you reach a fort you find a supply crate with 100 coins.
+- **Coins** come from zombies (half as many again as in Part 1, from lots more zombies, and they fly to you like a black hole) and from every night you survive (50 coins and up, more every night and at every fort). The first time you reach a fort you find a supply crate with 100 coins. Holding a whole fort earns about 1,900 coins at the farm and over 5,000 in the City.
 - **Kill counter:** next to the night number, a little skull shows how many zombies you've beaten out of everything the fort sends.
 - **Bosses:** the last night of every fort brings a boss, and the City Stronghold has an extra one halfway.
 

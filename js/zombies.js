@@ -147,7 +147,9 @@ const ZTYPES = {
 // How hard each kind of animal knocks you back when it hits you.
 const KNOCK = { sheep: 1.4, roo: 1.9, bear: 1.5, mower: 1.8, rat: 1.4, yeti: 1.6, gator: 1.8 };
 const PANTS = ['#3a3f5a', '#4a4038', '#2f3a2f', '#50463a', '#3a2f3f'];
-const COIN_MULT = 2;   // Part 2: zombies drop twice as many coins as in Part 1 (the owner: "not enough coins to spend on the fort and guns")
+// Part 2: zombies drop more coins than in Part 1 (v0.2, the owner: "not enough coins to spend on the fort and guns": 2x).
+// v0.3 sends 2.5x the zombies (HORDE in js/game.js), so 1.5x each still pays more per fort than v0.2 did.
+const COIN_MULT = 1.5;
 const ZTYPE_NAMES = Object.keys(ZTYPES);
 // How many kills one zombie of this kind is worth in the end: itself, plus whatever pops out of it
 // (a slime blob = 3: itself and two little blobs). The kill counter uses it (waveSize in js/game.js).
@@ -415,7 +417,7 @@ function killZombie(z, kx) {
   z.chargeT = z.windT = 0; z.pose = 0;
   goo(z.x, z.y - z.h * 0.5, z.T.boss ? 60 : 14, Math.sign(kx || 1), z.T.boss ? 2 : 1);
   Sound.zombie(z, z.T.boss ? 'roar' : 'die');
-  dropCoins(z.x, z.y - z.h * 0.5, randi(z.T.coins[0], z.T.coins[1]) * COIN_MULT);   // twice Part 1's coins: there's a fort to build too
+  dropCoins(z.x, z.y - z.h * 0.5, Math.round(randi(z.T.coins[0], z.T.coins[1]) * COIN_MULT));   // more than Part 1: there's a fort to build too
   if (Math.random() < z.T.heart) G.coins.push({ kind: 'heart', val: 25, x: z.x, y: z.y - z.h * 0.6, vx: rand(-80, 80), vy: -380, t: 0, spin: 0 });
   if (z.type === 'bloater') bloaterPop(z);
   if (z.type === 'kingbloat') kingBloatPop(z);   // js/bosses.js

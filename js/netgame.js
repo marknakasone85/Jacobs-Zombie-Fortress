@@ -173,6 +173,7 @@ const NetGame = {
     s.es = G.shots.map(q => [SHOT_IDS.indexOf(q.kind), Math.round(q.x), Math.round(q.y), r1(q.rot)]);
     s.kc = [G.run.kills, G.killGoal];
     s.ft = fortSnap();   // the walls, towers, traps, generator and diggers (js/fort.js)
+    s.sw = [G.subWave || 0, G.subWaves || 1, r1(Math.max(0, G.waveBreak || 0))];   // which wave of the night, and the break before the next
     s.ba = G.barrels.map(b => [BARREL_IDS.indexOf(b.kind), r1(b.fly ? b.cx : b.x), r1(b.fly ? b.cy : b.y), r2(b.rot), (b.gone ? 1 : 0) | (b.fly ? 2 : 0) | (b.armed ? 4 : 0),
       r2(clamp(b.hp / b.T.hp, 0, 1)), r2(b.drop), r2(b.wob), r2(b.flash)]);
     s.bm = G.beams.map(m => [Math.round(m.x1), Math.round(m.y1), Math.round(m.x2), Math.round(m.y2), r2(m.t)]);
@@ -218,6 +219,7 @@ const NetGame = {
     const before = G.state, L = G.level;
     if (NET_STATES.has(s.st)) G.state = s.st;
     G.waveIndex = int(s.wv, 0, L.waves.length - 1); G.netLeft = int(s.left, 0, 1e5); G.shake = num(s.sh, 0, 40); G.hurtFlash = Math.max(G.hurtFlash, num(s.hf, 0, 1));
+    if (Array.isArray(s.sw)) { G.subWaves = int(s.sw[1], 1, 9, 1); G.subWave = int(s.sw[0], 0, G.subWaves - 1); G.waveBreak = num(s.sw[2], 0, 60); }
     G.netCam = num(s.cam, 0, Math.max(0, L.worldW - W)); if (G.buildFocus == null || G.state !== 'day') G.camX = G.netCam;   // looking at a build spot of your own (guestTick)
     applyFortSnap(s.ft);
     const oldP = new Map(G.players.map(p => [p.id, p])), seen = new Set();
