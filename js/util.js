@@ -177,12 +177,20 @@ function loadSave(from) {
       // The fort in progress: only the shape is checked here; loadFort (js/fort.js) checks every pad against the level.
       const f = s.fort;
       save.fort = f && typeof f === 'object' && Number.isInteger(f.lv) && f.lv >= 0 && f.lv < 64 && Number.isInteger(f.night) && f.night >= 0 && Array.isArray(f.pads) && f.pads.length <= 64
-        ? { lv: f.lv, night: f.night, pads: f.pads } : null;
+        ? { lv: f.lv, night: f.night, pads: f.pads.map(cleanPadSave) } : null;
       if (s.numPlayers === 2) save.numPlayers = 2;
       save.muted = !!s.muted;
     }
   } catch (e) { /* private mode or broken save: start fresh */ }
   for (const p of save.players) if (!p.owned.includes('pistol')) p.owned.unshift('pistol');   // everyone always has the starter pistol
+}
+// One saved spot of the fort: [kind, level, {owner: coins}], with short plain names and whole numbers only.
+function cleanPadSave(pd) {
+  if (!Array.isArray(pd)) return ['', 0, {}];
+  const kind = typeof pd[0] === 'string' && /^[a-z]{0,8}$/.test(pd[0]) ? pd[0] : '';
+  const paid = {};
+  if (pd[2] && typeof pd[2] === 'object') for (const k of Object.keys(pd[2]).slice(0, 8)) if (/^[lg][0-9a-z.]{1,13}$/.test(k) && Number.isFinite(pd[2][k])) paid[k] = clamp(Math.floor(pd[2][k]), 0, 999999);
+  return [kind, Number.isFinite(pd[1]) ? clamp(Math.floor(pd[1]), 0, 3) : 0, paid];
 }
 function writeSave() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* can't save: keep playing */ } }
 function resetSave() {

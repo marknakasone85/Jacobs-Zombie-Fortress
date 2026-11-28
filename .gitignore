@@ -1,7 +1,17 @@
 .DS_Store
-.claude/settings.local.json
+._*
+Thumbs.db
 __pycache__/
 *.zip
-artifact.html
-artifact-preview.html
+*.log
 dist/
+# Notes and settings that stay on this computer (the repo is public)
+CLAUDE.local.md
+.claude/*
+!.claude/launch.json
+.env
+.env.*
+*.pem
+*.key
+.vscode/
+.idea/

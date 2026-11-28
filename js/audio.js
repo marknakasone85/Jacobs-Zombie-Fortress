@@ -593,7 +593,7 @@ const Sound = (() => {
     if (!ready() || busy(kind === 'roar')) return;
     const T = ZTYPES[z.type];
     if (T && T.body) { try { animal(z, kind, T.body, !!T.boss); } catch (e) { /* audio hiccup: ignore */ } return; }
-    const v = ZV[z.type] || ZV.walker, f = rand(v.f0[0], v.f0[1]) * (z.voice || 1), x = z.x;
+    const v = (Object.prototype.hasOwnProperty.call(ZV, z.type) && ZV[z.type]) || ZV.walker, f = rand(v.f0[0], v.f0[1]) * (z.voice || 1), x = z.x;
     try {
       switch (kind) {
         case 'groan': {

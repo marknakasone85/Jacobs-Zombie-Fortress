@@ -102,12 +102,51 @@ function loadFort(L, s) {
     const [kind, lv, paid] = Array.isArray(s.pads[i]) ? s.pads[i] : [];
     if (kind === '' && !p.start) { p.kind = ''; p.lv = 0; }
     else if (typeof kind === 'string' && KIND_OK[p.type](kind)) { p.kind = kind; p.lv = clamp(Math.floor(+lv || 1), 1, p.type === 'tower' ? 3 : p.type === 'trap' ? 2 : 1); }
-    p.paid = {};
-    if (paid && typeof paid === 'object') for (const id of ['0', '1', '2', '3']) if (Number.isFinite(paid[id]) && paid[id] > 0) p.paid[id] = Math.floor(paid[id]);
+    p.paid = p.kind ? cleanPaid(p, paid) : {};
   });
   return F;
 }
-const fortSaved = i => save.fort && save.fort.lv === i && Number.isInteger(save.fort.night) && save.fort.night > 0 && save.fort.night < LEVELS[i].waves.length ? save.fort : null;
+const fortSaved = i => save.fort && save.fort.lv === i && Number.isInteger(save.fort.night) && save.fort.night >= 0 && save.fort.night < LEVELS[i].waves.length ? save.fort : null;
+
+// ---- Who paid for what ------------------------------------------------------------------------------------
+// pad.paid = { owner: coins }. Owners: 'l0' / 'l1' = the players on this computer (in a Wi-Fi game the host is 'l0'),
+// 'g<id>.<random>' = a Wi-Fi guest, for as long as they stay (NetGame.addSlot). A refund only ever goes back to that
+// same owner: when a guest has left, their refund is gone, and nobody else who later gets their seat number can take it.
+const OWNER_RE = /^(l[01]|g[1-3]\.[a-z0-9]{1,10})$/;
+function ownerOf(id) {
+  if (Net.isHost && id !== 0) { const s = NetGame.slots[id]; return s && s.key ? s.key : null; }
+  return id === 0 || id === 1 ? 'l' + id : null;
+}
+function profOfOwner(key) {
+  if (key === 'l0' || key === 'l1') return save.players[+key[1]];
+  if (!Net.isHost) return null;
+  const s = Object.values(NetGame.slots).find(q => q.key === key);
+  return s ? s.prof : null;
+}
+function refund(key, n) {
+  const pr = profOfOwner(key);
+  if (pr) pr.coins = clamp(pr.coins + Math.floor(n), 0, 999999);
+}
+// The most a spot can ever cost (everything on it, every upgrade): saved refunds are never bigger than this.
+function padMaxCost(p) {
+  if (p.type === 'wall') return WALL_ORDER.reduce((n, k) => n + WALLS[k].price, 0);
+  if (p.type === 'tower') return Math.max(...Object.values(TURRETS).map(T => T.price + T.up[0] + T.up[1]));
+  if (p.type === 'trap') return Math.max(...Object.values(TRAPS).map(T => T.price + T.up));
+  return Math.max(...Object.values(BARREL_PRICE));
+}
+function cleanPaid(p, paid) {
+  const out = {};
+  if (paid && typeof paid === 'object') for (const k of Object.keys(paid).slice(0, 8)) if (OWNER_RE.test(k) && Number.isFinite(paid[k]) && paid[k] > 0) out[k] = Math.floor(Math.min(paid[k], padMaxCost(p)));
+  return Object.values(out).reduce((a, b) => a + b, 0) <= padMaxCost(p) ? out : {};
+}
+// Can this player take the thing on this spot down? The host and players on one computer can; a Wi-Fi guest
+// only if they paid for all of it themselves (so nobody can knock down what their friends built).
+function canTakeDown(p, id) {
+  if (Net.isGuest) return p.sellMask === 1 << Net.id;
+  if (!Net.isHost || id === 0) return true;
+  const me = ownerOf(id);
+  return !!me && Object.keys(p.paid).every(k => k === me);
+}
 
 // ---- What you can build on each spot ---------------------------------------------------------
 // One option = { act: 'build' | 'up' | 'sell', kind, name, price, desc, icon }.
@@ -131,7 +170,7 @@ function buildOptions(p) {
     for (const k of Object.keys(BARREL_PRICE)) if (k !== p.kind) out.push({ act: 'build', kind: k, name: BARRELS[k].name, price: BARREL_PRICE[k], desc: BARREL_DESC[k], icon: 'barrel_' + k });
   }
   const paid = Object.values(p.paid).reduce((a, b) => a + b, 0);
-  if (paid > 0) out.push({ act: 'sell', kind: '', name: 'Take it down', price: 0, refund: paid, desc: `Everyone who paid for it gets their coins back (${paid} in all).`, icon: '' });
+  if (paid > 0 && canTakeDown(p, Net.isGuest ? Net.id : 0)) out.push({ act: 'sell', kind: '', name: 'Take it down', price: 0, refund: paid, desc: `Everyone who paid for it gets their coins back (${paid} in all).`, icon: '' });
   return out;
 }
 const BARREL_DESC = { boom: 'A huge boom (340 damage), and it sets off the barrels next to it.', oil: 'A fireball, then burning oil on the ground.', acid: 'A wide puddle of acid that melts zombies.',
@@ -146,17 +185,19 @@ function padSummary(p) {
 
 // Host: a player builds, upgrades or takes something down. Wi-Fi guests ask with {t: 'fort'} (js/netgame.js).
 function fortAct(id, i, act, kind) {
-  const p = fortPad(i), prof = profOf(id), nope = () => { if (!Net.isHost || id === 0) Sound.play('nope'); };
-  if (G.state !== 'day' || !p || !prof) return nope();
+  const p = fortPad(i), prof = profOf(id), owner = ownerOf(id), nope = () => { if (!Net.isHost || id === 0) Sound.play('nope'); };
+  if (G.state !== 'day' || !p || !prof || !owner) return nope();
   const opt = buildOptions(p).find(o => o.act === act && o.kind === (typeof kind === 'string' ? kind : ''));
-  if (!opt) return nope();
+  if (!opt || (act === 'sell' && !canTakeDown(p, id))) return nope();
+  const giveBack = () => { for (const [k, n] of Object.entries(p.paid)) refund(k, n); p.paid = {}; };
   if (act === 'sell') {
-    for (const [pid, n] of Object.entries(p.paid)) { const pr = profOf(+pid); if (pr) pr.coins += n; }
-    p.paid = {}; p.kind = p.start; p.lv = p.kind ? 1 : 0;
+    giveBack();
+    p.kind = p.start; p.lv = p.kind ? 1 : 0;
     Sound.play('coin'); dust(p.x, GROUND, 10);
   } else {
     if (prof.coins < opt.price) return nope();
-    prof.coins -= opt.price; p.paid[id] = (p.paid[id] || 0) + opt.price;
+    if (p.type === 'barrel' && p.kind) giveBack();   // swapping a barrel: the old one is paid back first
+    prof.coins -= opt.price; p.paid[owner] = (p.paid[owner] || 0) + opt.price;
     if (act === 'up') p.lv++;
     else { p.kind = opt.kind; p.lv = 1; }
     const y = padTop(p);
@@ -515,13 +556,22 @@ function drawNight(c) {
 }
 
 // ---- Wi-Fi: the fort in the snapshot ----------------------------------------------------------------
+// Which seats paid for a spot (bit = player id, 16 = someone who isn't here now): a guest may take it down only if it's just them.
+function paidMask(p) {
+  let m = 0;
+  for (const k of Object.keys(p.paid)) {
+    const id = k === 'l0' ? 0 : [1, 2, 3].find(i => NetGame.slots[i] && NetGame.slots[i].key === k);
+    m |= id === undefined ? 16 : 1 << id;
+  }
+  return m;
+}
 function fortSnap() {
   const F = G.fort;
   if (!F) return null;
   const r2 = v => Math.round(v * 100) / 100;
   return {
     p: F.pads.map(p => [FORT_KINDS.indexOf(p.kind), p.lv, r2(p.maxHp ? clamp(p.hp / p.maxHp, 0, 1) : 1), (p.broken ? 1 : 0) | (p.manned ? 2 : 0), r2(p.aim), r2(p.recoil), r2(p.flash),
-      p.mines.reduce((m, on, k) => m | (on ? 1 << k : 0), 0), Object.values(p.paid).reduce((a, b) => a + b, 0)]),
+      p.mines.reduce((m, on, k) => m | (on ? 1 << k : 0), 0), Object.values(p.paid).reduce((a, b) => a + b, 0), paidMask(p)]),
     g: [r2(clamp(F.gen.hp / F.gen.maxHp, 0, 1)), r2(F.gen.hurt)], d: G.diggers.map(z => Math.round(z.x)), n: r2(G.night || 0),
   };
 }
@@ -536,7 +586,9 @@ function applyFortSnap(s) {
     p.lv = clamp(Math.floor(+a[1]) || 0, 0, 3); p.maxHp = 1; p.hp = clamp(+a[2] || 0, 0, 1);
     p.broken = !!(a[3] & 1); p.manned = a[3] & 2 ? true : null; p.aim = +a[4] || 0; p.recoil = +a[5] || 0; p.flash = +a[6] || 0;
     p.mines = [0, 1, 2].map(k => !!(a[7] & (1 << k)));
-    p.paid = (+a[8] || 0) > 0 ? { x: +a[8] } : {};   // only the total matters to a guest (the "take down" option)
+    const total = Math.floor(+a[8]) || 0;
+    p.paid = total > 0 ? { x: Math.min(total, 1e6) } : {};   // a guest only needs the total (for "take it down")...
+    p.sellMask = Math.floor(+a[9]) || 0;                     // ...and who paid (canTakeDown)
   });
   if (Array.isArray(s.g)) { F.gen.maxHp = 1; F.gen.hp = clamp(+s.g[0] || 0, 0, 1); F.gen.hurt = +s.g[1] || 0; }
   G.diggers = (Array.isArray(s.d) ? s.d.slice(0, 60) : []).filter(Number.isFinite).map((x, i) => ({ x, phase: i * 1.7 }));

@@ -864,10 +864,8 @@ function fortList(box) {
 // Knock the saved fort down: every local player gets back what they paid for it.
 function restartFort() {
   const sv = save.fort;
-  if (!sv || !Array.isArray(sv.pads)) { save.fort = null; writeSave(); return; }
-  for (const pad of sv.pads) {
-    const paid = Array.isArray(pad) && pad[2] && typeof pad[2] === 'object' ? pad[2] : {};
-    for (const id of ['0', '1']) if (Number.isFinite(paid[id]) && paid[id] > 0) save.players[+id].coins += Math.floor(paid[id]);
+  if (sv && LEVELS[sv.lv]) {   // loadFort checks every pad and caps every refund (js/fort.js)
+    for (const pad of loadFort(LEVELS[sv.lv], sv).pads) for (const [k, n] of Object.entries(pad.paid)) if (k === 'l0' || k === 'l1') refund(k, n);
   }
   save.fort = null; writeSave();
 }
@@ -1222,14 +1220,17 @@ wire('wNext', () => { if (LEVELS[G.levelIndex + 1]) startLevel(G.levelIndex + 1)
 const SAVE_CODE_MAX = 20000;
 function makeSaveCode() {
   const keep = { players: save.players, unlocked: save.unlocked, beaten: save.beaten, numPlayers: save.numPlayers, fort: save.fort, gifts: save.gifts };
-  return 'ZF1-' + btoa(JSON.stringify(keep)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const bytes = new TextEncoder().encode(JSON.stringify(keep));   // as UTF-8, so any letter in a save can't break the code
+  let bin = ''; for (const b of bytes) bin += String.fromCharCode(b);
+  return 'ZF1-' + btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 function readSaveCode(text) {   // the save inside a code, or null if it isn't one
   const code = String(text || '').replace(/\s+/g, '');
   const m = code.length <= SAVE_CODE_MAX && /^ZF1-([A-Za-z0-9_\-+/]+=*)$/.exec(code);   // (plain base64 with + / = works too)
   if (!m) return null;
   try {
-    const s = JSON.parse(atob(m[1].replace(/=+$/, '').replace(/-/g, '+').replace(/_/g, '/')));
+    const bin = atob(m[1].replace(/=+$/, '').replace(/-/g, '+').replace(/_/g, '/'));
+    const s = JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, ch => ch.charCodeAt(0))));
     return s && typeof s === 'object' && !Array.isArray(s) && Array.isArray(s.players) ? s : null;
   } catch (e) { return null; }
 }
