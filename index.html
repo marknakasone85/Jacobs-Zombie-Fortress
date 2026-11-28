@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<!-- Security: the browser may only use this game's own files. Nothing can load from or talk to another website. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; img-src 'self' file: data: blob:; font-src 'self' file:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Jacob's Zombie Fortress</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<!-- Phones held upright: the game needs the phone turned sideways -->
+<div id="rotate"><div><div class="rotphone"></div>Turn your phone sideways to play!</div></div>
+
+<!-- Buttons for tablets (only shown on touch screens) -->
+<div id="touch">
+  <button class="tb t-left" data-k="left">◀</button>
+  <button class="tb t-right" data-k="right">▶</button>
+  <button class="tb t-down" data-k="down">▼</button>
+  <button class="tb t-swap" data-k="swap">⇄</button>
+  <button class="tb t-jump" data-k="jump">JUMP</button>
+  <button class="tb t-fire" data-k="fire">FIRE</button>
+  <button class="tb t-pause" data-k="pause">II</button>
+  <button class="tb t-nade" data-k="nade" id="tNade" aria-label="Throw a grenade"><span class="nimg" id="tNadeImg"></span><span class="ncount" id="tNadeN">0</span></button>
+  <button class="tb t-ntype" data-k="ntype" id="tNadeType" aria-label="Switch grenade type">FRAG</button>
+</div>
+
+<div class="overlay" id="title">
+  <div class="panel">
+    <h1>Zombie Fortress</h1>
+    <p class="ver" id="verLine"></p>
+    <p class="lead">The rescue helicopter ran out of fuel, and the zombies followed you. By DAY, build your fort: walls, watchtowers with big mounted guns, traps and exploding barrels. By NIGHT, hold it! If they wreck the generator, the fort falls.</p>
+    <div class="mode" id="modeRow"><button data-n="1">1 PLAYER</button><button data-n="2">2 PLAYERS</button><button data-n="net">WI-FI</button></div>
+    <div id="localBox">
+      <div class="controls" id="controls"></div>
+      <div class="wallets" id="wallets"></div>
+      <div class="levels" id="levelList"></div>
+      <div class="row"><button class="btn gold" id="tShopBtn">GUN SHOP</button></div>
+      <div class="links"><button class="link" id="saveCodeBtn">Move my progress</button><button class="link" id="resetBtn">Reset progress</button></div>
+    </div>
+    <div id="netBox" style="display:none">
+      <p class="lead">Play together on different computers or tablets on the same Wi-Fi, up to 4 players. Everyone keeps their own coins and guns, and you all build the same fort.</p>
+      <div class="netcols">
+        <div class="netcol" id="hostCol">
+          <h3>Host a game</h3>
+          <p>On the computer that is sharing the game. You'll get a join code to tell your friends.</p>
+          <button class="btn" id="hostBtn">HOST A GAME</button>
+        </div>
+        <div class="netcol">
+          <h3>Join a game</h3>
+          <p>Type the 4-number code from the host's screen.</p>
+          <p class="hostnote" id="hostNote">Hosting only works on the computer that is sharing the game. On this device you join.</p>
+          <div class="joinrow"><input id="joinCode" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="1234" aria-label="Join code"><button class="btn gold" id="joinBtn">JOIN</button></div>
+        </div>
+      </div>
+      <p class="neterr" id="netErr"></p>
+      <p class="nethelp" id="netHelp">To play on Wi-Fi, double-click <b>share-on-network.command</b> in the game's folder first. Then everyone opens the address it shows (it starts with http:// and ends with :8020) in their web browser. The host opens <b>http://localhost:8020</b> on the sharing computer.</p>
+      <div class="wallets" id="netWallet"></div>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="lobby">
+  <div class="panel">
+    <h2>Wi-Fi Game</h2>
+    <div id="lobbyHost">
+      <div class="joincode">JOIN CODE <b id="lCode">----</b></div>
+      <p class="lead">Friends: open <b id="lAddr"></b> in your web browser, press <b>WI-FI</b>, then type the code and press <b>JOIN</b>.</p>
+    </div>
+    <div id="lobbyGuest">
+      <p class="lead">You're in! The host picks the fort and starts the game. (Code <b id="lGuestCode"></b>)</p>
+    </div>
+    <div class="lplayers" id="lPlayers"></div>
+    <div class="levels" id="lLevels"></div>
+    <div class="row"><button class="btn alt" id="lLeave">LEAVE</button></div>
+  </div>
+</div>
+
+<div class="overlay" id="netmenu">
+  <div class="panel small">
+    <h2>Menu</h2>
+    <p class="lead">The game keeps going for everyone while this is open!</p>
+    <div class="row"><button class="btn" id="nmBack">BACK TO GAME</button><button class="btn alt" id="nmLobby">BACK TO LOBBY</button><button class="btn alt" id="nmEnd">END WI-FI GAME</button></div>
+  </div>
+</div>
+
+<div class="overlay" id="shop">
+  <div class="panel wide">
+    <div class="shophead">
+      <div><h2>Gun Shop</h2><div class="sub" id="shopSub"></div></div>
+      <div class="wallets" id="shopWallets"></div>
+    </div>
+    <div class="grid" id="shopGrid"></div>
+    <div class="row"><button class="btn" id="startBtn">START</button><button class="btn gold" id="readyBtn" style="display:none">I'M READY</button><button class="btn alt" id="shopMenuBtn">MAIN MENU</button></div>
+    <p class="sub" id="shopNote"></p>
+  </div>
+</div>
+
+<div class="overlay" id="pause">
+  <div class="panel small">
+    <h2>Paused</h2>
+    <div class="row"><button class="btn" id="resumeBtn">RESUME</button><button class="btn alt" id="restartBtn">BACK TO THE DAY</button><button class="btn alt" id="quitBtn">MAIN MENU</button></div>
+  </div>
+</div>
+
+<div class="overlay" id="over">
+  <div class="panel">
+    <h1 class="red">The Fort Has Fallen</h1>
+    <p class="lead" id="oLevel"></p>
+    <div class="stats3">
+      <div><b id="oWave">1</b><span>Night reached</span></div>
+      <div><b id="oKills">0</b><span>Zombies defeated</span></div>
+      <div><b id="oCoins">0</b><span>Coins grabbed</span></div>
+    </div>
+    <p class="lead" id="oWait" style="display:none">Waiting for the host to try again...</p>
+    <div class="row"><button class="btn" id="againBtn">TRY THAT NIGHT AGAIN</button></div>
+    <button class="link" id="oMenuBtn">Main menu</button>
+  </div>
+</div>
+
+<!-- Move your coins, guns and levels to another browser or device with a save code (js/game.js) -->
+<div class="overlay" id="savecode">
+  <div class="panel">
+    <h1 class="small">Move your progress</h1>
+    <p class="lead">Your coins, guns, forts and the fort you're building are saved in this web browser. To play with them somewhere else (another computer, a tablet, or the game on your phone's home screen), copy your save code here and paste it there.</p>
+    <div class="sc">
+      <label for="scMine">Your save code</label>
+      <textarea id="scMine" readonly spellcheck="false" aria-label="Your save code"></textarea>
+      <div class="row"><button class="btn gold" id="scCopy">COPY MY SAVE CODE</button></div>
+      <label for="scPaste">Paste a save code from another device</label>
+      <textarea id="scPaste" spellcheck="false" autocomplete="off" placeholder="ZF1-..." aria-label="Paste a save code"></textarea>
+      <div class="row"><button class="btn" id="scLoad">LOAD THIS SAVE</button></div>
+      <p class="scmsg" id="scMsg"></p>
+    </div>
+    <button class="link" id="scBack">Back</button>
+  </div>
+</div>
+
+<div class="overlay" id="win">
+  <div class="panel">
+    <h1>Fort Held!</h1>
+    <p class="lead" id="wText"></p>
+    <div class="wallets big" id="wCoins"></div>
+    <p class="lead" id="wWait" style="display:none">The host can take everyone back to the lobby to play again.</p>
+    <div class="row"><button class="btn gold" id="wNext">NEXT FORT ▶</button><button class="btn alt" id="wMenuBtn">MAIN MENU</button></div>
+  </div>
+</div>
+
+<!-- The build menu: what to build on a spot of the fort (js/fort.js). It sits at the bottom so you can still see the fort. -->
+<div class="overlay" id="build">
+  <div class="panel wide buildpanel">
+    <div class="shophead">
+      <div class="bhead"><button class="btn alt small" id="bPrev" aria-label="Previous spot">◀</button><div><h2 id="bTitle">Build</h2><div class="sub bnow" id="bNow"></div></div><button class="btn alt small" id="bNext" aria-label="Next spot">▶</button></div>
+      <div class="wallets" id="bWallets"></div>
+    </div>
+    <div class="grid" id="bGrid"></div>
+    <div class="row"><button class="btn" id="bClose">DONE</button></div>
+    <p class="sub" id="bNote"></p>
+  </div>
+</div>
+
+<!-- In the day: build, shop, and start the night -->
+<div id="daybar"><span id="dbInfo"></span><button class="btn gold" id="dbBuild">🔨 BUILD</button><button class="btn alt" id="dbShop">GUN SHOP</button><button class="btn" id="dbStart">START NIGHT ▶</button><button class="btn gold" id="dbReady">I'M READY</button></div>
+
+<script src="js/util.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/fx.js"></script>
+<script src="js/weapons.js"></script>
+<script src="js/grenades.js"></script>
+<script src="js/barrels.js"></script>
+<script src="js/levels.js"></script>
+<script src="js/themes.js"></script>
+<script src="js/player.js"></script>
+<script src="js/gear.js"></script>
+<script src="js/zombies.js"></script>
+<script src="js/bosses.js"></script>
+<script src="js/specials.js"></script>
+<script src="js/creatures.js"></script>
+<script src="js/bigcity.js"></script>
+<script src="js/sewer.js"></script>
+<script src="js/beachmall.js"></script>
+<script src="js/river.js"></script>
+<script src="js/fortart.js"></script>
+<script src="js/fort.js"></script>
+<script src="js/net.js"></script>
+<script src="js/netgame.js"></script>
+<script src="js/gamepad.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>

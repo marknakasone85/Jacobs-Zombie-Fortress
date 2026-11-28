@@ -1,0 +1,24 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "fortress",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": ["tools/share_server.py", "--local", "--port", "8791", "--hours", "2"],
+      "port": 8791
+    },
+    {
+      "name": "fortress-wifi-test",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": ["tools/share_server.py", "--port", "8793", "--hours", "2"],
+      "port": 8793
+    },
+    {
+      "name": "fortress-preview",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": ["tools/dev_server.py", "8792"],
+      "port": 8792,
+      "url": "http://127.0.0.1:8792"
+    }
+  ]
+}

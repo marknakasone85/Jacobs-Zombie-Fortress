@@ -1,0 +1,275 @@
+# Jacob's Zombie Fortress
+
+<h2 align="center"><a href="https://marknakasone85.github.io/Jacobs-Zombie-Fortress/">▶ PLAY NOW</a></h2>
+<p align="center">Free in your web browser, on any computer, tablet or phone. Nothing to download.</p>
+
+<p align="center"><a href="https://marknakasone85.github.io/Jacobs-Zombie-Fortress/"><img src="screenshots/fort-night.jpg" alt="Night at the Farmhouse Fort: the player fires a mounted heavy machine gun from a watchtower while zombies pile up against the wooden wall and spike strip" width="100%"></a><br>
+<sub>Night at the Farmhouse Fort: the big mounted machine gun on the watchtower.</sub></p>
+
+**Part 2 of [Jacob's Zombie Survival](https://github.com/marknakasone85/Jacobs-Zombie-Survival).** The rescue helicopter that flew you out of Zombie City ran out of fuel, and the zombies followed you.
+By **day**, build your fort: walls, watchtowers with big mounted guns, traps and exploding barrels. By **night**, hold it! If the zombies wreck the generator in the middle of your fort, the lights go out and the fort falls.
+All the guns, grenades, armor and zombies from Part 1 are here, plus new ones. (made by a 9 year old with Claude Code)
+
+**Version 0.1, the first playable version**: 3 forts (18 nights), with more to come.
+
+## Play it
+
+- **In your web browser:** https://marknakasone85.github.io/Jacobs-Zombie-Fortress/ (1 or 2 players on one device).
+- **On your phone's home screen, even with no internet:** open the web page above, then
+  - **iPhone or iPad:** tap Safari's **Share** button, then **Add to Home Screen**.
+  - **Android:** tap Chrome's **⋮** menu, then **Add to Home screen** (or **Install app**).
+
+  The game gets its own fort icon and opens full screen. Once it has been opened with internet, it also works in airplane mode. (On an iPhone or iPad the home-screen game keeps its own save, separate from the one in Safari.)
+- **On your own computer:** download the folder from GitHub (**Code** → **Download ZIP**), unzip it and double-click `index.html`. There's nothing to install. Every picture and sound is made in code.
+- **With friends on your home Wi-Fi (2 to 4 players):** see [Playing together on Wi-Fi](#playing-together-on-wi-fi-2-to-4-players) below.
+
+Your coins, guns, forts and the fort you're building are saved in the web browser you play in. To take them to another browser or device, press **Move my progress** on the title screen: copy your save code there and paste it on the other device. (Part 1's save codes don't work here: it's a different game.)
+
+The code is on GitHub: https://github.com/marknakasone85/Jacobs-Zombie-Fortress
+
+## Pictures from the game
+
+<table>
+<tr>
+<td width="50%"><img src="screenshots/build-the-fort.jpg" alt="Daytime at the fort with the build menu open on the left watchtower: a heavy machine gun, a cannon and a flame turret to choose from"><br><b>Build by day:</b> tap a glowing sign and pick what goes there.</td>
+<td width="50%"><img src="screenshots/arctic-outpost.jpg" alt="The Arctic Outpost at night: stone walls, watchtowers with turrets, penguins, wolves and the Yeti"><br><b>Arctic Outpost:</b> stone walls, four watchtowers and the Yeti.</td>
+</tr>
+<tr>
+<td><img src="screenshots/city-stronghold.jpg" alt="The City Stronghold at night: The Wall Breaker swings a spiked wrecking ball at a wall while riot zombies and a Bomb Carrier attack"><br><b>City Stronghold:</b> The Wall Breaker and his wrecking ball.</td>
+<td><img src="screenshots/three-friends.jpg" alt="Three players defending the fort together: one at the machine gun on a tower, one on top of a wall, one by the generator"><br><b>Friends on Wi-Fi:</b> up to 4 players defend the same fort.</td>
+</tr>
+</table>
+
+## How it works
+
+- **Day and night:** every fort is a set of nights. Before each night comes a day: build, upgrade, shop, then press **START NIGHT**. Every night is one big wave of zombies coming from both sides. Survive it and the sun comes up: bonus coins, +25 health, and every wall is repaired (broken ones are rebuilt) for free.
+- **The generator** in the middle of the fort keeps the lights on. The zombies want to wreck it: if they do, **the fort falls**. If you go down, you're back at the generator 6 seconds later, as long as it's still running. Lose a night and you can try it again with your fort just as you built it.
+- **Stay behind your walls:** you can't go out past your own inner walls, but you can jump up onto the walls and the watchtowers to shoot down at the zombies.
+- **Coins** come from zombies (they fly to you like a black hole, like in Part 1) and from every night you survive. The first time you reach a fort you find a supply crate with 60 coins.
+- **Kill counter:** next to the night number, a little skull shows how many zombies you've beaten out of everything the fort sends.
+- **Bosses:** the last night of every fort brings a boss, and the City Stronghold has an extra one halfway.
+
+### The forts
+
+| # | Fort | Nights | What's there |
+|---|---|---|---|
+| 1 | Farmhouse Fort (a farm on a sunny morning) | 5 | wooden walls, two watchtowers. Walkers, runners, dogs, crows, charging sheep, the first Diggers... and **The Big Bad Ram** |
+| 2 | Arctic Outpost (the frozen forest under the northern lights) | 6 | it starts with **stone walls** and has **four watchtowers**. Tiny zombies, penguins, wolves, bears, giants... and **The Yeti** |
+| 3 | City Stronghold (downtown at night) | 7 | **three rings of walls** to build. Rats, riot zombies, Bomb Carriers, Screamers, Diggers, **The Rat King** on night 4... and **The Wall Breaker** |
+
+## Building your fort
+
+Click or tap a glowing sign during the day (or press **B**; **←** **→** picks another spot). Everyone builds with their own coins, and everybody shares the fort. Changed your mind? **Take it down** and whoever paid for it gets all their coins back.
+
+**Walls.** Zombies have to smash through them. Your inner walls start as wooden barricades; outer wall spots start empty, so you can stop the zombies further out. Bosses, brutes and giants hit walls much harder, and Bomb Carriers blow holes in them.
+
+| Wall | Price | Health |
+|---|---|---|
+| Wooden Barricade | 50 | 450 |
+| Stone Wall | 120 | 1,300 |
+| Steel Wall | 280 | 3,000 |
+
+**Fixed weapons** go on the watchtowers. **Jump up onto the tower and shoot** to fire one yourself (your own gun rests). Buy **Auto-Fire** and it fires on its own when nobody's on it (a bit slower and shorter range than when you fire it), then **Power Up** for 60% more damage.
+
+| Fixed weapon | Price | Auto-Fire | Power Up | What it does |
+|---|---|---|---|---|
+| .50 BMG Heavy Machine Gun | 120 | 100 | 180 | big .50 rounds through 2 zombies, 12 a second |
+| Cannon | 220 | 160 | 260 | lobs iron cannonballs that blow up whole crowds (300 damage) |
+| Flame Turret | 170 | 120 | 200 | a wall of fire for zombies right below the walls |
+
+**Traps** go outside the walls.
+
+| Trap | Price | Level 2 | What it does |
+|---|---|---|---|
+| Spike Strip | 40 | 90 | hurts and slows every zombie that walks over it |
+| Slime Pit | 60 | 100 | sticky pink slime: zombies can only wade through, very slowly |
+| Landmines | 50 | 110 | three mines that BLOW UP when a zombie steps on one, back every night. Level 2: bigger booms, and they re-arm themselves after 12 seconds |
+
+**Barrels:** put any of Part 1's barrels on a barrel spot (25 to 40 coins): explosive, oil, toxic, sticky slime, liquid nitrogen, gas tank or electric. Shoot them when the zombies crowd round. They're back every night, and 30 seconds after they go off.
+
+## Zombies
+
+Every zombie, zombie animal and zombie with a trick from Part 1 can turn up: walkers, runners, leapers, brutes, tiny zombies, giants, bloaters, dogs, sheep, kangaroos, crows, bears, Bomb Carriers, Junk Throwers, Riot Zombies, Screamers, rats, bats, baby gators, slime blobs, penguins, snakes, spiders, crabs, seagulls and mannequins. They walk to your fort from both sides, smash the walls, and go for the generator (or for you, if you're close). Crows and bats fly right over the walls, and leapers can jump up onto them.
+
+New in the fort:
+- **Diggers** (miners with a helmet lamp and a shovel) tunnel under your walls and traps, then **pop up inside the fort**. Watch for the moving dirt.
+- **The Wall Breaker** (boss of the City Stronghold): a huge zombie in an iron helmet swinging a spiked **wrecking ball**. He smashes walls six times harder than anyone else.
+
+## Weapons
+
+Ammo never runs out. Melee weapons hit every zombie right in front of you in one swing.
+Damage numbers add up: keep hitting the same zombie and its number counts up (it turns gold at 50 and orange at 200). A really big hit (200 or more, like an Anti-Materiel Rifle shot, a rocket or a High Explosive grenade) freezes the action for a split second, so you feel it.
+You start with a plain 9mm pistol: save up after the first night for the Pump Shotgun. Don't like a gun you bought? **Sell it back** in the Gun Shop and you get all your coins back (you can't sell the starter pistol).
+
+| Weapon | Price | What it does |
+|---|---|---|
+| 9mm Pistol | starter | weak and slow (as strong per shot as the SMG, but much slower) |
+| Pump Shotgun | 35 | wide blast, knocks zombies back |
+| Rapid SMG | 50 | very fast, small bullets |
+| Sword | 80 | melee: slices everything in front of you |
+| Magnum Revolver | 90 | a huge hand cannon, each shot goes through 2 zombies |
+| Assault Rifle | 120 | strong, accurate, fast |
+| Hand Cannon | 180 | a giant .50 pistol: 110 damage a shot, but it only goes through 1 zombie |
+| Bolt-Action Rifle | 200 | a wooden hunting rifle with a scope: one big shot (150 damage) through 4 zombies, then you work the bolt |
+| War Hammer | 250 | melee: slow but huge, sends zombies flying and shakes the ground |
+| Flamethrower | 300 | short range, burns through crowds |
+| Boom Crossbow | 350 | exploding bolts that arc through the air |
+| Anti-Materiel Rifle | 400 | the biggest sniper rifle there is (it used to be the 200-coin Sniper): one massive shot (250 damage) through 8 zombies |
+| Rocket Launcher | 450 | a huge blast (320 damage) that hits everything nearby |
+| Laser Sword | 500 | melee: a humming blade of light, super fast with long reach |
+| AA-12 Auto Shotgun | 550 | a fully automatic shotgun: hold fire for a storm of buckshot |
+| Plasma Rifle | 600 | glowing plasma balls that burn through 3 zombies |
+| Minigun | 700 | six spinning barrels of 7.62 rifle rounds: 40 damage a bullet, each going through 3 zombies, about 20 a second |
+| Grenade Launcher | 750 | lobs grenades in an arc (it aims the arc for you); they bounce once, then explode |
+| Heavy Incinerator | 850 | a monster flamethrower: twice as far and much hotter |
+| Laser Cannon | 1000 | a GIANT red laser beam: 150 damage to every zombie in a line, right across the screen |
+| Quad Rocket System | 1200 | the ultimate weapon: four high explosive rockets at once that fly far, smash through 5 zombies each and end in huge explosions. The most damage of any weapon |
+
+## Grenades
+
+Throw them with **G**, a **right-click** (it throws at the mouse), or the grenade button on phones and tablets. **R** (or the small button next to it) switches the kind you throw. Buy them in the Gun Shop. Each one is used up when you throw it, and you can carry up to 10 of each kind. Everyone starts with 3 frag grenades.
+
+- A grenade that hits a zombie in the air **blows up right away**.
+- One that hits the ground **bounces and rolls**, then **sticks** to the first zombie it touches and blows up a moment later. If no zombie comes, it blows up by itself.
+
+| Grenade | Price (each) | What it does |
+|---|---|---|
+| Frag Grenade | 15 | a boom, plus sharp metal pieces that fly out and hit zombies further away |
+| High Explosive | 30 | the biggest boom in the shop (480 damage) |
+| Acid Grenade | 25 | a bubbling acid puddle that melts every zombie walking through it for 6 seconds |
+| Cryo Grenade | 25 | freezes zombies solid for 3.5 seconds (bosses shake it off sooner). Frozen zombies can't walk or bite, crows fall out of the sky, and frozen zombies take 50% more damage |
+
+Your grenades show at the bottom of your player panel. The kind you'll throw next is lit up.
+
+## Armor and health
+
+Also in the Gun Shop. Your armor shows as a **blue ARMOR bar** under your health. It takes the hits before your health does, and it's repaired at the start of every night. You wear one set at a time (you can own several and switch), and armor can be sold back for all your coins too.
+
+| Armor | Price | Armor bar |
+|---|---|---|
+| Leather Jacket (and cool shades) | 60 | 25 |
+| Riot Gear (helmet with visor, chest plate, knee pads) | 220 | 60 |
+| Full Military (combat helmet, camo, heavy vest) | 480 | 120 |
+| Space Suit (glass bubble helmet, backpack, blinking lights) | 950 | 250 |
+
+- **Double Health** (500 coins) makes your health bar 200 instead of 100, for good. After that, **Triple Health** (1000 coins) makes it 300.
+- The **Med Kit** (25 coins) heals 50 (in the day).
+- In 2-player and Wi-Fi games everyone buys their own armor and health with their own coins.
+
+## Controls
+
+**1 player**
+
+| Keys | Action |
+|---|---|
+| ← → or A D | move |
+| ↑ or W | jump |
+| ↓ or S | drop off a platform |
+| Space, or click | shoot (clicking aims at the mouse, Space aims at the nearest zombie in front of you) |
+| hold Space and walk away | walk backwards while shooting |
+| 1–9 and 0, Q E, or the mouse wheel | switch weapon |
+| G, or right-click | throw a grenade (right-click throws it at the mouse) |
+| R | switch grenade type |
+| B | build menu (in the day; ← → picks another spot, 1–9 builds) |
+| N | start the night (in the day) |
+| P | pause |
+| M | sound on/off |
+
+**2 players on one keyboard.** Every player has their own coins and guns, and you shop together on the same screen. Each gun has a P1 and a P2 button.
+
+| | Move / jump / drop | Shoot | Switch gun | Grenade / switch grenade |
+|---|---|---|---|---|
+| P1 | A D / W / S | F (or click) | Q E, 1–9 and 0 | G / R (or right-click) |
+| P2 | ← → / ↑ / ↓ | Enter or / | , . | Right Shift / ' |
+
+If you go down, you pop back in at the generator after 6 seconds. The fort only falls if the zombies wreck the generator.
+
+In the day, both players build with their own coins: click a glowing sign (or press **B**), and each spot has a P1 and a P2 button.
+
+**Phones and tablets:** on-screen buttons appear in 1-player and Wi-Fi games (◀ ▶ move, ▼ drop down, JUMP, FIRE, ⇄ switch gun, the grenade button to throw and the small one next to it to switch grenade type, II menu). In the day, tap a glowing sign to build there, or use the BUILD button. Hold phones sideways. Aiming is automatic.
+
+**Game controllers** (Xbox, PlayStation, Switch Pro and others): plug one in or connect it by Bluetooth, then press any button so the browser notices it. A controller line appears under the keys on the start screen.
+
+| Button | Action |
+|---|---|
+| left stick or D-pad | move (down drops off a platform) |
+| A, or D-pad up | jump |
+| RT or X | shoot |
+| LT or B | throw a grenade |
+| Y | switch grenade type |
+| LB / RB | switch gun |
+| Start | pause |
+
+On a PlayStation controller A is ✕, B is ◯, X is □, Y is △, LB/RB are L1/R1 and LT/RT are L2/R2.
+- 1 player: any controller. 2 players: controller 1 is P1 and controller 2 is P2. With just one controller it's P2's, and P1 uses the keyboard.
+- The controller buzzes when you get hurt and on really big hits (if the controller and browser can buzz).
+- In Wi-Fi games every player can use a controller on their own device. Some browsers only allow controllers on secure (https) pages, so on friends' devices a controller may not work through the Wi-Fi share address. It always works on the public web page.
+
+## Playing together on Wi-Fi (2 to 4 players)
+
+Everyone plays on their own computer, tablet or phone, on the same home Wi-Fi. Up to 4 players defend the same fort together.
+
+1. **On the host computer** (the one with the game folder): double-click **`share-on-network.command`**. A window opens with this computer's Wi-Fi address, like `http://<wifi-network-address>:8020`. Keep it open while you play.
+   - The first time, macOS may ask whether Python can accept incoming network connections. Click **Allow**, or nobody else can connect.
+2. **Host:** open **http://localhost:8020** on that computer, press **WI-FI**, then **HOST A GAME**. A 4-number **join code** appears.
+   - Host in **one window only**. If you press HOST A GAME in a second window, the first one stops (it says so), and friends need the new code.
+3. **Everyone else:** open the address from the sharing window (it looks like `http://<wifi-network-address>:8020`) in a web browser, press **WI-FI**, type the code and press **JOIN**. (Other devices only see JOIN: hosting only works on the sharing computer.)
+   - **Phones:** use Safari on an iPhone (Chrome on an iPhone has to be allowed "Local Network" in the iPhone's Settings first). Turn the phone sideways.
+4. The host picks a fort and everyone plays together on one shared screen. Friends can join in the middle too.
+   - More players means more zombies every night (and tougher walls), so 4 friends still get a real fight.
+
+- **Your own coins and guns:** every player keeps their own wallet and guns on their own device. Coins you grab in a Wi-Fi game are saved on your device, and forts you hold together unlock for you too.
+- **Building together:** in the day everyone can build on the same fort with their own coins (tap a glowing sign), and open the Gun Shop for themselves. Press **I'M READY** when you're done; the host starts the night.
+- **P** opens a menu. Wi-Fi games never pause, because your friends are still playing!
+- The join code is always shown at the bottom left of the screen.
+- If someone's connection drops, the game tries to reconnect by itself. A phone that locks its screen or switches apps for a moment stays in the game. A friend who's gone for 25 seconds is taken out of the game and can rejoin with the same code.
+- The sharing window switches off after 3 hours. If friends suddenly can't connect, start `share-on-network.command` again.
+
+How it works: the host's computer runs the real game. The others send their button presses and draw what the host sends back, about 25 updates a second, roughly 1-4 KB each. The host's game keeps running even if its window is hidden or in a background tab.
+
+Security: only the game files are shared, read-only. Only the host's own computer can start a game, joining needs the code, a device that types too many wrong codes is locked out for a minute (and after 100 wrong codes in all, joining closes until the host starts a new game with a new code), other websites can't talk to the game, and trick web addresses can't reach any other file. Messages from friends' devices are small and limited, and a device can't hold the sharing window up by opening lots of connections. It's home-network only and switches itself off after 3 hours. Only use it on your own home Wi-Fi, not public Wi-Fi.
+
+## Files
+
+- `index.html`, `css/style.css`: the page, menus, the shop and the build menu
+- `css/fonts/`: the three fonts and their licenses
+- `js/util.js`: shared helpers, controls and save data
+- `js/fort.js`: **the fort**: walls, watchtowers and fixed weapons, traps, barrel spots, the generator, the build menu, Diggers, saving the fort
+- `js/fortart.js`: the fort's pictures (the keep, the generator, walls, towers, turrets, traps, build signs) and the build menu's icons
+- `js/levels.js`: the forts (build spots, nights, bosses) and the backgrounds
+- `js/themes.js`, `js/bigcity.js`, `js/sewer.js`, `js/beachmall.js`, `js/river.js`: more backgrounds from Part 1, for forts still to come
+- `js/audio.js`: all the sounds
+- `js/fx.js`: particles, floating numbers, banners
+- `js/weapons.js`, `js/grenades.js`, `js/barrels.js`, `js/gear.js`: guns, grenades, barrels, armor and health boosts
+- `js/player.js`: the players
+- `js/zombies.js`, `js/bosses.js`, `js/specials.js`, `js/creatures.js`: the zombies, bosses and zombie animals
+- `js/gamepad.js`: game controllers
+- `js/net.js`, `js/netgame.js`: Wi-Fi co-op
+- `js/game.js`: days and nights, coins, the shop, the HUD and the game loop
+- `share-on-network.command`, `tools/share_server.py`: shares the game on your home Wi-Fi
+- `tools/dev_server.py`: a test server for this computer only
+- `tools/make_release.py`: makes a download ZIP for a GitHub Release
+- `manifest.webmanifest`, `icons/`, `sw.js`: the phone home screen and playing with no internet. `python3 tools/make_icons.py` draws the icons
+- `screenshots/`: the pictures on this page. `python3 tools/take_screenshots.py` takes them again (scenes in `tools/screenshot_scenes.js`)
+- `LICENSE`: the MIT license
+
+## About
+
+A family project, made for Jacob and his friends. The code was written with Claude, an AI model made by Anthropic.
+
+Content: cartoon fighting against made-up zombies and zombie animals, with cartoon and sci-fi weapons, walls, traps and cannons. There's no real-world violence and no real people in it. All characters, places and weapons are made up and drawn in code, and the game isn't connected with any company, game or brand.
+
+## Privacy
+
+The game collects no personal information. It has no accounts, ads, analytics or tracking.
+- Coins, guns, forts and the fort you're building are saved only in your own web browser and never leave your device.
+- To work with no internet, the web page keeps a copy of the game's own files in your browser. It never contacts any other website.
+- The fonts come with the game, so playing never contacts another website. A security setting in the page (a Content Security Policy) also tells the browser to refuse anything from another website: no outside scripts, pictures, fonts or connections.
+- Wi-Fi games stay on your home network. Button presses and game updates go between the players' devices through the host computer and are kept in memory only.
+- The public web page is hosted by GitHub Pages, which keeps the usual web server logs (see GitHub's privacy statement).
+
+## License
+
+MIT (see `LICENSE`). Anyone may use, change and share the game, as long as the license text and copyright notice stay with it. It comes as is, with no warranty.
+
+The fonts in `css/fonts` (Bungee, Creepster and Rubik) aren't covered by the MIT license. Each comes with its own license file, the SIL Open Font License.

@@ -1,0 +1,545 @@
+'use strict';
+// THE FORT: walls, watchtowers with fixed weapons, traps, barrel spots, and the generator in the middle.
+// Every fort level (js/levels.js, L.fort) lists its build spots. DAY = build time (tap a glowing sign, or press B),
+// NIGHT = one wave of zombies. The players stay inside, behind the walls. If the generator is wrecked, the fort falls.
+// Pictures are in js/fortart.js. Everything here runs on the host; Wi-Fi guests get the pads in the snapshot (ft).
+
+// Walls: zombies have to smash through them. The inner walls start as wooden barricades. Players can stand on top.
+const WALLS = Object.assign(Object.create(null), {
+  wood: { name: 'Wooden Barricade', price: 50, hp: 450, w: 34, h: 92, desc: 'Sharpened logs. Zombies have to smash through it.' },
+  stone: { name: 'Stone Wall', price: 120, hp: 1300, w: 42, h: 118, desc: 'Big stone blocks: three times as tough, and taller.' },
+  steel: { name: 'Steel Wall', price: 280, hp: 3000, w: 44, h: 132, desc: 'Riveted steel with spikes. Only bosses and bombs get through fast.' },
+});
+const WALL_ORDER = ['wood', 'stone', 'steel'];
+// Fixed weapons on the watchtowers. Jump up onto the tower to fire one yourself, or buy Auto-Fire.
+// up = [Auto-Fire price, Power Up price]. Power Up = level 3: 60% more damage, fires faster.
+const TURRETS = Object.assign(Object.create(null), {
+  mg: { name: '.50 BMG Heavy Machine Gun', price: 120, up: [100, 180], kind: 'bullet', cd: 0.08, dmg: 34, pierce: 2, speed: 1600, life: 0.62, spread: 0.03, knock: 60, sfx: 'mini', range: 950,
+    desc: 'A huge mounted machine gun: big .50 rounds through 2 zombies, 12 a second.' },
+  cannon: { name: 'Cannon', price: 220, up: [160, 260], kind: 'ball', cd: 1.25, dmg: 300, blast: 300, radius: 140, knock: 620, speed: 950, life: 2.6, lob: 700, spread: 0, pierce: 1, sfx: 'hcannon', range: 1100,
+    desc: 'BOOM! Lobs iron cannonballs that blow up whole crowds.' },
+  flame: { name: 'Flame Turret', price: 170, up: [120, 200], kind: 'flame', cd: 0.035, dmg: 9, pierce: 3, speed: 560, life: 0.5, spread: 0.1, knock: 10, sfx: null, range: 290,
+    desc: 'A wall of fire for zombies right below the walls.' },
+});
+// Traps outside the walls. up = the price of level 2. w = how wide (level 1, level 2).
+const TRAPS = Object.assign(Object.create(null), {
+  spike: { name: 'Spike Strip', price: 40, up: 90, w: [110, 130], dps: [40, 80], desc: 'Steel spikes: hurt and slow every zombie that walks over them.' },
+  slime: { name: 'Slime Pit', price: 60, up: 100, w: [120, 150], desc: 'Sticky pink slime: zombies can only wade through, very slowly.' },
+  mines: { name: 'Landmines', price: 50, up: 110, w: [150, 150], dmg: [220, 330], radius: 105, rearm: [0, 12], desc: 'Three mines that BLOW UP when a zombie steps on one. Back every night.' },
+});
+const BARREL_PRICE = Object.assign(Object.create(null), { boom: 25, oil: 25, acid: 30, goo: 30, ice: 35, gas: 30, zap: 40 });
+const GEN_HP = 1500, TOWER_H = 128, TOWER_W = 72, TURRET_PIVOT = 26;
+const AUTO_RANGE = 0.7, AUTO_SLOW = 1.7;   // Auto-Fire on its own: 70% of the range, and slower than a player firing it
+// Every kind of thing, by number, for Wi-Fi (index 0 = empty).
+const FORT_KINDS = ['', ...WALL_ORDER, ...Object.keys(TURRETS), ...Object.keys(TRAPS), ...Object.keys(BARREL_PRICE)];
+const KIND_OK = { wall: k => !!WALLS[k], tower: k => !!TURRETS[k], trap: k => !!TRAPS[k], barrel: k => !!BARREL_PRICE[k] };
+
+// ---- Building the fort from the level --------------------------------------------------------
+function buildFort(L) {
+  const F = L.fort, side = x => (x < F.gen ? -1 : 1), pads = [];
+  for (const [x, start] of F.walls) pads.push({ type: 'wall', x, side: side(x), kind: start || '' });
+  for (const x of F.towers) pads.push({ type: 'tower', x, side: side(x), kind: '' });
+  for (const x of F.traps) pads.push({ type: 'trap', x, side: side(x), kind: '' });
+  for (const x of F.barrels) pads.push({ type: 'barrel', x, side: side(x), kind: '' });
+  for (const p of pads) Object.assign(p, { lv: p.kind ? 1 : 0, start: p.kind, paid: {}, hp: 0, maxHp: 0, broken: false, flash: 0, aim: p.side < 0 ? Math.PI : 0, recoil: 0, cd: 0, manned: null, mines: [], mineT: [], tick: 0 });
+  // The inner walls (closest to the generator) are the fort's edge: the players can't go past them.
+  for (const s of [-1, 1]) {
+    const ws = pads.filter(p => p.type === 'wall' && p.side === s).sort((a, b) => Math.abs(a.x - F.gen) - Math.abs(b.x - F.gen));
+    ws.forEach((p, i) => { p.inner = i === 0; p.ring = i; });
+  }
+  const names = { wall: 'Wall', tower: 'Tower', trap: 'Trap Spot', barrel: 'Barrel Spot' };
+  for (const p of pads) {
+    const same = pads.filter(q => q.type === p.type && q.side === p.side).sort((a, b) => Math.abs(a.x - F.gen) - Math.abs(b.x - F.gen));
+    const n = same.indexOf(p);
+    p.label = `${p.side < 0 ? 'Left' : 'Right'} ${p.type === 'wall' ? (p.inner ? '' : 'Outer ') : ''}${names[p.type]}${p.type !== 'wall' && same.length > 1 ? ' ' + (n + 1) : ''}`;
+  }
+  pads.sort((a, b) => a.x - b.x);   // spot numbers go left to right (the build menu's arrows)
+  const inner = pads.filter(p => p.inner);
+  return { pads, gen: { x: F.gen, hp: GEN_HP, maxHp: GEN_HP, hurt: 0, warnT: 0 }, lo: inner[0].x - 18, hi: inner[inner.length - 1].x + 18 };
+}
+const fortPad = i => (G.fort && Number.isInteger(i) ? G.fort.pads[i] : null);
+const wallStanding = p => p.type === 'wall' && p.kind && !p.broken;
+const padTop = p => (p.type === 'tower' ? GROUND - TOWER_H : wallStanding(p) ? GROUND - WALLS[p.kind].h : GROUND);
+// Where the players can walk: between the inner walls (they can stand on top of them, but not go past).
+function playerBounds() { return G.fort ? [G.fort.lo, G.fort.hi] : [44, G.level.worldW - 44]; }
+// The platforms: standing walls and the watchtowers.
+function fortPlatforms() {
+  if (!G.fort) return [];
+  const out = [];
+  for (const p of G.fort.pads) {
+    if (p.type === 'tower') out.push(p.plat = { kind: 'tower', fort: true, x: p.x - TOWER_W / 2, w: TOWER_W, top: GROUND - TOWER_H });
+    else if (wallStanding(p)) { const T = WALLS[p.kind]; out.push(p.plat = { kind: 'fortwall', fort: true, x: p.x - T.w / 2, w: T.w, top: GROUND - T.h }); }
+    else p.plat = null;
+  }
+  return out;
+}
+// Set up a pad's health, mines and barrel for a new night (walls are repaired and rebuilt every day).
+function readyPad(p) {
+  p.broken = false; p.flash = 0;
+  if (p.type === 'wall') p.hp = p.maxHp = p.kind ? WALLS[p.kind].hp * (1 + 0.25 * (Math.max(1, G.players.length) - 1)) : 0;
+  if (p.type === 'trap' && p.kind === 'mines') { p.mines = [true, true, true]; p.mineT = [0, 0, 0]; }
+}
+function fortBarrels() { return G.fort ? G.fort.pads.filter(p => p.type === 'barrel' && p.kind).map(p => makeBarrel(p.kind, p.x)) : []; }
+function refreshFort(full) {
+  for (const p of G.fort.pads) readyPad(p);
+  if (full) { G.fort.gen.hp = G.fort.gen.maxHp; G.fort.gen.hurt = 0; }
+  G.platforms = fortPlatforms();
+  G.barrels = fortBarrels();
+}
+
+// ---- Saving the fort ----------------------------------------------------------------------------
+// save.fort = the fort you were building, so you can carry on later: which level, which night is next, every pad.
+function saveFort() {
+  if (Net.isGuest || !G.fort) return;
+  save.fort = { lv: G.levelIndex, night: G.waveIndex, pads: G.fort.pads.map(p => [p.kind, p.lv, p.paid]) };
+  writeSave();
+}
+// Put a saved fort back (only if it fits this level: same spots, real kinds).
+function loadFort(L, s) {
+  const F = buildFort(L);
+  if (!s || !Array.isArray(s.pads) || s.pads.length !== F.pads.length) return F;
+  F.pads.forEach((p, i) => {
+    const [kind, lv, paid] = Array.isArray(s.pads[i]) ? s.pads[i] : [];
+    if (kind === '' && !p.start) { p.kind = ''; p.lv = 0; }
+    else if (typeof kind === 'string' && KIND_OK[p.type](kind)) { p.kind = kind; p.lv = clamp(Math.floor(+lv || 1), 1, p.type === 'tower' ? 3 : p.type === 'trap' ? 2 : 1); }
+    p.paid = {};
+    if (paid && typeof paid === 'object') for (const id of ['0', '1', '2', '3']) if (Number.isFinite(paid[id]) && paid[id] > 0) p.paid[id] = Math.floor(paid[id]);
+  });
+  return F;
+}
+const fortSaved = i => save.fort && save.fort.lv === i && Number.isInteger(save.fort.night) && save.fort.night > 0 && save.fort.night < LEVELS[i].waves.length ? save.fort : null;
+
+// ---- What you can build on each spot ---------------------------------------------------------
+// One option = { act: 'build' | 'up' | 'sell', kind, name, price, desc, icon }.
+function buildOptions(p) {
+  const out = [];
+  if (!p) return out;
+  if (p.type === 'wall') {
+    const next = WALL_ORDER[p.kind ? WALL_ORDER.indexOf(p.kind) + 1 : 0];
+    if (next) out.push({ act: 'build', kind: next, name: WALLS[next].name, price: WALLS[next].price, desc: `${WALLS[next].desc} (${WALLS[next].hp} health)`, icon: next });
+  } else if (p.type === 'tower') {
+    if (!p.kind) for (const [k, T] of Object.entries(TURRETS)) out.push({ act: 'build', kind: k, name: T.name, price: T.price, desc: T.desc, icon: k });
+    else if (p.lv < 3) {
+      const T = TURRETS[p.kind], auto = p.lv === 1;
+      out.push({ act: 'up', kind: '', name: auto ? 'Auto-Fire' : 'Power Up', price: T.up[p.lv - 1], icon: auto ? 'auto' : 'power',
+        desc: auto ? 'A sensor box: it fires all by itself when nobody is on it.' : '60% more damage, and it fires faster. The best there is!' });
+    }
+  } else if (p.type === 'trap') {
+    if (!p.kind) for (const [k, T] of Object.entries(TRAPS)) out.push({ act: 'build', kind: k, name: T.name, price: T.price, desc: T.desc, icon: k });
+    else if (p.lv < 2) { const T = TRAPS[p.kind]; out.push({ act: 'up', kind: '', name: `Bigger ${T.name}`, price: T.up, icon: p.kind, desc: p.kind === 'mines' ? 'Bigger booms, and used mines re-arm themselves after 12 seconds.' : 'Wider and stronger.' }); }
+  } else if (p.type === 'barrel') {
+    for (const k of Object.keys(BARREL_PRICE)) if (k !== p.kind) out.push({ act: 'build', kind: k, name: BARRELS[k].name, price: BARREL_PRICE[k], desc: BARREL_DESC[k], icon: 'barrel_' + k });
+  }
+  const paid = Object.values(p.paid).reduce((a, b) => a + b, 0);
+  if (paid > 0) out.push({ act: 'sell', kind: '', name: 'Take it down', price: 0, refund: paid, desc: `Everyone who paid for it gets their coins back (${paid} in all).`, icon: '' });
+  return out;
+}
+const BARREL_DESC = { boom: 'A huge boom (340 damage), and it sets off the barrels next to it.', oil: 'A fireball, then burning oil on the ground.', acid: 'A wide puddle of acid that melts zombies.',
+  goo: 'Pink slime everywhere: zombies get stuck.', ice: 'Freezes every zombie close by.', gas: 'Rockets off and blows up on the first zombie it hits.', zap: 'Lightning jumps from zombie to zombie.' };
+function padSummary(p) {
+  if (!p.kind) return p.type === 'wall' ? 'Empty: build a wall here to stop them further out.' : 'Empty';
+  if (p.type === 'wall') return `${WALLS[p.kind].name}${p.broken ? ' (broken: rebuilt at dawn)' : ''}`;
+  if (p.type === 'tower') return `${TURRETS[p.kind].name}${p.lv >= 2 ? ' · Auto-Fire' : ''}${p.lv >= 3 ? ' · Power Up' : ''}`;
+  if (p.type === 'trap') return `${TRAPS[p.kind].name}${p.lv >= 2 ? ' (level 2)' : ''}`;
+  return BARRELS[p.kind].name;
+}
+
+// Host: a player builds, upgrades or takes something down. Wi-Fi guests ask with {t: 'fort'} (js/netgame.js).
+function fortAct(id, i, act, kind) {
+  const p = fortPad(i), prof = profOf(id), nope = () => { if (!Net.isHost || id === 0) Sound.play('nope'); };
+  if (G.state !== 'day' || !p || !prof) return nope();
+  const opt = buildOptions(p).find(o => o.act === act && o.kind === (typeof kind === 'string' ? kind : ''));
+  if (!opt) return nope();
+  if (act === 'sell') {
+    for (const [pid, n] of Object.entries(p.paid)) { const pr = profOf(+pid); if (pr) pr.coins += n; }
+    p.paid = {}; p.kind = p.start; p.lv = p.kind ? 1 : 0;
+    Sound.play('coin'); dust(p.x, GROUND, 10);
+  } else {
+    if (prof.coins < opt.price) return nope();
+    prof.coins -= opt.price; p.paid[id] = (p.paid[id] || 0) + opt.price;
+    if (act === 'up') p.lv++;
+    else { p.kind = opt.kind; p.lv = 1; }
+    const y = padTop(p);
+    dust(p.x - 20, GROUND, 8); dust(p.x + 20, GROUND, 8); sparks(p.x, y - 10, 10, -Math.PI / 2, 1.2, '#ffd27a', 300); ring(p.x, y - 20, 60, '#FFD23F', 0.4);
+    addText(p.x, y - 40, act === 'up' ? 'UPGRADED!' : 'BUILT!', '#FFD23F', 16);
+    Sound.play('buy'); Sound.play('hammer', p.x);
+  }
+  readyPad(p);
+  G.platforms = fortPlatforms(); G.barrels = fortBarrels();
+  saveFort(); writeSave();
+  renderBuild(); if (Net.isHost) renderShop(true);
+}
+
+// ---- The build menu (HTML, docked at the bottom so you can still see the fort) ------------------------
+let buildPad = -1;
+function openBuild(i) {
+  if (!G.fort || G.state !== 'day') return;
+  buildPad = clamp(i, 0, G.fort.pads.length - 1);
+  G.buildFocus = G.fort.pads[buildPad].x;
+  Sound.play('click'); renderBuild(); showOverlay('build');
+}
+function closeBuild() { buildPad = -1; G.buildFocus = null; if ($('build').classList.contains('show')) hideOverlays(); }
+function stepBuild(d) { if (buildPad >= 0 && G.fort) openBuild((buildPad + d + G.fort.pads.length) % G.fort.pads.length); }
+// The spot nearest to you (or the middle of the screen): where the B key and the BUILD button open the menu.
+function nearestPad() {
+  const me = Net.isGuest ? G.players.find(q => q.id === Net.id) : G.players[0], x = me ? me.x + me.facing * 200 : G.camX + W / 2;
+  let best = 0, bd = Infinity;
+  G.fort.pads.forEach((p, i) => { const d = Math.abs(p.x - x); if (d < bd) { bd = d; best = i; } });
+  return best;
+}
+function myBuilders() {   // who this screen builds for: the local players, or you in a Wi-Fi game
+  if (Net.isGuest) { const me = G.players.find(q => q.id === Net.id); return me ? [{ id: me.id, tag: me.look.tag, coins: Math.floor(+me.prof.coins) || 0 }] : []; }
+  if (Net.isHost) { const me = playerOf(0); return [{ id: 0, tag: 'P1', coins: me ? me.prof.coins : save.players[0].coins }]; }
+  return profs().map((prof, i) => ({ id: i, tag: LOOKS[i].tag, coins: prof.coins }));
+}
+function renderBuild(quiet = false) {
+  if (buildPad < 0 || !G.fort) return;
+  const p = G.fort.pads[buildPad], opts = buildOptions(p), me = myBuilders(), many = me.length > 1;
+  const key = JSON.stringify([buildPad, p.kind, p.lv, p.broken, opts.map(o => o.act + o.kind + o.price), me]);
+  if (quiet && key === renderBuild.key) return;
+  renderBuild.key = key;
+  $('bTitle').textContent = `${p.label}  (${buildPad + 1} of ${G.fort.pads.length})`;
+  $('bNow').innerHTML = (p.kind && FORT_ICON_URL[p.type === 'barrel' ? 'barrel_' + p.kind : p.kind] ? `<img src="${FORT_ICON_URL[p.type === 'barrel' ? 'barrel_' + p.kind : p.kind]}" alt="">` : '') + `<span>${padSummary(p)}</span>`;
+  $('bWallets').innerHTML = me.map(m => `<div class="wallet">${many ? `<span class="ptag p${m.id + 1}">${m.tag}</span>` : ''}<i class="coin"></i>${m.coins}</div>`).join('');
+  const grid = $('bGrid'); grid.innerHTML = '';
+  if (!opts.length) grid.innerHTML = '<p class="sub">This spot is as strong as it gets!</p>';
+  opts.forEach((o, n) => {
+    const el = document.createElement('div'); el.className = 'card' + (o.act === 'sell' ? ' sellcard' : '');
+    const img = o.icon && FORT_ICON_URL[o.icon] ? `<img src="${FORT_ICON_URL[o.icon]}" alt="">` : '';
+    el.innerHTML = `${img}<div class="cname">${!IS_TOUCH && n < 9 ? `<span class="kc">${n + 1}</span> ` : ''}${o.name}${o.price ? `<span class="price"><i class="coin"></i>${o.price}</span>` : ''}</div><div class="cdesc">${o.desc}</div>`;
+    const row = document.createElement('div'); row.className = 'buyrow';
+    for (const m of me) {
+      const tag = many ? m.tag + ' ' : '', short = m.coins < o.price;
+      const label = o.act === 'sell' ? `${tag}TAKE DOWN` : short ? `${tag}NEED ${o.price - m.coins} MORE` : `${tag}${o.act === 'up' ? 'UPGRADE' : 'BUILD'}`;
+      const b = button(label, o.act === 'sell' ? 'small sell' : 'small gold', () => buildAct(m.id, o), o.act !== 'sell' && short);
+      if (many) b.classList.add('p' + (m.id + 1));
+      row.appendChild(b);
+      if (o.act === 'sell') break;   // one button is enough: the coins go back to whoever paid
+    }
+    el.appendChild(row); grid.appendChild(el);
+  });
+  $('bNote').textContent = Net.isGuest ? 'You build with your own coins. Everyone shares the fort!' : many ? 'Each player builds with their own coins.' : '';
+}
+function buildAct(id, o) {
+  if (Net.isGuest) { Net.send({ t: 'fort', i: buildPad, a: o.act, k: o.kind }, 'host', true); Sound.play('click'); return; }
+  fortAct(id, buildPad, o.act, o.kind);
+}
+// Keys while the build menu is open: arrows = other spots, 1-9 = build that option (player 1), B or Esc = close.
+function buildKey(k) {
+  if (k === 'b' || k === 'escape') { closeBuild(); return true; }
+  if (k === 'arrowleft' || k === 'a') { stepBuild(-1); return true; }
+  if (k === 'arrowright' || k === 'd') { stepBuild(1); return true; }
+  if (/^[1-9]$/.test(k)) { const o = buildOptions(G.fort.pads[buildPad])[+k - 1], m = myBuilders()[0]; if (o && m) buildAct(m.id, o); return true; }
+  return false;
+}
+// Where each spot's build sign floats during the day, and which sign (if any) is at a point in the world.
+function signPos(p) {
+  if (p.type === 'tower') return [p.x, GROUND - TOWER_H - (p.kind ? 78 : 30)];
+  if (p.type === 'wall') return [p.x, padTop(p) - 22];
+  if (p.type === 'barrel') return [p.x, GROUND - (p.kind ? 70 : 26)];
+  return [p.x, GROUND - 34];
+}
+function signAt(wx, wy) {
+  if (!G.fort || G.state !== 'day') return -1;
+  let best = -1, bd = Infinity;
+  G.fort.pads.forEach((p, i) => {
+    const [sx, sy] = signPos(p), d = Math.hypot(wx - sx, wy - (sy - 30));
+    if (Math.abs(wx - sx) < 44 && wy > sy - 76 && wy < sy + 14 && d < bd) { bd = d; best = i; }
+  });
+  return best;
+}
+
+// ---- Zombies and the fort -------------------------------------------------------------------------
+// Zombies go for the generator, unless a player is close by.
+function fortTarget(z) {
+  if (!G.fort) return nearestPlayer(z.x, z.y);
+  const p = nearestPlayer(z.x, z.y);
+  if (p && Math.abs(p.x - z.x) < 260) return p;
+  if (G.fort.gen.hp <= 0) return p;
+  return G.fort.genT || (G.fort.genT = { x: G.fort.gen.x, y: GROUND, w: 120, h: 84, gen: true });
+}
+// The standing wall that is stopping this zombie (it's outside the wall and below its top), or null.
+function wallFacing(z) {
+  if (!G.fort || z.T.fly) return null;
+  let best = null, bd = Infinity;
+  for (const p of G.fort.pads) {
+    if (!wallStanding(p) || Math.sign(z.x - p.x) !== p.side || z.y < GROUND - WALLS[p.kind].h + 4) continue;
+    const d = Math.abs(z.x - p.x);
+    if (d < bd) { bd = d; best = p; }
+  }
+  return best;
+}
+// How far a zombie's middle stays from a wall's outside face.
+const wallGap = (z, p) => (p.x + p.side * WALLS[p.kind].w / 2) + p.side * z.w * 0.38;
+// Before it moves: is it right up against a wall or the generator? Then it stops and smashes it. true = stopped.
+function fortContact(z, target, dt) {
+  if (!G.fort) return false;
+  const w = wallFacing(z);
+  if (w && (z.x - wallGap(z, w)) * w.side < 4) {
+    if (z.T.bomb && !(z.fuse > 0)) { z.fuse = BOMB.fuse; z.pose = 1; Sound.play('fuse', z.x); }   // Bomb Carriers blow a hole in it
+    if (z.atkCd <= 0 && !(z.fuse > 0)) {
+      z.atkCd = z.atkRate; z.atkAnim = 0.35; Sound.zombie(z, 'attack');
+      hitWall(w, z.dmg * (z.T.wallDmg || (z.T.boss ? 3 : z.mass >= 3 ? 2 : 1)), z);
+    }
+    z.facing = -w.side; z.chargeT = 0; z.windT = 0;
+    return true;
+  }
+  if (target && target.gen && Math.abs(z.x - target.x) < z.w / 2 + 52 && z.y > GROUND - 40) {
+    if (z.T.bomb && !(z.fuse > 0)) { z.fuse = BOMB.fuse; z.pose = 1; Sound.play('fuse', z.x); }
+    if (z.atkCd <= 0 && !(z.fuse > 0)) { z.atkCd = z.atkRate; z.atkAnim = 0.35; Sound.zombie(z, 'attack'); hitGen(z.dmg * (z.T.boss ? 2 : 1)); }
+    z.facing = target.x >= z.x ? 1 : -1;
+    return true;
+  }
+  return false;
+}
+// After it moves: it can't walk (or get pushed) through a standing wall.
+function fortClamp(z) {
+  const w = wallFacing(z);
+  if (w && (z.x - wallGap(z, w)) * w.side < 0) z.x = wallGap(z, w);
+}
+// A wall between a zombie and a player stops bites (unless the player is up on top of it).
+function wallBetween(z, p) {
+  if (!G.fort || z.T.fly) return false;
+  for (const w of G.fort.pads) {
+    if (!wallStanding(w)) continue;
+    const top = GROUND - WALLS[w.kind].h;
+    if (Math.sign(z.x - w.x) === w.side && Math.sign(p.x - w.x) !== w.side && z.y > top + 4 && p.y > top + 4) return true;
+  }
+  return false;
+}
+function hitWall(w, dmg, z) {
+  if (!wallStanding(w)) return;
+  w.hp -= dmg; w.flash = 0.12;
+  const fx = w.x + w.side * WALLS[w.kind].w / 2, fy = GROUND - rand(20, WALLS[w.kind].h - 10);
+  sparks(fx, fy, 4, w.side < 0 ? Math.PI : 0, 1, w.kind === 'wood' ? '#c8a060' : '#d8d8d8', 220);
+  if (w.kind === 'wood') for (let i = 0; i < 2; i++) addPart({ type: 'shell', x: fx, y: fy, vx: w.side * rand(40, 140), vy: rand(-260, -120), g: 1500, life: 1, size: 3, col: '#8a6236', rot: rand(6), vr: rand(-12, 12), bounce: 0.3 });
+  if (Math.random() < 0.5) Sound.play(w.kind === 'wood' ? 'thud' : 'clang', fx);
+  if (z && z.T.boss) G.shake = Math.max(G.shake, 6);
+  if (w.hp <= 0) breakWall(w);
+}
+function breakWall(w) {
+  const T = WALLS[w.kind];
+  w.hp = 0; w.broken = true;
+  for (let i = 0; i < 18; i++) addPart({ type: 'shell', x: w.x + rand(-T.w / 2, T.w / 2), y: GROUND - rand(10, T.h), vx: rand(-260, 260), vy: rand(-520, -160), g: 1500, life: 1.4, size: rand(3, 6), col: w.kind === 'wood' ? '#8a6236' : w.kind === 'stone' ? '#8a8a92' : '#6a7280', rot: rand(6), vr: rand(-14, 14), bounce: 0.3 });
+  dust(w.x, GROUND, 16); smoke(w.x, GROUND - T.h / 2, 10, 16, '#7a7068');
+  G.shake = Math.max(G.shake, 12);
+  Sound.play('crack', w.x); Sound.play('boom', w.x);
+  banner(`${w.label.toUpperCase()} IS DOWN!`, w.inner ? 'They are getting in: protect the generator!' : 'Fall back to the next wall!', 2.2, '#ff7a59');
+  G.platforms = fortPlatforms();
+}
+function hitGen(dmg) {
+  const g = G.fort.gen;
+  if (g.hp <= 0) return;
+  g.hp -= dmg; g.hurt = 1;
+  sparks(g.x + rand(-40, 40), GROUND - rand(20, 70), 5, -Math.PI / 2, 1.4, '#9fe8ff', 260);
+  if (Math.random() < 0.4) Sound.play('clang', g.x);
+  if (g.warnT <= 0) { toast('The generator is under attack!'); g.warnT = 6; }
+  if (g.hp <= 0) genDown();
+}
+// The generator is wrecked: the lights go out and the fort falls.
+function genDown() {
+  const g = G.fort.gen;
+  g.hp = 0;
+  flashAt(g.x, GROUND - 50, 260); fireBurst(g.x, GROUND - 50, 40, 1.6); smoke(g.x, GROUND - 60, 20, 22, '#3e3846');
+  G.shake = 24; Sound.play('bigboom', g.x); hitStop(0.15);
+  banner('THE GENERATOR IS DOWN!', 'The fort has fallen...', 2.6, '#ff5a5a');
+  setState('dying'); G.dyingT = 0;
+}
+// A Bomb Carrier's blast (or a boss) also smashes walls close by.
+function fortBlast(x, y, r, dmg) {
+  if (!G.fort) return;
+  for (const w of G.fort.pads) if (wallStanding(w) && Math.abs(w.x - x) < r + WALLS[w.kind].w / 2) hitWall(w, dmg, null);
+  if (Math.abs(G.fort.gen.x - x) < r + 50 && y > GROUND - 140) hitGen(dmg * 0.5);
+}
+
+// Diggers tunnel under the walls and traps (G.diggers, out of reach), then pop up inside the fort.
+function updateDiggers(dt) {
+  if (!G.fort) return;
+  for (let i = G.diggers.length - 1; i >= 0; i--) {
+    const z = G.diggers[i], dir = Math.sign(G.fort.gen.x - z.x) || 1;
+    z.x += dir * z.speed * 0.9 * dt; z.walkT += dt * 6;
+    if (Math.random() < dt * 10) addPart({ type: 'shell', x: z.x + rand(-14, 14), y: GROUND - 2, vx: rand(-60, 60), vy: rand(-200, -80), g: 1400, life: 0.6, size: rand(2, 4), col: '#6a5034', rot: 0, vr: 3, bounce: 0.2 });
+    const inside = z.x > G.fort.lo + 70 && z.x < G.fort.hi - 70;
+    if (inside || Math.abs(z.x - G.fort.gen.x) < 160) {
+      G.diggers.splice(i, 1);
+      Object.assign(z, { y: GROUND, prevY: GROUND, vy: -460, onGround: false, kbx: 0 });
+      G.zombies.push(z);
+      dust(z.x, GROUND, 14); smoke(z.x, GROUND - 10, 6, 10, '#7a6048'); ring(z.x, GROUND - 10, 50, '#c8a070', 0.35);
+      addText(z.x, GROUND - 90, 'DIGGER!', '#ffb02e', 14);
+      Sound.play('thud', z.x); Sound.zombie(z, 'screech');
+    }
+  }
+}
+
+// ---- Fixed weapons and traps (every frame of a night, on the host) -----------------------------------
+function turretStats(kind, lv) {
+  const T = TURRETS[kind];
+  return lv >= 3 ? Object.assign({}, T, { dmg: T.dmg * 1.6, blast: T.blast && T.blast * 1.6, cd: T.cd / 1.3 }) : T;
+}
+function updateFort(dt) {
+  const F = G.fort;
+  if (!F) return;
+  F.gen.hurt = Math.max(0, F.gen.hurt - dt * 3); F.gen.warnT -= dt;
+  for (const p of G.players) p.manning = null;
+  F.pads.forEach((pad, i) => {
+    pad.flash = Math.max(0, pad.flash - dt); pad.recoil = Math.max(0, pad.recoil - dt * 6); pad.cd -= dt;
+    if (pad.type === 'tower' && pad.kind) updateTurret(pad, i, dt);
+    else if (pad.type === 'trap' && pad.kind) updateTrap(pad, dt);
+  });
+}
+function updateTurret(pad, i, dt) {
+  const T = turretStats(pad.kind, pad.lv), px = pad.x, py = GROUND - TOWER_H - TURRET_PIVOT;
+  // Someone standing on the tower fires it (their own gun rests).
+  const man = G.players.find(p => !p.dead && p.onPlat === pad.plat && Math.abs(p.x - pad.x) < 34 && !p.manning) || null;
+  pad.manned = man;
+  if (man) man.manning = pad;
+  let want = null, target = null;
+  if (man && man.aimMode === 'mouse') {
+    const mx = man.remote ? man.remote.mx : mouse.sx + G.camX, my = man.remote ? man.remote.my : mouse.sy;
+    want = Math.atan2(my - py, mx - px);
+  } else {
+    let bd = Infinity;
+    for (const z of G.zombies) {
+      if (z.dead) continue;
+      const dx = z.x - px, dy = (z.y - z.h * 0.5) - py, d = Math.hypot(dx, dy);
+      if (d > (man ? T.range : T.range * AUTO_RANGE) || d < 30) continue;   // on its own it only sees closer zombies
+      if (man && dx * man.facing < -20 && G.zombies.length > 1) continue;   // a player at the gun aims the way they face
+      if (d < bd) { bd = d; target = z; }
+    }
+    if (target) {
+      const lob = T.lob ? lobAim({ x: px, y: py }, target, T) : null;
+      want = lob !== null ? lob : Math.atan2((target.y - target.h * 0.5) - py, target.x - px);
+    } else if (man) want = man.facing > 0 ? 0 : Math.PI;
+  }
+  if (want !== null) pad.aim = angLerp(pad.aim, want, Math.min(1, dt * (man ? 18 : 9)));
+  if (man) { man.facing = Math.cos(pad.aim) >= 0 ? 1 : -1; man.aim = pad.aim; }
+  const firing = man ? man.firing : pad.lv >= 2 && !!target && G.state === 'playing';
+  if (pad.kind === 'flame') Sound.hold('tflame' + i, 'flame', firing, px);
+  if (!firing || pad.cd > 0) return;
+  pad.cd = T.cd * (man ? 1 : AUTO_SLOW);
+  fireTurret(pad, T, px, py);
+}
+function fireTurret(pad, T, px, py) {
+  const a = pad.aim, L = pad.kind === 'cannon' ? 40 : 36, mx = px + Math.cos(a) * L, my = py + Math.sin(a) * L;
+  const aa = a + rand(-T.spread, T.spread), sp = T.speed * (T.kind === 'flame' ? rand(0.85, 1.1) : 1), life = T.life * (T.kind === 'flame' ? rand(0.8, 1.15) : 1);
+  G.bullets.push({ x: mx, y: my, vx: Math.cos(aa) * sp, vy: Math.sin(aa) * sp, life, max: life, dist: 0, hide: 0, dmg: T.dmg, pierce: T.pierce, hit: new Set(), kind: T.kind, knock: T.knock, wp: T, owner: null });
+  pad.recoil = 1;
+  if (T.kind === 'flame') return;
+  sparks(mx, my, T.kind === 'ball' ? 10 : 3, a, 0.4, '#ffd27a', 300);
+  if (T.kind === 'ball') { smoke(mx, my, 6, 12, '#8a8090'); flashAt(mx, my, 50); G.shake = Math.max(G.shake, 6); }
+  else addPart({ type: 'shell', x: px, y: py, vx: -Math.cos(a) * rand(60, 140), vy: rand(-260, -140), g: 1500, life: 1, size: 3, col: '#d9a83a', rot: rand(6), vr: rand(-20, 20), bounce: 0.35 });
+  Sound.play(T.sfx, px);
+}
+function updateTrap(pad, dt) {
+  const T = TRAPS[pad.kind], w = T.w[pad.lv - 1], x0 = pad.x - w / 2, x1 = pad.x + w / 2;
+  const on = z => !z.dead && z.onGround && z.y > GROUND - 4 && z.x > x0 - z.w / 2 && z.x < x1 + z.w / 2;
+  if (pad.kind === 'spike') {
+    pad.tick -= dt;
+    const hit = pad.tick <= 0;
+    if (hit) pad.tick = 0.25;
+    for (const z of G.zombies) if (on(z)) { z.spiked = 0.15; if (hit) { hurtZombie(z, T.dps[pad.lv - 1] * 0.25, 0, 0, true, true); if (Math.random() < 0.3) goo(z.x, GROUND - 6, 2, 0); } }
+  } else if (pad.kind === 'slime') {
+    for (const z of G.zombies) if (on(z)) z.sticky = Math.max(z.sticky || 0, 0.3);
+  } else if (pad.kind === 'mines') {
+    for (let k = 0; k < 3; k++) {   // three mines, 50 apart (the picture in js/fortart.js)
+      const mx = pad.x + (k - 1) * 50;
+      if (!pad.mines[k]) { if (T.rearm[pad.lv - 1] && (pad.mineT[k] += dt) > T.rearm[pad.lv - 1]) { pad.mines[k] = true; pad.mineT[k] = 0; } continue; }
+      if (pad.mineT[k] > 0) { if ((pad.mineT[k] -= dt) <= 0) { pad.mines[k] = false; pad.mineT[k] = 0; explode(mx, GROUND - 6, { radius: T.radius, blast: T.dmg[pad.lv - 1], knock: 520 }); } continue; }
+      if (G.zombies.some(z => on(z) && Math.abs(z.x - mx) < z.w / 2 + 6)) { pad.mineT[k] = 0.12; Sound.play('beep', mx); }
+    }
+  }
+}
+
+// ---- Drawing the fort ----------------------------------------------------------------------------
+// Behind the zombies and players: the keep, the generator, the towers, the traps and the walls.
+function drawFortBack(c) {
+  const F = G.fort;
+  if (!F) return;
+  const n = G.night || 0;
+  drawKeep(c, F.gen.x, n);
+  drawGenerator(c, F.gen.x, clamp(F.gen.hp / F.gen.maxHp, 0, 1), G.t, n, F.gen.hurt);
+  for (const p of F.pads) {
+    if (p.x < G.camX - 200 || p.x > G.camX + W + 200) continue;
+    if (p.type === 'tower') drawTower(c, p.x, GROUND - TOWER_H, TOWER_W);
+    else if (p.type === 'trap') { if (p.kind) drawTrap(c, p.x, p.kind, p.lv, p.mines, G.t); }
+    else if (p.type === 'barrel') { if (!p.kind || G.state === 'day') drawBarrelPad(c, p.x); }
+  }
+  for (const p of F.pads) {
+    if (p.type !== 'wall' || p.x < G.camX - 200 || p.x > G.camX + W + 200) continue;
+    if (!p.kind) drawWallPad(c, p.x, 40);
+    else if (p.broken) drawRubble(c, p.x, p.kind, WALLS[p.kind].w);
+    else { const T = WALLS[p.kind]; drawWall(c, p.x, p.kind, T.w, T.h, clamp(p.hp / p.maxHp, 0, 1), p.side, G.t, p.flash / 0.12); }
+  }
+}
+// In front of the players: the fixed weapons, the walls' health bars, the diggers' dirt, and the build signs.
+function drawFortFront(c) {
+  const F = G.fort;
+  if (!F) return;
+  for (const z of G.diggers) drawDirtMound(c, z.x, G.t + z.phase);
+  F.pads.forEach((p, i) => {
+    if (p.x < G.camX - 200 || p.x > G.camX + W + 200) return;
+    if (p.type === 'tower' && p.kind) drawTurret(c, p.x, GROUND - TOWER_H, p.kind, p.lv, p.aim, p.recoil, !!p.manned, G.t);
+    if (wallStanding(p) && p.hp < p.maxHp && G.state !== 'day') {
+      const T = WALLS[p.kind], k = clamp(p.hp / p.maxHp, 0, 1), bw = 54, bx = p.x - bw / 2, by = GROUND - T.h - 16;
+      fillRR(c, bx - 1, by - 1, bw + 2, 7, 3, 'rgba(0,0,0,.6)');
+      fillRR(c, bx, by, bw * k, 5, 2.5, k > 0.5 ? '#7CFC4A' : k > 0.25 ? '#f2c94c' : '#ff5a5a');
+    }
+  });
+  if (G.state === 'day') {
+    const me = myBuilders(), coins = me.length ? Math.max(...me.map(m => m.coins)) : 0;
+    F.pads.forEach((p, i) => {
+      const [sx, sy] = signPos(p), opts = buildOptions(p).filter(o => o.act !== 'sell');
+      if (sx < G.camX - 60 || sx > G.camX + W + 60) return;
+      const price = opts.length ? Math.min(...opts.map(o => o.price)) : 0;
+      drawBuildSign(c, sx, sy, !opts.length ? 'MAX' : p.kind ? (p.type === 'barrel' ? 'SWAP' : 'UPGRADE') : 'BUILD', price, opts.length > 0 && coins >= price, i === buildPad || i === G.hoverPad, G.t + i);
+    });
+  }
+}
+// Lights that shine through the night: the generator's lamps.
+function drawFortLights(c) {
+  const F = G.fort, n = G.night || 0;
+  if (!F || n < 0.05 || F.gen.hp <= 0) return;
+  const flick = F.gen.hp < F.gen.maxHp * 0.25 && Math.sin(G.t * 37) > 0.6 ? 0.3 : 1;
+  c.save(); c.globalCompositeOperation = 'lighter';
+  glow(c, F.gen.x, GROUND - 40, 220, '255,230,170', 0.16 * n * flick);
+  for (const s of [-1, 1]) glow(c, F.gen.x + s * 26, GROUND - 160, 60, '255,245,210', 0.35 * n * flick);
+  c.restore();
+}
+// The dark of night (screen space), drawn over the world but under the explosions, bullets and lights.
+function drawNight(c) {
+  const n = G.night || 0, k = (G.level && G.level.dark) || 0.5;
+  if (n <= 0.01) return;
+  c.save(); c.setTransform(RES, 0, 0, RES, 0, 0);
+  c.fillStyle = `rgba(6,10,34,${n * k})`; c.fillRect(0, 0, W, H);
+  c.restore();
+}
+
+// ---- Wi-Fi: the fort in the snapshot ----------------------------------------------------------------
+function fortSnap() {
+  const F = G.fort;
+  if (!F) return null;
+  const r2 = v => Math.round(v * 100) / 100;
+  return {
+    p: F.pads.map(p => [FORT_KINDS.indexOf(p.kind), p.lv, r2(p.maxHp ? clamp(p.hp / p.maxHp, 0, 1) : 1), (p.broken ? 1 : 0) | (p.manned ? 2 : 0), r2(p.aim), r2(p.recoil), r2(p.flash),
+      p.mines.reduce((m, on, k) => m | (on ? 1 << k : 0), 0), Object.values(p.paid).reduce((a, b) => a + b, 0)]),
+    g: [r2(clamp(F.gen.hp / F.gen.maxHp, 0, 1)), r2(F.gen.hurt)], d: G.diggers.map(z => Math.round(z.x)), n: r2(G.night || 0),
+  };
+}
+function applyFortSnap(s) {
+  if (!G.level || !G.level.fort || !s || typeof s !== 'object' || !Array.isArray(s.p)) { G.fort = null; return; }
+  if (!G.fort || G.fort.level !== G.level) { G.fort = buildFort(G.level); G.fort.level = G.level; }
+  const F = G.fort;
+  F.pads.forEach((p, i) => {
+    const a = Array.isArray(s.p[i]) ? s.p[i] : [];
+    const kind = FORT_KINDS[a[0]];
+    p.kind = typeof kind === 'string' && (kind === '' || KIND_OK[p.type](kind)) ? kind : '';
+    p.lv = clamp(Math.floor(+a[1]) || 0, 0, 3); p.maxHp = 1; p.hp = clamp(+a[2] || 0, 0, 1);
+    p.broken = !!(a[3] & 1); p.manned = a[3] & 2 ? true : null; p.aim = +a[4] || 0; p.recoil = +a[5] || 0; p.flash = +a[6] || 0;
+    p.mines = [0, 1, 2].map(k => !!(a[7] & (1 << k)));
+    p.paid = (+a[8] || 0) > 0 ? { x: +a[8] } : {};   // only the total matters to a guest (the "take down" option)
+  });
+  if (Array.isArray(s.g)) { F.gen.maxHp = 1; F.gen.hp = clamp(+s.g[0] || 0, 0, 1); F.gen.hurt = +s.g[1] || 0; }
+  G.diggers = (Array.isArray(s.d) ? s.d.slice(0, 60) : []).filter(Number.isFinite).map((x, i) => ({ x, phase: i * 1.7 }));
+  G.night = clamp(+s.n || 0, 0, 1);
+  G.platforms = fortPlatforms();
+}
