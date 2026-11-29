@@ -138,6 +138,16 @@ function gearBody(c, z, tw, fl) {
     c.fillStyle = 'rgba(255,255,255,0.12)'; for (let y = -21; y < -2; y += 6) c.fillRect(-tw, y, tw * 2, 1);
     c.fillStyle = '#3a2618'; c.fillRect(-tw * 0.62, -26, 2.6, 22); c.fillRect(tw * 0.42, -26, 2.6, 22);
     c.fillRect(-tw, -6, tw * 2, 3); c.fillStyle = '#c8a050'; c.fillRect(tw * 0.1, -6, 3, 3);
+  } else if (z.type === 'para') {   // a camouflage jacket, webbing straps, a belt with pouches and a canteen
+    paraCamo(c, tw);
+    c.fillStyle = '#2e3422'; c.save(); c.beginPath(); c.rect(-tw, -26, tw * 2, 27); c.clip();
+    c.beginPath(); c.moveTo(-tw * 0.75, -26); c.lineTo(tw * 0.55, -6); c.lineTo(tw * 0.85, -6); c.lineTo(-tw * 0.4, -26); c.fill();   // harness straps
+    c.beginPath(); c.moveTo(tw * 0.5, -26); c.lineTo(-tw * 0.6, -6); c.lineTo(-tw * 0.3, -6); c.lineTo(tw * 0.85, -26); c.fill();
+    c.restore();
+    c.fillStyle = '#2a2e20'; c.fillRect(-tw, -7, tw * 2, 3.4);
+    fillRR(c, tw * 0.15, -10, 6, 6, 1.2, '#3e4a2a'); fillRR(c, -tw * 0.75, -10, 6, 6, 1.2, '#3e4a2a');   // pouches
+    c.fillStyle = '#b8a060'; c.fillRect(tw * 0.3, -6.6, 2, 2.4);   // buckle
+    fillRR(c, -tw - 4, -11, 6, 9, 2.5, '#4a5236'); c.fillStyle = '#2a2e20'; c.fillRect(-tw - 2.5, -13, 3, 2.5);   // canteen
   } else if (z.type === 'mummy' || z.type === 'mummyking') {   // old bandages wound round and round (js/specials.js, mummyWraps)
     mummyWraps(c, z, tw);
   } else if (z.type === 'mannequin') {   // a joint at the waist, and a price tag on a string
@@ -176,6 +186,16 @@ function gearHead(c, z, fl) {
     c.fillStyle = W1 || '#b8661a'; c.fillRect(-9.2, -10, 19.5, 4);
     if (!fl) { c.fillStyle = 'rgba(0,0,0,0.18)'; for (let x = -7; x < 9; x += 3) c.fillRect(x, -15, 1, 5); }
     circle(c, -1, -17, 3.2, W1 || '#f4e6cc');
+  } else if (z.type === 'para') {   // a round olive army helmet with a chin strap, and goggles pushed up on it
+    if (!fl) { c.strokeStyle = '#2a2e20'; c.lineWidth = 1.4; c.beginPath(); c.moveTo(-6.5, -5); c.quadraticCurveTo(-3, 9, 6, 7.5); c.stroke(); }   // chin strap
+    c.fillStyle = W1 || '#4e5a34'; c.beginPath(); c.ellipse(0.5, -6, 11, 9, 0, Math.PI, 0); c.fill();
+    fillRR(c, -11, -7.5, 23, 3.4, 1.6, W1 || '#3e482a');   // the rim
+    if (!fl) {
+      c.fillStyle = 'rgba(0,0,0,0.18)'; c.beginPath(); c.ellipse(-3, -9, 5, 3.5, 0.3, 0, Math.PI * 2); c.fill();   // a dent
+      c.fillStyle = 'rgba(255,255,255,0.16)'; c.beginPath(); c.ellipse(3, -12, 5, 2, -0.2, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#2a2a2a'; c.fillRect(-10, -12, 22, 2.2);   // goggle strap
+      for (const gx of [4, 9]) { circle(c, gx, -12.5, 3, '#2a2a2a'); circle(c, gx, -12.5, 1.9, '#8ac8e8'); circle(c, gx - 0.7, -13.2, 0.7, '#e8f6ff'); }
+    }
   } else if (z.type === 'mummy' || z.type === 'mummyking') {   // a wrapped-up head, eyes glowing through a gap (and the King's crown)
     mummyHead(c, z, fl);
   } else if (z.type === 'mannequin' && z.pose !== 3 && !fl) {   // moving: cracks in its plastic face
@@ -201,6 +221,7 @@ function gearArm(z, atk) {
   if (z.type === 'lumberjack') return lumberSwing(z) >= 0 ? lerp(-1.15, -2.6, Math.min(1, lumberSwing(z) / 0.4)) + Math.max(0, lumberSwing(z) - 0.4) / 0.6 * 3.2 : -1.15 + Math.sin(z.walkT) * 0.05;   // axe up, then CHOP
   if (z.type === 'breaker') return 0.35 - atk * 2.2;   // the wrecking ball hangs low, then swings up and over
   if (z.type === 'mannequin' && z.pose === 3) return -1.3;   // posing like a model in a shop window
+  if (z.type === 'para' && z.pose === 3) return -2.05 + Math.sin(G.t * 1.6 + z.phase) * 0.06;   // holding on to the parachute lines
   if (z.type === 'mummy') return -0.24 + Math.sin(z.walkT * 0.5) * 0.04 - atk * 1.0;   // stiff and straight out in front, then a clubbing swipe
   if (z.type === 'mummyking') return z.pose === 1 ? -2.5 + Math.sin(G.t * 3) * 0.06 : 0.45 + Math.sin(z.walkT) * 0.05 - atk * 1.6;   // the staff held high while he raises mummies
   return walk;
@@ -418,5 +439,49 @@ function mummyStaff(c, x, y, z, fl) {
   }
   circle(c, 0, -43, 4.6, fl ? '#ffffff' : raising ? '#8affc8' : '#2ad890');
   if (!fl) circle(c, -1.4, -44.6, 1.4, '#eafff6');
+  c.restore();
+}
+
+// ---- The Paratrooper (Military Base) ------------------------------------------------------------
+// Camouflage blotches on the jacket (body frame: x forwards, y up from the hips, tw = half the body's width).
+function paraCamo(c, tw) {
+  c.save(); c.beginPath(); c.rect(-tw, -26, tw * 2, 27); c.clip();
+  for (const [bx, by, rx, ry, col] of [[-0.6, -21, 4, 2.6, '#3a4626'], [0.3, -16, 4.5, 2.4, '#7a7a52'], [-0.2, -9, 3.6, 2.2, '#2e3622'], [0.75, -23, 3, 2, '#2e3622'],
+    [-0.8, -12, 3, 2.4, '#7a7a52'], [0.55, -3, 4, 2, '#3a4626'], [-0.45, -2, 3, 1.8, '#7a7a52']]) {
+    c.fillStyle = col; c.beginPath(); c.ellipse(bx * tw, by, rx, ry, bx * 1.3, 0, Math.PI * 2); c.fill();
+  }
+  c.restore();
+}
+// The parachute, drawn before the zombie in its own frame (feet at (0, 0), facing right): a torn old canopy with
+// olive and khaki panels, swaying gently, and lines down to the raised hand and the harness.
+function drawParachute(c, z, fl) {
+  const sway = Math.sin(G.t * 1.6 + z.phase) * 0.07, hand = [-8, -66], back = [-2, -49];
+  c.save(); c.translate(hand[0], hand[1]); c.rotate(sway); c.translate(-hand[0], -hand[1]);
+  const cx = -4, top = -152, rim = -116, hw = 62, n = 6;
+  const rimPt = i => { const u = i / n, a = Math.PI + u * Math.PI; return [cx + Math.cos(a) * hw, rim + Math.sin(a) * 6]; };
+  c.strokeStyle = fl ? '#ffffff' : 'rgba(40,40,30,0.75)'; c.lineWidth = 0.9; c.beginPath();   // the lines
+  for (let i = 0; i <= n; i++) { const [px, py] = rimPt(i), to = i < n / 2 ? back : hand; c.moveTo(px, py); c.lineTo(to[0], to[1]); }
+  c.stroke();
+  for (let i = 0; i < n; i++) {   // the panels: a dome cut into slices, each with a scalloped bottom edge
+    const a0 = Math.PI + (i / n) * Math.PI, a1 = Math.PI + ((i + 1) / n) * Math.PI;
+    const [x0, y0] = rimPt(i), [x1, y1] = rimPt(i + 1);
+    c.fillStyle = fl ? '#ffffff' : i % 2 ? '#a89a6a' : '#66764a';
+    c.beginPath(); c.moveTo(cx, top + 4);
+    c.quadraticCurveTo(cx + Math.cos(a0) * hw * 1.02, top + 2 + (rim - top) * 0.12 - Math.sin(a0) * 2, x0, y0);
+    c.quadraticCurveTo((x0 + x1) / 2, (y0 + y1) / 2 + 7, x1, y1);
+    c.quadraticCurveTo(cx + Math.cos(a1) * hw * 1.02, top + 2 + (rim - top) * 0.12 - Math.sin(a1) * 2, cx, top + 4);
+    c.fill();
+  }
+  if (!fl) {
+    c.strokeStyle = 'rgba(30,34,20,0.45)'; c.lineWidth = 1; c.beginPath();   // seams
+    for (let i = 1; i < n; i++) { const a = Math.PI + (i / n) * Math.PI, [px, py] = rimPt(i); c.moveTo(cx, top + 4); c.quadraticCurveTo(cx + Math.cos(a) * hw * 1.02, top + 2 + (rim - top) * 0.12, px, py); }
+    c.stroke();
+    c.fillStyle = 'rgba(255,255,255,0.14)'; c.beginPath(); c.ellipse(cx - 18, top + 14, 20, 5, -0.25, 0, Math.PI * 2); c.fill();   // shine
+    c.fillStyle = '#1a1c14';   // holes and a tear (it's a zombie's parachute)
+    c.beginPath(); c.ellipse(cx + 22, top + 20, 4, 2.6, 0.3, 0, Math.PI * 2); c.fill();
+    c.beginPath(); c.ellipse(cx - 34, top + 26, 2.6, 1.8, 0, 0, Math.PI * 2); c.fill();
+    poly(c, [cx + 40, rim - 2, cx + 44, rim - 14, cx + 47, rim - 6, cx + 51, rim - 12, cx + 50, rim + 1], '#1a1c14');
+    fillRR(c, cx - 8, top + 15, 10, 8, 1, '#8a7a4a'); c.strokeStyle = '#3a3420'; c.lineWidth = 0.7; c.strokeRect(cx - 8, top + 15, 10, 8);   // a patch
+  }
   c.restore();
 }

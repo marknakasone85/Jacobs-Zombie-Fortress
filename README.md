@@ -10,7 +10,7 @@
 By **day**, build your fort: walls, watchtowers with big mounted guns, traps and exploding barrels. By **night**, hold it! If the zombies wreck the generator in the middle of your fort, the lights go out and the fort falls.
 All the guns, grenades, armor and zombies from Part 1 are here, plus new ones. (made by a 9 year old with Claude Code)
 
-**Version 0.4**: 5 forts (29 nights), with more to come. New in 0.4: the **Desert Fort**, with **quicksand** that swallows small zombies whole, **Mummies** (they burn!), **Zombie Scorpions**, **sandstorm** nights and **The Mummy King**. New in 0.3: **every night comes in waves**, and there are **far more zombies** (a Farmhouse Fort sends about 340 now, the City Stronghold more than 900). New in 0.2: the **Forest Fort** and its **Lumberjacks**, more coins, cheaper building, and fixed weapons that fire on their own as soon as you build them.
+**Version 0.5**: 6 forts (36 nights). New in 0.5: the **Military Base** (the last fort, with **Paratroopers** and **The Zombie Tank**), four new guns for the watchtowers (**Minigun**, **40mm Grenade Launcher**, **Heavy Crossbow**, **Missile Launcher**), and a **HOW TO** page and tips on screen that show you how to set up your fort. New in 0.4: the **Desert Fort**, with **quicksand** that swallows small zombies whole, **Mummies** (they burn!), **Zombie Scorpions**, **sandstorm** nights and **The Mummy King**. New in 0.3: **every night comes in waves**, and there are **far more zombies** (a Farmhouse Fort sends about 340 now, the City Stronghold more than 900). New in 0.2: the **Forest Fort** and its **Lumberjacks**, more coins, cheaper building, and fixed weapons that fire on their own as soon as you build them.
 
 ## Play it
 
@@ -31,7 +31,7 @@ The code is on GitHub: https://github.com/marknakasone85/Jacobs-Zombie-Fortress
 
 <table>
 <tr>
-<td width="50%"><img src="screenshots/build-the-fort.jpg" alt="Daytime at the fort with the build menu open on the left watchtower: a heavy machine gun, a cannon and a flame turret to choose from"><br><b>Build by day:</b> tap a glowing sign and pick what goes there.</td>
+<td width="50%"><img src="screenshots/build-the-fort.jpg" alt="Daytime at the fort with the build menu open on the left watchtower: a .50 BMG heavy machine gun, a heavy crossbow, a 40mm grenade launcher and a minigun to choose from"><br><b>Build by day:</b> tap a glowing sign and pick what goes there. Seven guns for the towers!</td>
 <td width="50%"><img src="screenshots/forest-fort.jpg" alt="The Forest Fort at night: Lumberjack zombies with axes hacking at the outer wooden palisade, wolves and spiders, the player at the machine gun on a watchtower"><br><b>Forest Fort:</b> Lumberjacks chopping through the wooden palisade.</td>
 </tr>
 <tr>
@@ -40,7 +40,11 @@ The code is on GitHub: https://github.com/marknakasone85/Jacobs-Zombie-Fortress
 </tr>
 <tr>
 <td><img src="screenshots/city-stronghold.jpg" alt="The City Stronghold at night: The Wall Breaker swings a spiked wrecking ball at a wall while riot zombies and a Bomb Carrier attack"><br><b>City Stronghold:</b> The Wall Breaker and his wrecking ball.</td>
+<td><img src="screenshots/military-base.jpg" alt="The Military Base at night: The Zombie Tank shells the wall while paratrooper zombies float down on parachutes, a missile launcher fires from a tower and an electric fence zaps a riot zombie"><br><b>Military Base:</b> The Zombie Tank, paratroopers and missiles.</td>
+</tr>
+<tr>
 <td><img src="screenshots/three-friends.jpg" alt="Three players defending the fort together: one at the machine gun on a tower, one on top of a wall, one by the generator"><br><b>Friends on Wi-Fi:</b> up to 4 players defend the same fort.</td>
+<td></td>
 </tr>
 </table>
 
@@ -52,7 +56,7 @@ The code is on GitHub: https://github.com/marknakasone85/Jacobs-Zombie-Fortress
 - **Stay behind your walls:** you can't go out past your own inner walls, but you can jump up onto the walls and the watchtowers to shoot down at the zombies.
 - **Coins** come from zombies (half as many again as in Part 1, from lots more zombies, and they fly to you like a black hole) and from every night you survive (50 coins and up, more every night and at every fort). The first time you reach a fort you find a supply crate with 100 coins. Holding a whole fort earns about 1,900 coins at the farm and over 5,000 in the City.
 - **Kill counter:** next to the night number, a little skull shows how many zombies you've beaten out of everything the fort sends.
-- **Bosses:** the last night of every fort brings a boss, and the City Stronghold has an extra one halfway.
+- **Bosses:** the last night of every fort brings a boss, and the City Stronghold and the Military Base have an extra one halfway.
 
 ### The forts
 
@@ -63,8 +67,11 @@ The code is on GitHub: https://github.com/marknakasone85/Jacobs-Zombie-Fortress
 | 3 | Desert Fort (an old sandstone fort at an oasis, at sunset) | 6 | the only fort with **quicksand**, and **six barrel spots**. Scorpions, snakes, **Mummies** that burn like paper, **sandstorm** nights... and **The Mummy King** |
 | 4 | Arctic Outpost (the frozen forest under the northern lights) | 6 | it starts with **stone walls** and has **four watchtowers**. Tiny zombies, penguins, wolves, bears, giants... and **The Yeti** |
 | 5 | City Stronghold (downtown at night) | 7 | **three rings of walls** to build. Rats, riot zombies, Bomb Carriers, Screamers, Diggers, **The Rat King** on night 4... and **The Wall Breaker** |
+| 6 | Military Base (the army base at night, under searchlights) | 7 | the last fort: it starts with **stone walls and two machine guns**, and only here can you build **electric fences**. **Paratroopers** drop in from the sky, **The Wall Breaker** comes back on night 4... and **The Zombie Tank** |
 
 ## Building your fort
+
+**New to it?** Press **❓ HOW TO** during the day (it also opens by itself on your very first day): six steps with pictures, and what's special about the fort you're in. A **TIP** over the day buttons changes every few seconds. The glowing signs say what goes on each spot: **WALL**, **GUN**, **TRAP** or **BARREL**.
 
 Click or tap a glowing sign during the day (or press **B**; **←** **→** picks another spot). Everyone builds with their own coins, and everybody shares the fort. Changed your mind? **Take it down** and whoever paid for it gets all their coins back.
 
@@ -81,8 +88,12 @@ Click or tap a glowing sign during the day (or press **B**; **←** **→** pick
 | Fixed weapon | Price | Rapid Fire | Power Up | What it does |
 |---|---|---|---|---|
 | .50 BMG Heavy Machine Gun | 90 | 70 | 130 | big .50 rounds through 2 zombies, 12 a second when you fire it |
+| Heavy Crossbow | 110 | 80 | 140 | giant steel bolts that go right through a whole line of zombies (6 of them) |
+| Flame Turret | 120 | 90 | 150 | a wall of fire for zombies right below the walls (mummies burn extra!) |
+| 40mm Grenade Launcher | 130 | 100 | 160 | lobs 40mm grenades, two a second, that blow up in the crowd |
+| 7.62 Minigun | 150 | 110 | 180 | six spinning barrels: a storm of bullets, 22 a second |
 | Cannon | 160 | 120 | 190 | lobs iron cannonballs that blow up whole crowds (300 damage) |
-| Flame Turret | 120 | 90 | 150 | a wall of fire for zombies right below the walls |
+| Missile Launcher | 220 | 160 | 240 | a missile system: 4 rockets at once that blow up all over the crowd. It reaches the furthest |
 
 **Traps** go outside the walls.
 
@@ -91,6 +102,7 @@ Click or tap a glowing sign during the day (or press **B**; **←** **→** pick
 | Spike Strip | 30 | 60 | hurts and slows every zombie that walks over it |
 | Slime Pit | 45 | 75 | sticky pink slime: zombies can only wade through, very slowly |
 | Landmines | 35 | 80 | three mines that BLOW UP when a zombie steps on one, back every night. Level 2: bigger booms, and they re-arm themselves after 12 seconds |
+| Electric Fence (only at the Military Base) | 60 | 100 | zaps every zombie that touches it and stuns it for a moment. Level 2 is wider, zaps harder and stuns longer |
 | Quicksand (only in the Desert Fort) | 50 | 90 | zombies sink in, get stuck and slowly get hurt. Small ones (scorpions, snakes, dogs, tiny zombies) get **swallowed whole**: GULP! Level 2 is wider and swallows faster |
 
 **Barrels:** put any of Part 1's barrels on a barrel spot (15 to 25 coins; swapping one gives you the old one's coins back): explosive, oil, toxic, sticky slime, liquid nitrogen, gas tank or electric. Shoot them when the zombies crowd round. They're back every night, and 30 seconds after they go off.
@@ -105,6 +117,8 @@ New in the fort:
 - **Mummies** (Desert Fort) are slow and tough, wrapped in old bandages, and **fire hurts them 2.5 times as much**. Build a Flame Turret, or bring a flamethrower!
 - **Zombie Scorpions** skitter at you in quick bursts, low down (aim low!). Quicksand swallows them whole.
 - **Sandstorms:** on some Desert Fort nights a sandstorm blows in. The guns on their own can't see far in it, so jump up onto the towers and fire them yourself.
+- **Paratroopers** (Military Base) float down from the sky on parachutes, and some land **inside your fort**, or up on a wall or a tower. Shoot them on the way down!
+- **The Zombie Tank** (boss of the Military Base): a rusty old tank with a zombie general in the hatch. It **parks out of reach and shells your walls**, one after another, then the generator. Missiles and cannons reach it; so do you, if you're quick.
 - **The Mummy King** (boss of the Desert Fort): a giant mummy with a golden crown and a staff. Now and then he stops, raises his staff, and **mummies climb out of the sand**. When he falls, the rest of his mummies climb out too.
 - **The Wall Breaker** (boss of the City Stronghold): a huge zombie in an iron helmet swinging a spiked **wrecking ball**. He smashes walls six times harder than anyone else.
 

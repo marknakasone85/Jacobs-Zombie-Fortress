@@ -146,6 +146,11 @@ const ZTYPES = {
   // The Zombie Scorpion: small and fast, it skitters in bursts like a crab (aim low!). Quicksand swallows it whole.
   scorpion: { name: 'Zombie Scorpion', body: 'scorpion', scuttle: true, knock: 0.8, w: 44, h: 24, hp: 30, speed: [115, 145], dmg: 9, coins: [2, 3], jump: 420, mass: 0.6, atk: 0.6, eye: '#ff3b3b', heart: 0.03,
     skins: ['#4a3422', '#3a2a1e', '#5a4026'], shirts: ['#d8a040'] },
+  // ---- The Military Base's zombies (v0.5).
+  // The Paratrooper: drops in from the sky on a parachute (pose 3, drawParachute in js/specials.js) and can land INSIDE
+  // the fort, or on top of a wall or a tower. Shoot it while it floats down. chute = paraStart/paraDrop in js/fort.js.
+  para: { name: 'Paratrooper', gear: true, chute: true, w: 30, h: 62, hp: 45, speed: [70, 90], dmg: 11, coins: [3, 5], jump: 520, mass: 1, atk: 0.85, eye: '#ffb02e', heart: 0.05,
+    skins: ['#8fb573', '#7fa865', '#9cbf7a'], shirts: ['#5a6a3a', '#6a6a4a', '#4e5a38'], pants: ['#4a5236', '#55603e'] },
   // The Wall Breaker (City Stronghold): a huge zombie swinging a spiked wrecking ball. wallDmg = how much harder it hits walls.
   breaker: { name: 'The Wall Breaker', boss: true, gear: true, wallDmg: 6, w: 92, h: 150, hp: 3200, speed: [40, 46], dmg: 34, coins: [80, 90], jump: 520, mass: 14, atk: 1.3, eye: '#ff3a2e', heart: 1,
     skins: ['#7aa060'], shirts: ['#4a3a2a'] },
@@ -154,11 +159,15 @@ const ZTYPES = {
   // stays exact). Fire hurts him extra too.
   mummyking: { name: 'The Mummy King', boss: true, gear: true, burn: 1.5, raise: 8, w: 88, h: 146, hp: 3000, speed: [38, 44], dmg: 32, coins: [75, 85], jump: 520, mass: 13, atk: 1.25, eye: '#7affd8', heart: 1,
     skins: ['#d8cca4'], shirts: ['#c8b888'], pants: ['#bfae80'] },
+  // The Zombie Tank (Military Base): a rusty old tank with a zombie general in the hatch. It parks out of reach and SHELLS
+  // your nearest wall (then the next, then the generator): tankAI in js/bosses.js. shell = it fires shells. No jumping.
+  ztank: { name: 'The Zombie Tank', body: 'ztank', boss: true, shell: true, wallDmg: 4, w: 200, h: 110, hp: 4000, speed: [34, 38], dmg: 36, coins: [90, 100], jump: 0, mass: 20, atk: 1.4, eye: '#ff3a2e', heart: 1,
+    skins: ['#5a6a3a'], shirts: ['#7aa060'] },
   catfish: { name: 'Old Whiskers', body: 'catfish', boss: true, throws: 'junk', hop: [520, 620], hopGap: [0.9, 1.4], w: 190, h: 100, hp: 2800, speed: [70, 80], dmg: 32, coins: [70, 80], jump: 640, mass: 12, atk: 1.1, eye: '#ffe14a', heart: 1,
     skins: ['#7a8a5a'], shirts: ['#d8d0a8'] },
 };
 // How hard each kind of animal knocks you back when it hits you.
-const KNOCK = { sheep: 1.4, roo: 1.9, bear: 1.5, mower: 1.8, rat: 1.4, yeti: 1.6, gator: 1.8 };
+const KNOCK = { sheep: 1.4, roo: 1.9, bear: 1.5, mower: 1.8, rat: 1.4, yeti: 1.6, gator: 1.8, ztank: 2 };
 const PANTS = ['#3a3f5a', '#4a4038', '#2f3a2f', '#50463a', '#3a2f3f'];
 // Part 2: zombies drop more coins than in Part 1 (v0.2, the owner: "not enough coins to spend on the fort and guns": 2x).
 // v0.3 sends 2.5x the zombies (HORDE in js/game.js), so 1.5x each still pays more per fort than v0.2 did.
@@ -198,6 +207,7 @@ function spawnZombie(type) {
   if (T.shield) z.shield = z.maxShield = T.shield * L.hp * crowd;   // the Riot Zombie's shield (js/specials.js)
   if (T.scream) z.screamCd = rand(1.5, 3.5);
   if (T.drops) spiderStart(z);   // spiders come down from above (js/creatures.js)
+  if (T.chute && G.fort) paraStart(z);   // paratroopers float down over the fort (js/fort.js)
   if (T.boss) G.boss = z;
   if (T.dig && G.fort) { z.y = GROUND; G.diggers.push(z); return z; }   // underground: out of reach until it pops up (js/fort.js)
   G.zombies.push(z);
@@ -235,6 +245,7 @@ function updateZombies(dt) {
       continue;
     }
     if (z.dropping) { spiderDrop(z, dt); continue; }   // still coming down on its thread (js/creatures.js)
+    if (z.chute) { paraDrop(z, dt); continue; }        // still floating down on its parachute (js/fort.js)
     if (z.T.statue && statueStill(z, dt)) continue;    // a mannequin someone is looking at doesn't move
     const target = z.T.fly ? nearestPlayer(z.x, z.y) : fortTarget(z), body = z.T.body;   // the generator, or a player close by (js/fort.js)
     if (z.T.fly) { updateFlyer(z, target, dt); zombieGroan(z, dt); continue; }
@@ -267,6 +278,7 @@ function updateZombies(dt) {
       if (stuck) { z.vx *= z.T.boss ? 0.45 : SLIME_SLOW; z.chargeT = z.windT = 0; if (!(z.raiseT > 0)) z.pose = 0; }
       if (z.sand > 0) z.vx *= z.T.boss ? 0.75 : 0.7;   // quicksand holds them even tighter than slime
       if (z.T.raise) mummyKingAI(z, dt);   // stops and raises mummies from the sand (js/bosses.js)
+      if (z.T.shell) tankAI(z, dt);        // parks out of reach and shells your walls (js/bosses.js)
       if ((body === 'sheep' || body === 'mower' || body === 'gator' || z.T.lunge) && !stuck) sheepCharge(z, target, adx, dir, dt);   // Mr. Mower, gators, penguins, snakes and Captain Crab charge like a sheep
       if (z.T.throws && !stuck) bossThrowAI(z, target, adx, dir, dt);   // snowballs, goo and junk (js/bosses.js)
       if (z.T.bomb) bombieAI(z, target, adx);         // lights the fuse when it's close (js/specials.js)
@@ -283,7 +295,7 @@ function updateZombies(dt) {
           const big = body === 'rat' && z.T.boss ? 1 : 0;   // the Rat King's pounce is HUGE (little sewer rats pounce like dogs)
           z.vy = -360 - big * 160; z.kbx += dir * (430 + big * 520); z.onGround = false; z.jumpCd = rand(1.6, 2.6) + big;   // POUNCE
           Sound.zombie(z, 'screech');
-        } else if (z.T.boss && body !== 'sheep' && body !== 'mower' && body !== 'gator' && !z.T.lunge) {
+        } else if (z.T.boss && body !== 'sheep' && body !== 'mower' && body !== 'gator' && body !== 'ztank' && !z.T.lunge) {
           z.stompCd -= dt;
           if (z.stompCd <= 0 && adx < 600) { z.vy = -520; z.onGround = false; z.stomping = true; z.stompCd = rand(4, 6); }
         }
@@ -492,6 +504,7 @@ function drawZombie(c, z) {
   c.save(); c.translate(z.x, z.y);
   if (z.dead) { c.rotate(-z.facing * Math.min(1, z.deadT * 3) * 1.45); c.globalAlpha = clamp((1.7 - z.deadT) / 0.6, 0, 1); }
   c.scale(z.facing * s, s);
+  if (z.T.chute && z.pose === 3 && !z.dead) drawParachute(c, z, fl);   // a Paratrooper floating down (js/specials.js)
   const walk = z.dead ? 0 : Math.sin(z.walkT);
   zLeg(c, -3 * bw, -26, walk * 0.45, pants, dark, bw);
   zLeg(c, 3 * bw, -26, -walk * 0.45, pants, dark, bw);
@@ -556,7 +569,7 @@ function drawZombieBars(c) {
 // ---- Zombie animals -------------------------------------------------------
 // Each one is drawn facing right with its feet at (0, 0), at its normal size (BASE_H tall), then scaled.
 const BASE_H = { dog: 30, sheep: 42, roo: 78, crow: 22, bear: 66, mower: 100, rat: 70, yeti: 146, gator: 64, bat: 20, slime: 36,
-  penguin: 34, snake: 14, spider: 26, crab: 22, gull: 22, mascot: 160, catfish: 66, scorpion: 24 };
+  penguin: 34, snake: 14, spider: 26, crab: 22, gull: 22, mascot: 160, catfish: 66, scorpion: 24, ztank: 110 };
 function zEye(c, x, y, r, col, dead) {
   if (dead) {
     c.strokeStyle = '#1a1a1a'; c.lineWidth = 1.1;
@@ -576,11 +589,11 @@ function drawAnimal(c, z) {
   const b = z.T.body, s = z.h / BASE_H[b], fl = z.flash > 0;
   const col = { fur: fl ? '#ffffff' : z.skin, dark: fl ? '#eeeeee' : z.dark, two: fl ? '#ffffff' : z.shirt, fl };
   c.save(); c.translate(z.x, z.y);
-  if (z.dead) { c.rotate(-z.facing * Math.min(1, z.deadT * 3) * 1.45); c.globalAlpha = clamp((1.7 - z.deadT) / 0.6, 0, 1); }
+  if (z.dead) { if (b !== 'ztank') c.rotate(-z.facing * Math.min(1, z.deadT * 3) * 1.45); c.globalAlpha = clamp((1.7 - z.deadT) / 0.6, 0, 1); }   // (a tank doesn't fall over)
   c.scale(z.facing * s, s);
   const atk = z.atkAnim > 0 ? Math.sin((1 - z.atkAnim / 0.35) * Math.PI) : 0;
   ({ dog: drawDog, sheep: drawSheep, roo: drawRoo, crow: drawCrow, bear: drawBear, mower: drawMower, rat: drawRat, yeti: drawYeti, gator: drawGator, bat: drawBat, slime: drawSlimeBlob,
-    penguin: drawPenguin, snake: drawSnake, spider: drawSpider, crab: drawCrab, gull: drawGull, mascot: drawMascot, catfish: drawCatfish, scorpion: drawScorpion })[b](c, z, col, atk);
+    penguin: drawPenguin, snake: drawSnake, spider: drawSpider, crab: drawCrab, gull: drawGull, mascot: drawMascot, catfish: drawCatfish, scorpion: drawScorpion, ztank: drawZombieTank })[b](c, z, col, atk);
   c.restore();
 }
 function dogLeg(c, x, y, ang, color, len = 14) {

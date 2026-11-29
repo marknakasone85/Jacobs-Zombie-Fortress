@@ -17,8 +17,19 @@ const WALL_ORDER = ['wood', 'stone', 'steel'];
 const TURRETS = Object.assign(Object.create(null), {
   mg: { name: '.50 BMG Heavy Machine Gun', price: 90, up: [70, 130], kind: 'bullet', cd: 0.08, dmg: 34, pierce: 2, speed: 1600, life: 0.62, spread: 0.03, knock: 60, sfx: 'mini', range: 950,
     desc: 'A huge mounted machine gun: big .50 rounds through 2 zombies, 12 a second.' },
+  // v0.5 (the owner: "the mounted guns could be more diverse... minigun, 40 mm grenade, cross-bow, some sort of missile system").
+  // lob = gravity (the bullet code uses wp.lob for 'gl'; bolts fall at 650), so lobAim aims the arc. skewer = the bolt goes
+  // through zombies instead of blowing up. salvo = how many rockets at once.
+  xbow: { name: 'Heavy Crossbow', price: 110, up: [80, 140], kind: 'bolt', skewer: true, lob: 650, cd: 0.9, dmg: 120, pierce: 6, speed: 1500, life: 1.1, spread: 0.01, knock: 260, sfx: 'crossbow', range: 1000,
+    desc: 'Giant steel bolts that go right through a whole line of zombies.' },
+  gl40: { name: '40mm Grenade Launcher', price: 130, up: [100, 160], kind: 'gl', lob: 900, cd: 0.5, dmg: 70, blast: 70, radius: 85, knock: 260, speed: 820, life: 2.2, spread: 0.03, pierce: 1, sfx: 'glaunch', range: 950,
+    desc: 'Lobs 40mm grenades, two a second: small booms right in the crowd.' },
+  minigun: { name: '7.62 Minigun', price: 150, up: [110, 180], kind: 'bullet', cd: 0.045, dmg: 21, pierce: 2, speed: 1700, life: 0.6, spread: 0.06, knock: 30, sfx: 'mini', range: 950,
+    desc: 'Six spinning barrels: a storm of 7.62 bullets, 22 a second.' },
   cannon: { name: 'Cannon', price: 160, up: [120, 190], kind: 'ball', cd: 1.25, dmg: 300, blast: 300, radius: 140, knock: 620, speed: 950, life: 2.6, lob: 700, spread: 0, pierce: 1, sfx: 'hcannon', range: 1100,
     desc: 'BOOM! Lobs iron cannonballs that blow up whole crowds.' },
+  missile: { name: 'Missile Launcher', price: 220, up: [160, 240], kind: 'rocket', salvo: 4, cd: 1.7, dmg: 110, blast: 110, radius: 115, knock: 420, speed: 760, life: 1.9, spread: 0.07, pierce: 1, sfx: 'rocket', range: 1150,
+    desc: 'A missile system: 4 rockets at once that blow up all over the crowd.' },
   flame: { name: 'Flame Turret', price: 120, up: [90, 150], kind: 'flame', cd: 0.035, dmg: 9, pierce: 3, speed: 560, life: 0.5, spread: 0.1, knock: 10, sfx: null, range: 290,
     desc: 'A wall of fire for zombies right below the walls.' },
 });
@@ -29,11 +40,15 @@ const TRAPS = Object.assign(Object.create(null), {
   mines: { name: 'Landmines', price: 35, up: 80, w: [150, 150], dmg: [220, 330], radius: 105, rearm: [0, 12], desc: 'Three mines that BLOW UP when a zombie steps on one. Back every night.' },
   // Only in the Desert Fort (only = the fort's theme). Zombies sink in (sinkOf), get stuck and slowly hurt; small ones
   // (mass 0.7 or less: scorpions, snakes, dogs, tinies...) get swallowed whole, one every gulp seconds.
+  // Only at the Military Base: zaps every zombie touching it every `every` seconds and stuns it (z.shocked) for `stun` s.
+  fence: { name: 'Electric Fence', price: 60, up: 100, w: [110, 140], dmg: [30, 55], every: 0.7, stun: [0.35, 0.55], only: 'military',
+    desc: 'Only at the base! Zaps every zombie that touches it and stuns it for a moment.' },
   quick: { name: 'Quicksand', price: 50, up: 90, w: [120, 150], dps: [8, 16], gulp: [2.5, 1.5], only: 'desert',
     desc: 'Only in the desert! Zombies sink in and get stuck, and small ones get swallowed whole. GULP!' },
 });
 // Can this trap be built in this fort? (Quicksand only in the desert.)
-const trapHere = (k, L) => !!TRAPS[k] && (!TRAPS[k].only || (!!L && L.theme === TRAPS[k].only));
+const hereOK = (T, L) => !!T && (!T.only || (!!L && L.theme === T.only));   // things with only: '<theme>' are built in that fort only
+const trapHere = (k, L) => hereOK(TRAPS[k], L);
 // How far a zombie has sunk into quicksand, in pixels (worked out from where it is, so Wi-Fi guests see it too).
 function sinkOf(z) {
   if (!G.fort || !G.level || G.level.theme !== 'desert' || z.T.fly || z.y < GROUND - 3) return 0;
@@ -52,7 +67,7 @@ const STORM_SIGHT = 0.6;
 // (Until v0.2 a new gun only fired with a player on the tower, and the owner couldn't see them firing.)
 const AUTO = [null, { range: 0.6, slow: 2.4 }, { range: 0.75, slow: 1.6 }, { range: 0.75, slow: 1.6 }];
 // How far the muzzle is from the gun's pivot (the barrels in js/fortart.js; level 3 guns are 15% bigger).
-const MUZZLE = { mg: 62, cannon: 38, flame: 45 };
+const MUZZLE = { mg: 62, cannon: 38, flame: 45, missile: 40, minigun: 58, gl40: 40, xbow: 50 };
 // Every kind of thing, by number, for Wi-Fi (index 0 = empty).
 const FORT_KINDS = ['', ...WALL_ORDER, ...Object.keys(TURRETS), ...Object.keys(TRAPS), ...Object.keys(BARREL_PRICE)];
 const KIND_OK = { wall: k => !!WALLS[k], tower: k => !!TURRETS[k], trap: k => !!TRAPS[k], barrel: k => !!BARREL_PRICE[k] };
@@ -61,7 +76,7 @@ const KIND_OK = { wall: k => !!WALLS[k], tower: k => !!TURRETS[k], trap: k => !!
 function buildFort(L) {
   const F = L.fort, side = x => (x < F.gen ? -1 : 1), pads = [];
   for (const [x, start] of F.walls) pads.push({ type: 'wall', x, side: side(x), kind: start || '' });
-  for (const x of F.towers) pads.push({ type: 'tower', x, side: side(x), kind: '' });
+  for (const t of F.towers) { const [x, start] = Array.isArray(t) ? t : [t]; pads.push({ type: 'tower', x, side: side(x), kind: start || '' }); }   // [x, 'mg'] = a gun already on it
   for (const x of F.traps) pads.push({ type: 'trap', x, side: side(x), kind: '' });
   for (const x of F.barrels) pads.push({ type: 'barrel', x, side: side(x), kind: '' });
   for (const p of pads) Object.assign(p, { lv: p.kind ? 1 : 0, start: p.kind, paid: {}, hp: 0, maxHp: 0, broken: false, flash: 0, aim: p.side < 0 ? Math.PI : 0, recoil: 0, cd: 0, manned: null, mines: [], mineT: [], tick: 0 });
@@ -124,7 +139,7 @@ function loadFort(L, s) {
   F.pads.forEach((p, i) => {
     const [kind, lv, paid] = Array.isArray(s.pads[i]) ? s.pads[i] : [];
     if (kind === '' && !p.start) { p.kind = ''; p.lv = 0; }
-    else if (typeof kind === 'string' && KIND_OK[p.type](kind) && (p.type !== 'trap' || trapHere(kind, L))) { p.kind = kind; p.lv = clamp(Math.floor(+lv || 1), 1, p.type === 'tower' ? 3 : p.type === 'trap' ? 2 : 1); }
+    else if (typeof kind === 'string' && KIND_OK[p.type](kind) && hereOK((p.type === 'trap' ? TRAPS : p.type === 'tower' ? TURRETS : {})[kind] || {}, L)) { p.kind = kind; p.lv = clamp(Math.floor(+lv || 1), 1, p.type === 'tower' ? 3 : p.type === 'trap' ? 2 : 1); }
     p.paid = p.kind ? cleanPaid(p, paid) : {};
   });
   return F;
@@ -180,7 +195,7 @@ function buildOptions(p) {
     const next = WALL_ORDER[p.kind ? WALL_ORDER.indexOf(p.kind) + 1 : 0];
     if (next) out.push({ act: 'build', kind: next, name: WALLS[next].name, price: WALLS[next].price, desc: `${WALLS[next].desc} (${WALLS[next].hp} health)`, icon: next });
   } else if (p.type === 'tower') {
-    if (!p.kind) for (const [k, T] of Object.entries(TURRETS)) out.push({ act: 'build', kind: k, name: T.name, price: T.price, desc: T.desc, icon: k });
+    if (!p.kind) { for (const [k, T] of Object.entries(TURRETS)) if (hereOK(T, G.level)) out.push({ act: 'build', kind: k, name: T.name, price: T.price, desc: T.desc, icon: k }); }
     else if (p.lv < 3) {
       const T = TURRETS[p.kind], auto = p.lv === 1;
       out.push({ act: 'up', kind: '', name: auto ? 'Rapid Fire' : 'Power Up', price: T.up[p.lv - 1], icon: auto ? 'auto' : 'power',
@@ -416,6 +431,24 @@ function fortBlast(x, y, r, dmg) {
   if (Math.abs(G.fort.gen.x - x) < r + 50 && y > GROUND - 140) hitGen(dmg * 0.5);
 }
 
+// ---- Paratroopers (Military Base) ----------------------------------------------------------------------
+// They float down from the sky over the fort on a parachute (pose 3, drawParachute in js/specials.js). Some land
+// INSIDE the fort, or up on a wall or a tower. Shoot them on the way down! inside = how many land inside the walls.
+const PARA = { fall: 85, inside: 0.3, top: GROUND - 600 };
+function paraStart(z) {
+  const F = G.fort, inside = Math.random() < PARA.inside;
+  const x = clamp(inside ? rand(F.lo + 40, F.hi - 40) : Math.random() < 0.5 ? rand(F.lo - 650, F.lo - 60) : rand(F.hi + 60, F.hi + 650), 40, G.level.worldW - 40);
+  const y = PARA.top + rand(-80, 0);
+  Object.assign(z, { x, y, prevY: y, vy: PARA.fall, onGround: false, chute: true, pose: 3, facing: Math.sign(F.gen.x - x) || 1 });
+  if (!(G.t < G.paraWarnAt)) { G.paraWarnAt = G.t + 20; toast('PARATROOPERS! Shoot them before they land!'); }
+}
+function paraDrop(z, dt) {
+  z.prevY = z.y; z.vy = PARA.fall; z.y += PARA.fall * dt; z.walkT += dt * 0.5;
+  z.x = clamp(z.x + Math.sin(G.t * 1.3 + z.phase) * 22 * dt, 20, G.level.worldW - 20);
+  land(z);   // on the ground, or a wall top, or a tower
+  if (z.onGround) { z.chute = false; z.pose = 0; dust(z.x, z.y, 8); Sound.play('land', z.x); }
+}
+
 // Diggers tunnel under the walls and traps (G.diggers, out of reach), then pop up inside the fort.
 function updateDiggers(dt) {
   if (!G.fort) return;
@@ -485,14 +518,17 @@ function updateTurret(pad, i, dt) {
 }
 function fireTurret(pad, T, px, py) {
   const a = pad.aim, L = MUZZLE[pad.kind] * (pad.lv >= 3 ? 1.15 : 1), mx = px + Math.cos(a) * L, my = py + Math.sin(a) * L;
-  const aa = a + rand(-T.spread, T.spread), sp = T.speed * (T.kind === 'flame' ? rand(0.85, 1.1) : 1), life = T.life * (T.kind === 'flame' ? rand(0.8, 1.15) : 1);
-  G.bullets.push({ x: mx, y: my, vx: Math.cos(aa) * sp, vy: Math.sin(aa) * sp, life, max: life, dist: 0, hide: 0, dmg: T.dmg, pierce: T.pierce, hit: new Set(), kind: T.kind, knock: T.knock, wp: T, owner: null });
+  for (let k = 0; k < (T.salvo || 1); k++) {   // the Missile Launcher fires a salvo of rockets, fanned out a little
+    const fan = T.salvo ? (k - (T.salvo - 1) / 2) * 0.05 : 0;
+    const aa = a + fan + rand(-T.spread, T.spread), sp = T.speed * (T.kind === 'flame' ? rand(0.85, 1.1) : T.salvo ? rand(0.85, 1.1) : 1), life = T.life * (T.kind === 'flame' ? rand(0.8, 1.15) : 1);
+    G.bullets.push({ x: mx, y: my, vx: Math.cos(aa) * sp, vy: Math.sin(aa) * sp, life, max: life, dist: 0, hide: 0, dmg: T.dmg, pierce: T.pierce, hit: new Set(), kind: T.kind, knock: T.knock, wp: T, owner: null });
+  }
   pad.recoil = 1;
   if (T.kind === 'flame') return;
   sparks(mx, my, T.kind === 'ball' ? 10 : 3, a, 0.4, '#ffd27a', 300);
-  if (T.kind === 'ball') { smoke(mx, my, 6, 12, '#8a8090'); flashAt(mx, my, 60); G.shake = Math.max(G.shake, 6); }
+  if (T.kind === 'ball' || T.salvo) { smoke(mx, my, T.salvo ? 10 : 6, 12, '#8a8090'); flashAt(mx, my, 60); G.shake = Math.max(G.shake, 6); }
   else flashAt(mx, my, 30);   // a big muzzle flash, so you can see it firing (even at night)
-  if (T.kind !== 'ball') addPart({ type: 'shell', x: px, y: py, vx: -Math.cos(a) * rand(60, 140), vy: rand(-260, -140), g: 1500, life: 1, size: 3, col: '#d9a83a', rot: rand(6), vr: rand(-20, 20), bounce: 0.35 });
+  if (T.kind === 'bullet') addPart({ type: 'shell', x: px, y: py, vx: -Math.cos(a) * rand(60, 140), vy: rand(-260, -140), g: 1500, life: 1, size: 3, col: '#d9a83a', rot: rand(6), vr: rand(-20, 20), bounce: 0.35 });
   Sound.play(T.sfx, px);
 }
 function updateTrap(pad, dt) {
@@ -505,6 +541,17 @@ function updateTrap(pad, dt) {
     for (const z of G.zombies) if (on(z)) { z.spiked = 0.15; if (hit) { hurtZombie(z, T.dps[pad.lv - 1] * 0.25, 0, 0, true, true); if (Math.random() < 0.3) goo(z.x, GROUND - 6, 2, 0); } }
   } else if (pad.kind === 'slime') {
     for (const z of G.zombies) if (on(z)) z.sticky = Math.max(z.sticky || 0, 0.3);
+  } else if (pad.kind === 'fence') {   // ZAP! every zombie touching it, now and then, and they freeze for a moment
+    pad.tick -= dt;
+    if (pad.tick > 0) return;
+    pad.tick = T.every;
+    for (const z of G.zombies) {
+      if (!on(z)) continue;
+      hurtZombie(z, T.dmg[pad.lv - 1], 0, 0, true, true);
+      z.shocked = Math.max(z.shocked || 0, T.stun[pad.lv - 1] * (z.T.boss ? 0.4 : 1));
+      zapArc(clamp(z.x, x0, x1), GROUND - 40 - pad.lv * 6, z.x + rand(-6, 6), z.y - z.h * rand(0.3, 0.7));
+      if (Math.random() < 0.4) Sound.play('zap', z.x);
+    }
   } else if (pad.kind === 'quick') {   // sinking (drawn with sinkOf), stuck, and now and then... GULP! (pad.cd = time to the next gulp)
     pad.tick -= dt; pad.cd = Math.max(pad.cd, -1);
     const hit = pad.tick <= 0;
@@ -572,10 +619,12 @@ function drawFortFront(c) {
       const [sx, sy] = signPos(p), opts = buildOptions(p).filter(o => o.act !== 'sell');
       if (sx < G.camX - 60 || sx > G.camX + W + 60) return;
       const price = opts.length ? Math.min(...opts.map(o => o.price)) : 0;
-      drawBuildSign(c, sx, sy, !opts.length ? 'MAX' : p.kind ? (p.type === 'barrel' ? 'SWAP' : 'UPGRADE') : 'BUILD', price, opts.length > 0 && coins >= price, i === buildPad || i === G.hoverPad, G.t + i);
+      drawBuildSign(c, sx, sy, !opts.length ? 'MAX' : p.kind ? (p.type === 'barrel' ? 'SWAP' : 'UPGRADE') : SIGN_WORD[p.type], price, opts.length > 0 && coins >= price, i === buildPad || i === G.hoverPad, G.t + i);
     });
   }
 }
+// What an empty spot's sign says (v0.5: "GUN" tells you what goes there better than "BUILD").
+const SIGN_WORD = { wall: 'WALL', tower: 'GUN', trap: 'TRAP', barrel: 'BARREL' };
 // After the dark of night: the fixed weapons (lit, so you can always see them firing), and the hint under the towers.
 function drawFortHints(c) {
   const F = G.fort;

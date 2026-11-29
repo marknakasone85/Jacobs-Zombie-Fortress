@@ -283,14 +283,27 @@ function drawTower(c, x, top, w) {
   c.fillStyle = '#7a4e2a'; for (let i = a + 8; i < b; i += 13) c.fillRect(i, top + 1, 1.5, 9);
   c.fillStyle = dk; c.fillRect(a - 2, top + 9, w + 4, 4);
 }
-// kind mg / cannon / flame, standing on a platform at (x, y). The barrel turns round a pivot 26 px above y.
-// aim: 0 = pointing right, PI = pointing left. recoil 0..1. level 2+ = auto-fire sensor, level 3 = gold trim, bigger barrel.
+// kind mg / xbow / gl40 / minigun / cannon / missile / flame, standing on a platform at (x, y). The barrel turns round a pivot
+// 26 px above y. aim: 0 = pointing right, PI = pointing left. recoil 0..1. level 2+ = auto-fire sensor, level 3 = gold trim,
+// bigger barrel. Muzzles (MUZZLE in js/fort.js): mg 62, xbow 50, gl40 41, minigun 58, cannon 38, missile 40, flame 45.
 function drawTurret(c, x, y, kind, level, aim, recoil, manned, t) {
   const py = y - 26, left = Math.cos(aim) < 0, gold = level >= 3, trim = gold ? '#ffd23f' : null;
-  if (kind === 'mg') {   // tripod
-    c.strokeStyle = '#2e3238'; c.lineWidth = 4; c.lineCap = 'round'; c.beginPath();
-    c.moveTo(x, py + 4); c.lineTo(x - 18, y - 1); c.moveTo(x, py + 4); c.lineTo(x + 18, y - 1); c.moveTo(x, py + 4); c.lineTo(x - 3, y - 1); c.stroke(); c.lineCap = 'butt';
-    c.fillStyle = '#3a3f47'; c.fillRect(x - 3, py, 6, 10);
+  if (kind === 'mg' || kind === 'gl40' || kind === 'minigun') {   // tripod (the minigun's is heavier, with a post)
+    const heavy = kind === 'minigun';
+    c.strokeStyle = '#2e3238'; c.lineWidth = heavy ? 5 : 4; c.lineCap = 'round'; c.beginPath();
+    c.moveTo(x, py + 4); c.lineTo(x - 20, y - 1); c.moveTo(x, py + 4); c.lineTo(x + 20, y - 1); c.moveTo(x, py + 4); c.lineTo(x - 3, y - 1); c.stroke(); c.lineCap = 'butt';
+    c.fillStyle = '#3a3f47'; c.fillRect(x - (heavy ? 4.5 : 3), py, heavy ? 9 : 6, heavy ? 14 : 10);
+    if (heavy) fillRR(c, x - 8, py + 10, 16, 5, 2, '#4a5058');
+  } else if (kind === 'xbow') {   // a wooden trestle with iron bands, and the crank wheel
+    poly(c, [x - 18, y - 2, x - 6, py + 4, x + 6, py + 4, x + 18, y - 2], '#8a5a30');
+    poly(c, [x - 10, y - 2, x - 3, py + 8, x + 3, py + 8, x + 10, y - 2], '#6a4220');
+    c.fillStyle = '#3a3f47'; c.fillRect(x - 14, y - 12, 28, 3); c.fillRect(x - 5, py + 2, 10, 4);
+  } else if (kind === 'missile') {   // a steel pedestal on a turntable, with a power cable
+    fillRR(c, x - 16, y - 7, 32, 7, 2, '#3a3f47');
+    fillRR(c, x - 7, py + 2, 14, y - py - 6, 3, '#4e5a38'); c.fillStyle = 'rgba(0,0,0,.2)'; c.fillRect(x + 2, py + 2, 5, y - py - 6);
+    c.fillStyle = '#3a3f47'; c.beginPath(); c.ellipse(x, py + 3, 12, 3.5, 0, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = '#1a1a1e'; c.lineWidth = 2; c.beginPath(); c.moveTo(x - 6, y - 8); c.quadraticCurveTo(x - 20, y - 12, x - 22, y - 2); c.stroke();
+    for (let i = 0; i < 4; i++) { c.fillStyle = i % 2 ? '#1a1a1e' : '#ffd23f'; c.fillRect(x - 16 + i * 8, y - 7, 8, 2.5); }   // hazard stripes
   } else if (kind === 'cannon') {   // a wooden carriage (the near wheel is drawn after the barrel)
     poly(c, [x - 20, y - 2, x - 15, py + 4, x + 15, py + 4, x + 20, y - 2], '#7a4e2a');
     c.fillStyle = '#5e3a1e'; c.fillRect(x - 20, y - 6, 40, 4);
@@ -309,6 +322,61 @@ function drawTurret(c, x, y, kind, level, aim, recoil, manned, t) {
     c.fillStyle = '#2a2e34'; c.fillRect(47, -2.2, 12, 4.4); fillRR(c, 57, -3.6, 8, 7.2, 1.5, '#2a2e34');
     c.strokeStyle = '#2a2e34'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(-18, -5); c.lineTo(manned ? -26 : -23, -9); c.moveTo(-18, 4); c.lineTo(manned ? -26 : -23, 7); c.stroke();
     if (trim) { c.fillStyle = trim; c.fillRect(-16, -1, 28, 2); c.fillRect(46, -4.6, 2, 9.2); }
+  } else if (kind === 'minigun') {   // six barrels in a spinning cluster, an ammo box and a belt
+    fillRR(c, -16, 5, 16, 13, 2, '#55653a'); c.fillStyle = '#3e4a2a'; c.fillRect(-16, 9, 16, 1.5);
+    c.fillStyle = '#d9a83a'; for (let i = 0; i < 5; i++) c.fillRect(-3 + i * 2.2, 4 - i * 1.4, 2, 4);   // the belt going up into the gun
+    fillRR(c, -20, -8, 30, 16, 3, '#3a3f47'); c.fillStyle = '#4e545e'; c.fillRect(-18, -8, 26, 3);   // motor housing
+    circle(c, -6, 0, 3, '#23272c');
+    c.strokeStyle = '#2a2e34'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(-20, -6); c.lineTo(manned ? -28 : -25, -10); c.moveTo(-20, 5); c.lineTo(manned ? -28 : -25, 8); c.stroke();
+    const spin = t * (recoil > 0.05 ? 45 : 2.5), bars = [];
+    for (let k = 0; k < 6; k++) { const a = spin + k * Math.PI / 3; bars.push([Math.sin(a) * 4.6, Math.cos(a)]); }
+    bars.sort((p, q) => p[1] - q[1]);
+    for (const [by, d] of bars) fillRR(c, 9, by - 1.6, 46, 3.2, 1.4, d > 0 ? '#5a606a' : '#2e3238');
+    for (const rx of [14, 33, 50]) fillRR(c, rx, -6.8, 4, 13.6, 1.5, '#3a3f47');   // clamps round the cluster
+    fillRR(c, 53, -6.5, 5, 13, 2, trim || '#23272c');   // the muzzle ring
+    if (recoil > 0.05) { c.save(); c.globalCompositeOperation = 'lighter'; glow(c, 58, 0, 10, '255,210,120', 0.35 * recoil); c.restore(); }   // hot barrels
+    if (trim) { c.fillStyle = trim; c.fillRect(-18, -1, 26, 2); }
+  } else if (kind === 'gl40') {   // a short fat barrel, a drum magazine underneath and a ladder sight on top
+    fillRR(c, -17, -7, 24, 14, 3, '#3a3f47'); c.fillStyle = '#4e545e'; c.fillRect(-15, -7, 20, 3);
+    fillRR(c, -14, 4, 19, 16, 6, '#4a5058'); c.fillStyle = '#3a3f47'; for (const ry of [8, 12, 16]) c.fillRect(-13, ry, 17, 1.6);   // the drum magazine
+    fillRR(c, -8, 6, 7, 4, 1.5, '#23272c'); c.fillStyle = '#d9a83a'; c.fillRect(-7, 7, 2, 2); c.fillRect(-4, 7, 2, 2);   // a little window: grenades inside
+    fillRR(c, 6, -6.5, 30, 13, 4, '#2e3238'); c.fillStyle = 'rgba(255,255,255,.14)'; c.fillRect(8, -5, 26, 2.5);   // the fat barrel
+    fillRR(c, 34, -7.5, 7, 15, 2.5, trim || '#23272c'); c.fillStyle = '#0e0f11'; c.fillRect(39, -4.5, 2, 9);   // muzzle
+    c.strokeStyle = '#2a2e34'; c.lineWidth = 1.4; c.strokeRect(10, -17, 6, 10.5);   // ladder sight
+    c.beginPath(); for (const ly of [-14, -11]) { c.moveTo(10, ly); c.lineTo(16, ly); } c.stroke();
+    c.strokeStyle = '#2a2e34'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(-17, -5); c.lineTo(manned ? -25 : -22, -9); c.moveTo(-17, 4); c.lineTo(manned ? -25 : -22, 7); c.stroke();
+    if (trim) { c.fillStyle = trim; c.fillRect(-15, -1, 20, 2); c.fillRect(20, -6.5, 2, 13); }
+  } else if (kind === 'xbow') {   // a mounted ballista: a steel bow, a taut string and a giant bolt (gone, string forward, just after a shot)
+    const shot = recoil > 0.3, nock = shot ? 14 : -12;
+    fillRR(c, -22, -4, 60, 8, 2.5, '#8a5a30'); c.fillStyle = '#6a4220'; c.fillRect(-22, 1, 60, 3);   // the wooden rail
+    c.fillStyle = '#3a3f47'; for (const bx of [-14, 4, 28]) c.fillRect(bx, -4.5, 3, 9);   // iron bands
+    c.strokeStyle = trim || '#5a606a'; c.lineWidth = 4; c.lineCap = 'round'; c.beginPath();   // the bow
+    c.moveTo(12, -28); c.quadraticCurveTo(22, -14, 20, 0); c.quadraticCurveTo(22, 14, 12, 28); c.stroke();
+    c.lineWidth = 2; c.strokeStyle = '#2e3238'; c.beginPath(); c.moveTo(12, -28); c.quadraticCurveTo(22, -14, 20, 0); c.quadraticCurveTo(22, 14, 12, 28); c.stroke();
+    c.lineCap = 'butt';
+    c.strokeStyle = '#e8e0c8'; c.lineWidth = 1.2; c.beginPath(); c.moveTo(12, -28); c.lineTo(nock, 0); c.lineTo(12, 28); c.stroke();   // the string
+    if (!shot) {   // the bolt: steel head, wooden shaft, fletching
+      c.fillStyle = '#c8a060'; c.fillRect(-12, -1.4, 52, 2.8);
+      poly(c, [40, -4.5, 52, 0, 40, 4.5], '#b8bec8'); poly(c, [40, -4.5, 52, 0, 46, 0], '#e8ecf2');
+      poly(c, [-12, -1.4, -4, -1.4, -10, -6], '#c83a2a'); poly(c, [-12, 1.4, -4, 1.4, -10, 6], '#c83a2a');
+    }
+    fillRR(c, -22, -6, 8, 12, 2, '#3a3f47');   // the crank box at the back
+    c.strokeStyle = '#2a2e34'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(-22, -4); c.lineTo(manned ? -30 : -27, -8); c.moveTo(-22, 4); c.lineTo(manned ? -30 : -27, 7); c.stroke();
+  } else if (kind === 'missile') {   // a launcher box with four tubes (two rows) and the rockets' noses showing
+    const loaded = recoil < 0.35;
+    fillRR(c, -18, -15, 52, 30, 4, '#55603e'); c.fillStyle = 'rgba(255,255,255,.12)'; c.fillRect(-16, -15, 48, 3);
+    for (const ty of [-13, 1]) { fillRR(c, -14, ty, 46, 12, 3, '#4a5436'); c.fillStyle = 'rgba(0,0,0,.22)'; c.fillRect(-14, ty + 8, 46, 4); }
+    for (const ty of [-7, 7]) {
+      fillRR(c, 31, ty - 6.5, 5, 13, 2, '#2e3422'); circle(c, 33.5, ty, 4.4, '#141614');   // tube mouths
+      if (loaded) { poly(c, [34, ty - 4, 42, ty, 34, ty + 4], '#e8e4d8'); poly(c, [36.5, ty - 2.8, 42, ty, 36.5, ty + 2.8], '#d8402e'); }
+    }
+    c.fillStyle = '#1e221a'; for (let i = 0; i < 3; i++) c.fillRect(-17, -10 + i * 7, 3, 4);   // exhaust vents at the back
+    fillRR(c, -4, -21, 12, 6, 2, '#3a3f47'); circle(c, 8, -18, 2, '#7affd8');   // a targeting sight
+    c.fillStyle = '#ffd23f'; c.font = '900 7px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.save(); c.translate(2, 0.5); c.scale(left ? -1 : 1, 1); c.fillText('04', 0, 0); c.restore();   // a plain stencilled number (never mirrored)
+    if (gold) { c.fillStyle = '#ffd23f'; c.fillRect(-18, -1, 52, 2); poly(c, [-18, -15, -26, -21, -18, -9], '#ffd23f'); poly(c, [-18, 15, -26, 21, -18, 9], '#ffd23f'); }   // gold trim and fins
+    if (!loaded) { c.save(); c.globalCompositeOperation = 'lighter'; glow(c, 38, 0, 16, '255,190,110', 0.5 * recoil); c.restore(); }
+    c.strokeStyle = '#2a2e34'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(-18, -3); c.lineTo(manned ? -26 : -23, -7); c.moveTo(-18, 6); c.lineTo(manned ? -26 : -23, 9); c.stroke();
   } else if (kind === 'cannon') {
     circle(c, -17, 0, 5, '#2a2a2e');
     poly(c, [-14, -10, 30, -7.5, 30, 7.5, -14, 10], '#2e2e34');
@@ -336,7 +404,8 @@ function drawTurret(c, x, y, kind, level, aim, recoil, manned, t) {
 }
 
 // ---- Traps on the ground ---------------------------------------------------------------------
-// spike = a plank of steel spikes, slime = a sticky pink pit, mines = three landmines (mines[i] = still armed?).
+// spike = a plank of steel spikes, slime = a sticky pink pit, mines = three landmines (mines[i] = still armed?),
+// quick = quicksand (Desert Fort), fence = an electric fence (Military Base).
 function drawTrap(c, x, kind, level, mines, t) {
   const g = GROUND, big = level >= 2;
   if (kind === 'spike') {
@@ -413,6 +482,32 @@ function drawTrap(c, x, kind, level, mines, t) {
       for (const wy of [-41, -36]) { c.moveTo(px - 6, g + wy); c.quadraticCurveTo(px - 2, g + wy - 3, px + 1, g + wy); c.quadraticCurveTo(px + 5, g + wy + 3, px + 9, g + wy); }
       c.stroke();
     }
+  } else if (kind === 'fence') {   // ELECTRIC FENCE (Military Base only): steel posts, humming wires and crackling sparks
+    const w = big ? 140 : 110, h = big ? 58 : 46, n = big ? 4 : 3, nw = big ? 4 : 3, x0 = x - w / 2;
+    const posts = Array.from({ length: n }, (_, i) => x0 + 4 + i * (w - 8) / (n - 1));
+    const wireY = k => g - 10 - k * (h - 16) / (nw - 1);
+    fillRR(c, x0 - 4, g - 5, w + 8, 6, 2, '#5a5e5a'); c.fillStyle = '#3e423e'; c.fillRect(x0 - 4, g - 1, w + 8, 2);   // a concrete footing
+    c.strokeStyle = '#9aa2ac'; c.lineWidth = 1.3; c.beginPath();   // the wires, sagging a little between the posts
+    for (let k = 0; k < nw; k++) for (let i = 0; i < n - 1; i++) { const y = wireY(k); c.moveTo(posts[i], y); c.quadraticCurveTo((posts[i] + posts[i + 1]) / 2, y + 3, posts[i + 1], y); }
+    c.stroke();
+    for (const px of posts) {   // steel posts with white insulators
+      fillRR(c, px - 2.5, g - h, 5, h, 1.5, '#6a7078'); c.fillStyle = '#8a9098'; c.fillRect(px - 2.5, g - h, 1.5, h);
+      fillRR(c, px - 4, g - h - 3, 8, 4, 1.5, '#4a5058');
+      for (let k = 0; k < nw; k++) { circle(c, px, wireY(k), 2.4, '#e8eef4'); circle(c, px, wireY(k), 1.1, '#6aa8d8'); }
+    }
+    const sx = posts[Math.floor((n - 1) / 2)] + (n % 2 ? 0 : (w - 8) / (n - 1) / 2), sy = (wireY(0) + wireY(1)) / 2;   // the warning sign
+    fillRR(c, sx - 8, sy - 7, 16, 14, 2, '#ffd23f'); c.strokeStyle = '#1a1a1e'; c.lineWidth = 1; c.strokeRect(sx - 7, sy - 6, 14, 12);
+    poly(c, [sx + 1.5, sy - 5, sx - 3.5, sy + 1, sx - 0.2, sy + 1, sx - 1.5, sy + 5, sx + 3.5, sy - 1, sx + 0.2, sy - 1], '#1a1a1e');
+    c.save(); c.globalCompositeOperation = 'lighter';   // sparks crackling along the wires
+    for (let k = 0; k < nw; k++) for (let i = 0; i < n - 1; i++) {
+      const seed = hash(k * 7.3 + i * 3.1 + x), ph = (t * (0.9 + seed) + seed) % 1;
+      if (Math.sin(t * (9 + seed * 7) + seed * 20) < 0.25) continue;   // on and off
+      const ax = lerp(posts[i], posts[i + 1], ph), u = ph, ay = wireY(k) + 3 * 4 * u * (1 - u) * 0.75;
+      c.strokeStyle = 'rgba(160,230,255,0.9)'; c.lineWidth = 1.4; c.beginPath(); c.moveTo(ax - 6, ay);
+      for (let j = 1; j <= 3; j++) c.lineTo(ax - 6 + j * 4, ay + (hash(seed * 50 + j + Math.floor(t * 20)) - 0.5) * 7);
+      c.stroke(); glow(c, ax, ay, 9, '140,220,255', 0.55); circle(c, ax, ay, 1.4, '#ffffff');
+    }
+    c.restore();
   }
 }
 // The near edge of a quicksand pit, drawn AFTER the zombies (js/fort.js): wet sand over the legs of the ones sinking in.
@@ -541,8 +636,8 @@ function makeFortIcons() {
   };
   const onGround = (c, s) => { c.translate(120, 90); c.scale(s, s); c.translate(0, -GROUND); };
   for (const k of ['wood', 'stone', 'steel']) make(k, c => { onGround(c, 0.72); drawWall(c, 0, k, 56, 104, 1, -1, 0, 0); });
-  for (const k of ['mg', 'cannon', 'flame']) make(k, c => { onGround(c, 1.55); fillRR(c, -32, GROUND - 6, 64, 8, 3, '#a8784a'); drawTurret(c, 0, GROUND - 6, k, 1, -0.12, 0, false, 0.3); });
-  for (const k of ['spike', 'slime', 'mines', 'quick']) make(k, c => { onGround(c, k === 'mines' ? 1.45 : 1.6); c.translate(0, k === 'slime' || k === 'quick' ? -8 : 0); drawTrap(c, 0, k, 1, null, 0.4); });
+  for (const k of ['mg', 'xbow', 'gl40', 'minigun', 'cannon', 'missile', 'flame']) make(k, c => { onGround(c, 1.55); fillRR(c, -32, GROUND - 6, 64, 8, 3, '#a8784a'); drawTurret(c, 0, GROUND - 6, k, 1, -0.12, 0, false, 0.3); });
+  for (const k of ['spike', 'slime', 'mines', 'quick', 'fence']) make(k, c => { onGround(c, k === 'mines' || k === 'fence' ? 1.35 : 1.6); c.translate(0, k === 'slime' || k === 'quick' ? -8 : k === 'fence' ? -2 : 0); drawTrap(c, 0, k, 1, null, 0.4); });
   make('auto', c => {
     c.translate(120, 48); c.scale(2.6, 2.6);
     fillRR(c, -14, -9, 28, 18, 4, '#22262c'); c.fillStyle = '#22262c'; c.fillRect(-9, -17, 2.5, 8);

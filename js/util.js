@@ -1,7 +1,7 @@
 'use strict';
 // Shared constants, helpers, input, save data and world state for JACOB'S ZOMBIE FORTRESS (Part 2 of Jacob's Zombie Survival).
 
-const VERSION = '0.4';            // shown on the title screen; tools/make_release.py names the download after it
+const VERSION = '0.5';            // shown on the title screen; tools/make_release.py names the download after it
 const W = 960, H = 540;            // the game is always drawn at 960x540 (16:9), then scaled to fit
 const RES = 2;                     // canvas pixels per game pixel (keeps everything sharp)
 const GROUND = 468;                // y of the ground everybody walks on
@@ -192,6 +192,7 @@ function loadSave(from) {
       save.v = SAVE_V;
       if (s.numPlayers === 2) save.numPlayers = 2;
       save.muted = !!s.muted;
+      save.help = s.help === true;   // they've seen How to hold your fort
     }
   } catch (e) { /* private mode or broken save: start fresh */ }
   for (const p of save.players) if (!p.owned.includes('pistol')) p.owned.unshift('pistol');   // everyone always has the starter pistol

@@ -6,10 +6,10 @@
   window.onerror = (m, src, l) => { document.title = 'ERR ' + m + ' @' + l; };
   setTimeout(() => {
     try {
-      save.unlocked = LEVELS.length; save.numPlayers = 1; save.fort = null; save.gifts = [0, 1, 2, 3, 4];
+      save.unlocked = LEVELS.length; save.numPlayers = 1; save.help = true; save.fort = null; save.gifts = [0, 1, 2, 3, 4, 5];
       const suits = ['military', 'space'];
       save.players.forEach((pr, i) => { pr.owned = ['pistol', 'shotgun', 'rifle', 'plasma', 'minigun', 'rocket', 'quad']; pr.coins = 9000; pr.armors = ARMORS.map(a => a.id); pr.armor = suits[i % 2]; });
-      const lvl = { night: 0, build: 0, wifi: 0, forest: 1, desert: 2, arctic: 3, city: 4 }[sc];
+      const lvl = { night: 0, build: 0, wifi: 0, forest: 1, desert: 2, arctic: 3, city: 4, base: 5 }[sc];
       startLevel(lvl, true);
       const p = G.players[0];
       const pad = (type, x) => G.fort.pads.findIndex(q => q.type === type && q.x === x);
@@ -84,6 +84,23 @@
         keys[' '] = false;
         G.storm = 0.3; G.night = 0.5;   // dusk, so the quicksand and the scorpions show
         cam = 400;
+      } else if (sc === 'base') {   // the Military Base: The Zombie Tank shelling the wall, paratroopers dropping in, a missile salvo, the electric fence
+        build('tower', 1440, 'missile', 1); fortAct(0, pad('tower', 1310), 'up', '');
+        build('trap', 1090, 'fence'); build('barrel', 1190, 'boom');
+        night(6);   // the last night: The Zombie Tank's night
+        onTower(p, 1440);
+        const T = place('ztank', 735, { tankCd: 99 });
+        const zapped = [place('riot', 1075, { facing: 1 }), place('walker', 1105), place('runner', 1130)];
+        place('walker', 905); place('dog', 990, { facing: 1 }); place('bombie', 870);
+        const sky = [[1000, 150], [1215, 95], [1530, 185]], paras = sky.map(([x]) => place('para', x));
+        const hold = () => { p.facing = -1; p.aimMode = 'keys'; T.tankCd = 99; paras.forEach((z, i) => Object.assign(z, { x: sky[i][0], y: GROUND - 300 + sky[i][1], prevY: GROUND - 301 + sky[i][1], chute: true, pose: 3, vy: 85 })); };
+        sturdy(); keys[' '] = true;
+        run(+extra || 0.6, hold);
+        calm(); T.tankCd = 0;   // FIRE!
+        run(0.3, hold);
+        keys[' '] = false;
+        zapped.forEach(z => { z.shocked = 0.5; });
+        cam = 620;
       } else if (sc === 'arctic') {   // the Arctic Outpost: stone walls, four towers, penguins, a bear and the Yeti
         build('tower', 1150, 'flame', 1); build('tower', 1300, 'mg', 1); build('tower', 1700, 'cannon', 1); build('tower', 1850, 'mg', 1);
         build('trap', 880, 'spike'); build('barrel', 700, 'ice');

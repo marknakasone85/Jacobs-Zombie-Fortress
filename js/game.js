@@ -20,7 +20,9 @@ for (const prof of save.players) {
   prof.nades = cleanNades(prof.nades);
   if (!NADE_MAP[prof.nade]) prof.nade = 'frag';
 }
-save.unlocked = clamp(save.unlocked, 1, LEVELS.length);
+// The fort after every fort you've held is open (v0.5: holding the City used to open everything there was, before the Military Base came).
+const openAfterBeaten = () => { for (const i of save.beaten) if (Number.isInteger(i)) save.unlocked = Math.max(save.unlocked, Math.min(LEVELS.length, i + 2)); };
+save.unlocked = clamp(save.unlocked, 1, LEVELS.length); openAfterBeaten();
 makeIcons(); makeGearIcons(); makeNadeIcons(); makeFortIcons();
 // On a public website there is no share server, so the WI-FI button would only fail: take it away.
 if (Net.onPublicWebsite()) document.querySelector('#modeRow [data-n="net"]')?.remove();
@@ -174,7 +176,7 @@ function updateBullets(dt) {
     if (b.kind === 'bolt') b.vy += 650 * dt;   // crossbow bolts arc down
     else if (b.kind === 'gl') { b.vy += b.wp.lob * dt; b.spin = (b.spin || 0) + dt * 14; }   // launcher grenades are lobbed
     else if (b.kind === 'ball') { b.vy += b.wp.lob * dt; b.trail = (b.trail || 0) - dt; if (b.trail <= 0) { b.trail = 0.03; smoke(b.x, b.y, 1, 5, '#8a8494'); } }   // cannonballs (js/fort.js)
-    const boom = b.kind === 'rocket' || b.kind === 'bolt' || b.kind === 'gl' || b.kind === 'ball', hrock = b.kind === 'hrocket';   // hrocket = the quad's rockets
+    const boom = (b.kind === 'rocket' || b.kind === 'bolt' || b.kind === 'gl' || b.kind === 'ball') && !(b.wp && b.wp.skewer), hrock = b.kind === 'hrocket';   // hrocket = the quad's rockets; skewer = the Heavy Crossbow's bolts go through instead (js/fort.js)
     if (b.kind === 'rocket' || hrock) {
       const sp = Math.hypot(b.vx, b.vy), ns = Math.min(1300, sp + 900 * dt);
       b.vx *= ns / sp; b.vy *= ns / sp;
@@ -199,7 +201,7 @@ function updateBullets(dt) {
             sparks(b.x, b.y, 6, Math.atan2(b.vy, b.vx) + Math.PI, 0.9, '#8fffd0', 280);
           } else {
             blocked = hurtZombie(z, b.dmg, dir * b.knock, -40, true);
-            if (!blocked) goo(b.x, b.y, b.kind === 'slug' ? 6 : 3, dir);
+            if (!blocked) goo(b.x, b.y, b.kind === 'slug' || b.kind === 'bolt' ? 6 : 3, dir);
             if (hrock) sparks(b.x, b.y, 8, Math.atan2(b.vy, b.vx), 0.6, '#ffcf6a', 380);
           }
           if (blocked || --b.pierce <= 0) { if (hrock) explode(b.x, b.y, b.wp); dead = true; break; }   // a quad rocket blows up in the last one
@@ -475,6 +477,42 @@ function startDay(k) {
   setState('day');
   saveFort();
   banner(k === 0 ? L.name.toUpperCase() : `DAY ${k + 1}`, k === 0 ? 'Tap a glowing sign to build. Start the night when you are ready!' : 'Fix up the fort, build, shop... then start the night!', 3.2, '#FFD23F');
+  if (k === 0 && !save.help && typeof document !== 'undefined') openHowto();   // the very first day: how it all works
+}
+
+// ---- How to hold your fort (v0.5, the owner: "more on screen instructions about how to setup") ----------------------
+// A page with six steps and pictures (the first day ever, and the HOW TO button), a tip for each fort (L.tip), and
+// a tip line over the day buttons that changes every few seconds (TIPS, plus the fort's own L.tips every other time).
+// Only fixed text goes into innerHTML here.
+const HOWTO = [
+  ['wood', 'Build by day', 'Tap a glowing sign (or press <b>B</b>) and pick what goes there. Everyone builds with their own coins.'],
+  ['stone', 'Walls', 'Zombies have to smash through them. Build the outer walls too, and make them stronger: wood, stone, steel.'],
+  ['mg', 'Guns on the towers', 'They fire all by themselves. <b>Jump up onto a tower and shoot</b> to fire it yourself: faster, further, and where you aim.'],
+  ['spike', 'Traps', 'They go outside the walls: spikes, slime, landmines... and something special in some forts.'],
+  ['barrel_boom', 'Barrels', 'Put one near a wall and shoot it when the zombies crowd round it. BOOM!'],
+  ['gen', 'The generator', 'It is in the middle of the fort. If the zombies wreck it, the fort falls. Ready? Press <b>START NIGHT</b>.'],
+];
+const TIPS = ['Tap a glowing sign to build, or press B. Arrow keys pick another spot.', 'Guns on the towers fire by themselves. Jump up onto a tower and shoot to fire one yourself!',
+  'Make a tower gun better: Rapid Fire, then Power Up.', 'Outer walls stop the zombies further out, where your guns and traps can get them.',
+  'Shoot a barrel when the zombies crowd round it!', 'Changed your mind? Take it down and you get all your coins back.', 'Broken walls are rebuilt for free every morning.',
+  'The GUN SHOP has better guns, armor and grenades for you.', 'Lots of different tower guns: try a Minigun, a Heavy Crossbow or a Missile Launcher!', 'Not sure what to do? Press HOW TO.'];
+function makeGenIcon() {
+  const cv = document.createElement('canvas'); cv.width = 240; cv.height = 96;
+  const c = cv.getContext('2d'); c.translate(120, 94); c.scale(0.95, 0.95); c.translate(0, -GROUND);
+  drawGenerator(c, 0, 1, 0.3, 0, 0);
+  FORT_ICON.gen = cv; FORT_ICON_URL.gen = cv.toDataURL();
+}
+function openHowto() {
+  if (!FORT_ICON_URL.gen) makeGenIcon();
+  $('howtoSteps').innerHTML = HOWTO.map(([icon, title, txt]) => `<div class="step"><img src="${FORT_ICON_URL[icon] || ''}" alt=""><div><b class="t">${title}</b><span>${txt}</span></div></div>`).join('');
+  $('howtoFort').textContent = G.level && G.level.tip ? `${G.level.name}: ${G.level.tip}` : '';
+  closeBuild(); showOverlay('howto');
+}
+function closeHowto() { if (!save.help) { save.help = true; writeSave(); } hideOverlays(); }
+// The tip over the day buttons: the fort's own tips every other time.
+function dayTip() {
+  const own = (G.level && G.level.tips) || [], n = Math.floor(G.t / 7);
+  return own.length && n % 2 === 0 ? own[Math.floor(n / 2) % own.length] : TIPS[n % TIPS.length];
 }
 function startNight() {
   if (Net.isGuest || G.state !== 'day') return;
@@ -1183,6 +1221,8 @@ function renderDaybar() {
   const show = G.state === 'day' && !G.uiLock && G.players.length > 0;
   $('daybar').classList.toggle('show', show);
   if (!show) return;
+  const tip = dayTip();
+  if (tip !== renderDaybar.tip) { renderDaybar.tip = tip; $('dbTip').textContent = 'TIP: ' + tip; }
   const guests = Net.isHost ? NetGame.guestSlots().length : 0, ready = Net.isHost ? NetGame.readyIds().length : 0;
   const key = [G.waveIndex, Net.role, NetGame.ready, guests, ready].join('|');
   if (key === renderDaybar.key) return;
@@ -1249,6 +1289,8 @@ document.querySelectorAll('#modeRow button').forEach(b => b.addEventListener('cl
 const wire = (id, fn) => $(id).addEventListener('click', () => { blurAll(); Sound.init(); fn(); });
 wire('tShopBtn', () => openShop({ level: save.unlocked - 1, wave: 0 }));
 wire('dbBuild', () => { if (G.state === 'day') openBuild(nearestPad()); });
+wire('dbHelp', () => { if (G.state === 'day') openHowto(); });
+wire('howtoOk', closeHowto);
 wire('dbShop', () => { if (G.state === 'day') openDayShop(); });
 wire('dbStart', startNight);
 wire('dbReady', () => { NetGame.ready = !NetGame.ready; Net.send({ t: 'ready', v: NetGame.ready }, 'host', true); renderDaybar(); });
@@ -1281,7 +1323,7 @@ function useSaveCode(s) {
   Object.assign(save, { players: [newProfile(), newProfile()], unlocked: 1, beaten: [], numPlayers: 1, fort: null, gifts: [], v: SAVE_V });
   loadSave(s);
   save.players = save.players.map(cleanProfile);   // the same checks as a Wi-Fi friend's save (js/netgame.js): real guns and armor only, coins up to 999,999...
-  save.unlocked = clamp(save.unlocked, 1, LEVELS.length); save.beaten = [...new Set(save.beaten.filter(i => i >= 0 && i < LEVELS.length))];
+  save.unlocked = clamp(save.unlocked, 1, LEVELS.length); save.beaten = [...new Set(save.beaten.filter(i => i >= 0 && i < LEVELS.length))]; openAfterBeaten();
   save.muted = muted;
   writeSave();
 }

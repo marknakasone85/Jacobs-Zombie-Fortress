@@ -8,6 +8,7 @@
 //   Captain Crab     the beach boss: a giant crab in a pirate hat that throws coconuts and scuttles at you
 //   The Mega Mascot  the mall boss: a giant zombie in a fluffy pink bunny costume that hops and belly-flops
 //   Zombie Scorpion  (Part 2, Desert Fort) low down, scuttles in bursts like the crab, and its stinger strikes over its head
+//   The Zombie Tank  (Part 2, Military Base boss) a rusty old tank with a zombie general in the hatch; it shells your walls
 // The charging, hopping and pouncing use the same code as the sheep, kangaroos and dogs (js/zombies.js).
 
 const SPIDER_DROP = 110;   // how fast a spider comes down its thread
@@ -273,4 +274,106 @@ function drawScorpion(c, z, k, atk) {
   zEye(c, 12.5, -10.6, 1.4, z.eye, dead); zEye(c, 9.8, -11.4, 1, z.eye, dead);
   claw(true);
   c.lineCap = 'butt'; c.lineJoin = 'miter';
+}
+
+// The Zombie Tank (Military Base boss): a rusty old tank, a zombie general in the hatch. Facing right, feet at (0, 0),
+// about 200 wide and 110 tall (the barrel sticks out to x 124). pose 1 = it just fired: the barrel kicks back, smoke and a
+// flash at the muzzle. Dead: a burnt, smoking wreck with the hatch open (drawAnimal fades it out; it doesn't tip over).
+function drawZombieTank(c, z, k, atk) {
+  const fl = k.fl, dead = z.dead, F = col => (fl ? '#ffffff' : col);
+  const hull = dead ? F('#34322b') : k.fur, dark = dead ? F('#24221d') : k.dark, steel = F(dead ? '#2a2a28' : '#3a3d36');
+  const rust = dead ? 'rgba(40,26,18,0.7)' : 'rgba(150,88,40,0.7)', fire = z.pose === 1 && !dead, roll = dead ? 0 : z.walkT * 2.2;
+  const moving = !dead && Math.abs(z.vx || 0) > 3;
+  c.save(); c.translate(atk * 4 - (fire ? 3 : 0), dead ? 1.5 : Math.sin(G.t * 9 + z.phase) * (moving ? 0.7 : 0.2));
+  // Tracks: a rubber belt with moving tread blocks, road wheels, a sprocket and an idler.
+  fillRR(c, -98, -34, 196, 34, 16, F('#25261f'));
+  const off = ((roll * 6) % 12 + 12) % 12;
+  c.fillStyle = F('#3c3d34');
+  for (let tx = -90 + off; tx < 86; tx += 12) c.fillRect(tx, -34, 6, 3.5);
+  for (let tx = -90 + (12 - off); tx < 86; tx += 12) c.fillRect(tx, -3.5, 6, 3.5);
+  const wheel = (wx, wy, r) => {
+    circle(c, wx, wy, r, F('#4a4d40')); circle(c, wx, wy, r * 0.55, F('#6a6e5a'));
+    c.strokeStyle = F('#2e3028'); c.lineWidth = 1.6; c.beginPath();
+    for (let j = 0; j < 3; j++) { const a = roll + j * 2.094; c.moveTo(wx, wy); c.lineTo(wx + Math.cos(a) * r * 0.85, wy + Math.sin(a) * r * 0.85); }
+    c.stroke(); circle(c, wx, wy, 2, F('#2e3028'));
+  };
+  wheel(-84, -19, 11); wheel(84, -19, 11);
+  for (let wx = -60; wx <= 60; wx += 24) wheel(wx, -14, 10);
+  // The hull, with a side skirt over the tracks.
+  poly(c, [-96, -34, -92, -62, 64, -62, 98, -44, 98, -34], hull);
+  if (!fl) { c.fillStyle = 'rgba(255,255,255,0.12)'; c.fillRect(-92, -62, 156, 3); }
+  poly(c, [-100, -34, -96, -46, 96, -46, 101, -34], dark);
+  if (!fl) {
+    c.fillStyle = 'rgba(0,0,0,0.25)'; for (let sx = -80; sx < 96; sx += 34) c.fillRect(sx, -46, 1.5, 12);   // skirt plates
+    c.fillStyle = rust;   // rust patches and dents
+    for (const [rx, ry, rw, rh] of [[-62, -52, 10, 5], [26, -56, 8, 4], [74, -46, 9, 4], [-20, -40, 12, 3], [50, -38, 7, 3]]) { c.beginPath(); c.ellipse(rx, ry, rw, rh, 0.2, 0, Math.PI * 2); c.fill(); }
+    c.fillStyle = 'rgba(0,0,0,0.2)'; c.beginPath(); c.ellipse(-4, -54, 7, 3.5, -0.2, 0, Math.PI * 2); c.fill();
+    c.fillStyle = dead ? '#1a1a16' : '#2e3424'; for (let rx = -86; rx < 62; rx += 12) circle(c, rx, -58.5, 1.3);   // rivets
+    if (!dead) {   // a skull painted on the side, and a stencilled number
+      circle(c, -42, -54, 5.5, '#e8e0c8'); fillRR(c, -45.5, -50.5, 7, 4, 1, '#e8e0c8');
+      circle(c, -44.2, -54.5, 1.6, '#2a2a22'); circle(c, -39.8, -54.5, 1.6, '#2a2a22'); c.fillStyle = '#2a2a22'; c.fillRect(-43, -49.5, 1, 2.5); c.fillRect(-41, -49.5, 1, 2.5);
+      c.fillStyle = 'rgba(232,228,200,0.7)'; c.font = '900 9px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.save(); c.translate(16, -53); c.scale(z.facing < 0 ? -1 : 1, 1); c.fillText('13', 0, 0); c.restore();   // (never mirrored)
+    }
+  }
+  fillRR(c, -106, -56, 12, 5, 2, steel);   // the exhaust pipe at the back
+  if (!fl) for (let i = 0; i < 3; i++) {   // exhaust smoke (black smoke from the wreck)
+    const ph = (G.t * (moving ? 1.4 : 0.8) + i / 3 + z.phase) % 1;
+    c.fillStyle = dead ? `rgba(24,22,20,${(1 - ph) * 0.5})` : `rgba(90,90,84,${(1 - ph) * (moving ? 0.45 : 0.25)})`;
+    circle(c, -108 - ph * 22, -56 - ph * 26, 3 + ph * 8);
+  }
+  // The turret, the mantlet and the long gun barrel.
+  c.save(); if (dead) { c.translate(0, -60); c.rotate(-0.06); c.translate(0, 60); }
+  c.strokeStyle = F('#2a2a26'); c.lineWidth = 1.4; c.beginPath();   // radio antenna with a torn rag on it
+  const sway = Math.sin(G.t * 2.4 + z.phase) * 3;
+  c.moveTo(-40, -82); c.quadraticCurveTo(-42, -100, -46 + sway, -120); c.stroke();
+  if (!dead) poly(c, [-46 + sway, -120, -60 + sway * 1.4, -117 + Math.sin(G.t * 7) * 2, -55 + sway * 1.3, -113, -62 + sway * 1.5, -109 + Math.sin(G.t * 6 + 1) * 2, -46 + sway, -111], F('#7a7a62'));
+  if (!dead || fl) {   // the hatch lid stands open behind the general
+    poly(c, [-26, -86, -30, -100, -10, -103, -6, -88], dark);
+  } else poly(c, [-26, -86, -36, -96, -18, -101, -6, -88], dark);
+  poly(c, [-52, -60, -46, -82, 24, -86, 44, -74, 46, -60], hull);
+  if (!fl) { c.fillStyle = 'rgba(255,255,255,0.12)'; poly(c, [-46, -82, 24, -86, 28, -82, -45, -78], 'rgba(255,255,255,0.12)'); c.fillStyle = rust; c.beginPath(); c.ellipse(-28, -70, 9, 4, 0, 0, Math.PI * 2); c.fill(); }
+  c.save(); c.translate(48, -72); c.rotate(dead ? 0.2 : -0.1); c.translate(fire ? -10 : 0, 0);
+  fillRR(c, 0, -3.6, 70, 7.2, 2.5, steel); fillRR(c, 22, -4.6, 6, 9.2, 1.5, dark);
+  fillRR(c, 66, -5.6, 11, 11.2, 2, F(dead ? '#1e1e1c' : '#2c2e28')); c.fillStyle = F('#0c0c0a'); c.fillRect(74, -2.6, 3, 5.2);
+  if (fire && !fl) {   // BOOM: a flash and a puff of smoke at the muzzle
+    c.save(); c.globalCompositeOperation = 'lighter'; glow(c, 84, 0, 30, '255,200,110', 0.8); circle(c, 82, 0, 7, '#fff2c0'); c.restore();
+    c.fillStyle = 'rgba(120,118,110,0.6)'; for (const [px, py, pr] of [[88, -6, 8], [96, 2, 10], [86, 6, 7], [104, -4, 9]]) circle(c, px, py, pr);
+  }
+  c.restore();
+  fillRR(c, 38, -81, 13, 18, 3, dark);   // the mantlet
+  fillRR(c, -26, -90, 30, 5, 2, dark);   // the hatch ring
+  if (!dead) {   // the zombie general: jacket, medals, a peaked cap with a skull badge, glowing eyes and a cigar
+    const fist = atk > 0.05;
+    fillRR(c, -22, -102, 24, 15, 5, F('#46502e'));
+    c.fillStyle = F('#c8a040'); c.fillRect(-22, -102, 6, 2.5); c.fillRect(-4, -102, 6, 2.5);   // epaulettes
+    c.fillStyle = F('#a83a2a'); c.fillRect(-14, -97, 7, 2); c.fillStyle = F('#d8c040'); c.fillRect(-14, -95, 4, 2);   // a torn ribbon
+    circle(c, -10, -91, 2.2, F('#d8b040'));   // and a medal
+    fillRR(c, -19, -121, 19, 19, 7, k.two);   // head
+    if (!fl) { c.fillStyle = k.dark; c.fillRect(-18, -112, 3, 5); c.fillStyle = 'rgba(0,0,0,0.18)'; c.fillRect(-19, -121, 6, 19); }
+    zEye(c, -4.5, -112, 1.8, z.eye, false); zEye(c, -10.5, -112.5, 1.5, z.eye, false);
+    c.fillStyle = F('#2a0f12'); c.fillRect(-10, -106, 9, 3); c.fillStyle = F('#e8e0c8'); c.fillRect(-9, -106, 1.6, 1.4); c.fillRect(-5.5, -106, 1.6, 1.4);
+    fillRR(c, -2, -105.5, 10, 2.6, 1, F('#6a4a2a')); circle(c, 8.5, -104.2, 1.6, F('#ff7a2e'));   // the cigar
+    if (!fl) { c.strokeStyle = 'rgba(200,200,200,0.4)'; c.lineWidth = 1; c.beginPath(); c.moveTo(9, -106); c.quadraticCurveTo(12 + Math.sin(G.t * 3) * 2, -112, 9, -118); c.stroke(); }
+    c.fillStyle = F('#3a4428'); c.beginPath(); c.ellipse(-10, -124, 13, 5, 0, 0, Math.PI * 2); c.fill();   // the cap
+    fillRR(c, -20, -124, 20, 5, 2, F('#2e3620')); poly(c, [-1, -121, 10, -120, 10, -118, -1, -119], F('#141612'));   // band and visor
+    circle(c, -9, -125, 2.6, F('#e8e0c8')); if (!fl) { c.fillStyle = '#2a2a22'; c.fillRect(-10.2, -125.8, 1, 1); c.fillRect(-8.4, -125.8, 1, 1); }   // skull badge
+    // an arm on the hatch rim, or shaking a fist when the tank rams you
+    c.strokeStyle = F('#46502e'); c.lineWidth = 5; c.lineCap = 'round'; c.beginPath(); c.moveTo(-2, -97);
+    if (fist) c.lineTo(10, -104 - atk * 10); else c.lineTo(8, -90);
+    c.stroke(); c.lineCap = 'butt';
+    circle(c, fist ? 11 : 9, fist ? -106 - atk * 10 : -89, 3.4, k.two);
+  } else if (!fl) {   // the burnt-out wreck: a dark hole, small flames and black smoke
+    c.fillStyle = '#0c0c0a'; c.beginPath(); c.ellipse(-11, -88, 12, 3, 0, 0, Math.PI * 2); c.fill();
+    c.save(); c.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 3; i++) { const f = 0.6 + 0.4 * Math.sin(G.t * 17 + i * 2); circle(c, -18 + i * 7, -90 - f * 4, 3 * f, 'rgba(255,140,50,0.8)'); circle(c, -18 + i * 7, -89 - f * 2, 1.6 * f, '#ffe08a'); }
+    c.restore();
+    for (let i = 0; i < 5; i++) {
+      const ph = (G.t * 0.6 + i / 5) % 1;
+      c.fillStyle = `rgba(22,20,18,${(1 - ph) * 0.6})`;
+      circle(c, -11 + Math.sin(ph * 6 + i) * 6 - ph * 12, -92 - ph * 70, 5 + ph * 15);
+    }
+  }
+  c.restore();
+  c.restore();
 }

@@ -441,6 +441,8 @@ const Sound = (() => {
     tiny: { f0: [300, 370], shift: 1.3, rasp: 0.35, raspHz: 48, breath: 0.4, vol: 0.32 },
     giant: { f0: [38, 46], shift: 0.6, rasp: 1, raspHz: 18, breath: 0.3, vol: 0.8 },
     breaker: { f0: [38, 46], shift: 0.6, rasp: 1, raspHz: 18, breath: 0.3, vol: 0.8 },
+    para: { f0: [80, 108], shift: 0.9, rasp: 0.75, raspHz: 26, breath: 0.3, vol: 0.4 },
+    ztank: { f0: [34, 40], shift: 0.6, rasp: 1, raspHz: 14, breath: 0.2, vol: 0.85 },   // the general in the hatch
     mummy: { f0: [58, 74], shift: 0.8, rasp: 0.95, raspHz: 19, breath: 0.6, vol: 0.45 },       // a dry, dusty moan
     mummyking: { f0: [36, 44], shift: 0.6, rasp: 1, raspHz: 15, breath: 0.6, vol: 0.85 },
     scorpion: { f0: [240, 300], shift: 1.2, rasp: 0.5, raspHz: 40, breath: 0.4, vol: 0.32 },

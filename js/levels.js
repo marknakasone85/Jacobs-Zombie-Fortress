@@ -15,9 +15,11 @@
 //   boss       the boss's name, bossType = which boss (any boss in js/zombies.js), bossLine = what the banner says.
 //   zombies    every zombie from Part 1 (js/zombies.js, js/specials.js, js/creatures.js), plus the fort zombies:
 //              digger (tunnels under the walls and pops up inside), lumberjack (chops wooden walls 4x as fast),
-//              mummy (tough, burns fast), scorpion, and the bosses breaker (The Wall Breaker) and mummyking (The Mummy King).
+//              mummy (tough, burns fast), scorpion, para (Paratrooper: drops in from the sky, can land inside), and the bosses
+//              breaker (The Wall Breaker), mummyking (The Mummy King) and ztank (The Zombie Tank: shells your walls from afar).
+//              towers: [x, 'mg'] = a tower that starts with that gun on it.
 //   storm      on a wave (night): true = a sandstorm night (the guns on their own can't see far; STORM_SIGHT in js/fort.js).
-//   Quicksand traps can only be built in the 'desert' theme (TRAPS.quick.only in js/fort.js).
+//   Quicksand traps can only be built in the 'desert' theme, electric fences only in 'military' (only: in js/fort.js).
 //   Forts are saved by number (save.unlocked, save.beaten, save.fort.lv, save.gifts). Add new ones at the end, or, if one
 //   goes in between, raise SAVE_V and move old saves along in loadSave (js/util.js), like the Forest Fort (v2) and the Desert Fort (v3).
 
@@ -97,7 +99,42 @@ const LEVELS = [
       { mix: { walker: 24, runner: 12, leaper: 8, brute: 4, giant: 2, riot: 4, bombie: 5, digger: 5, rat: 12 }, boss: true, every: 0.7, max: 28 },
     ],
   },
+  {
+    // Fort 6 since v0.5 (the owner: "add a military base fort level next"): the last and toughest fort. Its strong points:
+    // stone walls and two machine guns from the start, and ELECTRIC FENCES (only here). Paratroopers drop in from the sky,
+    // The Wall Breaker comes back on night 4, and The Zombie Tank shells your walls from far away.
+    name: 'Military Base', blurb: 'The army base, the last fort of all. Stone walls and two machine guns are ready, and only here can you build ELECTRIC FENCES. Paratrooper zombies drop in from the sky... and The Zombie Tank shells your walls from far away. 7 nights.', theme: 'military',
+    worldW: 3400, hp: 2.5, speed: 1.15, dark: 0.25, boss: 'The Zombie Tank', bossType: 'ztank', bossLine: 'It shells your walls from far away. Hit it with everything!',
+    platforms: [], coins: [],
+    fort: { gen: 1700, walls: [[1240, 'stone'], [960, 'wood'], [680], [2160, 'stone'], [2440, 'wood'], [2720]], towers: [[1310, 'mg'], 1440, 1960, [2090, 'mg']],
+      traps: [1090, 800, 560, 2310, 2600, 2840], barrels: [1190, 900, 2210, 2500] },
+    waves: [
+      { mix: { walker: 16, runner: 6, dog: 6, para: 3 }, every: 1.0, max: 16 },
+      { mix: { walker: 16, runner: 8, leaper: 4, para: 4, riot: 3, crow: 4 }, every: 0.95, max: 18 },
+      { mix: { walker: 18, runner: 8, para: 5, riot: 4, bombie: 3, digger: 3, bat: 6, thrower: 3 }, every: 0.9, max: 20 },
+      { mix: { walker: 18, runner: 8, dog: 8, para: 6, screamer: 2, brute: 2 }, boss: 'breaker', every: 0.85, max: 22 },
+      { mix: { walker: 20, runner: 10, leaper: 8, para: 6, riot: 4, bombie: 4, digger: 4, crow: 6 }, every: 0.8, max: 24 },
+      { mix: { walker: 22, runner: 10, para: 8, brute: 4, giant: 1, screamer: 3, thrower: 5, bat: 8, bloater: 4 }, every: 0.75, max: 26 },
+      { mix: { walker: 24, runner: 12, leaper: 8, para: 8, brute: 4, giant: 2, riot: 4, bombie: 5, digger: 5, dog: 8 }, boss: true, every: 0.7, max: 28 },
+    ],
+  },
 ];
+// What to do in each fort (v0.5): tip = the main one (How to hold your fort, js/game.js), tips = more for the tip line in the day.
+const FORT_TIPS = {
+  'Farmhouse Fort': { tip: 'Put a gun on a tower on Day 1. It fires all by itself!',
+    tips: ['Diggers tunnel under the walls and pop up inside: watch for moving dirt!', 'The Big Bad Ram comes on the last night. Stone walls hold him longer.'] },
+  'Forest Fort': { tip: 'Lumberjacks chop through WOOD four times as fast: build stone walls!',
+    tips: ['Lots of trap spots here: spikes and slime slow the wolves down.', 'Big Grizz comes on the last night. Keep him off your walls!'] },
+  'Desert Fort': { tip: 'Only here: QUICKSAND that swallows small zombies. Mummies burn: build a Flame Turret!',
+    tips: ['Quicksand swallows scorpions, snakes and dogs whole. GULP!', "In a sandstorm the guns on their own can't see far: jump up and fire them yourself.", 'The Mummy King raises mummies from the sand: get him fast!'] },
+  'Arctic Outpost': { tip: 'Stone walls and four towers: put a gun on every tower!',
+    tips: ['Penguins slide at you on their bellies. Jump over them!', 'The Yeti throws giant snowballs on the last night.'] },
+  'City Stronghold': { tip: 'Three rings of walls: build the outer ones to stop the zombies further out.',
+    tips: ['Riot zombies block bullets from the front: explosions get them.', 'The Wall Breaker smashes walls six times harder: steel walls!'] },
+  'Military Base': { tip: 'Two machine guns are ready. Only here: ELECTRIC FENCES that stun. Shoot the paratroopers before they land!',
+    tips: ['Paratroopers can land INSIDE the fort, or on a wall or a tower. Shoot them on the way down!', 'The Zombie Tank shells your walls from far away: Missile Launchers and Cannons reach it.', 'Electric fences zap and stun every zombie that touches them.'] },
+};
+for (const L of LEVELS) Object.assign(L, FORT_TIPS[L.name] || {});
 
 // How tall each platform is (its top is this many pixels above the ground).
 const PLATFORM_TOP = {

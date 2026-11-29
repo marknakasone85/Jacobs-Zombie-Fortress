@@ -4,6 +4,8 @@
 //   The Rat King (Downtown)      a giant sewer rat with a crown. Huge pounces.
 //   The Yeti (Frozen Forest)     throws giant snowballs and stomps the ground.
 //   King Bloat (Desert Gas Stop) spits goo and belly-flops. When he pops, four little bloaters burst out.
+//   The Zombie Tank (Military Base, Part 2) parks out of reach and SHELLS your walls, then the generator (tankAI).
+//                (its picture is drawZombieTank in js/creatures.js)
 //   The Mummy King (Desert Fort, Part 2) stops now and then, raises his staff, and mummies climb out of the sand.
 //                (his pictures are in js/specials.js, with the mummy's bandages)
 // Also here: the things bosses throw at you (G.shots).
@@ -15,6 +17,7 @@ const SHOT_KINDS = Object.assign(Object.create(null), {   // no prototype, like 
   can: { r: 8, dmg: 8, knock: 0.8 },
   boot: { r: 9, dmg: 9, knock: 0.9 },
   coconut: { r: 11, dmg: 16, knock: 1.2 },   // Captain Crab's coconuts (js/creatures.js)
+  shell: { r: 10, dmg: 24, knock: 1.6, wall: 80, blast: 95 },   // the Zombie Tank's shells: they blow up (wall = damage to walls, half to the generator)
 });
 const JUNK = ['brick', 'can', 'boot'];
 const SHOT_IDS = Object.keys(SHOT_KINDS);
@@ -45,7 +48,8 @@ function bossThrow(z, target) {
 function updateShots(dt) {
   for (let i = G.shots.length - 1; i >= 0; i--) {
     const q = G.shots[i], S = SHOT_KINDS[q.kind];
-    q.life -= dt; q.vy += SHOT_G * dt; q.x += q.vx * dt; q.y += q.vy * dt; q.rot += dt * 7 * (Math.sign(q.vx) || 1);
+    q.life -= dt; q.vy += SHOT_G * dt; q.x += q.vx * dt; q.y += q.vy * dt;
+    q.rot = q.kind === 'shell' ? Math.atan2(q.vy, q.vx) : q.rot + dt * 7 * (Math.sign(q.vx) || 1);   // a shell points the way it flies
     let hit = false;
     for (const p of G.players) {
       if (p.dead || Math.abs(p.x - q.x) > p.w / 2 + S.r || q.y < p.y - p.h - S.r || q.y > p.y + S.r) continue;
@@ -62,6 +66,12 @@ function shotSplat(q) {
   } else if (q.kind === 'coconut') {   // BONK: it cracks in half
     for (const d of [-1, 1]) addPart({ type: 'goo', x: q.x, y, vx: d * rand(80, 160), vy: rand(-260, -160), g: 1400, life: 0.8, size: 5, col: '#6a4a2a', floor: true });
     sparks(q.x, y, 8, -Math.PI / 2, 1.2, '#f4f0e8', 220); Sound.play('drumhit', q.x);
+  } else if (q.kind === 'shell') {   // BOOM: it hurts the walls (and the generator) and anyone close, not the zombies
+    const S = SHOT_KINDS.shell;
+    fortBlast(q.x, y, S.blast, S.wall);
+    for (const p of G.players) if (!p.dead && Math.hypot(p.x - q.x, (p.y - 30) - y) < S.blast) hurtPlayer(p, S.dmg, Math.sign(p.x - q.x) || 1, S.knock);
+    flashAt(q.x, y, 110); fireBurst(q.x, y, 20, 0.9); smoke(q.x, y, 10, 14, '#3e3846'); ring(q.x, y, S.blast, '#ffd27a', 0.4);
+    G.shake = Math.max(G.shake, 9); Sound.play('boom', q.x);
   } else if (JUNK.includes(q.kind)) {   // clonk
     dust(q.x, y, 4, q.kind === 'brick' ? '#b8705a' : '#a8a4b0'); Sound.play('clink', q.x);
   } else {
@@ -76,6 +86,9 @@ function drawShots(c) {
       c.fillStyle = 'rgba(120,150,190,0.35)'; c.beginPath(); c.arc(0, 0, 13, 0.4, Math.PI - 0.4); c.fill();
     } else if (JUNK.includes(q.kind)) {
       drawJunk(c, q.kind);   // js/specials.js
+    } else if (q.kind === 'shell') {   // a tank shell with a glowing tail
+      c.globalCompositeOperation = 'lighter'; poly(c, [-8, -3, -26, 0, -8, 3], 'rgba(255,170,60,0.8)'); c.globalCompositeOperation = 'source-over';
+      fillRR(c, -9, -4, 16, 8, 3, '#8a8a6a'); poly(c, [7, -4, 14, 0, 7, 4], '#b8a050'); c.fillStyle = '#5a5a44'; c.fillRect(-4, -4, 2, 8);
     } else if (q.kind === 'coconut') {
       circle(c, 0, 0, 11, '#6a4a2a'); c.strokeStyle = '#4a3218'; c.lineWidth = 1.2; c.beginPath();
       for (let i = 0; i < 5; i++) { c.moveTo(-9 + i * 4, -7); c.lineTo(-7 + i * 4, 7); } c.stroke();
@@ -112,6 +125,33 @@ function kingBloatPop(z) {
     b.x = clamp(x + off * 34, 30, G.level.worldW - 30); b.y = z.y - 30; b.prevY = b.y;
     b.vy = -rand(420, 560); b.kbx = off * 170; b.onGround = false;
   }
+}
+
+// ---- The Zombie Tank ------------------------------------------------------------------------
+// It drives at the fort, but when a standing wall (or, with no walls left on its side, the generator) is in range it
+// stops out of reach (min..range away) and shells it every few seconds (pose 1 for a moment = the gun recoils).
+const TANK = { range: 640, min: 190, every: [2.4, 3.2], first: [1, 2] };
+function tankAI(z, dt) {
+  if (!G.fort) return;
+  if (z.fireT > 0 && (z.fireT -= dt) <= 0) z.pose = 0;
+  const gx = G.fort.gen.x, side = Math.sign(z.x - gx) || 1;
+  let tx = null;   // the outer face of the nearest standing wall between it and the generator
+  for (const w of G.fort.pads) {
+    if (!wallStanding(w) || w.side !== side || (z.x - w.x) * side <= 0) continue;
+    const face = w.x + side * (WALLS[w.kind].w / 2 + 8);
+    if (tx === null || Math.abs(face - z.x) < Math.abs(tx - z.x)) tx = face;
+  }
+  if (tx === null) tx = gx + side * 70;
+  const d = Math.abs(tx - z.x);
+  if (z.tankCd === undefined) z.tankCd = rand(TANK.first[0], TANK.first[1]);
+  if (d > TANK.range || d < TANK.min || !z.onGround) return;
+  z.vx = 0; z.facing = -side;   // park and aim
+  if ((z.tankCd -= dt) > 0) return;
+  z.tankCd = rand(TANK.every[0], TANK.every[1]); z.pose = 1; z.fireT = 0.3;
+  const sx = z.x - side * z.w * 0.5, sy = z.y - z.h * 0.72, t = clamp(d / 520, 0.7, 1.3), ty = GROUND - 8;
+  G.shots.push({ kind: 'shell', x: sx, y: sy, vx: (tx - sx) / t, vy: (ty - sy - 0.5 * SHOT_G * t * t) / t, rot: 0, life: 3 });
+  flashAt(sx, sy, 70); smoke(sx, sy, 6, 12, '#6a6474'); G.shake = Math.max(G.shake, 5);
+  Sound.play('hcannon', z.x);
 }
 
 // ---- The Mummy King -------------------------------------------------------------------------
