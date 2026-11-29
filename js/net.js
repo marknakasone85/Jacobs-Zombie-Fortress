@@ -1,7 +1,7 @@
 'use strict';
 // Wi-Fi co-op connection. Talks to the relay in tools/share_server.py:
 //   POST /net/host, /net/join, /net/send, /net/leave   +   GET /net/events (Server-Sent Events)
-// Only works when the game was opened from share-on-network.command (http://...), not by double-clicking index.html.
+// Only works when the game was opened from the host app or share-on-network.command (http://...), not by double-clicking index.html.
 // (Same design as Sloth-Slap-Game's net code.)
 
 const Net = {
@@ -31,11 +31,11 @@ const Net = {
   async api(path, body) {
     let r;
     try { r = await fetch(path, { method: 'POST', headers: this.HEADERS, body: JSON.stringify(body || {}) }); }
-    catch (e) { throw new Error('Could not reach the game server. Is share-on-network still open?'); }
+    catch (e) { throw new Error('Could not reach the game server. Is the Zombie Fortress app (or share-on-network) still open?'); }
     let data = {};
     try { data = await r.json(); } catch (e) { /* empty reply */ }
     if (!r.ok) {
-      const err = new Error(data.error || (r.status === 404 || r.status === 405 ? 'Wi-Fi play needs share-on-network.command (see the README).' : 'Could not reach the host (error ' + r.status + ').'));
+      const err = new Error(data.error || (r.status === 404 || r.status === 405 ? 'Wi-Fi play needs the Zombie Fortress app or share-on-network.command (see the README).' : 'Could not reach the host (error ' + r.status + ').'));
       err.taken = !!data.taken;   // another window on the host computer is hosting now
       err.status = r.status;
       throw err;

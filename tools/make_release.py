@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Make the download for a GitHub Release: dist/Jacobs-Zombie-Fortress-<version>.zip
 
-Only what a player needs: the game (index.html, css/, js/), the Wi-Fi share (share-on-network.command and
-tools/share_server.py), the README and the LICENSE. Nothing else from the folder (no tools, notes, pictures,
+Only what a player needs: the game (index.html, css/, js/), the Wi-Fi share (share-on-network.command,
+tools/share_server.py and tools/host_app.py), the README and the LICENSE. (The double-click host apps for Mac,
+Windows and Linux are built by GitHub and added to the same Release: .github/workflows/host-apps.yml.) Nothing else from the folder (no tools, notes, pictures,
 hidden files). The version comes from VERSION in js/util.js.
 
     python3 tools/make_release.py
@@ -14,7 +15,7 @@ import sys
 import zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-FILES = ['index.html', 'LICENSE', 'README.md', 'share-on-network.command', 'tools/share_server.py']
+FILES = ['index.html', 'LICENSE', 'README.md', 'share-on-network.command', 'tools/share_server.py', 'tools/host_app.py']
 FOLDERS = ['css', 'js']
 RUNNABLE = {'share-on-network.command'}   # keeps its "double-click to run" permission inside the ZIP
 

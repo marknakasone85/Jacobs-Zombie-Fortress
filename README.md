@@ -21,7 +21,7 @@ All the guns, grenades, armor and zombies from Part 1 are here, plus new ones. (
 
   The game gets its own fort icon and opens full screen. Once it has been opened with internet, it also works in airplane mode. (On an iPhone or iPad the home-screen game keeps its own save, separate from the one in Safari.)
 - **On your own computer:** download the folder from GitHub (**Code** → **Download ZIP**), unzip it and double-click `index.html`. There's nothing to install. Every picture and sound is made in code.
-- **With friends on your home Wi-Fi (2 to 4 players):** see [Playing together on Wi-Fi](#playing-together-on-wi-fi-2-to-4-players) below.
+- **With friends on your home Wi-Fi (2 to 4 players):** get the **Zombie Fortress app** for Mac, Windows or Linux from the [Releases page](https://github.com/marknakasone85/Jacobs-Zombie-Fortress/releases/latest) and double-click it: no terminal, nothing else to install. See [Playing together on Wi-Fi](#playing-together-on-wi-fi-2-to-4-players) below.
 
 Your coins, guns, forts and the fort you're building are saved in the web browser you play in. To take them to another browser or device, press **Move my progress** on the title screen: copy your save code there and paste it on the other device. (Part 1's save codes don't work here: it's a different game.)
 
@@ -236,11 +236,17 @@ On a PlayStation controller A is ✕, B is ◯, X is □, Y is △, LB/RB are L1
 
 Everyone plays on their own computer, tablet or phone, on the same home Wi-Fi. Up to 4 players defend the same fort together.
 
-1. **On the host computer** (the one with the game folder): double-click **`share-on-network.command`**. A window opens with this computer's Wi-Fi address, like `http://<wifi-network-address>:8020`. Keep it open while you play.
-   - The first time, macOS may ask whether Python can accept incoming network connections. Click **Allow**, or nobody else can connect.
-2. **Host:** open **http://localhost:8020** on that computer, press **WI-FI**, then **HOST A GAME**. A 4-number **join code** appears.
+1. **On the host computer** (a Mac, Windows or Linux computer): open the **Zombie Fortress app**. The game opens in your web browser, and a small window shows this computer's Wi-Fi address, like `http://<wifi-network-address>:8020`. Keep that window open while you play.
+   - **Get the app** from the [Releases page](https://github.com/marknakasone85/Jacobs-Zombie-Fortress/releases/latest) (once): **Mac** `Zombie-Fortress-Mac-Apple-Silicon.zip` (Macs from 2020 on with an M chip) or `Zombie-Fortress-Mac-Intel.zip` (older Macs); **Windows** `Zombie-Fortress-Windows.exe`; **Linux** `Zombie-Fortress-Linux.tar.gz`. The whole game is inside it.
+   - **The first time you open it,** your computer warns you, because the app isn't "signed" (signing costs money every year):
+     - **Mac:** double-click it, press **Done**, then open **System Settings → Privacy & Security**, scroll down and press **Open Anyway** next to Zombie Fortress. (On older macOS: right-click the app → **Open** → **Open**.)
+     - **Windows:** on "Windows protected your PC", press **More info**, then **Run anyway**. If the firewall asks, tick **Private networks** and press **Allow**.
+     - **Linux:** unpack it, then double-click `zombie-fortress` (or right-click → Run as a program).
+   - The first time, the computer may also ask whether Zombie Fortress can accept incoming network connections. Click **Allow**, or nobody else can connect.
+   - **No app?** On a Mac with the game folder you can still double-click **`share-on-network.command`** (it needs Python, and opens a Terminal window), then open **http://localhost:8020**.
+2. **Host:** in the game on that computer, press **WI-FI**, then **HOST A GAME**. A 4-number **join code** appears (the app's window shows it too).
    - Host in **one window only**. If you press HOST A GAME in a second window, the first one stops (it says so), and friends need the new code.
-3. **Everyone else:** open the address from the sharing window (it looks like `http://<wifi-network-address>:8020`) in a web browser, press **WI-FI**, type the code and press **JOIN**. (Other devices only see JOIN: hosting only works on the sharing computer.)
+3. **Everyone else:** open the address from the app's window (it looks like `http://<wifi-network-address>:8020`) in a web browser, press **WI-FI**, type the code and press **JOIN**. (Other devices only see JOIN: hosting only works on the sharing computer.)
    - **Phones:** use Safari on an iPhone (Chrome on an iPhone has to be allowed "Local Network" in the iPhone's Settings first). Turn the phone sideways.
 4. The host picks a fort and everyone plays together on one shared screen. Friends can join in the middle too.
    - More players means more zombies every night (and tougher walls), so 4 friends still get a real fight.
@@ -250,7 +256,7 @@ Everyone plays on their own computer, tablet or phone, on the same home Wi-Fi. U
 - **P** opens a menu. Wi-Fi games never pause, because your friends are still playing!
 - The join code is always shown at the bottom left of the screen.
 - If someone's connection drops, the game tries to reconnect by itself. A phone that locks its screen or switches apps for a moment stays in the game. A friend who's gone for 25 seconds is taken out of the game and can rejoin with the same code.
-- The sharing window switches off after 3 hours. If friends suddenly can't connect, start `share-on-network.command` again.
+- Sharing switches off after 3 hours. If friends suddenly can't connect, press **Share for 3 more hours** in the app (or start `share-on-network.command` again).
 
 How it works: the host's computer runs the real game. The others send their button presses and draw what the host sends back, about 25 updates a second, roughly 1-4 KB each. The host's game keeps running even if its window is hidden or in a background tab.
 
@@ -275,6 +281,7 @@ Security: only the game files are shared, read-only. Only the host's own compute
 - `js/net.js`, `js/netgame.js`: Wi-Fi co-op
 - `js/game.js`: days and nights, coins, the shop, the HUD and the game loop
 - `share-on-network.command`, `tools/share_server.py`: shares the game on your home Wi-Fi
+- `tools/host_app.py`: the **Zombie Fortress app** (the same sharing, in a small window, with the game inside). GitHub builds it for Mac, Windows and Linux with `tools/build_host_app.py` and `.github/workflows/host-apps.yml` whenever a Release is published
 - `tools/dev_server.py`: a test server for this computer only
 - `tools/make_release.py`: makes a download ZIP for a GitHub Release
 - `manifest.webmanifest`, `icons/`, `sw.js`: the phone home screen and playing with no internet. `python3 tools/make_icons.py` draws the icons

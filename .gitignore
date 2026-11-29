@@ -15,3 +15,7 @@ CLAUDE.local.md
 *.key
 .vscode/
 .idea/
+
+# The host app builds (tools/build_host_app.py; GitHub makes the real ones)
+build-app/
+release-app/

@@ -37,13 +37,17 @@ import ipaddress
 import json
 import os
 import posixpath
-import resource
 import secrets
 import socket
 import sys
 import threading
 import time
 import urllib.parse
+
+try:
+    import resource   # Mac and Linux only (the Windows host app doesn't need it)
+except ImportError:
+    resource = None
 
 ROOT = os.path.realpath(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 ALLOWED_PREFIXES = ("/css/", "/js/")
@@ -475,6 +479,8 @@ class ShareServer(http.server.ThreadingHTTPServer):
 
 def more_open_files():
     """macOS lets a program have only 256 files and connections open by default: allow more."""
+    if resource is None:
+        return
     try:
         soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
         want = 4096 if hard == resource.RLIM_INFINITY else min(4096, hard)

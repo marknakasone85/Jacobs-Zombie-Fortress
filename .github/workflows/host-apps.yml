@@ -1,0 +1,76 @@
+# Builds the double-click "Zombie Fortress" apps that play the game and share it on a home Wi-Fi without a terminal
+# (tools/host_app.py, built by tools/build_host_app.py), checks each one on its own system (--selftest), and puts
+# them on the GitHub Release. Runs when a Release is published, or by hand (Actions -> Host apps -> Run workflow;
+# give a release tag to attach them, or leave it empty to just build and check).
+# The game itself has no build step: this only makes the optional host apps.
+name: Host apps
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to put the apps on (empty = just build and check)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ matrix.file }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            file: Zombie-Fortress-Mac-Apple-Silicon.zip
+          - os: macos-15-intel
+            file: Zombie-Fortress-Mac-Intel.zip
+          - os: windows-latest
+            file: Zombie-Fortress-Windows.exe
+          - os: ubuntu-22.04
+            file: Zombie-Fortress-Linux.tar.gz
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Tk for Linux
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libtk8.6
+      - name: PyInstaller
+        run: python -m pip install "pyinstaller==6.22.3" "pillow==13.0.0"
+      - name: Build, check and pack
+        run: python tools/build_host_app.py "${{ matrix.file }}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: ${{ matrix.file }}
+          path: release-app/${{ matrix.file }}
+          if-no-files-found: error
+
+  attach:
+    name: Put them on the Release
+    needs: build
+    if: ${{ always() && (github.event_name == 'release' || inputs.tag != '') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          path: apps
+          merge-multiple: true
+      - name: Upload to the Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          ls -la apps
+          gh release upload "$TAG" apps/* --clobber --repo "$GITHUB_REPOSITORY"
