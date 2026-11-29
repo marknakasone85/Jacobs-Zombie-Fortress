@@ -190,7 +190,7 @@ const KNOCK = { sheep: 1.4, roo: 1.9, bear: 1.5, mower: 1.8, rat: 1.4, yeti: 1.6
 const PANTS = ['#3a3f5a', '#4a4038', '#2f3a2f', '#50463a', '#3a2f3f'];
 // Part 2: zombies drop more coins than in Part 1 (v0.2, the owner: "not enough coins to spend on the fort and guns": 2x).
 // v0.3 sends 2.5x the zombies (HORDE in js/game.js), so 1.5x each still pays more per fort than v0.2 did.
-const COIN_MULT = 1.5;
+const COIN_MULT = 1.1;   // v0.10: about 2x as many zombies again, so a little less each (a fort still pays more than before)
 const ZTYPE_NAMES = Object.keys(ZTYPES);
 // How many kills one zombie of this kind is worth in the end: itself, plus whatever pops out of it
 // (a slime blob = 3: itself and two little blobs). The kill counter uses it (waveSize in js/game.js).
@@ -206,8 +206,10 @@ function makeZombieBody(type, ci, sz = 1) {
 function spawnZombie(type) {
   const T = ZTYPES[type], L = G.level;
   // Zombies come in from both edges of the map and head for the fort.
-  const side = oneSided(L) || Math.random() < 0.5 ? 1 : -1;   // a one-sided fort (v0.8): they all come from the right
-  const x = side < 0 ? rand(20, 60) : L.worldW - rand(20, 60);
+  const one = oneSided(L), side = one || Math.random() < 0.5 ? 1 : -1;   // a one-sided fort (v0.8): they all come from the right
+  // v0.10: in a one-sided fort they appear just past the right edge of the screen (never nearer than G.fort.edge, past the
+  // last build spot), so there's no long wait while they cross the whole map.
+  const x = one && G.fort ? clamp(G.camX + W + rand(30, 260), G.fort.edge, L.worldW - 20) : side < 0 ? rand(20, 60) : L.worldW - rand(20, 60);
   const y = T.fly ? GROUND - rand(150, 230) : GROUND;   // crows fly in
   const crowd = 1 + 0.35 * (Math.max(1, G.players.length) - 1);    // tougher with more players
   const ci = [randi(0, T.skins.length - 1), randi(0, T.shirts.length - 1), randi(0, PANTS.length - 1)];

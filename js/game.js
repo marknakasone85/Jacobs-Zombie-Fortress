@@ -244,6 +244,24 @@ function blastZombies(x, y, radius, dmg, knock, onHit) {
     if (onHit && !z.dead) onHit(z);
   }
   G.noShield = was;
+  blastDiggers(x, y, radius);
+}
+// v0.10 (the owner: "when they get hit with like a grenade or a rocket or a cannonball... they should definitely blow up
+// right there and be dead"): an explosion on a digger's moving dirt mound blows it out of the ground, dead. (Bullets
+// still can't reach them underground.) Diggers are in G.diggers while they dig (js/fort.js).
+function blastDiggers(x, y, radius) {
+  if (!G.diggers.length || y < GROUND - radius) return;
+  for (let i = G.diggers.length - 1; i >= 0; i--) {
+    const z = G.diggers[i];
+    if (Math.abs(z.x - x) > radius * 0.9 + 10) continue;
+    G.diggers.splice(i, 1);
+    Object.assign(z, { y: GROUND, prevY: GROUND, onGround: false, kbx: 0, digTo: undefined, popped: true });
+    G.zombies.push(z);
+    dust(z.x, GROUND, 18); smoke(z.x, GROUND - 8, 5, 10, '#7a6048');
+    killZombie(z, Math.sign(z.x - x) || 1);
+    z.vy = -520;   // thrown up out of the hole
+    addText(z.x, GROUND - 80, 'BLOWN UP!', '#ffb02e', 14);
+  }
 }
 function explode(x, y, wp) {
   blastZombies(x, y, wp.radius, wp.blast || wp.dmg, wp.knock);
@@ -493,13 +511,13 @@ function startDay(k) {
 const HOWTO = [
   ['wood', 'Build by day', 'Tap a glowing sign (or press <b>B</b>) and pick what goes there. Everyone builds with their own coins.'],
   ['stone', 'Walls', 'Zombies have to smash through them. Build the outer walls too, and make them stronger: wood, stone, steel. Leapers and dogs <b>jump over wooden walls</b>!'],
-  ['mg', 'Guns on the towers', 'They fire all by themselves. <b>Jump up onto a tower and shoot</b> to fire it yourself: faster, further, and where you aim.'],
+  ['mg', 'Guns on the towers', '<b>Jump up onto a tower and shoot</b> to fire its gun: full power, wherever you aim. Buy <b>AUTO-FIRE</b> and it shoots on its own too (slower).'],
   ['spike', 'Traps', 'They go outside the walls: spikes, slime, landmines... and something special in some forts.'],
   ['barrel_boom', 'Barrels', 'Put one near a wall and shoot it when the zombies crowd round it. BOOM!'],
   ['gen', 'The generator', 'It is in the middle of the fort. If the zombies wreck it, the fort falls. Ready? Press <b>START NIGHT</b>.'],
 ];
-const TIPS = ['Tap a glowing sign to build, or press B. Arrow keys pick another spot.', 'Guns on the towers fire by themselves. Jump up onto a tower and shoot to fire one yourself!',
-  'Make a tower gun better: Rapid Fire, then Power Up.', 'Outer walls stop the zombies further out, where your guns and traps can get them.',
+const TIPS = ['Tap a glowing sign to build, or press B. Arrow keys pick another spot.', 'A new tower gun only fires when you jump up onto its tower and shoot!',
+  'Make a tower gun better: AUTO-FIRE (it shoots on its own, slower), then Power Up.', 'Outer walls stop the zombies further out, where your guns and traps can get them.',
   'Shoot a barrel when the zombies crowd round it!', 'Leapers and zombie dogs jump over WOODEN walls (and badly smashed ones). Stone and steel are too tall for them!', 'Changed your mind? Take it down and you get all your coins back.', 'Broken walls are rebuilt for free every morning.',
   'The GUN SHOP has better guns, armor and grenades for you.', 'Lots of different tower guns: try a Minigun, a Heavy Crossbow or a Missile Launcher!', 'Not sure what to do? Press HOW TO.'];
 function makeGenIcon() {
@@ -530,7 +548,10 @@ function startNight() {
 // waves"): 1.6x on the first night of a fort, growing 0.25x a night up to 2.8x (2.5x on every night was too much for
 // night 1 with just a pistol). WAVE_BREAK = seconds between waves; a wave whose last stragglers hang about for
 // WAVE_STALL seconds after the last one came in doesn't hold up the next.
-const HORDE = [1.6, 0.25, 2.8], WAVE_BREAK = 6, WAVE_STALL = 25, MAX_ALIVE = 48;
+// v0.10 (the owner: "there's some dead time in this game... we could definitely up the zombie count... instead of a few
+// hundred, it could be thousands"): 3x on night 1, +0.5x a night, up to 6x; they come in packs (PACK), more at once,
+// shorter breaks, and they appear just past the right edge of the screen (spawnZombie) instead of the far end of the map.
+const HORDE = [3, 0.5, 6], WAVE_BREAK = 4, WAVE_STALL = 20, MAX_ALIVE = 48, PACK = [1, 3];
 const wavesIn = (k, wv) => Math.min(4, (k === 0 ? 2 : 3) + (wv.boss ? 1 : 0));
 // v0.6 (the owner: "starting with the minigun is crazy... not sure if there are enough zombies"): two more things grow the horde.
 //  * FIREPOWER: your guns and tower guns, measured against what a player usually has by that fort (FP_GUN = the price
@@ -539,11 +560,11 @@ const wavesIn = (k, wv) => Math.min(4, (k === 0 ? 2 : 3) + (wv.boss ? 1 : 0));
 //    host at the start of every night (G.fp; the HUD shows it), the day shows what it would be now.
 //  * DIFFICULTY: NORMAL / HARD / INSANE on the title screen (save.diff; the host's counts in a Wi-Fi game, G.diff).
 // HORDE_MAX = the most the night's ramp, firepower and difficulty may multiply a night by together.
-const FP_GUN = [50, 120, 300, 450, 600, 700], FP_TOWER = [90, 150, 250, 400, 600, 700], FP_MAX = 2.2, HORDE_MAX = 7;
+const FP_GUN = [50, 120, 300, 450, 600, 700], FP_TOWER = [90, 150, 250, 400, 600, 700], FP_MAX = 2.2, HORDE_MAX = 14;
 const DIFFS = [
-  { name: 'NORMAL', horde: 1, hp: 1, speed: 1, alive: 48, every: 1, desc: 'The game as it was made.' },
-  { name: 'HARD', horde: 1.6, hp: 1.2, speed: 1.05, alive: 60, every: 0.9, desc: 'About 1.6x the zombies, tougher and a bit faster.' },
-  { name: 'INSANE', horde: 2.4, hp: 1.4, speed: 1.1, alive: 72, every: 0.8, desc: 'About 2.4x the zombies, much tougher and faster. Good luck!' },
+  { name: 'NORMAL', horde: 1, hp: 1, speed: 1, alive: 80, every: 1, desc: 'The game as it was made.' },
+  { name: 'HARD', horde: 1.6, hp: 1.2, speed: 1.05, alive: 100, every: 0.9, desc: 'About 1.6x the zombies, tougher and a bit faster.' },
+  { name: 'INSANE', horde: 2.4, hp: 1.4, speed: 1.1, alive: 120, every: 0.8, desc: 'About 2.4x the zombies, much tougher and faster. Good luck!' },
 ];
 const diffOf = () => DIFFS[clamp(Math.floor(+G.diff || 0), 0, DIFFS.length - 1)];
 function firepower(k = G.waveIndex) {
@@ -577,8 +598,8 @@ function startWave(k) {
   G.waves = []; let at = 0;
   weights.forEach((w, i) => { const size = i === n - 1 ? all.length - at : Math.round(all.length * w / total); G.waves.push(all.slice(at, at + size)); at += size; });
   G.subWave = 0; G.subWaves = n; G.queue = G.waves[0]; G.waveBreak = 0; G.idleT = 0;
-  G.spawnT = 2.2; G.every = wv.every * 0.75 * D.every / big;
-  G.maxAlive = Math.min(IS_TOUCH ? Math.min(D.alive, 60) : D.alive, Math.round(wv.max * 1.5 * (1 + 0.15 * (team - 1)) * big));
+  G.spawnT = 1.5; G.every = wv.every * 0.3 * D.every / big;   // a rush, not a trickle (v0.10)
+  G.maxAlive = Math.min(IS_TOUCH ? Math.min(D.alive, 70) : D.alive, Math.round(wv.max * 3.5 * (1 + 0.15 * (team - 1)) * big));
   G.killGoal = G.run.kills; for (let j = k; j < L.waves.length; j++) G.killGoal += waveSize(j);   // the kill counter (drawKillCount)
   G.bossPending = !!wv.boss; G.bossAt = Math.floor(G.waves[n - 1].length / 2);
   G.stormNight = !!wv.storm;   // a sandstorm night (Desert Fort): the guns on their own can't see far (STORM_SIGHT in js/fort.js)
@@ -588,6 +609,7 @@ function startWave(k) {
   saveFort();
   setState('playing');
   if (G.fpNight > 1) toast(`FIREPOWER x${G.fpNight}: your big guns draw more zombies!`);
+  else if (G.fort.pads.some(p => p.type === 'tower' && p.kind && p.lv < 2)) toast('Tower guns only fire when you jump up and shoot. AUTO-FIRE makes them shoot on their own.');
   if (wv.storm) banner(`NIGHT ${k + 1}: SANDSTORM!`, `Wave 1 of ${n}  ·  The guns can't see far in the storm: jump up and fire them yourself!`, 3.2, '#ffb02e');
   else banner(`NIGHT ${k + 1}`, `Wave 1 of ${n}  ·  ${wv.boss ? 'Something BIG is coming tonight...' : 'Here they come!'}`, 2.6, '#ff7a59');
   Sound.play('wave');
@@ -616,9 +638,9 @@ function updateSpawning(dt) {
   G.spawnT -= dt;
   const alive = aliveZombies() + G.diggers.length;
   if (G.queue.length && G.spawnT <= 0 && alive < G.maxAlive) {
-    spawnZombie(G.queue.pop());
-    G.spawnT = G.every * rand(0.55, 1.35) / (1 + 0.2 * (G.players.length - 1));
-    if (G.queue.length && Math.random() < 0.25 && alive + 1 < G.maxAlive) spawnZombie(G.queue.pop());
+    const pack = Math.min(G.queue.length, G.maxAlive - alive, randi(PACK[0], PACK[1]));   // they come in packs
+    for (let k = 0; k < pack; k++) spawnZombie(G.queue.pop());
+    G.spawnT = G.every * pack * rand(0.55, 1.35) / (1 + 0.2 * (G.players.length - 1));
   }
   const lastWave = G.subWave >= G.subWaves - 1;
   if (G.bossPending && lastWave && G.queue.length <= G.bossAt) {

@@ -11,26 +11,27 @@ const WALLS = Object.assign(Object.create(null), {
   steel: { name: 'Steel Wall', price: 200, hp: 3000, w: 44, h: 132, desc: 'Riveted steel with spikes. Only bosses and bombs get through fast.' },
 });
 const WALL_ORDER = ['wood', 'stone', 'steel'];
-// Fixed weapons on the watchtowers. They fire on their own as soon as they're built (slowly); jump up onto the tower
-// and press fire to shoot one at full speed and aim it yourself. up = [Rapid Fire price, Power Up price].
-// Rapid Fire (level 2) = faster and further on its own. Power Up (level 3) = 60% more damage, fires faster.
+// Fixed weapons on the watchtowers. Since v0.10 (the owner: "I can play the whole game by not even moving... maybe when
+// they're installed, they shouldn't have auto mode. That can just be an upgrade that comes later") a new gun only fires
+// when a player jumps up onto its tower and shoots (full speed, full range, aimed). up = [Auto-Fire price, Power Up price].
+// Auto-Fire (level 2) = it also fires on its own, slower and not as far (AUTO). Power Up (level 3) = 60% more damage, faster.
 const TURRETS = Object.assign(Object.create(null), {
-  mg: { name: '.50 BMG Heavy Machine Gun', price: 90, up: [70, 130], kind: 'bullet', cd: 0.08, dmg: 34, pierce: 2, speed: 1600, life: 0.62, spread: 0.03, knock: 60, sfx: 'mini', range: 950,
+  mg: { name: '.50 BMG Heavy Machine Gun', price: 90, up: [100, 130], kind: 'bullet', cd: 0.08, dmg: 34, pierce: 2, speed: 1600, life: 0.62, spread: 0.03, knock: 60, sfx: 'mini', range: 950,
     desc: 'A huge mounted machine gun: big .50 rounds through 2 zombies, 12 a second.' },
   // v0.5 (the owner: "the mounted guns could be more diverse... minigun, 40 mm grenade, cross-bow, some sort of missile system").
   // lob = gravity (the bullet code uses wp.lob for 'gl'; bolts fall at 650), so lobAim aims the arc. skewer = the bolt goes
   // through zombies instead of blowing up. salvo = how many rockets at once.
-  xbow: { name: 'Heavy Crossbow', price: 110, up: [80, 140], kind: 'bolt', skewer: true, lob: 650, cd: 0.9, dmg: 120, pierce: 6, speed: 1500, life: 1.1, spread: 0.01, knock: 260, sfx: 'crossbow', range: 1000,
+  xbow: { name: 'Heavy Crossbow', price: 110, up: [110, 140], kind: 'bolt', skewer: true, lob: 650, cd: 0.9, dmg: 120, pierce: 6, speed: 1500, life: 1.1, spread: 0.01, knock: 260, sfx: 'crossbow', range: 1000,
     desc: 'Giant steel bolts that go right through a whole line of zombies.' },
-  gl40: { name: '40mm Grenade Launcher', price: 130, up: [100, 160], kind: 'gl', lob: 900, cd: 0.5, dmg: 70, blast: 70, radius: 85, knock: 260, speed: 820, life: 2.2, spread: 0.03, pierce: 1, sfx: 'glaunch', range: 950,
+  gl40: { name: '40mm Grenade Launcher', price: 130, up: [140, 160], kind: 'gl', lob: 900, cd: 0.5, dmg: 70, blast: 70, radius: 85, knock: 260, speed: 820, life: 2.2, spread: 0.03, pierce: 1, sfx: 'glaunch', range: 950,
     desc: 'Lobs 40mm grenades, two a second: small booms right in the crowd.' },
-  minigun: { name: '7.62 Minigun', price: 150, up: [110, 180], kind: 'bullet', cd: 0.045, dmg: 21, pierce: 2, speed: 1700, life: 0.6, spread: 0.06, knock: 30, sfx: 'mini', range: 950,
+  minigun: { name: '7.62 Minigun', price: 150, up: [150, 180], kind: 'bullet', cd: 0.045, dmg: 21, pierce: 2, speed: 1700, life: 0.6, spread: 0.06, knock: 30, sfx: 'mini', range: 950,
     desc: 'Six spinning barrels: a storm of 7.62 bullets, 22 a second.' },
-  cannon: { name: 'Cannon', price: 160, up: [120, 190], kind: 'ball', cd: 1.25, dmg: 300, blast: 300, radius: 140, knock: 620, speed: 950, life: 2.6, lob: 700, spread: 0, pierce: 1, sfx: 'hcannon', range: 1100,
+  cannon: { name: 'Cannon', price: 160, up: [170, 190], kind: 'ball', cd: 1.25, dmg: 300, blast: 300, radius: 140, knock: 620, speed: 950, life: 2.6, lob: 700, spread: 0, pierce: 1, sfx: 'hcannon', range: 1100,
     desc: 'BOOM! Lobs iron cannonballs that blow up whole crowds.' },
-  missile: { name: 'Missile Launcher', price: 220, up: [160, 240], kind: 'rocket', salvo: 4, cd: 1.7, dmg: 110, blast: 110, radius: 115, knock: 420, speed: 760, life: 1.9, spread: 0.07, pierce: 1, sfx: 'rocket', range: 1150,
+  missile: { name: 'Missile Launcher', price: 220, up: [220, 240], kind: 'rocket', salvo: 4, cd: 1.7, dmg: 110, blast: 110, radius: 115, knock: 420, speed: 760, life: 1.9, spread: 0.07, pierce: 1, sfx: 'rocket', range: 1150,
     desc: 'A missile system: 4 rockets at once that blow up all over the crowd.' },
-  flame: { name: 'Flame Turret', price: 120, up: [90, 150], kind: 'flame', cd: 0.035, dmg: 9, pierce: 3, speed: 560, life: 0.5, spread: 0.1, knock: 10, sfx: null, range: 290,
+  flame: { name: 'Flame Turret', price: 120, up: [130, 150], kind: 'flame', cd: 0.035, dmg: 9, pierce: 3, speed: 560, life: 0.5, spread: 0.1, knock: 10, sfx: null, range: 290,
     desc: 'A wall of fire for zombies right below the walls.' },
 });
 // Traps outside the walls. up = the price of level 2. w = how wide (level 1, level 2).
@@ -64,8 +65,10 @@ const GEN_HP = 1500, TOWER_H = 128, TOWER_W = 72, TURRET_PIVOT = 26;
 // In a sandstorm (a night with storm: true, Desert Fort) the guns on their own only see this much as far. Jump up and fire them yourself!
 const STORM_SIGHT = 0.6;
 // On its own (nobody on the tower), by level: how much of the range it sees, and how much slower it fires than a player.
-// (Until v0.2 a new gun only fired with a player on the tower, and the owner couldn't see them firing.)
-const AUTO = [null, { range: 0.6, slow: 2.4 }, { range: 0.75, slow: 1.6 }, { range: 0.75, slow: 1.6 }];
+// null = it doesn't fire on its own. (v0.2-v0.9 every gun fired on its own; with the one-sided forts (v0.8) that played
+// the whole game by itself, so v0.10 made it an upgrade again.)
+// dmg = how hard its shots hit on its own. (At slow 2.6-3.4 and full damage a fort of auto guns still played itself.)
+const AUTO = [null, null, { range: 0.3, slow: 5, dmg: 0.5 }, { range: 0.35, slow: 4, dmg: 0.6 }];
 // How far the muzzle is from the gun's pivot (the barrels in js/fortart.js; level 3 guns are 15% bigger).
 const MUZZLE = { mg: 62, cannon: 38, flame: 45, missile: 40, minigun: 58, gl40: 40, xbow: 50 };
 // Every kind of thing, by number, for Wi-Fi (index 0 = empty).
@@ -96,7 +99,8 @@ function buildFort(L) {
   // The players' edges: the inner walls; a one-sided fort's back edge is behind the keep.
   const inLeft = pads.find(p => p.inner && p.side < 0), inRight = pads.find(p => p.inner && p.side > 0);
   return { pads, gen: { x: F.gen, hp: GEN_HP, maxHp: GEN_HP, hurt: 0, warnT: 0 },
-    lo: inLeft ? inLeft.x - 18 : Math.max(40, F.gen - 260), hi: inRight ? inRight.x + 18 : Math.min(L.worldW - 40, F.gen + 260) };
+    lo: inLeft ? inLeft.x - 18 : Math.max(40, F.gen - 260), hi: inRight ? inRight.x + 18 : Math.min(L.worldW - 40, F.gen + 260),
+    edge: Math.max(...pads.map(p => p.x)) + 200 };   // past the last build spot: where zombies may appear (spawnZombie)
 }
 // v0.8 (the owner: "is it possible to keep just one side with two towers? I hardly see any zombies I am shooting at, it is
 // good to see them coming"): every fort is ONE-SIDED. The generator is at the back (left), the zombies all come from
@@ -202,11 +206,11 @@ function buildOptions(p) {
     const next = WALL_ORDER[p.kind ? WALL_ORDER.indexOf(p.kind) + 1 : 0];
     if (next) out.push({ act: 'build', kind: next, name: WALLS[next].name, price: WALLS[next].price, desc: `${WALLS[next].desc} (${WALLS[next].hp} health)`, icon: next });
   } else if (p.type === 'tower') {
-    if (!p.kind) { for (const [k, T] of Object.entries(TURRETS)) if (hereOK(T, G.level)) out.push({ act: 'build', kind: k, name: T.name, price: T.price, desc: T.desc, icon: k }); }
+    if (!p.kind) { for (const [k, T] of Object.entries(TURRETS)) if (hereOK(T, G.level)) out.push({ act: 'build', kind: k, name: T.name, price: T.price, desc: `${T.desc} Level 1: you fire it yourself (jump up onto the tower). AUTO-FIRE comes later, as an upgrade.`, icon: k }); }
     else if (p.lv < 3) {
       const T = TURRETS[p.kind], auto = p.lv === 1;
-      out.push({ act: 'up', kind: '', name: auto ? 'Rapid Fire' : 'Power Up', price: T.up[p.lv - 1], icon: auto ? 'auto' : 'power',
-        desc: auto ? 'A sensor box: it fires much faster and further all by itself.' : '60% more damage, and it fires faster. The best there is!' });
+      out.push({ act: 'up', kind: '', name: auto ? 'Level 2: AUTO-FIRE' : 'Level 3: POWER UP', price: T.up[p.lv - 1], icon: auto ? 'auto' : 'power',
+        desc: auto ? 'A sensor box: it fires all by itself when nobody is up there (slower, and not as far as when you fire it).' : '60% more damage, and it fires faster. The best there is!' });
     }
   } else if (p.type === 'trap') {
     if (!p.kind) { for (const [k, T] of Object.entries(TRAPS)) if (trapHere(k, G.level)) out.push({ act: 'build', kind: k, name: T.name, price: T.price, desc: T.desc, icon: k }); }
@@ -223,7 +227,7 @@ const BARREL_DESC = { boom: 'A huge boom (340 damage), and it sets off the barre
 function padSummary(p) {
   if (!p.kind) return p.type === 'wall' ? 'Empty: build a wall here to stop them further out.' : 'Empty';
   if (p.type === 'wall') return `${WALLS[p.kind].name}${p.broken ? ' (broken: rebuilt at dawn)' : ''}`;
-  if (p.type === 'tower') return `${TURRETS[p.kind].name}${p.lv >= 2 ? ' · Rapid Fire' : ''}${p.lv >= 3 ? ' · Power Up' : ''}  (jump up onto the tower to fire it yourself)`;
+  if (p.type === 'tower') return `${TURRETS[p.kind].name} · level ${p.lv} of 3: ${p.lv < 2 ? 'it only fires when you jump up onto the tower and shoot' : p.lv < 3 ? 'AUTO-FIRE: it shoots on its own too (jump up to fire it faster)' : 'AUTO-FIRE and POWER UP'}`;
   if (p.type === 'trap') return `${TRAPS[p.kind].name}${p.lv >= 2 ? ' (level 2)' : ''}`;
   return BARRELS[p.kind].name;
 }
@@ -530,6 +534,8 @@ function updateTurret(pad, i, dt) {
   pad.manned = man;
   if (man) man.manning = pad;
   let want = null, target = null;
+  const auto = AUTO[pad.lv];   // null: it only fires with someone up there
+  if (!man && !auto) { if (pad.kind === 'flame') Sound.hold('tflame' + i, 'flame', false, px); return; }
   if (man && man.aimMode === 'mouse') {
     const mx = man.remote ? man.remote.mx : mouse.sx + G.camX, my = man.remote ? man.remote.my : mouse.sy;
     want = Math.atan2(my - py, mx - px);
@@ -538,7 +544,7 @@ function updateTurret(pad, i, dt) {
     for (const z of G.zombies) {
       if (z.dead) continue;
       const dx = z.x - px, dy = (z.y - z.h * 0.5) - py, d = Math.hypot(dx, dy);
-      if (d > (man ? T.range : T.range * AUTO[pad.lv].range * (G.storm > 0.5 ? STORM_SIGHT : 1)) || d < 30) continue;   // on its own it only sees closer zombies (less in a sandstorm)
+      if (d > (man ? T.range : T.range * auto.range * (G.storm > 0.5 ? STORM_SIGHT : 1)) || d < 30) continue;   // on its own it only sees closer zombies (less in a sandstorm)
       if (man && dx * man.facing < -20 && G.zombies.length > 1) continue;   // a player at the gun aims the way they face
       if (d < bd) { bd = d; target = z; }
     }
@@ -552,8 +558,8 @@ function updateTurret(pad, i, dt) {
   const firing = man ? man.firing : !!target && G.state === 'playing';
   if (pad.kind === 'flame') Sound.hold('tflame' + i, 'flame', firing, px);
   if (!firing || pad.cd > 0) return;
-  pad.cd = T.cd * (man ? 1 : AUTO[pad.lv].slow);
-  fireTurret(pad, T, px, py);
+  pad.cd = T.cd * (man ? 1 : auto.slow);
+  fireTurret(pad, man ? T : Object.assign({}, T, { dmg: T.dmg * auto.dmg, blast: T.blast && T.blast * auto.dmg }), px, py);   // weaker on its own
 }
 function fireTurret(pad, T, px, py) {
   const a = pad.aim, L = MUZZLE[pad.kind] * (pad.lv >= 3 ? 1.15 : 1), mx = px + Math.cos(a) * L, my = py + Math.sin(a) * L;
@@ -665,10 +671,19 @@ function drawFortFront(c) {
 // What an empty spot's sign says (v0.5: "GUN" tells you what goes there better than "BUILD").
 const SIGN_WORD = { wall: 'WALL', tower: 'GUN', trap: 'TRAP', barrel: 'BARREL' };
 // After the dark of night: the fixed weapons (lit, so you can always see them firing), and the hint under the towers.
+// What each tower gun does, on the tower itself (v0.10): level 1 only fires with you up there.
+const TOWER_TAG = [null, ['YOU FIRE IT', '#FFD23F'], ['AUTO-FIRE', '#7CFC4A'], ['AUTO + POWER', '#ff9a4a']];
 function drawFortHints(c) {
   const F = G.fort;
   if (!F) return;
   for (const p of F.pads) if (p.type === 'tower' && p.kind && p.x > G.camX - 200 && p.x < G.camX + W + 200) drawTurret(c, p.x, GROUND - TOWER_H, p.kind, p.lv, p.aim, p.recoil, !!p.manned, G.t);
+  for (const p of F.pads) {
+    if (p.type !== 'tower' || !p.kind || p.x < G.camX - 100 || p.x > G.camX + W + 100) continue;
+    const [tag, col] = TOWER_TAG[clamp(p.lv, 1, 3)];
+    if (G.state === 'playing' && p.lv >= 2) continue;   // at night only the ones that need you
+    fillRR(c, p.x - 40, GROUND - TOWER_H + 10, 80, 15, 6, 'rgba(10,6,24,.75)');
+    text(c, tag, p.x, GROUND - TOWER_H + 18, { size: 9, color: col });
+  }
   if (G.state !== 'playing') return;
   // Standing under a tower with a gun on it at night: tell them how to fire it.
   const meP = Net.isGuest ? G.players.find(q => q.id === Net.id) : null;

@@ -124,7 +124,7 @@ const LEVELS = [
 ];
 // What to do in each fort (v0.5): tip = the main one (How to hold your fort, js/game.js), tips = more for the tip line in the day.
 const FORT_TIPS = {
-  'Farmhouse Fort': { tip: 'Put a gun on a tower on Day 1. It fires all by itself!',
+  'Farmhouse Fort': { tip: 'Put a gun on a tower on Day 1, then jump up onto the tower and fire it!',
     tips: ['Diggers tunnel under the walls and pop up inside: watch for moving dirt!', 'Zombie Moles pop up inside the fort, then dive back down. Get them while they are up!', 'Groundhogs chew the generator three times as hard: shoot them first!', 'The Big Bad Ram comes on the last night. Stone walls hold him longer.'] },
   'Forest Fort': { tip: 'Lumberjacks chop through WOOD four times as fast: build stone walls!',
     tips: ['Lots of trap spots here: spikes and slime slow the wolves down.', 'Big Grizz comes on the last night. Keep him off your walls!'] },
