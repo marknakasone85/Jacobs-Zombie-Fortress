@@ -9,7 +9,7 @@
       save.unlocked = LEVELS.length; save.numPlayers = 1; save.help = true; save.fort = null; save.gifts = [0, 1, 2, 3, 4, 5];
       const suits = ['military', 'space'];
       save.players.forEach((pr, i) => { pr.owned = ['pistol', 'shotgun', 'rifle', 'plasma', 'minigun', 'rocket', 'quad']; pr.coins = 9000; pr.armors = ARMORS.map(a => a.id); pr.armor = suits[i % 2]; });
-      const lvl = { night: 0, build: 0, wifi: 0, forest: 1, desert: 2, arctic: 3, city: 4, base: 5 }[sc];
+      const lvl = { night: 0, build: 0, wifi: 0, forest: 1, desert: 2, arctic: 3, city: 4, base: 5, big: 3 }[sc];
       startLevel(lvl, true);
       const p = G.players[0];
       const pad = (type, x) => G.fort.pads.findIndex(q => q.type === type && q.x === x);
@@ -118,6 +118,21 @@
         calm(); run(0.2, () => { p.facing = 1; });
         keys[' '] = false;
         cam = 460;
+      } else if (sc === 'big') {   // v0.13: the big zombies (each fort has its own; all five here) and a player up on the castle
+        build('tower', 770, 'minigun', 1); build('tower', 660, 'nest'); build('tower', 550, 'mg', 1);
+        night(4);
+        const keepTop = G.platforms.find(q => q.keep && q.top === GROUND - 214 && q.x > G.fort.gen.x);   // the castle's right tower
+        Object.assign(p, { x: keepTop.x + 40, y: keepTop.top, prevY: keepTop.top, vy: 0, onGround: true, onPlat: keepTop }); p.weapon = 'rifle';
+        place('juggernaut', 875, { facing: -1 });
+        const gor = place('gorilla', 955, { facing: -1 });
+        place('bull', 1090, { facing: -1, chargeT: 9, pose: 2 });
+        place('mammoth', 1185, { facing: -1 });
+        place('bigfoot', 1320, { facing: -1, throwT: 9, pose: 1 });
+        place('walker', 1270); place('penguin', 1130, { facing: -1 }); place('walker', 1360);
+        sturdy(); keys[' '] = true;
+        run(+extra || 0.25, i => { p.facing = 1; Object.assign(p, { x: keepTop.x + 40, y: keepTop.top, vy: 0, onGround: true, onPlat: keepTop }); if (i === 0) Object.assign(gor, { y: GROUND - 70, vy: -420, onGround: false }); });
+        calm(); keys[' '] = false;
+        cam = 365;
       } else if (sc === 'city') {   // the City Stronghold: three rings of walls and The Wall Breaker
         const outer = build('wall', 1420, 'wood'); fortAct(0, pad('wall', 1140), 'build', 'wood'); fortAct(0, pad('wall', 1140), 'build', 'stone');
         fortAct(0, pad('wall', 860), 'build', 'stone'); fortAct(0, pad('wall', 860), 'build', 'steel');

@@ -17,6 +17,7 @@ const SHOT_KINDS = Object.assign(Object.create(null), {   // no prototype, like 
   can: { r: 8, dmg: 8, knock: 0.8 },
   boot: { r: 9, dmg: 9, knock: 0.9 },
   coconut: { r: 11, dmg: 16, knock: 1.2 },   // Captain Crab's coconuts (js/creatures.js)
+  rock: { r: 12, dmg: 18, knock: 1.4 },      // Bigfoot's rocks (v0.13)
   shell: { r: 10, dmg: 24, knock: 1.6, wall: 80, blast: 95 },   // the Zombie Tank's shells: they blow up (wall = damage to walls, half to the generator)
 });
 const JUNK = ['brick', 'can', 'boot'];
@@ -66,6 +67,10 @@ function shotSplat(q) {
   } else if (q.kind === 'coconut') {   // BONK: it cracks in half
     for (const d of [-1, 1]) addPart({ type: 'goo', x: q.x, y, vx: d * rand(80, 160), vy: rand(-260, -160), g: 1400, life: 0.8, size: 5, col: '#6a4a2a', floor: true });
     sparks(q.x, y, 8, -Math.PI / 2, 1.2, '#f4f0e8', 220); Sound.play('drumhit', q.x);
+  } else if (q.kind === 'rock') {   // CRUNCH: Bigfoot's rock breaks up into dust and gravel
+    dust(q.x, y, 8, '#9a968e'); smoke(q.x, y - 4, 3, 8, '#8a867e');
+    for (let i = 0; i < 7; i++) addPart({ type: 'shell', x: q.x + rand(-6, 6), y: y - rand(2, 10), vx: rand(-220, 220), vy: rand(-360, -140), g: 1500, life: rand(0.7, 1.1), size: rand(1.8, 3.6), col: pick(['#85858c', '#6a6a72', '#a8a8b0']), rot: rand(6), vr: rand(-14, 14), bounce: 0.3 });
+    Sound.play('thud', q.x);
   } else if (q.kind === 'shell') {   // BOOM: it hurts the walls (and the generator) and anyone close, not the zombies
     const S = SHOT_KINDS.shell;
     fortBlast(q.x, y, S.blast, S.wall);
@@ -89,6 +94,8 @@ function drawShots(c) {
     } else if (q.kind === 'shell') {   // a tank shell with a glowing tail
       c.globalCompositeOperation = 'lighter'; poly(c, [-8, -3, -26, 0, -8, 3], 'rgba(255,170,60,0.8)'); c.globalCompositeOperation = 'source-over';
       fillRR(c, -9, -4, 16, 8, 3, '#8a8a6a'); poly(c, [7, -4, 14, 0, 7, 4], '#b8a050'); c.fillStyle = '#5a5a44'; c.fillRect(-4, -4, 2, 8);
+    } else if (q.kind === 'rock') {   // a lumpy grey boulder (drawBoulder in js/creatures.js: it tumbles, lit from the top left)
+      c.rotate(-(q.rot || 0)); drawBoulder(c, 12, false, q.rot || 0);
     } else if (q.kind === 'coconut') {
       circle(c, 0, 0, 11, '#6a4a2a'); c.strokeStyle = '#4a3218'; c.lineWidth = 1.2; c.beginPath();
       for (let i = 0; i < 5; i++) { c.moveTo(-9 + i * 4, -7); c.lineTo(-7 + i * 4, 7); } c.stroke();

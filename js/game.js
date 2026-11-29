@@ -514,11 +514,11 @@ const HOWTO = [
   ['mg', 'Guns on the towers', '<b>Jump up onto a tower and shoot</b> to fire its gun: full power, wherever you aim. Buy <b>AUTO-FIRE</b> and it shoots on its own too (slower).'],
   ['spike', 'Traps', 'They go outside the walls: spikes, slime, landmines... and something special in some forts. Traps that hurt <b>wear out</b> in a big horde (spikes fill up with bodies): they are fixed every night and a bit every wave.'],
   ['barrel_boom', 'Barrels', 'Put one near a wall and shoot it when the zombies crowd round it. BOOM!'],
-  ['gen', 'The generator', 'It is in the middle of the fort. If the zombies wreck it, the fort falls. Ready? Press <b>START NIGHT</b>.'],
+  ['gen', 'The generator', 'If the zombies wreck it, the fort falls. Up high: jump from Tower 1 onto <b>the castle</b>, where your gun shoots further. Ready? Press <b>START NIGHT</b>.'],
 ];
 const TIPS = ['Tap a glowing sign to build, or press B. Arrow keys pick another spot.', 'A new tower gun only fires when you jump up onto its tower and shoot!',
   'Make a tower gun better: AUTO-FIRE (it shoots on its own, slower), then Power Up.', 'Outer walls stop the zombies further out, where your guns and traps can get them.',
-  'Shoot a barrel when the zombies crowd round it!', 'Spikes fill up with bodies in a big horde! Slime and quicksand keep slowing them all night.', 'Leapers and zombie dogs jump over WOODEN walls (and badly smashed ones). Stone and steel are too tall for them!', 'Changed your mind? Take it down and you get all your coins back.', 'Broken walls are rebuilt for free every morning.',
+  'Shoot a barrel when the zombies crowd round it!', 'Spikes fill up with bodies in a big horde! Slime and quicksand keep slowing them all night.', 'Jump from Tower 1 onto the castle: HIGH GROUND, your gun shoots 40% further up there!', 'Big zombies come in every fort now: bulls, Bigfoot, mammoths, gorillas, Juggernauts... use the big guns!', 'Leapers and zombie dogs jump over WOODEN walls (and badly smashed ones). Stone and steel are too tall for them!', 'Changed your mind? Take it down and you get all your coins back.', 'Broken walls are rebuilt for free every morning.',
   'The GUN SHOP has better guns, armor and grenades for you.', "A Gunner's Nest on a tower: stand in it and YOUR gun hits harder and further.",
   "AUTO-FIRE runs on a battery: when it's empty, jump up onto the tower to recharge it!", 'Lots of different tower guns: try a Minigun, a Heavy Crossbow or a Missile Launcher!', 'Not sure what to do? Press HOW TO.'];
 function makeGenIcon() {
@@ -561,11 +561,11 @@ const wavesIn = (k, wv) => Math.min(4, (k === 0 ? 2 : 3) + (wv.boss ? 1 : 0));
 //    host at the start of every night (G.fp; the HUD shows it), the day shows what it would be now.
 //  * DIFFICULTY: NORMAL / HARD / INSANE on the title screen (save.diff; the host's counts in a Wi-Fi game, G.diff).
 // HORDE_MAX = the most the night's ramp, firepower and difficulty may multiply a night by together.
-const FP_GUN = [50, 120, 300, 450, 600, 700], FP_TOWER = [90, 150, 250, 400, 600, 700], FP_MAX = 2.2, HORDE_MAX = 14;
+const FP_GUN = [50, 120, 300, 450, 600, 700], FP_TOWER = [90, 150, 250, 400, 600, 700], FP_MAX = 2.2, HORDE_MAX = 34;   // v0.13: 34 (the forts' own horde, L.horde, and INSANE go further)
 const DIFFS = [
-  { name: 'NORMAL', horde: 1, hp: 1, speed: 1, alive: 80, every: 1, desc: 'The game as it was made.' },
-  { name: 'HARD', horde: 1.6, hp: 1.2, speed: 1.05, alive: 100, every: 0.9, desc: 'About 1.6x the zombies, tougher and a bit faster.' },
-  { name: 'INSANE', horde: 2.4, hp: 1.4, speed: 1.1, alive: 120, every: 0.8, desc: 'About 2.4x the zombies, much tougher and faster. Good luck!' },
+  { name: 'NORMAL', horde: 1, hp: 1, speed: 1, alive: 100, every: 1, desc: 'The game as it was made.' },
+  { name: 'HARD', horde: 1.6, hp: 1.2, speed: 1.05, alive: 130, every: 0.9, desc: 'About 1.6x the zombies, tougher and a bit faster.' },
+  { name: 'INSANE', horde: 2.4, hp: 1.4, speed: 1.1, alive: 160, every: 0.8, desc: 'About 2.4x the zombies, much tougher and faster. Good luck!' },
 ];
 const diffOf = () => DIFFS[clamp(Math.floor(+G.diff || 0), 0, DIFFS.length - 1)];
 function firepower(k = G.waveIndex) {
@@ -583,14 +583,19 @@ function firepower(k = G.waveIndex) {
   return Math.round(clamp(m, 1, FP_MAX) * 10) / 10;
 }
 // How many of a kind come: the night's mix times the horde, except rare ones (T.rare, like the Giant Beetle: exactly as many as the mix says).
-const howMany = (type, n, more) => (ZTYPES[type] && ZTYPES[type].rare ? n : Math.round(n * more));
+// rare ones aren't multiplied by the horde; big ones (v0.13) only by its square root: more of them, still big moments.
+const howMany = (type, n, more) => { const T = ZTYPES[type]; return T && T.rare ? n : T && T.big ? Math.round(n * Math.sqrt(more)) : Math.round(n * more); };
+// L.horde (v0.13, the owner: "even on insane 3-4k zombies is ok... we can try 10k as the levels increase") = how many more
+// each fort sends: INSANE goes from about 3,000 zombies at the Farmhouse Fort to about 10,000 at the Military Base.
+// It builds up over the first nights (fortHorde: night 1 as before, the full L.horde from night 3), while you get coins.
+const fortHorde = k => 1 + (((G.level && G.level.horde) || 1) - 1) * Math.min(1, k / 2);
 const hordeOf = k => (1 + 0.3 * (Math.max(1, G.players.length) - 1)) *   // more players = more zombies too
-  Math.min(HORDE_MAX, Math.min(HORDE[2], HORDE[0] + HORDE[1] * k) * (G.fpNight || 1) * diffOf().horde);
+  Math.min(HORDE_MAX, Math.min(HORDE[2], HORDE[0] + HORDE[1] * k) * (G.fpNight || 1) * diffOf().horde * fortHorde(k));
 function startWave(k) {
   const L = G.level, wv = L.waves[k], team = Math.max(1, G.players.length);
   G.waveIndex = k;
   G.fp = G.fpNight = firepower(k);   // fixed for the whole night, so the kill counter stays exact
-  const more = hordeOf(k), D = diffOf(), big = Math.sqrt(G.fpNight * D.horde);   // a bigger horde comes in faster, so the night isn't endless
+  const more = hordeOf(k), D = diffOf(), big = Math.sqrt(G.fpNight * D.horde * fortHorde(k));   // a bigger horde comes in faster, so the night isn't endless
   const all = [];
   for (const [type, n] of Object.entries(wv.mix)) for (let i = 0; i < howMany(type, n, more); i++) all.push(type);
   shuffle(all);
@@ -603,6 +608,7 @@ function startWave(k) {
   G.maxAlive = Math.min(IS_TOUCH ? Math.min(D.alive, 70) : D.alive, Math.round(wv.max * 3.5 * (1 + 0.15 * (team - 1)) * big));
   G.killGoal = G.run.kills; for (let j = k; j < L.waves.length; j++) G.killGoal += waveSize(j);   // the kill counter (drawKillCount)
   G.bossPending = !!wv.boss; G.bossAt = Math.floor(G.waves[n - 1].length / 2);
+  G.bigSeen = Object.create(null);   // which BIG zombies have come tonight (their name pops up the first time: spawnZombie)
   G.stormNight = !!wv.storm;   // a sandstorm night (Desert Fort): the guns on their own can't see far (STORM_SIGHT in js/fort.js)
   G.collectAll = false; G.levelDone = false;
   for (const p of G.players) p.armor = p.maxArmor || 0;   // armor is repaired for every night

@@ -687,3 +687,523 @@ function drawBeetle(c, z, k, atk) {
   }
   c.lineCap = 'butt'; c.lineJoin = 'miter';
 }
+
+// ---- The v0.13 BIG zombies: one of its own for each fort (stats in ZTYPES, js/zombies.js) ----------------------------
+//   Zombie Bull (Farmhouse Fort)   paws the ground, then CHARGES with its horns down
+//   Bigfoot (Forest Fort)          a huge hairy ape-man that throws rocks (drawBoulder; the shot is drawn in js/bosses.js)
+//   Woolly Mammoth (Arctic)        slow and HUGE, tusks that smash walls, frost in its fur
+//   Zombie Gorilla (City)          a silverback out of the zoo, knuckle-walking, leaps over walls
+//   (the Juggernaut, Military Base, is a humanoid in a bomb suit: js/specials.js)
+// Shared bits. A rot patch in a colour (like digRot, which is always green), with stitches across it.
+function rotPatch(c, x, y, rx, ry, a, col, fl) {
+  if (fl) return;
+  c.fillStyle = col; c.beginPath(); c.ellipse(x, y, rx, ry, a, 0, Math.PI * 2); c.fill();
+  c.fillStyle = 'rgba(30,50,20,0.35)'; c.beginPath(); c.ellipse(x + rx * 0.2, y + ry * 0.25, rx * 0.5, ry * 0.45, a, 0, Math.PI * 2); c.fill();
+  c.strokeStyle = 'rgba(20,12,16,0.8)'; c.lineWidth = 1; c.beginPath();
+  const ca = Math.cos(a), sa = Math.sin(a), P = (u, v) => [x + u * ca - v * sa, y + u * sa + v * ca];
+  let [px, py] = P(-rx * 0.95, 0); c.moveTo(px, py); [px, py] = P(rx * 0.95, 0); c.lineTo(px, py);
+  for (let i = -1; i <= 1; i++) { [px, py] = P(i * rx * 0.5 - 1.2, -ry * 0.75); c.moveTo(px, py); [px, py] = P(i * rx * 0.5 + 1.2, ry * 0.75); c.lineTo(px, py); }
+  c.stroke();
+}
+// A ragged hole torn in the hide, with the ribs showing (and green rot round its edge).
+function ribHole(c, x, y, rx, ry, a, fl) {
+  if (fl) return;
+  c.save(); c.translate(x, y); c.rotate(a);
+  const edge = grow => {
+    c.beginPath();
+    for (let i = 0; i < 12; i++) {
+      const t = (i / 12) * Math.PI * 2, r = (0.78 + 0.34 * hash(i * 7.3 + rx * 1.1)) * (i % 2 ? 1 : 0.9);
+      const px = Math.cos(t) * (rx * r + grow), py = Math.sin(t) * (ry * r + grow);
+      if (i) c.lineTo(px, py); else c.moveTo(px, py);
+    }
+    c.closePath();
+  };
+  edge(1.8); c.fillStyle = 'rgba(120,170,70,0.9)'; c.fill();
+  edge(0); c.fillStyle = '#3a1418'; c.fill();
+  c.clip();
+  c.fillStyle = '#6a2a2a'; c.beginPath(); c.ellipse(-rx * 0.2, -ry * 0.3, rx * 0.7, ry * 0.45, 0, 0, Math.PI * 2); c.fill();
+  c.strokeStyle = '#e4d8bc'; c.lineWidth = Math.max(1.2, rx * 0.17); c.beginPath();
+  const n = Math.max(2, Math.round(rx / 3.4));
+  for (let i = 0; i < n; i++) { const bx = -rx * 0.55 + (i / (n - 1)) * rx * 1.1; c.moveTo(bx - 1, -ry * 1.1); c.quadraticCurveTo(bx + rx * 0.28, 0, bx - 0.5, ry * 1.1); }
+  c.stroke();
+  c.restore();
+}
+// A shaggy oval of fur (little points all round it) as a path, added to the current path. a = how it is turned.
+function shagPath(c, cx, cy, rx, ry, n, a = 0, jag = 0.12) {
+  const ca = Math.cos(a), sa = Math.sin(a);
+  for (let i = 0; i < n * 2; i++) {
+    const t = (i / (n * 2)) * Math.PI * 2, r = i % 2 ? 1 + jag : 1 - jag * 0.25, px = Math.cos(t) * rx * r, py = Math.sin(t) * ry * r;
+    if (i === 0) c.moveTo(cx + px * ca - py * sa, cy + px * sa + py * ca); else c.lineTo(cx + px * ca - py * sa, cy + px * sa + py * ca);
+  }
+  c.closePath();
+}
+// A tapering shape along a line of points (a horn, a tusk, a trunk): w0 wide at the start, w1 at the end, with a
+// pointed tip. Makes the path; fill it, stroke it, or clip to it.
+function taperPath(c, pts, w0, w1, tip = 0) {
+  const n = pts.length, L = [], R = [];
+  for (let i = 0; i < n; i++) {
+    const [x, y] = pts[i], [ax, ay] = pts[Math.max(0, i - 1)], [bx, by] = pts[Math.min(n - 1, i + 1)];
+    const an = Math.atan2(by - ay, bx - ax) + Math.PI / 2, hw = lerp(w0, w1, i / (n - 1)) / 2;
+    L.push(x + Math.cos(an) * hw, y + Math.sin(an) * hw); R.push(x - Math.cos(an) * hw, y - Math.sin(an) * hw);
+  }
+  const [ex, ey] = pts[n - 1], [px, py] = pts[n - 2], ea = Math.atan2(ey - py, ex - px);
+  c.beginPath(); c.moveTo(L[0], L[1]);
+  for (let i = 2; i < L.length; i += 2) c.lineTo(L[i], L[i + 1]);
+  c.lineTo(ex + Math.cos(ea) * (w1 / 2 + tip), ey + Math.sin(ea) * (w1 / 2 + tip));
+  for (let i = R.length - 2; i >= 0; i -= 2) c.lineTo(R[i], R[i + 1]);
+  c.closePath();
+}
+// A two-part arm or leg from (sx, sy) that reaches for (tx, ty): returns [elbow x, y, hand x, y]. bend 1 = the elbow
+// sticks out backwards (arms), -1 = forwards (knees).
+function limbIK(sx, sy, tx, ty, l1, l2, bend) {
+  const dx = tx - sx, dy = ty - sy, d = clamp(Math.hypot(dx, dy), Math.abs(l1 - l2) + 0.5, l1 + l2 - 0.5);
+  const a = Math.atan2(dy, dx), b = Math.acos(clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1)) * bend;
+  const ex = sx + Math.cos(a + b) * l1, ey = sy + Math.sin(a + b) * l1, ha = Math.atan2(ty - ey, tx - ex);
+  return [ex, ey, ex + Math.cos(ha) * l2, ey + Math.sin(ha) * l2];
+}
+// A big lumpy grey rock centred on (0, 0), r = its size. spin turns its shape; the light always comes from the top left.
+// Bigfoot holds one up to throw it, and the thrown one is drawn with this too (drawShots in js/bosses.js).
+const BOULDER = [1, 0.84, 1.05, 0.9, 1.1, 0.82, 1, 0.95, 0.86, 1.04];
+function drawBoulder(c, r, fl, spin = 0) {
+  const F = col => (fl ? '#ffffff' : col), n = BOULDER.length, pt = (i, s) => { const a = i / n * Math.PI * 2 + spin; return [Math.cos(a) * r * BOULDER[i] * s, Math.sin(a) * r * BOULDER[i] * s]; };
+  c.lineJoin = 'round';
+  c.beginPath(); for (let i = 0; i < n; i++) { const [x, y] = pt(i, 1); if (i) c.lineTo(x, y); else c.moveTo(x, y); } c.closePath();
+  c.fillStyle = F('#85858c'); c.fill(); c.strokeStyle = F('#3c3c44'); c.lineWidth = Math.max(1.2, r * 0.13); c.stroke();
+  if (!fl) {
+    c.save(); c.clip();
+    c.fillStyle = 'rgba(30,30,40,0.35)'; c.beginPath(); c.ellipse(r * 0.35, r * 0.45, r * 0.95, r * 0.7, 0.4, 0, Math.PI * 2); c.fill();   // the shady side
+    c.fillStyle = '#a8a8b0'; c.beginPath(); c.ellipse(-r * 0.3, -r * 0.35, r * 0.55, r * 0.42, -0.5, 0, Math.PI * 2); c.fill();          // the lit side
+    c.fillStyle = 'rgba(255,255,255,0.55)'; c.beginPath(); c.ellipse(-r * 0.42, -r * 0.48, r * 0.2, r * 0.11, -0.6, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = '#3c3c44'; c.lineWidth = Math.max(0.9, r * 0.09); c.beginPath();   // cracks (they turn with it)
+    const cr = (u, v) => [Math.cos(spin) * u - Math.sin(spin) * v, Math.sin(spin) * u + Math.cos(spin) * v];
+    for (const line of [[[0.05, -0.55], [0.2, -0.2], [0.05, 0.1], [0.3, 0.5]], [[-0.6, 0.15], [-0.3, 0.3], [-0.25, 0.6]]]) {
+      line.forEach(([u, v], i) => { const [x, y] = cr(u * r, v * r); if (i) c.lineTo(x, y); else c.moveTo(x, y); });
+    }
+    c.stroke();
+    const [mx, my] = cr(-0.35 * r, 0.55 * r);   // a bit of moss
+    c.fillStyle = '#6a8a3a'; c.beginPath(); c.ellipse(mx, my, r * 0.28, r * 0.15, spin, 0, Math.PI * 2); c.fill();
+    c.restore();
+  }
+  c.lineJoin = 'miter';
+}
+
+// The Zombie Bull (Farmhouse Fort): about 96 wide and 74 tall. A heavy dark bull with a big shoulder hump, long curved
+// horns, a brass nose ring, green rot patches with stitches (k.two), a hole in its side with the ribs showing, glowing red
+// eyes and steam puffing out of its nostrils. pose 1 = winding up a charge: head down, snorting hard, tail lashing,
+// pawing the ground with its front hoof (the dust comes from the logic). pose 2 = CHARGING: head low and the horns
+// pointing forward, galloping. atk = a horn toss upward (it rears a little). Dead: legs stiff (the caller tips it over).
+function drawBull(c, z, k, atk) {
+  const dead = z.dead, fl = k.fl, F = col => (fl ? '#ffffff' : col);
+  const wind = z.pose === 1 && !dead, charge = z.pose === 2 && !dead;
+  const fur = k.fur, dark = k.dark, rot = k.two, deep = F(shade(z.skin, -0.5)), muzzle = F(shade(z.skin, 0.55));
+  const hoof = F('#1c1612'), bone = F('#efe5cc'), boneDark = F('#c2b392'), tip = F('#2e241c'), brass = F('#e0b040');
+  const w = dead ? 0 : z.walkT * (charge ? 2.3 : 1.15);
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  const bob = dead ? 0 : -Math.abs(Math.sin(w)) * (charge ? 3 : 0.8), shake = wind ? Math.sin(G.t * 38) * 0.7 : 0;
+  c.save(); c.translate(-30 + shake, bob); c.rotate((charge ? 0.05 : wind ? 0.06 : 0) - atk * 0.1); c.translate(30, 0);   // tips forward, or rears back on a toss
+  // Legs: [hip angle, knee angle]. A walk moves the diagonal pairs together; a gallop moves the front pair, then the back pair.
+  const gait = (ph, front, near) => {
+    if (dead) return [front ? -0.08 : 0.1, 0.12];
+    if (wind) {
+      if (front && near) { const s = G.t * 11 + z.phase; return [-0.05 + Math.sin(s) * 0.5, Math.max(0, Math.sin(s + 1.3)) * 1.2]; }   // pawing the ground
+      return [front ? -0.22 : 0.2, 0.04];   // the others braced
+    }
+    const s = w + ph;
+    return [Math.sin(s) * (charge ? 0.8 : 0.34), Math.max(0, -Math.cos(s)) * (charge ? 1.25 : 0.6)];
+  };
+  const leg = (hx, g, col, th) => {   // a thick muscly top, a shorter lower leg, a split hoof
+    c.save(); c.translate(hx, -35); c.rotate(g[0]);
+    c.fillStyle = col; c.beginPath(); c.ellipse(0, 2, th / 2, 12, 0, 0, Math.PI * 2); c.fill();
+    fillRR(c, -5, 0, 10, 18, 5, col);
+    c.translate(0, 15); c.rotate(g[1]);
+    fillRR(c, -4.3, -3, 8.6, 17, 4, col);
+    fillRR(c, -5.4, 13, 12, 7, 2.6, hoof);
+    if (!fl) { c.fillStyle = 'rgba(255,255,255,0.16)'; c.fillRect(-4.6, 13.7, 10, 1.2); c.fillStyle = '#0a0806'; c.fillRect(1.8, 14.5, 1.2, 5.5); }
+    c.restore();
+  };
+  const P = charge ? [0, 0.45, Math.PI, Math.PI + 0.45] : [0, Math.PI, Math.PI, 0];   // near front, far front, near back, far back
+  leg(-23, gait(P[3], false, false), dark, 15);
+  leg(15, gait(P[1], true, false), dark, 14);
+  // the tail, with a tuft on the end (it lashes when it's angry)
+  const tw = dead ? 0 : Math.sin(G.t * (wind ? 10 : charge ? 7 : 3) + z.phase) * (wind ? 7 : 4);
+  c.strokeStyle = dark; c.lineWidth = 2.6; c.beginPath(); c.moveTo(-43, -55); c.quadraticCurveTo(-54, -50, -52 + tw * 0.6, -33 - (charge ? 8 : 0)); c.stroke();
+  c.fillStyle = deep; c.beginPath(); c.ellipse(-52 + tw * 0.6, -30 - (charge ? 8 : 0), 2.8, 5, 0.15 + tw * 0.03, 0, Math.PI * 2); c.fill();
+  // the body: rump, barrel, a big shoulder hump and a deep chest
+  const ell = (x, y, rx, ry, r = 0) => { c.moveTo(x + rx * Math.cos(r), y + rx * Math.sin(r)); c.ellipse(x, y, rx, ry, r, 0, Math.PI * 2); };
+  const body = () => { c.beginPath(); ell(-29, -45, 18, 16.5); ell(-6, -43, 33, 16.5); ell(13, -46, 23, 20); ell(5, -57, 16, 10, -0.15); ell(27, -36, 12, 12.5); };
+  body(); c.fillStyle = fur; c.fill();
+  if (!fl) {
+    c.save(); body(); c.clip();
+    c.fillStyle = 'rgba(0,0,0,0.3)'; c.beginPath(); c.ellipse(-4, -24, 48, 8, 0, 0, Math.PI * 2); c.fill();   // darker underneath
+    c.strokeStyle = 'rgba(255,232,210,0.2)'; c.lineWidth = 2.5;   // a light rim along the top, so it shows at night
+    c.beginPath(); c.ellipse(-29, -45, 17, 15.5, 0, Math.PI * 1.12, Math.PI * 1.7); c.stroke();
+    c.beginPath(); c.ellipse(5, -57, 15, 9, -0.15, Math.PI * 1.05, Math.PI * 1.85); c.stroke();
+    c.fillStyle = 'rgba(0,0,0,0.18)'; for (const [x, y] of [[-10, -54], [-2, -50], [-24, -42], [4, -40]]) { c.beginPath(); c.ellipse(x, y, 5, 1.4, 0.4, 0, Math.PI * 2); c.fill(); }   // hair
+    c.restore();
+    ribHole(c, -12, -43, 6.5, 5, 0.1, fl);
+    rotPatch(c, -33, -50, 5, 3.6, -0.2, rot, fl);
+    c.strokeStyle = 'rgba(20,12,16,0.8)'; c.lineWidth = 1.1; c.beginPath();   // a long stitched gash on the shoulder
+    c.moveTo(4, -45); c.quadraticCurveTo(12, -42, 18, -34);
+    for (let i = 0; i < 4; i++) { const u = (i + 0.5) / 4, x = lerp(4, 18, u) + Math.sin(u * 3) * 2, y = lerp(-45, -34, u * u); c.moveTo(x - 2, y + 1.5); c.lineTo(x + 2, y - 1.5); }
+    c.stroke();
+  }
+  leg(-31, gait(P[2], false, true), fur, 19);
+  leg(22, gait(P[0], true, true), fur, 16);
+  // The head: horns, a curly forehead, a pale muzzle with a nose ring, and glowing red eyes under an angry brow.
+  const ha = dead ? 0.35 : (charge ? 0.98 : wind ? 0.8 + Math.sin(G.t * 21) * 0.04 : 0.3 + Math.sin(w * 2) * 0.04) - atk * 1.15;
+  c.save(); c.translate(31, -50); c.rotate(ha); c.scale(1.14, 1.14);
+  const horn = (dx, dy, col, s) => {   // a curve from the top of the head, out and up, then forward to a dark point
+    const A = [0 + dx, -8 + dy], B = [-8 + dx, -25 + dy], C = [13 + dx, -29 + dy], N = 10, pts = [];
+    for (let i = 0; i <= N; i++) { const u = i / N; pts.push([0, 1].map(j => (1 - u) * (1 - u) * A[j] + 2 * (1 - u) * u * B[j] + u * u * C[j])); }
+    taperPath(c, pts, 7.4 * s, 1.6 * s, 1); c.fillStyle = col; c.fill();
+    if (!fl) { c.strokeStyle = deep; c.lineWidth = 1.2; c.stroke(); }
+    taperPath(c, pts.slice(7), 3.2 * s, 1.6 * s, 1); c.fillStyle = tip; c.fill();
+    if (!fl) { const [x, y] = pts[1]; c.strokeStyle = 'rgba(80,60,40,0.45)'; c.lineWidth = 1; c.beginPath(); c.moveTo(x - 3 * s, y + 0.5); c.lineTo(x + 3 * s, y - 0.5); c.stroke(); }   // a growth ring
+  };
+  horn(-4, 1, boneDark, 0.9);   // the far horn
+  c.save(); c.translate(-1, -5); c.rotate(-0.55 + (dead ? 0 : Math.sin(G.t * 2.3 + z.phase) * 0.12));   // the ear (with a bite out of it)
+  c.fillStyle = dark; c.beginPath(); c.ellipse(-6, 0, 7, 2.9, 0, 0, Math.PI * 2); c.fill();
+  c.fillStyle = F('#9a6262'); c.beginPath(); c.ellipse(-6, 0, 4.5, 1.4, 0, 0, Math.PI * 2); c.fill();
+  circle(c, -12.5, -1.6, 1.9, fur);
+  c.restore();
+  fillRR(c, -5, -10, 24, 19, 8.5, fur);   // the skull
+  fillRR(c, 12, -6.5, 16, 16, 7, muzzle);  // the muzzle
+  if (!fl) { c.fillStyle = 'rgba(0,0,0,0.2)'; c.fillRect(12, 4, 16, 2); }
+  horn(0, 0, bone, 1);   // the near horn
+  for (const [x, y, r] of [[2, -10, 2.8], [6, -10.6, 2.9], [10, -9.6, 2.4]]) circle(c, x, y, r, deep);   // curls on its forehead
+  rotPatch(c, 3, 3, 3.6, 2.6, 0.25, rot, fl);
+  c.fillStyle = F('#1a0e0c'); c.beginPath(); c.ellipse(24, -0.8, 2.2, 1.6, 0.3, 0, Math.PI * 2); c.fill();   // nostril
+  c.fillStyle = F('#2a0f12'); c.fillRect(15, 7.4, 11, 1.5 + atk * 2.5);   // mouth
+  if (!fl) { c.fillStyle = '#e8e0c8'; c.fillRect(17, 7.4, 1.6, 1.5); c.fillRect(21, 7.4, 1.6, 1.5); }
+  if (dead) fillRR(c, 20, 8.5, 3, 5.5, 1.5, F('#c8606e'));   // tongue out
+  c.strokeStyle = brass; c.lineWidth = 1.7; c.beginPath(); c.arc(27.2, 4.3, 3.4, 0, Math.PI * 2); c.stroke();   // the nose ring
+  poly(c, [1.5, -8, 13.5, -5.2, 13, -2.6, 2, -4.8], deep);   // an angry brow
+  zEye(c, 8.5, -2.4, 2.3, z.eye, dead);
+  if (!dead && !fl) {   // steam puffing out of its nostrils (lots when it's about to charge)
+    const hard = wind || charge;
+    for (let i = 0; i < 4; i++) {
+      const ph = (G.t * (hard ? 2.6 : 0.9) + i / 4 + z.phase) % 1;
+      c.fillStyle = `rgba(236,236,242,${(1 - ph) * (hard ? 0.6 : 0.32)})`;
+      circle(c, 27 + ph * (charge ? -12 : 9), 1 + ph * 5 - ph * ph * (charge ? 16 : 9), 1.3 + ph * (hard ? 5 : 3.5));
+    }
+  }
+  c.restore();
+  c.restore();
+  c.lineCap = 'butt'; c.lineJoin = 'miter';
+}
+
+// The Woolly Mammoth (Arctic Outpost): about 150 wide and 110 tall. A huge shaggy zombie mammoth: a high domed head and a
+// sloping back, long hanging fur (k.fur) with snow, frost and icicles in it (k.two, a pale ice colour), pillar legs with
+// round toenailed feet, a swinging trunk, two long curved ivory tusks, a small ear, glowing eyes, and a rotten hole in its
+// side with the ribs showing. A slow, heavy stomp. atk = the head tosses and the tusks swing up (it smashes walls with
+// them) and the trunk curls up high.
+function drawMammoth(c, z, k, atk) {
+  const dead = z.dead, fl = k.fl, F = col => (fl ? '#ffffff' : col), ga = c.globalAlpha;
+  const fur = k.fur, dark = k.dark, ice = k.two, deep = F(shade(z.skin, -0.45)), lite = F(shade(z.skin, 0.3));
+  const ivory = F('#f2e8d0'), ivoryDark = F('#cbbb96'), ivoryLine = F('#5a4a36'), nail = F('#e8dcc0');
+  const w = dead ? 0 : z.walkT * 0.8, bob = dead ? 0 : -Math.abs(Math.sin(w * 2)) * 1.6;
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  c.save(); c.translate(-60, bob); c.rotate(-atk * 0.05); c.translate(60, 0);   // the front lifts a little on a tusk swing
+  const leg = (x, ph, col) => {   // a thick pillar with a round foot and toenails; it swings a little and lifts its foot
+    const s = dead ? 0 : Math.sin(w + ph), lift = dead ? 0 : Math.max(0, Math.cos(w + ph)) * 6;
+    c.save(); c.translate(x, -54); c.rotate(-s * 0.15);
+    fillRR(c, -11, -4, 22, 54 - lift, 9, col);
+    const fy = 50 - lift;
+    c.fillStyle = col; c.beginPath(); c.ellipse(1.5, fy - 5, 14.5, 6, 0, 0, Math.PI * 2); c.fill();
+    for (let i = 0; i < 3; i++) { c.fillStyle = nail; c.beginPath(); c.ellipse(5 + i * 4, fy - 3.6, 2.1, 2.7, 0, Math.PI, 0); c.fill(); }
+    c.restore();
+  };
+  // Long hair hanging down under the body (hash keeps the strands still from frame to frame).
+  const fringe = (col, x0, x1, top, len, n, seed, strands) => {
+    const tips = [];
+    c.fillStyle = col; c.beginPath(); c.moveTo(x0, top);
+    for (let i = 0; i <= n; i++) {
+      const u = i / n, x = lerp(x0, x1, u), sw = dead ? 0 : Math.sin(G.t * 1.8 + z.phase + i * 0.8 + w) * 2.2;
+      const yb = top + len * (0.5 + 0.5 * Math.sin(u * Math.PI)) + (hash(i * 3.1 + seed) - 0.5) * 7;
+      c.lineTo(x + sw, yb); tips.push([x + sw, yb]);
+      if (i < n) c.lineTo(x + (x1 - x0) / n * 0.5, yb - 6 - hash(i * 5.3 + seed) * 5);
+    }
+    c.lineTo(x1, top); c.closePath(); c.fill();
+    if (strands && !fl) {
+      c.strokeStyle = deep; c.lineWidth = 1.2; c.beginPath();
+      for (const [x, y] of tips) { c.moveTo(x - 1, top + 8); c.lineTo(x, y - 3); }
+      c.stroke();
+    }
+    return tips;
+  };
+  leg(-42, Math.PI, dark); leg(32, Math.PI * 1.5, dark);   // the far legs
+  fringe(deep, -74, 52, -40, 26, 13, 7, false);              // dark hair behind the near legs
+  c.strokeStyle = dark; c.lineWidth = 3.4; c.beginPath(); c.moveTo(-74, -70); c.quadraticCurveTo(-80, -62, -78, -50); c.stroke();   // the tail
+  c.beginPath(); shagPath(c, -78, -46, 3.5, 6, 5); c.fillStyle = deep; c.fill();
+  // the body: a shaggy rump, a big round middle and a high shoulder hump
+  const body = () => { c.beginPath(); shagPath(c, -58, -56, 17, 23, 10); shagPath(c, -20, -57, 52, 30, 22, -0.14, 0.08); shagPath(c, 6, -75, 28, 21, 14, 0, 0.1); };
+  body(); c.fillStyle = fur; c.fill();
+  if (!fl) {
+    c.save(); body(); c.clip();
+    c.fillStyle = 'rgba(0,0,0,0.25)'; c.beginPath(); c.ellipse(-18, -28, 62, 11, 0, 0, Math.PI * 2); c.fill();
+    c.fillStyle = 'rgba(255,255,255,0.1)'; c.beginPath(); c.ellipse(-8, -90, 44, 9, -0.2, 0, Math.PI * 2); c.fill();
+    const sway = dead ? 0 : Math.sin(G.t * 1.5 + z.phase);
+    c.lineWidth = 1.4; c.strokeStyle = deep; c.beginPath();   // long strands of fur all over
+    for (let i = 0; i < 30; i++) { const x = -74 + hash(i * 1.7 + 3) * 112, y = -98 + hash(i * 2.9 + 1) * 64; c.moveTo(x, y); c.quadraticCurveTo(x - 2, y + 6, x - 1 + sway, y + 12); }
+    c.stroke();
+    c.strokeStyle = lite; c.globalAlpha = ga * 0.5; c.beginPath();
+    for (let i = 0; i < 16; i++) { const x = -70 + hash(i * 4.1 + 9) * 104, y = -96 + hash(i * 3.3 + 5) * 40; c.moveTo(x, y); c.quadraticCurveTo(x - 1.5, y + 5, x + sway, y + 9); }
+    c.stroke(); c.globalAlpha = ga;
+    c.restore();
+    ribHole(c, -30, -56, 11, 8, -0.05, fl);
+    rotPatch(c, -6, -78, 6, 4, 0.3, 'rgba(120,170,70,0.85)', fl);
+    rotPatch(c, -58, -66, 4.5, 3.5, -0.4, 'rgba(120,170,70,0.85)', fl);
+    for (const [x, y, rx, ry, a] of [[-42, -80, 9, 2.6, 0.22], [-12, -90, 11, 3, 0.12], [8, -96, 7, 2.6, -0.05]]) {   // snow on its back
+      c.fillStyle = ice; c.beginPath(); c.ellipse(x, y, rx, ry, a, 0, Math.PI * 2); c.fill();
+      circle(c, x - rx * 0.45, y + ry * 0.7, ry * 0.75); circle(c, x + rx * 0.35, y + ry * 0.8, ry * 0.5);
+    }
+  }
+  leg(-50, 0, fur); leg(24, Math.PI * 0.5, fur);   // the near legs
+  const tips = fringe(fur, -72, 46, -44, 24, 14, 2, true);   // the hair over the top of them
+  if (!fl) {   // icicles and frost on the ends of the hair
+    c.fillStyle = ice;
+    tips.forEach(([x, y], i) => { if (i % 4 === 1) poly(c, [x - 1.8, y - 2, x + 1.8, y - 2, x + 0.3, y + 5 + (i % 2) * 2]); });
+    for (let i = 0; i < 2; i++) {   // a twinkle of frost now and then
+      const a = Math.max(0, Math.sin(G.t * 3 + i * 2.6 + z.phase));
+      if (a < 0.3) continue;
+      const x = -44 + i * 50, y = -80 - i * 13;
+      c.globalAlpha = ga * a; c.strokeStyle = '#ffffff'; c.lineWidth = 1; c.beginPath(); c.moveTo(x - 3, y); c.lineTo(x + 3, y); c.moveTo(x, y - 3); c.lineTo(x, y + 3); c.stroke(); c.globalAlpha = ga;
+    }
+  }
+  // The head (the tusks and trunk swing up with it on a smash).
+  const ha = dead ? 0.15 : Math.sin(w * 2 + 0.5) * 0.025 - atk * 0.38;
+  c.save(); c.translate(26, -74); c.rotate(ha); c.translate(-26, 74);
+  const tusk = (dx, dy, col, s) => {   // a long ivory tusk: forward and down out of the face, then curving up
+    const A = [48 + dx, -62 + dy], B = [68 + dx, -30 + dy], C = [94 + dx, -38 + dy], D = [86 + dx, -66 + dy], N = 12, pts = [];
+    for (let i = 0; i <= N; i++) { const u = i / N, v = 1 - u; pts.push([0, 1].map(j => v * v * v * A[j] + 3 * v * v * u * B[j] + 3 * v * u * u * C[j] + u * u * u * D[j])); }
+    taperPath(c, pts, 9.5 * s, 2 * s, 1.5); c.fillStyle = col; c.fill();
+    c.strokeStyle = ivoryLine; c.lineWidth = 1.4; c.stroke();
+    if (!fl) {   // a shine along it, and a crack
+      c.strokeStyle = 'rgba(255,255,255,0.6)'; c.lineWidth = 1.4 * s; c.beginPath();
+      for (let i = 2; i <= 8; i++) { const [x, y] = pts[i]; if (i === 2) c.moveTo(x - 1, y - 2.2 * s); else c.lineTo(x - 1, y - 2.2 * s); }
+      c.stroke();
+      const [qx, qy] = pts[7]; c.strokeStyle = 'rgba(90,70,50,0.7)'; c.lineWidth = 0.9; c.beginPath(); c.moveTo(qx - 2, qy - 3); c.lineTo(qx + 1, qy); c.lineTo(qx - 1, qy + 3); c.stroke();
+    }
+  };
+  tusk(-7, -4, ivoryDark, 0.9);   // the far tusk
+  c.beginPath(); shagPath(c, 40, -83, 21, 24, 12); c.fillStyle = fur; c.fill();   // the high domed head
+  c.beginPath(); shagPath(c, 35, -103, 11, 7, 8, 0, 0.22); c.fill();             // a tuft of hair on top
+  if (!fl) {
+    c.save(); c.beginPath(); shagPath(c, 40, -83, 21, 24, 12); c.clip();
+    c.fillStyle = 'rgba(0,0,0,0.25)'; c.beginPath(); c.ellipse(40, -60, 24, 10, 0, 0, Math.PI * 2); c.fill();   // shade under the face
+    c.fillStyle = 'rgba(255,255,255,0.12)'; c.beginPath(); c.ellipse(44, -98, 12, 5, 0.3, 0, Math.PI * 2); c.fill();   // and light on the forehead
+    c.strokeStyle = deep; c.lineWidth = 1.3; c.beginPath();
+    for (const [x, y] of [[30, -96], [36, -92], [42, -96], [28, -86], [46, -90]]) { c.moveTo(x, y); c.quadraticCurveTo(x - 1.5, y + 5, x - 0.5, y + 10); }
+    c.stroke();
+    c.restore();
+    c.fillStyle = ice; c.beginPath(); c.ellipse(36, -107, 8, 2.6, -0.1, 0, Math.PI * 2); c.fill(); circle(c, 32, -105.5, 2); circle(c, 40.5, -105.8, 1.6);   // snow on its head
+  }
+  c.fillStyle = dark; c.beginPath(); c.ellipse(27, -82, 6, 8.5, 0.2, 0, Math.PI * 2); c.fill();   // a small ear...
+  c.fillStyle = F('#8a5a5a'); c.beginPath(); c.ellipse(27.5, -82, 3.4, 5.5, 0.2, 0, Math.PI * 2); c.fill();
+  c.beginPath(); shagPath(c, 25, -77, 7, 6, 6); c.fillStyle = fur; c.fill();   // ...half hidden in its hair
+  rotPatch(c, 37, -72, 4, 3, 0.4, 'rgba(120,170,70,0.85)', fl);
+  poly(c, [43, -92, 56, -89, 56, -85.5, 44, -88], deep);   // a heavy brow, and a glowing eye under it
+  zEye(c, 51, -84.5, 2.6, z.eye, dead);
+  c.fillStyle = F('#2a0f12'); c.beginPath(); c.ellipse(52, -61, 4, 1.6 + atk * 2.4, 0.2, 0, Math.PI * 2); c.fill();   // mouth
+  // the trunk: a chain of short pieces that sways, curls forward at the tip, and curls up high on a smash
+  const N = 13, seg = 4.4, pts = [[56, -73]];
+  let tx = 56, ty = -73, a = 1.25 - atk * 2 + (dead ? 0.25 : Math.sin(G.t * 1.5 + z.phase) * 0.12);
+  for (let i = 1; i <= N; i++) {
+    const u = i / N;
+    a += (dead ? 0.03 : Math.sin(G.t * 1.5 + z.phase - u * 2.2) * 0.05) - (u > 0.6 ? 0.22 : 0.015);
+    tx += Math.cos(a) * seg; ty += Math.sin(a) * seg; pts.push([tx, ty]);
+  }
+  taperPath(c, pts, 14, 5); c.fillStyle = fur; c.fill(); c.strokeStyle = deep; c.lineWidth = 1.6; c.stroke();
+  circle(c, pts[N][0], pts[N][1], 2.5, fur);   // a round end
+  if (!fl) {
+    c.strokeStyle = 'rgba(0,0,0,0.3)'; c.lineWidth = 1; c.beginPath();   // wrinkles across it
+    for (let i = 2; i < N; i += 1.5) {
+      const j = Math.floor(i), [x0, y0] = pts[j], [x1, y1] = pts[j + 1], an = Math.atan2(y1 - y0, x1 - x0) + Math.PI / 2, r = (14 - (j / N) * 9) * 0.38;
+      c.moveTo(x0 - Math.cos(an) * r, y0 - Math.sin(an) * r); c.lineTo(x0 + Math.cos(an) * r, y0 + Math.sin(an) * r);
+    }
+    c.stroke();
+    const [ex, ey] = pts[N]; circle(c, ex, ey, 1.4, '#2a1410');
+  }
+  tusk(0, 0, ivory, 1);   // the near tusk
+  c.beginPath(); shagPath(c, 49, -64, 5.5, 4.5, 6); c.fillStyle = fur; c.fill();   // fur round the root of the tusk
+  c.restore();
+  c.restore();
+  c.lineCap = 'butt'; c.lineJoin = 'miter';
+}
+
+// Bigfoot (Forest Fort): about 60 wide and 120 tall. A huge upright hairy ape-man zombie: shaggy fur (k.fur), long arms
+// that hang to its knees, ENORMOUS feet, a pointy head with a heavy brow, a leathery zombie face with glowing eyes and
+// fangs, green rot patches with stitches (k.two) and a hole with the ribs showing. pose 1 = winding up a THROW: the near
+// arm raised far back with a big grey rock above its shoulder (bossThrowAI in js/bosses.js lets go of it). atk = a swipe.
+function drawBigfoot(c, z, k, atk) {
+  const dead = z.dead, fl = k.fl, F = col => (fl ? '#ffffff' : col), throwing = z.pose === 1 && !dead;
+  const fur = k.fur, dark = k.dark, rot = k.two, deep = F(shade(z.skin, -0.5)), lite = F(shade(z.skin, 0.3));
+  const face = F(shade(z.skin, -0.22)), faceDark = F(shade(z.skin, -0.6)), claw = F('#e8dcc0');
+  const t = dead ? 0 : z.walkT * 0.9, walk = Math.sin(t), lean = dead ? 0.05 : 0.12 + (throwing ? -0.12 : 0) + atk * 0.08;
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  const shag = (x, y, rx, ry, n, a, col, jag) => { c.beginPath(); shagPath(c, x, y, rx, ry, n, a, jag); c.fillStyle = col; c.fill(); };
+  const leg = (hx, ph, col) => {   // a thick hairy leg, and a HUGE flat foot that tips up as it lifts
+    const s = dead ? 0 : Math.sin(t + ph), lift = dead ? 0 : Math.max(0, Math.cos(t + ph)), a = s * 0.36;
+    const ax = hx - Math.sin(a) * 42, ay = -48 + Math.cos(a) * 42 - lift * 6;
+    if (col === fur && !fl) { c.strokeStyle = deep; c.lineWidth = 20; c.beginPath(); c.moveTo(hx, -46); c.lineTo(ax, ay - 2); c.stroke(); }   // a dark edge on the near leg
+    c.strokeStyle = col; c.lineWidth = 17; c.beginPath(); c.moveTo(hx, -50); c.lineTo(ax, ay - 2); c.stroke();
+    c.save(); c.translate(ax, ay); c.rotate(-lift * 0.18);
+    fillRR(c, -12, -7, 41, 12, 6, col);
+    fillRR(c, -11, 2.5, 38, 3, 1.5, faceDark);   // the leathery sole
+    for (const [tx, ty, tr] of [[28, 0.5, 3.9], [24.5, -3.8, 3.2], [20.5, -6, 2.6]]) circle(c, tx, ty, tr, face);   // big toes
+    if (!fl) { c.fillStyle = 'rgba(0,0,0,0.25)'; c.fillRect(-9, -7, 22, 1.6); }
+    c.restore();
+  };
+  const arm = (a, col, rock) => {   // a long shaggy arm from the shoulder, with a big leathery hand and claws
+    c.save(); c.translate(6, -88); c.rotate(a);
+    c.strokeStyle = deep; c.lineWidth = 3.2;   // a dark edge first, so the arm stands out from the furry body
+    c.beginPath(); shagPath(c, 16, 0, 22, 11.5, 9, 0, 0.14); c.stroke(); rr(c, 30, -9, 28, 18, 9); c.stroke();
+    shag(16, 0, 22, 11.5, 9, 0, col, 0.14);
+    fillRR(c, 30, -9, 28, 18, 9, col);
+    if (!fl) { c.strokeStyle = deep; c.lineWidth = 1.2; c.beginPath(); for (const [x, y] of [[8, -3], [18, 2], [28, -4], [40, 1]]) { c.moveTo(x, y); c.lineTo(x + 7, y + 1.5); } c.stroke(); }
+    fillRR(c, 54, -8, 15, 16, 6.5, face);
+    c.strokeStyle = claw; c.lineWidth = 1.6; c.beginPath();
+    for (const fy of [-4.5, 0, 4.5]) { c.moveTo(68, fy); c.lineTo(73 + (rock ? -1.5 : 0), fy + 1.2); }
+    c.stroke();
+    if (rock) { c.save(); c.translate(63, -2); c.rotate(-a - lean); drawBoulder(c, 12.5, fl, 0.4); c.restore(); }
+    c.restore();
+  };
+  const tilt = () => { c.translate(0, -48); c.rotate(lean + (dead ? 0 : Math.sin(t * 2) * 0.02)); c.translate(0, 48); };
+  leg(-6, Math.PI, dark);
+  c.save(); tilt();
+  arm(throwing ? 0.35 : 1.5 + walk * 0.28 + atk * 0.2, dark, false);   // the far arm (it reaches forward to aim a throw)
+  shag(4, -90, 17, 10, 8, 0, fur);   // the shoulders
+  shag(2, -70, 23, 29, 14, 0.08, fur);   // the body
+  if (!fl) {
+    c.save(); c.beginPath(); shagPath(c, 2, -70, 23, 29, 14, 0.08); c.clip();
+    c.fillStyle = 'rgba(0,0,0,0.2)'; c.beginPath(); c.ellipse(-14, -70, 10, 34, 0.08, 0, Math.PI * 2); c.fill();
+    c.restore();
+    c.strokeStyle = deep; c.lineWidth = 1.3; c.beginPath();   // strands of fur
+    for (let i = 0; i < 14; i++) { const x = -14 + hash(i * 2.3 + 1) * 30, y = -94 + hash(i * 1.9 + 4) * 46; c.moveTo(x, y); c.quadraticCurveTo(x - 1.5, y + 5, x - 0.5, y + 9); }
+    c.stroke();
+    rotPatch(c, 11, -74, 5.5, 7.5, 0.25, rot, fl);
+    ribHole(c, -7, -62, 6, 8.5, 0.1, fl);
+    rotPatch(c, -2, -50, 4, 3, -0.3, rot, fl);
+  }
+  c.restore();
+  leg(5, 0, fur);
+  c.save(); tilt();
+  if (throwing) arm(-2.3 + Math.sin(G.t * 7) * 0.04, fur, true);   // the rock goes up behind its head
+  // the head: a pointy top, a heavy brow, a leathery face with glowing eyes, and fangs
+  c.save(); c.translate(15, -96); c.rotate(dead ? 0.3 : Math.sin(G.t * 2 + z.phase) * 0.05 - (throwing ? 0.12 : 0) + atk * 0.12); c.scale(1.15, 1.15);
+  poly(c, [-12, -10, -5, -27, 5, -14], fur);   // the pointy crest
+  shag(-1, -6, 14, 14, 10, 0, fur, 0.15);
+  c.fillStyle = face; c.beginPath(); c.ellipse(6.5, 0, 9.5, 10.5, 0.05, 0, Math.PI * 2); c.fill();
+  circle(c, -6, -1, 3, face);   // ear
+  rotPatch(c, 2.5, 5, 3, 2.3, 0.3, rot, fl);
+  c.fillStyle = faceDark; c.beginPath(); c.ellipse(8, -3.6, 8, 3, 0, 0, Math.PI * 2); c.fill();   // deep-set eyes...
+  zEye(c, 5, -3.4, 1.8, z.eye, dead); zEye(c, 11.5, -3.7, 1.5, z.eye, dead);
+  c.beginPath(); shagPath(c, 6.5, -8.5, 11, 3.6, 7, -0.05, 0.25); c.fillStyle = fur; c.fill();   // ...under a heavy hairy brow
+  c.fillStyle = faceDark; c.beginPath(); c.ellipse(14.5, 1.5, 3.4, 2.4, 0, 0, Math.PI * 2); c.fill();   // a wide flat nose
+  const open = 2.5 + atk * 4 + (throwing ? 2.5 : 0);
+  fillRR(c, 3, 5, 12, open, 1.5, '#2a0f12');   // the mouth, with fangs
+  poly(c, [4, 5, 6.2, 5, 5.1, 8.5], F('#f4ecd8')); poly(c, [11.5, 5, 13.7, 5, 12.6, 8.5], F('#f4ecd8'));
+  if (open > 4) { poly(c, [6, 5 + open, 7.8, 5 + open, 6.9, 2.5 + open], F('#f4ecd8')); poly(c, [10, 5 + open, 11.8, 5 + open, 10.9, 2.5 + open], F('#f4ecd8')); }
+  c.restore();
+  if (!throwing) arm(1.32 - walk * 0.28 - atk * 1.85, fur, false);   // the near arm: a big swipe
+  c.restore();
+  c.lineCap = 'butt'; c.lineJoin = 'miter';
+}
+
+// The Zombie Gorilla (City Stronghold): about 64 wide and 96 tall. A zombie silverback out of the zoo: knuckle-walking on
+// its fists, massive shoulders and arms, a silver saddle on its back (k.two), dark fur (k.fur), a leathery face with a
+// heavy brow, glowing eyes and bared fangs, a rotten arm, and a broken zoo collar with a tag and a snapped chain.
+// In the air (!z.onGround) it is LEAPING over a wall: arms up and spread, legs tucked. atk = it rears up with both fists
+// raised high, then SMASHES them down.
+function drawGorilla(c, z, k, atk) {
+  const dead = z.dead, fl = k.fl, F = col => (fl ? '#ffffff' : col), air = !z.onGround && !dead;
+  const fur = k.fur, dark = k.dark, silver = k.two, deep = F(shade(z.skin, -0.55)), face = F(shade(z.skin, -0.48)), lite = F(shade(z.skin, 0.55));
+  const collarC = F('#d8502a'), metal = F('#c8ccd4'), tagC = F('#f0c030');
+  const t = dead ? 0 : z.walkT * 1.15;
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  const bob = dead || air ? 0 : -Math.abs(Math.sin(t)) * 1.5;
+  c.save(); c.translate(0, bob);
+  // The upper body turns about the hips: it rears up for a smash, and stretches out in a leap.
+  const HX = -14, HY = -40, tilt = air ? -0.3 : -atk * 0.5, cs = Math.cos(tilt), sn = Math.sin(tilt);
+  const R = (x, y) => [HX + (x - HX) * cs - (y - HY) * sn, HY + (x - HX) * sn + (y - HY) * cs];
+  // where the fists and feet go: [x, y] on the ground (they step), or up in the air
+  const step = (x, ph, lift, a) => [x + (dead ? 0 : Math.sin(t + ph) * a), -lift * (dead ? 0 : Math.max(0, Math.cos(t + ph)))];
+  let fistN = step(29, 0, 7, 12), fistF = step(24, Math.PI, 7, 12), footN = step(-6, Math.PI, 5, 9), footF = step(-15, 0, 5, 9);
+  fistN[1] -= 7; fistF[1] -= 7; footN[1] -= 3; footF[1] -= 3;
+  if (air) { fistN = [44, -114]; fistF = [-4, -122]; footN = [4, -22]; footF = [-6, -20]; }
+  else if (atk > 0) { fistN = [lerp(fistN[0], 22, atk), lerp(fistN[1], -128, atk)]; fistF = [lerp(fistF[0], 12, atk), lerp(fistF[1], -126, atk)]; }
+  const limb = (s, e, h, w1, w2, col, outline) => {   // a chunky two-part limb (an outline first, so it stands out from the body)
+    for (const pass of outline ? [0, 1] : [1]) {
+      c.strokeStyle = pass ? col : deep;
+      c.lineWidth = w1 + (pass ? 0 : 2.4); c.beginPath(); c.moveTo(s[0], s[1]); c.lineTo(e[0], e[1]); c.stroke();
+      c.lineWidth = w2 + (pass ? 0 : 2.4); c.beginPath(); c.moveTo(e[0], e[1]); c.lineTo(h[0], h[1]); c.stroke();
+    }
+  };
+  const fist = (x, y, near) => {   // a big leathery fist, knuckles down (or up in the air)
+    fillRR(c, x - 7.5, y - 6.5, 15, 13, 5.5, near ? face : deep);
+    if (!fl) { c.strokeStyle = 'rgba(0,0,0,0.45)'; c.lineWidth = 0.9; c.beginPath(); for (const dx of [-2.5, 1, 4.5]) { c.moveTo(x + dx, y - 5); c.lineTo(x + dx, y + 1); } c.stroke(); }
+  };
+  const foot = (x, y, col) => { fillRR(c, x - 6, y - 3.5, 16, 7, 3.5, col); circle(c, x + 9.5, y + 0.5, 3, col); };
+  const arm = (sh, tgt, col, near) => {
+    const [ex, ey, hx, hy] = limbIK(sh[0], sh[1], tgt[0], tgt[1], 35, 35, 1);
+    limb(sh, [ex, ey], [hx, hy], 17, 16, col, near);
+    if (near) rotPatch(c, (ex + hx) / 2, (ey + hy) / 2, 4, 5.5, Math.atan2(hy - ey, hx - ex), 'rgba(120,170,70,0.9)', fl);
+    fist(hx, hy, near);
+  };
+  const legL = (hip, tgt, col, near) => {
+    const [kx, ky, fx, fy] = limbIK(hip[0], hip[1], tgt[0], tgt[1], 21, 19, -1);
+    limb(hip, [kx, ky], [fx, fy], 15, 11, col, near);
+    foot(fx, fy, near ? face : deep);
+  };
+  legL([-18, -40], footF, dark, false);
+  arm(R(2, -73), fistF, dark, false);
+  // The body: a rump, a big sloping back and HUGE shoulders, with the silver saddle along the back.
+  const ell = (x, y, rx, ry, r = 0) => { c.moveTo(x + rx * Math.cos(r), y + rx * Math.sin(r)); c.ellipse(x, y, rx, ry, r, 0, Math.PI * 2); };
+  c.save(); c.translate(HX, HY); c.rotate(tilt); c.translate(-HX, -HY);
+  const body = () => { c.beginPath(); ell(-18, -46, 14, 13); ell(-6, -60, 26, 17, -0.95); ell(6, -72, 21, 16, -0.2); ell(-4, -82, 12, 8, -0.4); };
+  body(); c.fillStyle = fur; c.fill();
+  if (!fl) {
+    c.save(); body(); c.clip();
+    c.fillStyle = silver; c.beginPath(); c.ellipse(-25, -60, 21, 9, -0.95, 0, Math.PI * 2); c.fill();   // the silver saddle
+    c.beginPath(); c.ellipse(-28, -46, 8, 10, 0, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = shade(z.shirt, 0.3); c.lineWidth = 1.1; c.beginPath();   // and silver hairs
+    for (let i = 0; i < 7; i++) { const x = -32 + i * 3.2, y = -46 - i * 4.4; c.moveTo(x, y); c.lineTo(x + 3, y + 3); }
+    c.stroke();
+    c.fillStyle = 'rgba(0,0,0,0.25)'; c.beginPath(); c.ellipse(4, -48, 18, 10, 0.3, 0, Math.PI * 2); c.fill();   // shade under the chest
+    c.strokeStyle = 'rgba(230,236,255,0.22)'; c.lineWidth = 2.4;   // a light rim over the shoulders, so it shows at night
+    c.beginPath(); c.ellipse(6, -72, 20, 15, -0.2, Math.PI * 1.1, Math.PI * 1.75); c.stroke();
+    c.restore();
+    ribHole(c, -6, -58, 6, 4.5, -0.6, fl);
+    c.fillStyle = face; c.beginPath(); c.ellipse(16, -58, 6, 9, 0.2, 0, Math.PI * 2); c.fill();   // the bare chest
+  }
+  c.restore();
+  legL([-10, -38], footN, fur, true);
+  arm(R(10, -70), fistN, fur, true);
+  // The head, with the zoo collar round its neck.
+  c.save(); c.translate(...R(22, -73)); c.rotate(tilt * 0.6 + (dead ? 0.3 : Math.sin(G.t * 2.2 + z.phase) * 0.04) + (air ? -0.15 : 0) + atk * 0.2);
+  // the zoo collar: a red strap round its neck with studs, a swinging tag at the throat, and a snapped chain at the back
+  if (!fl) { c.strokeStyle = metal; c.lineWidth = 1; for (let i = 0; i < 3; i++) { c.beginPath(); c.ellipse(-7 + (i % 2) * 0.8, 11 + i * 3.6, 1.3, 2.1, (i % 2) * 0.6, i === 2 ? 0.8 : 0, Math.PI * 2 - (i === 2 ? 0.2 : 0)); c.stroke(); } }
+  c.strokeStyle = collarC; c.lineWidth = 5; c.beginPath(); c.moveTo(-9, -1); c.quadraticCurveTo(-5, 11, 11, 11.5); c.stroke();
+  if (!fl) { c.strokeStyle = 'rgba(0,0,0,0.3)'; c.lineWidth = 1; c.beginPath(); c.moveTo(-10.5, 0); c.quadraticCurveTo(-7, 13, 11, 13.6); c.stroke(); }
+  c.fillStyle = metal; for (const [x, y] of [[-7.2, 4], [-4.5, 9], [0.5, 11.2], [5.5, 11.6]]) circle(c, x, y, 1.1);
+  const tg = dead ? 0 : Math.sin(G.t * 4 + z.phase) * 0.3;
+  c.save(); c.translate(10, 13); c.rotate(tg);
+  if (!fl) { c.strokeStyle = metal; c.lineWidth = 1; c.beginPath(); c.arc(0, 1.6, 1.6, 0, Math.PI * 2); c.stroke(); }
+  circle(c, 0, 6.2, 3.6, tagC); circle(c, 0, 4, 0.7, deep); if (!fl) circle(c, -1.1, 5.8, 1, 'rgba(255,255,255,0.5)');
+  c.restore();
+  c.beginPath(); shagPath(c, 3, -4, 13, 12, 9); shagPath(c, 0, -12, 8, 10, 6, -0.35, 0.1); c.fillStyle = fur; c.fill();   // the head, with a tall crest
+  c.fillStyle = face; c.beginPath(); c.ellipse(10.5, 1.5, 10, 9.5, 0.1, 0, Math.PI * 2); c.fill();   // the face
+  circle(c, -4, 1, 2.8, face);   // ear
+  fillRR(c, 3, -7.5, 17, 5.5, 2.75, deep);   // the heavy brow
+  if (!fl) { c.strokeStyle = 'rgba(255,255,255,0.28)'; c.lineWidth = 1; c.beginPath(); c.moveTo(4, -7.4); c.lineTo(19, -7.4); c.stroke(); }
+  zEye(c, 10, -1.6, 1.9, z.eye, dead); zEye(c, 15.8, -1.9, 1.5, z.eye, dead);
+  c.fillStyle = deep; c.beginPath(); c.ellipse(18, 3, 3.6, 2.6, 0, 0, Math.PI * 2); c.fill();   // a broad nose
+  if (!fl) { circle(c, 17, 3.4, 0.9, '#0a0808'); circle(c, 19.6, 3.4, 0.9, '#0a0808'); }
+  const open = 3 + atk * 3 + (air ? 2 : 0);
+  fillRR(c, 7, 6.2, 13, open, 1.8, '#2a0f12');   // bared teeth and fangs
+  c.fillStyle = F('#f4ecd8'); c.fillRect(9, 6.2, 9, 1.4); if (open > 4) c.fillRect(9, 4.8 + open, 9, 1.4);
+  poly(c, [8, 6.2, 10, 6.2, 9, 9.5]); poly(c, [16.5, 6.2, 18.5, 6.2, 17.5, 9.5]);
+  c.restore();
+  c.restore();
+  c.lineCap = 'butt'; c.lineJoin = 'miter';
+}

@@ -184,6 +184,25 @@ const ZTYPES = {
     skins: ['#5a6a3a'], shirts: ['#7aa060'] },
   catfish: { name: 'Old Whiskers', body: 'catfish', boss: true, throws: 'junk', hop: [520, 620], hopGap: [0.9, 1.4], w: 190, h: 100, hp: 2800, speed: [70, 80], dmg: 32, coins: [70, 80], jump: 640, mass: 12, atk: 1.1, eye: '#ffe14a', heart: 1,
     skins: ['#7a8a5a'], shirts: ['#d8d0a8'] },
+  // ---- v0.13 BIG zombies (the owner: "we need more big zombies like in part 1"): one of its own for every fort (the Desert
+  // Fort has its Sand Worm), on top of more brutes, giants and bears. big = the horde multiplies them by its square root
+  // only (bigHow in js/game.js), so there are lots more of them but they stay big moments; pop = shown when it arrives.
+  // The Zombie Bull (Farmhouse Fort): paws the ground, then CHARGES (lunge) and rams a wall for ram damage (fortContact).
+  bull: { name: 'Zombie Bull', body: 'bull', big: true, pop: 'ZOMBIE BULL!', lunge: [0.7, 1.5, 380, 420], ram: 160, knock: 1.8, w: 96, h: 74, hp: 420, speed: [46, 56], dmg: 22, coins: [12, 16], jump: 0, mass: 5, atk: 1.1, eye: '#ff3b2e', heart: 0.3,
+    skins: ['#4a3a32', '#3a302c', '#5a4434'], shirts: ['#7fa865'] },
+  // Bigfoot (Forest Fort): a huge hairy ape-man that throws rocks at you up on the walls and towers.
+  bigfoot: { name: 'Bigfoot', body: 'bigfoot', big: true, pop: 'BIGFOOT!', throws: 'rock', knock: 1.6, w: 60, h: 120, hp: 460, speed: [58, 70], dmg: 26, coins: [13, 17], jump: 520, mass: 5, atk: 1.2, eye: '#ffb02e', heart: 0.4,
+    skins: ['#6a4a32', '#5a3e2a', '#7a5638'], shirts: ['#8fb573'] },
+  // The Woolly Mammoth (Arctic Outpost): slow and HUGE, its tusks smash walls (wallDmg) and it shrugs off a push.
+  mammoth: { name: 'Woolly Mammoth', body: 'mammoth', big: true, pop: 'WOOLLY MAMMOTH!', wallDmg: 3, knock: 2, w: 150, h: 110, hp: 900, speed: [26, 32], dmg: 30, coins: [20, 26], jump: 0, mass: 9, atk: 1.4, eye: '#ff3a2e', heart: 0.6,
+    skins: ['#6a4e3a', '#5a4232', '#7a5a44'], shirts: ['#e8f0f8'] },
+  // The Zombie Gorilla (City Stronghold, out of the zoo): leaps at you, and vaults wooden AND stone walls (vault).
+  gorilla: { name: 'Zombie Gorilla', body: 'gorilla', big: true, pop: 'ZOMBIE GORILLA!', vault: { wood: 1, stone: 1 }, knock: 1.7, w: 64, h: 96, hp: 380, speed: [72, 86], dmg: 24, coins: [12, 16], jump: 760, mass: 4, atk: 0.9, eye: '#ff3b2e', heart: 0.3,
+    skins: ['#3a3a40', '#2e2e34', '#44403e'], shirts: ['#9aa0a8'] },
+  // The Juggernaut (Military Base): a giant in a heavy armored bomb suit. The armor (shield, like the Riot Zombie's)
+  // stops bullets from the front until it breaks: blast it, or get round behind it. Its suit is drawn in js/specials.js.
+  juggernaut: { name: 'Juggernaut', gear: true, big: true, pop: 'JUGGERNAUT!', shield: 450, w: 56, h: 104, hp: 520, speed: [30, 38], dmg: 30, coins: [16, 20], jump: 420, mass: 6, atk: 1.3, eye: '#ff3a2e', heart: 0.5,
+    skins: ['#5f8f4e', '#6a9a55'], shirts: ['#4a5a3a', '#3a4a3e'], pants: ['#3e4a30', '#36402c'] },
 };
 // How hard each kind of animal knocks you back when it hits you.
 const KNOCK = { sheep: 1.4, roo: 1.9, bear: 1.5, mower: 1.8, rat: 1.4, yeti: 1.6, gator: 1.8, ztank: 2 };
@@ -230,6 +249,7 @@ function spawnZombie(type) {
   if (T.drops) spiderStart(z);   // spiders come down from above (js/creatures.js)
   if (T.chute && G.fort) paraStart(z);   // paratroopers float down over the fort (js/fort.js)
   if (T.boss) G.boss = z;
+  if (T.big && T.pop && G.bigSeen && !G.bigSeen[type]) { G.bigSeen[type] = 1; toast(`${T.pop} Here comes a big one!`); }   // v0.13 BIG zombies
   if (T.dig && G.fort) { z.y = GROUND; G.diggers.push(z); return z; }   // underground: out of reach until it pops up (js/fort.js)
   G.zombies.push(z);
   if ((type === 'runner' || type === 'leaper') && Math.random() < 0.5) Sound.zombie(z, 'screech');
@@ -301,8 +321,11 @@ function updateZombies(dt) {
       if (z.sand > 0) z.vx *= z.T.boss ? 0.75 : 0.7;   // quicksand holds them even tighter than slime
       if (z.T.raise) mummyKingAI(z, dt);   // stops and raises mummies from the sand (js/bosses.js)
       if (z.T.shell) tankAI(z, dt);        // parks out of reach and shells your walls (js/bosses.js)
-      if ((body === 'sheep' || body === 'mower' || body === 'gator' || z.T.lunge) && !stuck) sheepCharge(z, target, adx, dir, dt);   // Mr. Mower, gators, penguins, snakes and Captain Crab charge like a sheep
-      if (z.T.throws && !stuck) bossThrowAI(z, target, adx, dir, dt);   // snowballs, goo and junk (js/bosses.js)
+      if ((body === 'sheep' || body === 'mower' || body === 'gator' || z.T.lunge) && !stuck) sheepCharge(z, target, z.T.ram ? ramRange(z, adx) : adx, dir, dt);   // Mr. Mower, gators, penguins, snakes and Captain Crab charge like a sheep (the Zombie Bull charges at walls: js/fort.js)
+      if (z.T.throws && !stuck) {   // snowballs, goo, junk and rocks (js/bosses.js); in a fort only at a player in reach, not at the generator
+        const tp = G.fort ? nearestPlayer(z.x, z.y) : target;
+        if (tp && (!G.fort || Math.abs(tp.x - z.x) < 700)) bossThrowAI(z, tp, Math.abs(tp.x - z.x), tp.x >= z.x ? 1 : -1, dt);
+      }
       if (z.T.bomb) bombieAI(z, target, adx);         // lights the fuse when it's close (js/specials.js)
       if (z.T.scream) screamAI(z, target, adx, dir, dt);   // stops and SCREAMS now and then
       if ((body === 'roo' || body === 'slime' || body === 'mascot' || body === 'catfish') && !stuck) rooHop(z, target, adx, dir, sp, dt);   // slime blobs and the Mega Mascot hop too
@@ -310,7 +333,7 @@ function updateZombies(dt) {
         if (target.y < z.y - 24 && adx < 170 && z.jumpCd <= 0) {
           // You're up on something: try to jump up after you.
           z.vy = -z.jumpV * rand(0.9, 1.05); z.onGround = false; z.jumpCd = rand(1.0, 2.2);
-        } else if (z.type === 'leaper' && adx < 260 && adx > 60 && z.jumpCd <= 0 && Math.abs(target.y - z.y) < 40) {
+        } else if ((z.type === 'leaper' || body === 'gorilla') && adx < 260 && adx > 60 && z.jumpCd <= 0 && Math.abs(target.y - z.y) < 40) {
           z.vy = -480; z.kbx += dir * 360; z.onGround = false; z.jumpCd = rand(2, 3.2);
           Sound.zombie(z, 'screech');
         } else if ((body === 'dog' || body === 'rat' || body === 'spider') && adx < (body === 'rat' && z.T.boss ? 330 : 230) && adx > 70 && z.jumpCd <= 0 && Math.abs(target.y - z.y) < 40) {
@@ -521,7 +544,7 @@ function zArm(c, x, y, ang, skin, sleeve, bw) {
 function drawZombie(c, z) {
   if (z.rage > 0 && !z.dead) drawRage(c, z);   // a Screamer made it go wild (js/specials.js)
   if (z.T.body) { drawAnimal(c, z); return; }
-  const s = z.h / 62, king = z.type === 'kingbloat', road = z.type === 'roadhulk', big = z.type === 'brute' || z.type === 'boss' || z.type === 'giant' || z.type === 'breaker' || z.type === 'mummyking' || road;
+  const s = z.h / 62, king = z.type === 'kingbloat', road = z.type === 'roadhulk', big = z.type === 'brute' || z.type === 'boss' || z.type === 'giant' || z.type === 'breaker' || z.type === 'mummyking' || z.type === 'juggernaut' || road;
   const gear = z.T.gear;   // the Sewer update's zombies have extra things to draw (js/specials.js)
   const bw = king ? 1.6 : road ? 1.5 : big ? 1.4 : z.type === 'bloater' ? 1.5 : z.type === 'runner' ? 0.85 : z.type === 'tiny' ? 0.95 : 1;
   const fl = z.flash > 0;
@@ -594,7 +617,8 @@ function drawZombieBars(c) {
 // ---- Zombie animals -------------------------------------------------------
 // Each one is drawn facing right with its feet at (0, 0), at its normal size (BASE_H tall), then scaled.
 const BASE_H = { dog: 30, sheep: 42, roo: 78, crow: 22, bear: 66, mower: 100, rat: 70, yeti: 146, gator: 64, bat: 20, slime: 36,
-  penguin: 34, snake: 14, spider: 26, crab: 22, gull: 22, mascot: 160, catfish: 66, scorpion: 24, ztank: 110, mole: 26, groundhog: 36, worm: 120, beetle: 58 };
+  penguin: 34, snake: 14, spider: 26, crab: 22, gull: 22, mascot: 160, catfish: 66, scorpion: 24, ztank: 110, mole: 26, groundhog: 36, worm: 120, beetle: 58,
+  bull: 74, bigfoot: 120, mammoth: 110, gorilla: 96 };
 function zEye(c, x, y, r, col, dead) {
   if (dead) {
     c.strokeStyle = '#1a1a1a'; c.lineWidth = 1.1;
@@ -618,7 +642,8 @@ function drawAnimal(c, z) {
   c.scale(z.facing * s, s);
   const atk = z.atkAnim > 0 ? Math.sin((1 - z.atkAnim / 0.35) * Math.PI) : 0;
   ({ dog: drawDog, sheep: drawSheep, roo: drawRoo, crow: drawCrow, bear: drawBear, mower: drawMower, rat: drawRat, yeti: drawYeti, gator: drawGator, bat: drawBat, slime: drawSlimeBlob,
-    penguin: drawPenguin, snake: drawSnake, spider: drawSpider, crab: drawCrab, gull: drawGull, mascot: drawMascot, catfish: drawCatfish, scorpion: drawScorpion, ztank: drawZombieTank, mole: drawMole, groundhog: drawGroundhog, worm: drawWorm, beetle: drawBeetle })[b](c, z, col, atk);
+    penguin: drawPenguin, snake: drawSnake, spider: drawSpider, crab: drawCrab, gull: drawGull, mascot: drawMascot, catfish: drawCatfish, scorpion: drawScorpion, ztank: drawZombieTank, mole: drawMole, groundhog: drawGroundhog, worm: drawWorm, beetle: drawBeetle,
+    bull: drawBull, bigfoot: drawBigfoot, mammoth: drawMammoth, gorilla: drawGorilla })[b](c, z, col, atk);
   c.restore();
 }
 function dogLeg(c, x, y, ang, color, len = 14) {

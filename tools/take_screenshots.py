@@ -31,6 +31,7 @@ SCENES = {
     'city': ('city-stronghold', 4000),
     'base': ('military-base', 4000),
     'wifi': ('three-friends', 4000),
+    'big': ('big-zombies', 4000),
 }
 
 

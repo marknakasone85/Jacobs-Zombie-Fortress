@@ -89,10 +89,20 @@ const AUTO = [null, null, { range: 0.3, slow: 5, dmg: 0.5 }, { range: 0.35, slow
 // on the tower recharges it (recharge a second), every new wave tops it up (wave), and it's full at the start of a night.
 // Empty = it stops until you jump up there. (Even weak auto guns, maxed, still held whole forts while you stood still.)
 const BATTERY = { secs: [0, 0, 22, 30], recharge: 0.3, wave: 0.35 };
+// v0.13 (the owner: "the far one does not engage well even when maxed"): on its own a tower gun always sees out to AUTO_OUT
+// past the outermost wall (if its full range reaches that far), so the back tower joins in too. With only its AUTO range
+// share (about 300 px) the tower at x 550 never reached the outer walls and sat idle until the zombies broke in.
+// (The battery is what keeps AUTO-FIRE from playing the game by itself now.)
+const AUTO_OUT = 160;
+function autoRange(pad, T, auto) {
+  const F = G.fort, far = F && F.outer > pad.x ? Math.hypot(F.outer + AUTO_OUT - pad.x, TOWER_H) : 0;
+  return Math.min(T.range, Math.max(T.range * auto.range, far));
+}
 // The Gunner's Nest by level: your own gun's damage, range and fire rate up there, and how much of a hit reaches you.
 const NEST = [{ dmg: 1.3, range: 1.3, rate: 1, guard: 1 }, { dmg: 1.6, range: 1.3, rate: 1, guard: 0.5 }, { dmg: 2, range: 1.6, rate: 1.2, guard: 0.5 }];
 function nestBonus(p) {   // the NEST level the player is standing in, or null
   if (!G.fort || !p.onPlat || !p.onPlat.fort || !p.onGround) return null;
+  if (p.onPlat.keep) return HIGH_GROUND;   // up on the castle (v0.13)
   const pad = G.fort.pads.find(q => q.plat === p.onPlat && q.kind === 'nest');
   return pad ? NEST[clamp(pad.lv, 1, 3) - 1] : null;
 }
@@ -134,7 +144,8 @@ function buildFort(L) {
   const inLeft = pads.find(p => p.inner && p.side < 0), inRight = pads.find(p => p.inner && p.side > 0);
   return { pads, gen: { x: F.gen, hp: GEN_HP, maxHp: GEN_HP, hurt: 0, warnT: 0 },
     lo: inLeft ? inLeft.x - 18 : Math.max(40, F.gen - 260), hi: inRight ? inRight.x + 18 : Math.min(L.worldW - 40, F.gen + 260),
-    edge: Math.max(...pads.map(p => p.x)) + 200 };   // past the last build spot: where zombies may appear (spawnZombie)
+    edge: Math.max(...pads.map(p => p.x)) + 200,   // past the last build spot: where zombies may appear (spawnZombie)
+    outer: Math.max(...pads.filter(p => p.type === 'wall' && p.side > 0).map(p => p.x), F.gen) };   // the outermost wall (autoRange)
 }
 // v0.8 (the owner: "is it possible to keep just one side with two towers? I hardly see any zombies I am shooting at, it is
 // good to see them coming"): every fort is ONE-SIDED. The generator is at the back (left), the zombies all come from
@@ -146,9 +157,16 @@ const padTop = p => (p.type === 'tower' ? GROUND - TOWER_H : wallStanding(p) ? G
 // Where the players can walk: between the inner walls (they can stand on top of them, but not go past).
 function playerBounds() { return G.fort ? [G.fort.lo, G.fort.hi] : [44, G.level.worldW - 44]; }
 // The platforms: standing walls and the watchtowers.
+// v0.13 (the owner: "the fort or castle could also have a platform to stay in an elevated position in addition to the 2
+// weapons towers"): the castle's battlements are a place to stand: its two towers (214 tall) and the hall's roof (170) in
+// between, the shapes drawKeep draws. Too high to jump up from the ground (players jump about 150): jump from Tower 1
+// onto the castle's right tower. Up there your gun shoots HIGH_GROUND further (nestBonus). Zombies can't reach you there,
+// but flyers, throwers and Bigfoot's rocks can.
+const KEEP_PARTS = [[-190, 72, 214], [118, 72, 214], [-118, 236, 170]];   // [x from the generator, width, height]
+const HIGH_GROUND = { dmg: 1, range: 1.4, rate: 1, guard: 1 };
 function fortPlatforms() {
   if (!G.fort) return [];
-  const out = [];
+  const out = KEEP_PARTS.map(([dx, w, h]) => ({ kind: 'keep', fort: true, keep: true, x: G.fort.gen.x + dx, w, top: GROUND - h }));
   for (const p of G.fort.pads) {
     if (p.type === 'tower') out.push(p.plat = { kind: 'tower', fort: true, x: p.x - TOWER_W / 2, w: TOWER_W, top: GROUND - TOWER_H });
     else if (wallStanding(p)) { const T = WALLS[p.kind]; out.push(p.plat = { kind: 'fortwall', fort: true, x: p.x - T.w / 2, w: T.w, top: GROUND - T.h }); }
@@ -405,6 +423,12 @@ const wallGap = (z, p) => (p.x + p.side * WALLS[p.kind].w / 2) + p.side * z.w * 
 // v0.9 (the owner: "some jumping zombies and dogs can also jump over weak walls"): Leapers, zombie dogs and kangaroos
 // JUMP OVER a weak wall: a wooden one, or any wall smashed below WEAK_WALL of its health. Stone and steel are too tall.
 const WEAK_WALL = 0.35;
+// v0.13 the Zombie Bull (T.ram): it charges when a wall is close ahead (not only when the generator is), and a charge
+// into a wall hits it for T.ram (fortContact), BOOM, and it bounces back.
+function ramRange(z, adx) {
+  const w = wallFacing(z);
+  return w ? Math.min(adx, Math.abs(z.x - wallGap(z, w))) : adx;
+}
 const wallJumper = z => !z.T.boss && (z.type === 'leaper' || z.T.body === 'dog' || z.T.body === 'roo');
 const weakWall = w => w.kind === 'wood' || w.hp < w.maxHp * WEAK_WALL;
 function wallJump(z, w) {
@@ -417,7 +441,11 @@ function fortContact(z, target, dt) {
   if (!G.fort) return false;
   const w = wallFacing(z);
   if (w && (z.x - wallGap(z, w)) * w.side < 4) {
-    if (wallJumper(z) && z.onGround && z.jumpCd <= 0 && !(z.sticky > 0) && !(z.sand > 0) && weakWall(w)) { wallJump(z, w); return false; }
+    if (z.onGround && z.jumpCd <= 0 && !(z.sticky > 0) && !(z.sand > 0) && ((wallJumper(z) && weakWall(w)) || (z.T.vault && (z.T.vault[w.kind] || weakWall(w))))) { wallJump(z, w); return false; }   // the gorilla vaults stone too (T.vault)
+    if (z.T.ram && z.chargeT > 0) {   // the Zombie Bull rams it at full speed
+      hitWall(w, z.T.ram, z); G.shake = Math.max(G.shake, 7); z.kbx += w.side * 240;
+      dust(z.x - w.side * z.w * 0.4, GROUND, 10); addText(z.x, z.y - z.h - 14, 'RAM!', '#ff9a4a', 15); Sound.play('thud', z.x);
+    }
     if (z.T.bomb && !(z.fuse > 0)) { z.fuse = BOMB.fuse; z.pose = 1; Sound.play('fuse', z.x); }   // Bomb Carriers blow a hole in it
     if (z.atkCd <= 0 && !(z.fuse > 0)) {
       z.atkCd = z.atkRate; z.atkAnim = 0.35; Sound.zombie(z, 'attack');
@@ -428,6 +456,7 @@ function fortContact(z, target, dt) {
   }
   if (target && target.gen && Math.abs(z.x - target.x) < z.w / 2 + 52 && z.y > GROUND - 40) {
     if (z.T.bomb && !(z.fuse > 0)) { z.fuse = BOMB.fuse; z.pose = 1; Sound.play('fuse', z.x); }
+    if (z.T.ram && z.chargeT > 0) { hitGen(z.T.ram * 0.5); G.shake = Math.max(G.shake, 7); z.kbx -= z.facing * 240; z.chargeT = 0; z.pose = 0; addText(z.x, z.y - z.h - 14, 'RAM!', '#ff9a4a', 15); Sound.play('thud', z.x); }   // a bull charging the generator
     if (z.atkCd <= 0 && !(z.fuse > 0)) { z.atkCd = z.atkRate; z.atkAnim = 0.35; Sound.zombie(z, 'attack'); hitGen(z.dmg * (z.T.boss ? 2 : 1) * (z.T.chew || 1)); }   // groundhogs chew the cables (T.chew)
     z.facing = target.x >= z.x ? 1 : -1;
     return true;
@@ -561,7 +590,12 @@ function updateFort(dt) {
   const F = G.fort;
   if (!F) return;
   F.gen.hurt = Math.max(0, F.gen.hurt - dt * 3); F.gen.warnT -= dt;
-  for (const p of G.players) p.manning = null;
+  for (const p of G.players) {
+    p.manning = null;
+    const up = !p.dead && !!p.onPlat && !!p.onPlat.keep;   // just got up onto the castle (v0.13): say what it does
+    if (up && !p.onKeep) addText(p.x, p.y - 86, 'HIGH GROUND! +40% RANGE', '#9fe8ff', 12);
+    p.onKeep = up;
+  }
   F.pads.forEach((pad, i) => {
     pad.flash = Math.max(0, pad.flash - dt); pad.recoil = Math.max(0, pad.recoil - dt * 6); pad.cd -= dt;
     if (pad.type === 'tower' && pad.kind && !TURRETS[pad.kind].nest) updateTurret(pad, i, dt);
@@ -586,7 +620,7 @@ function updateTurret(pad, i, dt) {
     for (const z of G.zombies) {
       if (z.dead) continue;
       const dx = z.x - px, dy = (z.y - z.h * 0.5) - py, d = Math.hypot(dx, dy);
-      if (d > (man ? T.range : T.range * auto.range * (G.storm > 0.5 ? STORM_SIGHT : 1)) || d < 30) continue;   // on its own it only sees closer zombies (less in a sandstorm)
+      if (d > (man ? T.range : autoRange(pad, T, auto) * (G.storm > 0.5 ? STORM_SIGHT : 1)) || d < 30) continue;   // on its own: out past the outer wall (less in a sandstorm)
       if (man && dx * man.facing < -20 && G.zombies.length > 1) continue;   // a player at the gun aims the way they face
       if (d < bd) { bd = d; target = z; }
     }
@@ -749,6 +783,10 @@ function drawFortHints(c) {
     fillRR(c, p.x - 40, GROUND - TOWER_H + 10, 80, 15, 6, 'rgba(10,6,24,.75)');
     text(c, tag, p.x, GROUND - TOWER_H + 18, { size: 9, color: col });
   }
+  // The castle (v0.13): standing on Tower 1 (the one next to it) in the day, show the way up.
+  const t1 = F.pads.find(p => p.type === 'tower');   // pads are sorted by x: the first tower is the one next to the castle
+  if (t1 && G.state !== 'playing' && (Net.isGuest ? G.players.filter(q => q.id === Net.id) : G.players.filter(q => !q.remote)).some(q => !q.dead && q.onPlat === t1.plat))
+    text(c, '◀ JUMP ONTO THE CASTLE: HIGH GROUND!', F.gen.x + 120, GROUND - 214 - 34 + Math.sin(G.t * 5) * 3, { size: 11, color: '#FFD23F', stroke: 'rgba(0,0,0,.75)', lw: 3 });
   if (G.state !== 'playing') return;
   // At night: how much each trap has left before it wears out (TRAP_WEAR), in the dirt under it.
   for (const p of F.pads) {
