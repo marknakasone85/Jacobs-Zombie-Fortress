@@ -444,6 +444,10 @@ function drawPickups(c) {
 // fresh = start the fort over (otherwise carry on from the saved fort, save.fort).
 function startLevel(i, fresh = false) {
   if (Net.isGuest) return;   // only the host starts forts in a Wi-Fi game
+  if (save.fort && save.fort.lv !== i) {   // leaving a fort half done for another one: your coins come back
+    const back = restartFort();
+    if (back > 0) setTimeout(() => toast(`+${back} coins back from ${LEVELS[i] ? 'the fort you left' : 'your old fort'}!`), 600);
+  }
   G.levelIndex = i; G.level = LEVELS[i];
   clearWorld();
   const saved = !fresh && fortSaved(i);
@@ -647,10 +651,11 @@ function waveCleared() {
     if (!save.beaten.includes(G.levelIndex)) save.beaten.push(G.levelIndex);
     if (save.fort && save.fort.lv === G.levelIndex) save.fort = null;   // held! next time this fort starts fresh
     if (Net.isHost) NetGame.levelWon(G.levelIndex);
+    G.fortBack = fortRefundAll(G.fort);   // all the coins spent on the fort come back
   }
   writeSave();
   setState('cleared');
-  banner(last ? 'FORT HELD!' : `NIGHT ${G.waveIndex + 1} SURVIVED!`, `+${bonus} coins${G.players.length > 1 ? ' each' : ''}   +25 health`, 3, '#FFD23F');
+  banner(last ? 'FORT HELD!' : `NIGHT ${G.waveIndex + 1} SURVIVED!`, `+${bonus} coins${G.players.length > 1 ? ' each' : ''}   +25 health${last && G.fortBack > 0 ? `   +${G.fortBack} coins back from the fort` : ''}`, 3, '#FFD23F');
   Sound.play(last ? 'levelup' : 'clear');
 }
 function afterClear() {
@@ -984,10 +989,22 @@ function fortList(box) {
 // Knock the saved fort down: every local player gets back what they paid for it.
 function restartFort() {
   const sv = save.fort;
+  let back = 0;
   if (sv && LEVELS[sv.lv]) {   // loadFort checks every pad and caps every refund (js/fort.js)
-    for (const pad of loadFort(LEVELS[sv.lv], sv).pads) for (const [k, n] of Object.entries(pad.paid)) if (k === 'l0' || k === 'l1') refund(k, n);
+    for (const pad of loadFort(LEVELS[sv.lv], sv).pads) for (const [k, n] of Object.entries(pad.paid)) if (k === 'l0' || k === 'l1') { refund(k, n); back += n; }
   }
   save.fort = null; writeSave();
+  return back;
+}
+// v0.7 (the owner: "automatically get money back... from each stage"): holding a fort gives everyone back every coin
+// they spent building it (and leaving a fort for another one does too, restartFort), so they can rebuild at the next.
+function fortRefundAll(F) {
+  let back = 0;
+  for (const p of F.pads) {
+    for (const [k, n] of Object.entries(p.paid)) if (profOfOwner(k)) { refund(k, n); back += n; }
+    p.paid = {};
+  }
+  return back;
 }
 function toTitle(mode) {
   if (mode) titleMode = mode;
@@ -1031,12 +1048,16 @@ function openShop(next) {
 // In the day the shop opens on top of the fort (and the fort keeps going behind it); from the title it opens on its own.
 function openDayShop() { G.next = { level: G.levelIndex, wave: G.waveIndex, day: true }; renderShop(); showOverlay('shop'); }
 const dayShop = () => G.state === 'day';
+// v0.7 (the owner: "always be able to buy and sell if needed"): the Gun Shop at night too, from the pause menu (the
+// game waits) or the Wi-Fi menu (it doesn't).
+function openNightShop() { G.shopNight = true; renderShop(); showOverlay('shop'); }
 function startFromShop() {
+  if (G.shopNight) { G.shopNight = false; if (G.state === 'paused') resumeGame(); else hideOverlays(); return; }   // back to the night
   if (dayShop()) { hideOverlays(); return; }   // back to the fort
   if (Net.isGuest) return;
   startLevel(G.next.level);
 }
-const shopOpen = () => G.state === 'shop' || G.state === 'day';   // when the host takes guests' shop clicks
+const shopOpen = () => ['shop', 'day', 'playing', 'cleared', 'paused'].includes(G.state);   // when the host takes guests' shop clicks (any time in a fort since v0.7)
 const playerOf = id => G.players.find(p => p.id === id);
 function profOf(id) {
   if (!Net.isHost) return save.players[id];
@@ -1133,6 +1154,7 @@ function shopAct(kind, id, thing) {
 function shopView() {
   const data = Net.isGuest ? NetGame.shopData || {} : { next: G.next, ready: Net.isHost ? NetGame.readyIds() : [] };
   if (dayShop()) data.next = { level: G.levelIndex, wave: G.waveIndex, day: true };
+  else if (G.shopNight) data.next = { level: G.levelIndex, wave: G.waveIndex, night: true };
   let people;
   if (Net.active) {
     const me = Net.isHost ? 0 : Net.id;
@@ -1154,7 +1176,7 @@ function renderShop(quiet = false) {
   renderShop.key = key;
   const n = v.next, L = LEVELS[n.level] || LEVELS[0], many = v.people.length > 1;
   const tagOf = pe => `<span class="ptag p${(pe.id % 4) + 1}">${pe.tag}</span>`;
-  $('shopSub').textContent = n.day ? `Day ${n.wave + 1} at ${L.name}. Night ${n.wave + 1} of ${L.waves.length} is next.` : `Next up: Fort ${n.level + 1}, ${L.name}`;
+  $('shopSub').textContent = n.day ? `Day ${n.wave + 1} at ${L.name}. Night ${n.wave + 1} of ${L.waves.length} is next.` : n.night ? `Night ${n.wave + 1} at ${L.name}. ${Net.active ? 'The zombies are still coming while you shop!' : 'The night waits while you shop.'}` : `Next up: Fort ${n.level + 1}, ${L.name}`;
   $('shopWallets').innerHTML = v.people.map(pe => `<div class="wallet${pe.mine && Net.active ? ' me' : ''}">${many ? tagOf(pe) : ''}<i class="coin"></i>${pe.coins}</div>`).join('');
   const mine = v.people.filter(pe => pe.mine);
   const grid = $('shopGrid'); grid.innerHTML = '';
@@ -1239,20 +1261,20 @@ function renderShop(quiet = false) {
   {   // med kit: heal up between waves
     const el = card('', MEDKIT_URL, 'Med Kit', price(MEDKIT.price), `Heals ${MEDKIT.heal} health right now. You get full health at the start of every level anyway.`);
     buttons(el, (pe, tag) => {
-      const usable = !!n.day && pe.inRun && pe.hp < pe.maxHp;
+      const usable = !!(n.day || n.night) && pe.inRun && pe.hp < pe.maxHp;
       const label = !usable ? `${tag}FULL HEALTH` : pe.coins < MEDKIT.price ? `${tag}NEED ${MEDKIT.price - pe.coins} MORE` : `${tag}HEAL (${pe.hp} HP)`;
       return [button(label, 'small gold', () => shopAct('medkit', pe.id), !usable || pe.coins < MEDKIT.price)];
     });
   }
   // Back to the fort (in the day), or play (from the title)
-  const go = n.day ? '◀ BACK TO THE FORT' : `PLAY FORT ${n.level + 1}: ${L.name.toUpperCase()} ▶`;
-  $('startBtn').style.display = Net.isGuest && !n.day ? 'none' : '';
-  $('readyBtn').style.display = Net.isGuest && !n.day ? '' : 'none';
+  const inFort = n.day || n.night, go = n.night ? '◀ BACK TO THE NIGHT' : n.day ? '◀ BACK TO THE FORT' : `PLAY FORT ${n.level + 1}: ${L.name.toUpperCase()} ▶`;
+  $('startBtn').style.display = Net.isGuest && !inFort ? 'none' : '';
+  $('readyBtn').style.display = Net.isGuest && !inFort ? '' : 'none';
   $('startBtn').textContent = go;
   $('readyBtn').textContent = v.myReady ? '✓ READY!' : "I'M READY";
   $('readyBtn').classList.toggle('gold', !v.myReady);
   $('shopNote').textContent = n.day ? 'The fort keeps going behind the shop. Go back to build, then start the night.' : '';
-  $('shopMenuBtn').style.display = n.day ? 'none' : '';
+  $('shopMenuBtn').style.display = inFort ? 'none' : '';
   $('shopMenuBtn').textContent = menuLabel();
 }
 
@@ -1419,6 +1441,8 @@ wire('startBtn', startFromShop);
 wire('readyBtn', () => { NetGame.ready = !NetGame.ready; Net.send({ t: 'ready', v: NetGame.ready }, 'host', true); renderShop(); });
 wire('shopMenuBtn', menuAction);
 wire('resumeBtn', resumeGame);
+wire('pauseShopBtn', openNightShop);
+wire('nmShop', () => { if (PLAYING.includes(G.state) && G.state !== 'day') openNightShop(); else if (G.state === 'day') openDayShop(); else hideOverlays(); });
 wire('restartBtn', () => startLevel(G.levelIndex));   // back to the day before this night, with your fort
 wire('quitBtn', toTitle);
 wire('againBtn', () => startLevel(G.levelIndex));
