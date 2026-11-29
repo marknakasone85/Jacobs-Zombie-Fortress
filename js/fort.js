@@ -31,6 +31,10 @@ const TURRETS = Object.assign(Object.create(null), {
     desc: 'BOOM! Lobs iron cannonballs that blow up whole crowds.' },
   missile: { name: 'Missile Launcher', price: 220, up: [220, 240], kind: 'rocket', salvo: 4, cd: 1.7, dmg: 110, blast: 110, radius: 115, knock: 420, speed: 760, life: 1.9, spread: 0.07, pierce: 1, sfx: 'rocket', range: 1150,
     desc: 'A missile system: 4 rockets at once that blow up all over the crowd.' },
+  // v0.11 (the owner: "one tower be like one of the player weapons that you can pick"): not a mounted gun but sandbags up on
+  // the tower, where you fire YOUR OWN gun harder and further (NEST, by level). up = [SANDBAGS price, SCOPE price].
+  nest: { name: "Gunner's Nest", nest: true, price: 60, up: [90, 140], cd: 1, dmg: 0, range: 0, kind: 'bullet', sfx: null,
+    desc: 'Sandbags up on the tower: fire YOUR OWN gun from up high, 30% harder and further. It never fires by itself.' },
   flame: { name: 'Flame Turret', price: 120, up: [130, 150], kind: 'flame', cd: 0.035, dmg: 9, pierce: 3, speed: 560, life: 0.5, spread: 0.1, knock: 10, sfx: null, range: 290,
     desc: 'A wall of fire for zombies right below the walls.' },
 });
@@ -69,6 +73,24 @@ const STORM_SIGHT = 0.6;
 // the whole game by itself, so v0.10 made it an upgrade again.)
 // dmg = how hard its shots hit on its own. (At slow 2.6-3.4 and full damage a fort of auto guns still played itself.)
 const AUTO = [null, null, { range: 0.3, slow: 5, dmg: 0.5 }, { range: 0.35, slow: 4, dmg: 0.6 }];
+// v0.11 AUTO-FIRE battery: firing on its own runs it down (secs = seconds of firing on a full battery, by level); standing
+// on the tower recharges it (recharge a second), every new wave tops it up (wave), and it's full at the start of a night.
+// Empty = it stops until you jump up there. (Even weak auto guns, maxed, still held whole forts while you stood still.)
+const BATTERY = { secs: [0, 0, 22, 30], recharge: 0.3, wave: 0.35 };
+// The Gunner's Nest by level: your own gun's damage, range and fire rate up there, and how much of a hit reaches you.
+const NEST = [{ dmg: 1.3, range: 1.3, rate: 1, guard: 1 }, { dmg: 1.6, range: 1.3, rate: 1, guard: 0.5 }, { dmg: 2, range: 1.6, rate: 1.2, guard: 0.5 }];
+function nestBonus(p) {   // the NEST level the player is standing in, or null
+  if (!G.fort || !p.onPlat || !p.onPlat.fort || !p.onGround) return null;
+  const pad = G.fort.pads.find(q => q.plat === p.onPlat && q.kind === 'nest');
+  return pad ? NEST[clamp(pad.lv, 1, 3) - 1] : null;
+}
+const NEST_WP = new Map();
+function nestWeapon(wp, nb) {   // a copy of the gun with the nest's bonus (kept, so a shot doesn't make a new one)
+  const key = wp.id + NEST.indexOf(nb);
+  if (!NEST_WP.has(key)) NEST_WP.set(key, Object.assign({}, wp, { dmg: wp.dmg * nb.dmg, blast: wp.blast && wp.blast * nb.dmg, life: wp.life * nb.range,
+    range: wp.range && wp.range * nb.range, reach: wp.reach && wp.reach * nb.range, cd: wp.cd / nb.rate }));
+  return NEST_WP.get(key);
+}
 // How far the muzzle is from the gun's pivot (the barrels in js/fortart.js; level 3 guns are 15% bigger).
 const MUZZLE = { mg: 62, cannon: 38, flame: 45, missile: 40, minigun: 58, gl40: 40, xbow: 50 };
 // Every kind of thing, by number, for Wi-Fi (index 0 = empty).
@@ -206,11 +228,13 @@ function buildOptions(p) {
     const next = WALL_ORDER[p.kind ? WALL_ORDER.indexOf(p.kind) + 1 : 0];
     if (next) out.push({ act: 'build', kind: next, name: WALLS[next].name, price: WALLS[next].price, desc: `${WALLS[next].desc} (${WALLS[next].hp} health)`, icon: next });
   } else if (p.type === 'tower') {
-    if (!p.kind) { for (const [k, T] of Object.entries(TURRETS)) if (hereOK(T, G.level)) out.push({ act: 'build', kind: k, name: T.name, price: T.price, desc: `${T.desc} Level 1: you fire it yourself (jump up onto the tower). AUTO-FIRE comes later, as an upgrade.`, icon: k }); }
+    if (!p.kind) { for (const [k, T] of Object.entries(TURRETS)) if (hereOK(T, G.level)) out.push({ act: 'build', kind: k, name: T.name, price: T.price, desc: T.nest ? T.desc : `${T.desc} Level 1: you fire it yourself (jump up onto the tower). AUTO-FIRE comes later, as an upgrade.`, icon: k }); }
     else if (p.lv < 3) {
       const T = TURRETS[p.kind], auto = p.lv === 1;
-      out.push({ act: 'up', kind: '', name: auto ? 'Level 2: AUTO-FIRE' : 'Level 3: POWER UP', price: T.up[p.lv - 1], icon: auto ? 'auto' : 'power',
-        desc: auto ? 'A sensor box: it fires all by itself when nobody is up there (slower, and not as far as when you fire it).' : '60% more damage, and it fires faster. The best there is!' });
+      if (T.nest) out.push({ act: 'up', kind: '', name: auto ? 'Level 2: SANDBAGS' : 'Level 3: SCOPE', price: T.up[p.lv - 1], icon: p.kind,
+        desc: auto ? 'Thicker sandbags: zombies hurt you half as much up there, and your gun hits 60% harder.' : 'A scope and a gun rest: your gun hits twice as hard, further and faster.' });
+      else out.push({ act: 'up', kind: '', name: auto ? 'Level 2: AUTO-FIRE' : 'Level 3: POWER UP', price: T.up[p.lv - 1], icon: auto ? 'auto' : 'power',
+        desc: auto ? 'A sensor box: it fires all by itself when nobody is up there (slower, weaker, and only as long as its battery lasts: stand on the tower to recharge it).' : '60% more damage, and it fires faster. The best there is!' });
     }
   } else if (p.type === 'trap') {
     if (!p.kind) { for (const [k, T] of Object.entries(TRAPS)) if (trapHere(k, G.level)) out.push({ act: 'build', kind: k, name: T.name, price: T.price, desc: T.desc, icon: k }); }
@@ -227,6 +251,7 @@ const BARREL_DESC = { boom: 'A huge boom (340 damage), and it sets off the barre
 function padSummary(p) {
   if (!p.kind) return p.type === 'wall' ? 'Empty: build a wall here to stop them further out.' : 'Empty';
   if (p.type === 'wall') return `${WALLS[p.kind].name}${p.broken ? ' (broken: rebuilt at dawn)' : ''}`;
+  if (p.type === 'tower' && TURRETS[p.kind].nest) return `${TURRETS[p.kind].name} · level ${p.lv} of 3: stand up there and your own gun hits ${Math.round((NEST[p.lv - 1].dmg - 1) * 100)}% harder${p.lv >= 2 ? ', and zombies hurt you half as much' : ''}`;
   if (p.type === 'tower') return `${TURRETS[p.kind].name} · level ${p.lv} of 3: ${p.lv < 2 ? 'it only fires when you jump up onto the tower and shoot' : p.lv < 3 ? 'AUTO-FIRE: it shoots on its own too (jump up to fire it faster)' : 'AUTO-FIRE and POWER UP'}`;
   if (p.type === 'trap') return `${TRAPS[p.kind].name}${p.lv >= 2 ? ' (level 2)' : ''}`;
   return BARRELS[p.kind].name;
@@ -344,7 +369,10 @@ function signAt(wx, wy) {
 function fortTarget(z) {
   if (!G.fort) return nearestPlayer(z.x, z.y);
   const p = nearestPlayer(z.x, z.y);
-  if (p && Math.abs(p.x - z.x) < 260) return p;
+  // v0.11: a player up on a tower or a wall higher than this zombie can jump isn't worth waiting under (it used to hop
+  // there forever, and the night never ended): it goes for the generator instead.
+  const reach = z.jumpV > 0 ? (z.jumpV * z.jumpV) / (2 * GRAV) + z.h * 0.6 : z.h * 0.6;
+  if (p && Math.abs(p.x - z.x) < 260 && z.y - p.y < reach) return p;
   if (G.fort.gen.hp <= 0) return p;
   return G.fort.genT || (G.fort.genT = { x: G.fort.gen.x, y: GROUND, w: 120, h: 84, gen: true });
 }
@@ -523,7 +551,7 @@ function updateFort(dt) {
   for (const p of G.players) p.manning = null;
   F.pads.forEach((pad, i) => {
     pad.flash = Math.max(0, pad.flash - dt); pad.recoil = Math.max(0, pad.recoil - dt * 6); pad.cd -= dt;
-    if (pad.type === 'tower' && pad.kind) updateTurret(pad, i, dt);
+    if (pad.type === 'tower' && pad.kind && !TURRETS[pad.kind].nest) updateTurret(pad, i, dt);
     else if (pad.type === 'trap' && pad.kind) updateTrap(pad, dt);
   });
 }
@@ -535,7 +563,8 @@ function updateTurret(pad, i, dt) {
   if (man) man.manning = pad;
   let want = null, target = null;
   const auto = AUTO[pad.lv];   // null: it only fires with someone up there
-  if (!man && !auto) { if (pad.kind === 'flame') Sound.hold('tflame' + i, 'flame', false, px); return; }
+  if (man) pad.battery = Math.min(1, (pad.battery || 0) + BATTERY.recharge * dt);   // standing on it recharges the battery
+  if (!man && (!auto || !(pad.battery > 0))) { if (pad.kind === 'flame') Sound.hold('tflame' + i, 'flame', false, px); return; }
   if (man && man.aimMode === 'mouse') {
     const mx = man.remote ? man.remote.mx : mouse.sx + G.camX, my = man.remote ? man.remote.my : mouse.sy;
     want = Math.atan2(my - py, mx - px);
@@ -559,6 +588,7 @@ function updateTurret(pad, i, dt) {
   if (pad.kind === 'flame') Sound.hold('tflame' + i, 'flame', firing, px);
   if (!firing || pad.cd > 0) return;
   pad.cd = T.cd * (man ? 1 : auto.slow);
+  if (!man) pad.battery = Math.max(0, pad.battery - pad.cd / BATTERY.secs[pad.lv]);   // firing on its own runs the battery down
   fireTurret(pad, man ? T : Object.assign({}, T, { dmg: T.dmg * auto.dmg, blast: T.blast && T.blast * auto.dmg }), px, py);   // weaker on its own
 }
 function fireTurret(pad, T, px, py) {
@@ -673,14 +703,22 @@ const SIGN_WORD = { wall: 'WALL', tower: 'GUN', trap: 'TRAP', barrel: 'BARREL' }
 // After the dark of night: the fixed weapons (lit, so you can always see them firing), and the hint under the towers.
 // What each tower gun does, on the tower itself (v0.10): level 1 only fires with you up there.
 const TOWER_TAG = [null, ['YOU FIRE IT', '#FFD23F'], ['AUTO-FIRE', '#7CFC4A'], ['AUTO + POWER', '#ff9a4a']];
+const NEST_TAG = [null, ['YOUR GUN', '#9fe8ff'], ['YOUR GUN +', '#9fe8ff'], ['YOUR GUN ++', '#9fe8ff']];
 function drawFortHints(c) {
   const F = G.fort;
   if (!F) return;
   for (const p of F.pads) if (p.type === 'tower' && p.kind && p.x > G.camX - 200 && p.x < G.camX + W + 200) drawTurret(c, p.x, GROUND - TOWER_H, p.kind, p.lv, p.aim, p.recoil, !!p.manned, G.t);
   for (const p of F.pads) {
     if (p.type !== 'tower' || !p.kind || p.x < G.camX - 100 || p.x > G.camX + W + 100) continue;
-    const [tag, col] = TOWER_TAG[clamp(p.lv, 1, 3)];
-    if (G.state === 'playing' && p.lv >= 2) continue;   // at night only the ones that need you
+    const nest = TURRETS[p.kind].nest, [tag, col] = (nest ? NEST_TAG : TOWER_TAG)[clamp(p.lv, 1, 3)], night = G.state === 'playing';
+    if (night && !nest && p.lv >= 2) {   // at night: the AUTO-FIRE battery
+      const b = clamp(p.battery === undefined ? 1 : p.battery, 0, 1);
+      fillRR(c, p.x - 31, GROUND - TOWER_H + 12, 62, 9, 4, 'rgba(10,6,24,.8)');
+      if (b > 0) fillRR(c, p.x - 29, GROUND - TOWER_H + 14, 58 * b, 5, 2.5, b > 0.4 ? '#7CFC4A' : b > 0.15 ? '#f2c94c' : '#ff5a5a');
+      if (b <= 0 && !p.manned) text(c, 'OUT OF POWER: JUMP UP!', p.x, GROUND - TOWER_H + 32 + Math.sin(G.t * 6) * 2, { size: 9, color: '#ff7a5a', stroke: 'rgba(0,0,0,.8)', lw: 3 });
+      continue;
+    }
+    if (night && nest) continue;
     fillRR(c, p.x - 40, GROUND - TOWER_H + 10, 80, 15, 6, 'rgba(10,6,24,.75)');
     text(c, tag, p.x, GROUND - TOWER_H + 18, { size: 9, color: col });
   }
@@ -690,7 +728,7 @@ function drawFortHints(c) {
   for (const p of F.pads) {
     if (p.type !== 'tower' || !p.kind || p.manned) continue;
     const near = (meP ? [meP] : G.players.filter(q => !q.remote)).some(q => !q.dead && q.onGround && q.y > GROUND - 8 && Math.abs(q.x - p.x) < 70);
-    if (near) text(c, '▲ JUMP UP TO FIRE IT!', p.x, GROUND - TOWER_H - 92 + Math.sin(G.t * 5) * 3, { size: 11, color: '#FFD23F', stroke: 'rgba(0,0,0,.75)', lw: 3 });
+    if (near) text(c, TURRETS[p.kind].nest ? '▲ JUMP UP: YOUR GUN HITS HARDER!' : '▲ JUMP UP TO FIRE IT!', p.x, GROUND - TOWER_H - 92 + Math.sin(G.t * 5) * 3, { size: 11, color: '#FFD23F', stroke: 'rgba(0,0,0,.75)', lw: 3 });
   }
 }
 // Lights that shine through the night: the generator's lamps.
@@ -728,7 +766,7 @@ function fortSnap() {
   const r2 = v => Math.round(v * 100) / 100;
   return {
     p: F.pads.map(p => [FORT_KINDS.indexOf(p.kind), p.lv, r2(p.maxHp ? clamp(p.hp / p.maxHp, 0, 1) : 1), (p.broken ? 1 : 0) | (p.manned ? 2 : 0), r2(p.aim), r2(p.recoil), r2(p.flash),
-      p.mines.reduce((m, on, k) => m | (on ? 1 << k : 0), 0), Object.values(p.paid).reduce((a, b) => a + b, 0), paidMask(p)]),
+      p.mines.reduce((m, on, k) => m | (on ? 1 << k : 0), 0), Object.values(p.paid).reduce((a, b) => a + b, 0), paidMask(p), r2(p.battery === undefined ? 1 : p.battery)]),
     g: [r2(clamp(F.gen.hp / F.gen.maxHp, 0, 1)), r2(F.gen.hurt)], d: G.diggers.map(z => Math.round(z.x)), n: r2(G.night || 0), st: r2(G.storm || 0),
   };
 }
@@ -746,6 +784,7 @@ function applyFortSnap(s) {
     const total = Math.floor(+a[8]) || 0;
     p.paid = total > 0 ? { x: Math.min(total, 1e6) } : {};   // a guest only needs the total (for "take it down")...
     p.sellMask = Math.floor(+a[9]) || 0;                     // ...and who paid (canTakeDown)
+    p.battery = clamp(Number.isFinite(+a[10]) ? +a[10] : 1, 0, 1);   // the AUTO-FIRE battery
   });
   if (Array.isArray(s.g)) { F.gen.maxHp = 1; F.gen.hp = clamp(+s.g[0] || 0, 0, 1); F.gen.hurt = +s.g[1] || 0; }
   G.diggers = (Array.isArray(s.d) ? s.d.slice(0, 60) : []).filter(Number.isFinite).map((x, i) => ({ x, phase: i * 1.7 }));

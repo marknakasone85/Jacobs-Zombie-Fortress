@@ -140,13 +140,13 @@
         bomb.fuse = 0.5; bomb.pose = 1;
         Object.assign(wb, { atkAnim: 0.17, facing: -1 });
         cam = 560;
-      } else if (sc === 'wifi') {   // three friends: one at the machine gun, one on the wall, one at the generator
-        build('tower', 670, 'mg', 1); build('trap', 940, 'spike'); build('wall', 760, 'stone');
+      } else if (sc === 'wifi') {   // three friends: one at the machine gun, one on the wall, one in the Gunner's Nest
+        build('tower', 670, 'mg', 1); build('trap', 940, 'spike'); build('wall', 760, 'stone'); build('tower', 550, 'nest', 1);
         const p2 = makePlayer(1, 760, { ctrl: CONTROLS.remote, prof: save.players[1], remote: { fire: true } });
         const p3 = makePlayer(2, 380, { ctrl: CONTROLS.remote, prof: Object.assign(newProfile(), { owned: ['pistol', 'aa12'], equipped: 'aa12', armors: ['riot'], armor: 'riot' }), remote: { fire: true } });
         G.players.push(p2, p3); applyGear(p2); applyGear(p3);
         night();
-        onTower(p, 670); p.weapon = 'minigun'; p2.weapon = 'plasma'; p3.weapon = 'aa12';
+        onTower(p, 670); onTower(p3, 550); p.weapon = 'minigun'; p2.weapon = 'plasma'; p3.weapon = 'aa12';
         Object.assign(p2, { y: GROUND - WALLS.stone.h - 2, prevY: GROUND - WALLS.stone.h - 4, vy: 0, onGround: false });
         const kinds = ['walker', 'walker', 'runner', 'dog', 'riot', 'walker'];
         for (let i = 0; i < 10; i++) place(pick(kinds), 810 + i * 28 + Math.random() * 10, { atkCd: rand(0, 0.9) });
@@ -156,7 +156,7 @@
         run(+extra || 0.5, () => { p.facing = 1; p2.facing = 1; p3.facing = 1; });
         calm(); run(0.2, () => { p.facing = 1; p2.facing = 1; p3.facing = 1; });
         keys[' '] = false;
-        cam = 150;
+        cam = 250;
       }
       G.texts.splice(0, Math.max(0, G.texts.length - 5));   // just a few damage numbers
       if (G.killGoal) G.run.kills = Math.max(G.run.kills, Math.round(G.killGoal * 0.4));

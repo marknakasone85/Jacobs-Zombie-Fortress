@@ -122,6 +122,8 @@ function lobAim(sh, z, wp) {
 }
 function hurtPlayer(p, dmg, dir, knock = 1) {   // knock = how far you get thrown (kangaroo punches send you flying)
   if (p.dead || p.inv > 0 || G.state === 'cleared' || G.state === 'day') return;
+  const nb = nestBonus(p);
+  if (nb && nb.guard < 1) { dmg = Math.max(1, Math.round(dmg * nb.guard)); knock *= 0.5; }   // behind the Gunner's Nest sandbags
   // Armor takes the hit first (it's repaired at the start of every wave).
   const soak = Math.min(p.armor || 0, dmg);
   const toHp = dmg - soak;
@@ -153,7 +155,7 @@ function revive(p, x, hp) {
 }
 
 function tryShoot(p) {
-  const wp = WMAP[p.weapon];
+  const nb = nestBonus(p), wp = nb ? nestWeapon(WMAP[p.weapon], nb) : WMAP[p.weapon];   // up in a Gunner's Nest: harder, further (js/fort.js)
   if (p.cd > 0) return;
   p.cd = wp.cd;
   if (wp.kind === 'melee') { meleeSwing(p, wp); return; }

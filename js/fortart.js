@@ -286,7 +286,26 @@ function drawTower(c, x, top, w) {
 // kind mg / xbow / gl40 / minigun / cannon / missile / flame, standing on a platform at (x, y). The barrel turns round a pivot
 // 26 px above y. aim: 0 = pointing right, PI = pointing left. recoil 0..1. level 2+ = auto-fire sensor, level 3 = gold trim,
 // bigger barrel. Muzzles (MUZZLE in js/fort.js): mg 62, xbow 50, gl40 41, minigun 58, cannon 38, missile 40, flame 45.
+// The Gunner's Nest (v0.11): sandbags on the tower's platform (y = the top), where you fire your own gun. Level 2: a higher,
+// thicker wall of sandbags with a steel plate; level 3: a scope on a stand and an ammo box. The front wall is drawn over
+// the player's legs (cover).
+function drawNest(c, x, y, level, t) {
+  const bag = (bx, by, w, col) => { fillRR(c, bx - w / 2, by - 7, w, 8, 4, col); c.fillStyle = 'rgba(0,0,0,.18)'; c.fillRect(bx - w / 2 + 3, by - 2, w - 6, 1.5); };
+  const rows = level >= 2 ? 3 : 2, tan = ['#c8b07a', '#b8a06a', '#d2ba84'];
+  for (let r = 0; r < rows; r++) for (let i = 0; i < 2 - (r === rows - 1 ? 1 : 0) + 1; i++) bag(x + 22 + i * 11 - r * 3 + (r % 2) * 5, y - r * 7, 16, tan[(i + r) % 3]);   // the front wall (towards the zombies)
+  for (let i = 0; i < 2; i++) bag(x - 28 + i * 10, y, 14, tan[i % 3]);   // a few at the back
+  if (level >= 2) { fillRR(c, x + 30, y - rows * 7 - 10, 7, 12, 2, '#5a6270'); c.fillStyle = '#8a94a2'; c.fillRect(x + 31, y - rows * 7 - 9, 2, 10); }   // a steel plate
+  if (level >= 3) {   // a scope on a stand, and an ammo box
+    c.strokeStyle = '#3a3f48'; c.lineWidth = 2; c.beginPath(); c.moveTo(x + 14, y - rows * 7); c.lineTo(x + 14, y - rows * 7 - 14); c.stroke();
+    fillRR(c, x + 6, y - rows * 7 - 20, 18, 6, 3, '#2a2e36'); circle(c, x + 24, y - rows * 7 - 17, 2.6, '#7fd4ff');
+    fillRR(c, x - 24, y - 16, 14, 9, 2, '#4e5a38'); c.fillStyle = '#ffd23f'; c.fillRect(x - 21, y - 13, 8, 2);
+  }
+  // a little flag so you can spot it from afar
+  c.fillStyle = '#6a4a2a'; c.fillRect(x - 33, y - 34, 2, 34);
+  poly(c, [x - 31, y - 34, x - 17, y - 30 + Math.sin(t * 4 + x) * 1.5, x - 31, y - 26], '#9fe8ff');
+}
 function drawTurret(c, x, y, kind, level, aim, recoil, manned, t) {
+  if (kind === 'nest') { drawNest(c, x, y, level, t); return; }
   const py = y - 26, left = Math.cos(aim) < 0, gold = level >= 3, trim = gold ? '#ffd23f' : null;
   if (kind === 'mg' || kind === 'gl40' || kind === 'minigun') {   // tripod (the minigun's is heavier, with a post)
     const heavy = kind === 'minigun';
@@ -636,7 +655,7 @@ function makeFortIcons() {
   };
   const onGround = (c, s) => { c.translate(120, 90); c.scale(s, s); c.translate(0, -GROUND); };
   for (const k of ['wood', 'stone', 'steel']) make(k, c => { onGround(c, 0.72); drawWall(c, 0, k, 56, 104, 1, -1, 0, 0); });
-  for (const k of ['mg', 'xbow', 'gl40', 'minigun', 'cannon', 'missile', 'flame']) make(k, c => { onGround(c, 1.55); fillRR(c, -32, GROUND - 6, 64, 8, 3, '#a8784a'); drawTurret(c, 0, GROUND - 6, k, 1, -0.12, 0, false, 0.3); });
+  for (const k of ['mg', 'xbow', 'gl40', 'minigun', 'cannon', 'missile', 'nest', 'flame']) make(k, c => { onGround(c, 1.55); fillRR(c, -32, GROUND - 6, 64, 8, 3, '#a8784a'); drawTurret(c, 0, GROUND - 6, k, 1, -0.12, 0, false, 0.3); });
   for (const k of ['spike', 'slime', 'mines', 'quick', 'fence']) make(k, c => { onGround(c, k === 'mines' || k === 'fence' ? 1.35 : 1.6); c.translate(0, k === 'slime' || k === 'quick' ? -8 : k === 'fence' ? -2 : 0); drawTrap(c, 0, k, 1, null, 0.4); });
   make('auto', c => {
     c.translate(120, 48); c.scale(2.6, 2.6);

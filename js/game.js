@@ -519,7 +519,8 @@ const HOWTO = [
 const TIPS = ['Tap a glowing sign to build, or press B. Arrow keys pick another spot.', 'A new tower gun only fires when you jump up onto its tower and shoot!',
   'Make a tower gun better: AUTO-FIRE (it shoots on its own, slower), then Power Up.', 'Outer walls stop the zombies further out, where your guns and traps can get them.',
   'Shoot a barrel when the zombies crowd round it!', 'Leapers and zombie dogs jump over WOODEN walls (and badly smashed ones). Stone and steel are too tall for them!', 'Changed your mind? Take it down and you get all your coins back.', 'Broken walls are rebuilt for free every morning.',
-  'The GUN SHOP has better guns, armor and grenades for you.', 'Lots of different tower guns: try a Minigun, a Heavy Crossbow or a Missile Launcher!', 'Not sure what to do? Press HOW TO.'];
+  'The GUN SHOP has better guns, armor and grenades for you.', "A Gunner's Nest on a tower: stand in it and YOUR gun hits harder and further.",
+  "AUTO-FIRE runs on a battery: when it's empty, jump up onto the tower to recharge it!", 'Lots of different tower guns: try a Minigun, a Heavy Crossbow or a Missile Launcher!', 'Not sure what to do? Press HOW TO.'];
 function makeGenIcon() {
   const cv = document.createElement('canvas'); cv.width = 240; cv.height = 96;
   const c = cv.getContext('2d'); c.translate(120, 94); c.scale(0.95, 0.95); c.translate(0, -GROUND);
@@ -606,6 +607,7 @@ function startWave(k) {
   G.collectAll = false; G.levelDone = false;
   for (const p of G.players) p.armor = p.maxArmor || 0;   // armor is repaired for every night
   refillBarrels();
+  for (const p of G.fort.pads) p.battery = 1;   // AUTO-FIRE batteries start the night full (js/fort.js)
   saveFort();
   setState('playing');
   if (G.fpNight > 1) toast(`FIREPOWER x${G.fpNight}: your big guns draw more zombies!`);
@@ -617,6 +619,7 @@ function startWave(k) {
 // The break is over: the next wave comes.
 function nextWave() {
   G.subWave++; G.queue = G.waves[G.subWave] || []; G.idleT = 0; G.spawnT = 0.4;
+  for (const p of G.fort.pads) p.battery = Math.min(1, (p.battery || 0) + BATTERY.wave);   // a top-up between waves
   const last = G.subWave === G.subWaves - 1;
   banner(`WAVE ${G.subWave + 1} OF ${G.subWaves}`, last ? (G.bossPending ? 'The last wave... and something BIG!' : 'The last wave of the night!') : 'Here they come!', 2.2, '#ff7a59');
   Sound.play('wave');
