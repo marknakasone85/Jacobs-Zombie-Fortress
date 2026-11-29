@@ -113,6 +113,11 @@ h1.small { font-size: 34px; }
 .mode { display: inline-flex; background: rgba(0, 0, 0, .3); border-radius: 14px; padding: 4px; gap: 4px; margin-bottom: 12px; }
 .mode button { font-family: 'Bungee'; font-size: 14px; border: 0; border-radius: 10px; padding: 9px 18px; cursor: pointer; background: transparent; color: var(--muted); }
 .mode button.active { background: var(--green); color: #10210a; }
+.mode.diff { margin: 0 0 4px 10px; }
+.mode.diff button { font-size: 12px; padding: 7px 12px; }
+.mode.diff button[data-d="1"].active { background: var(--gold, #FFD23F); color: #2a1a00; }
+.mode.diff button[data-d="2"].active { background: #ff5a4a; color: #2a0505; }
+.diffdesc { margin: 0 0 10px; font-size: 12px; color: var(--muted); }
 
 .controls { display: grid; grid-template-columns: repeat(2, 1fr); grid-template-rows: repeat(4, auto); grid-auto-flow: column; gap: 7px 22px; text-align: left; margin: 0 auto 12px; max-width: 600px; font-size: 13.5px; color: #ddd6f5; }
 .controls em { font-style: normal; color: var(--muted); margin-left: 6px; }

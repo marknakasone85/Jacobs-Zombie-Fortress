@@ -15,7 +15,8 @@
 //   boss       the boss's name, bossType = which boss (any boss in js/zombies.js), bossLine = what the banner says.
 //   zombies    every zombie from Part 1 (js/zombies.js, js/specials.js, js/creatures.js), plus the fort zombies:
 //              digger (tunnels under the walls and pops up inside), lumberjack (chops wooden walls 4x as fast),
-//              mummy (tough, burns fast), scorpion, para (Paratrooper: drops in from the sky, can land inside), and the bosses
+//              mole (pops up inside, then dives back down: whack-a-mole), groundhog (chews the generator), worm (the
+//              Giant Sand Worm: bursts out of the ground with a shockwave), mummy (tough, burns fast), scorpion, para (Paratrooper: drops in from the sky, can land inside), and the bosses
 //              breaker (The Wall Breaker), mummyking (The Mummy King) and ztank (The Zombie Tank: shells your walls from afar).
 //              towers: [x, 'mg'] = a tower that starts with that gun on it.
 //   storm      on a wave (night): true = a sandstorm night (the guns on their own can't see far; STORM_SIGHT in js/fort.js).
@@ -31,10 +32,10 @@ const LEVELS = [
     fort: { gen: 1500, walls: [[1040, 'wood'], [720], [1960, 'wood'], [2280]], towers: [1130, 1870], traps: [860, 600, 2140, 2400], barrels: [985, 770, 2015, 2230] },
     waves: [
       { mix: { walker: 10, dog: 2 }, every: 1.5, max: 10 },
-      { mix: { walker: 14, runner: 3, dog: 4, crow: 3 }, every: 1.2, max: 12 },
-      { mix: { walker: 14, runner: 5, dog: 5, sheep: 3, crow: 5, digger: 2 }, every: 1.1, max: 14 },
-      { mix: { walker: 16, runner: 6, sheep: 4, crow: 6, bloater: 3, bombie: 2, digger: 2 }, every: 1.0, max: 16 },
-      { mix: { walker: 16, runner: 6, dog: 6, sheep: 5, crow: 6, bear: 1, bombie: 2 }, boss: true, every: 0.95, max: 18 },
+      { mix: { walker: 14, runner: 3, dog: 4, crow: 3, groundhog: 2 }, every: 1.2, max: 12 },
+      { mix: { walker: 14, runner: 5, dog: 5, sheep: 3, crow: 5, digger: 2, mole: 2, groundhog: 2 }, every: 1.1, max: 14 },
+      { mix: { walker: 16, runner: 6, sheep: 4, crow: 6, bloater: 3, bombie: 2, digger: 2, mole: 3, groundhog: 2 }, every: 1.0, max: 16 },
+      { mix: { walker: 16, runner: 6, dog: 6, sheep: 5, crow: 6, bear: 1, bombie: 2, mole: 3, groundhog: 3 }, boss: true, every: 0.95, max: 18 },
     ],
   },
   {
@@ -46,10 +47,10 @@ const LEVELS = [
       traps: [905, 650, 500, 2095, 2350, 2500], barrels: [995, 740, 2005, 2260] },
     waves: [
       { mix: { walker: 12, dog: 4, crow: 2 }, every: 1.3, max: 12 },
-      { mix: { walker: 14, runner: 4, dog: 6, lumberjack: 2, crow: 4 }, every: 1.15, max: 14 },
-      { mix: { walker: 16, runner: 6, dog: 6, spider: 4, lumberjack: 3, digger: 2 }, every: 1.05, max: 16 },
-      { mix: { walker: 16, runner: 6, dog: 8, bear: 1, spider: 6, lumberjack: 4, bombie: 2, crow: 6 }, every: 0.95, max: 18 },
-      { mix: { walker: 18, runner: 8, dog: 8, bear: 2, spider: 6, lumberjack: 5, digger: 3 }, boss: true, every: 0.9, max: 20 },
+      { mix: { walker: 14, runner: 4, dog: 6, lumberjack: 2, crow: 4, mole: 2 }, every: 1.15, max: 14 },
+      { mix: { walker: 16, runner: 6, dog: 6, spider: 4, lumberjack: 3, digger: 2, mole: 3, groundhog: 2 }, every: 1.05, max: 16 },
+      { mix: { walker: 16, runner: 6, dog: 8, bear: 1, spider: 6, lumberjack: 4, bombie: 2, crow: 6, mole: 3, groundhog: 3 }, every: 0.95, max: 18 },
+      { mix: { walker: 18, runner: 8, dog: 8, bear: 2, spider: 6, lumberjack: 5, digger: 3, mole: 4, groundhog: 3 }, boss: true, every: 0.9, max: 20 },
     ],
   },
   {
@@ -63,10 +64,10 @@ const LEVELS = [
     waves: [
       { mix: { walker: 12, scorpion: 4, snake: 2 }, every: 1.3, max: 12 },
       { mix: { walker: 14, runner: 4, scorpion: 6, mummy: 2, crow: 3 }, every: 1.15, max: 14 },
-      { mix: { walker: 14, runner: 5, scorpion: 6, mummy: 4, snake: 3, dog: 3, digger: 2 }, every: 1.05, max: 16 },
-      { mix: { walker: 16, runner: 6, scorpion: 8, mummy: 5, bombie: 2, thrower: 3, leaper: 3 }, storm: true, every: 1.0, max: 18 },
-      { mix: { walker: 16, runner: 6, scorpion: 8, mummy: 6, bloater: 3, bombie: 3, digger: 3, brute: 1, crow: 4 }, every: 0.95, max: 20 },
-      { mix: { walker: 18, runner: 8, scorpion: 10, mummy: 8, snake: 4, giant: 1, bombie: 3, lumberjack: 2 }, boss: true, storm: true, every: 0.9, max: 22 },
+      { mix: { walker: 14, runner: 5, scorpion: 6, mummy: 4, snake: 3, dog: 3, digger: 2, worm: 1 }, every: 1.05, max: 16 },
+      { mix: { walker: 16, runner: 6, scorpion: 8, mummy: 5, bombie: 2, thrower: 3, leaper: 3, mole: 3 }, storm: true, every: 1.0, max: 18 },
+      { mix: { walker: 16, runner: 6, scorpion: 8, mummy: 6, bloater: 3, bombie: 3, digger: 3, brute: 1, crow: 4, worm: 2 }, every: 0.95, max: 20 },
+      { mix: { walker: 18, runner: 8, scorpion: 10, mummy: 8, snake: 4, giant: 1, bombie: 3, lumberjack: 2, worm: 1, mole: 3 }, boss: true, storm: true, every: 0.9, max: 22 },
     ],
   },
   {
@@ -77,9 +78,9 @@ const LEVELS = [
     waves: [
       { mix: { walker: 14, tiny: 8, penguin: 4 }, every: 1.1, max: 14 },
       { mix: { walker: 14, tiny: 10, dog: 6, penguin: 6, crow: 4 }, every: 1.0, max: 16 },
-      { mix: { walker: 16, runner: 6, dog: 6, penguin: 6, bear: 1, digger: 3 }, every: 0.95, max: 18 },
+      { mix: { walker: 16, runner: 6, dog: 6, penguin: 6, bear: 1, digger: 3, mole: 3 }, every: 0.95, max: 18 },
       { mix: { walker: 18, tiny: 12, dog: 8, giant: 1, crow: 6, bombie: 3, riot: 2, lumberjack: 2 }, every: 0.9, max: 20 },
-      { mix: { walker: 18, runner: 8, dog: 8, bear: 2, penguin: 8, digger: 4, screamer: 2 }, every: 0.85, max: 22 },
+      { mix: { walker: 18, runner: 8, dog: 8, bear: 2, penguin: 8, digger: 4, screamer: 2, groundhog: 3, mole: 3 }, every: 0.85, max: 22 },
       { mix: { walker: 20, tiny: 12, dog: 8, bear: 2, giant: 2, crow: 8, bombie: 3 }, boss: true, every: 0.8, max: 24 },
     ],
   },
@@ -92,11 +93,11 @@ const LEVELS = [
     waves: [
       { mix: { walker: 16, runner: 6, rat: 8, dog: 4 }, every: 1.0, max: 16 },
       { mix: { walker: 16, runner: 8, leaper: 4, rat: 10, thrower: 3, crow: 4 }, every: 0.95, max: 18 },
-      { mix: { walker: 18, runner: 8, leaper: 6, brute: 2, riot: 3, bombie: 3, digger: 3, bat: 6 }, every: 0.9, max: 20 },
+      { mix: { walker: 18, runner: 8, leaper: 6, brute: 2, riot: 3, bombie: 3, digger: 3, bat: 6, mole: 4 }, every: 0.9, max: 20 },
       { mix: { walker: 18, runner: 8, dog: 8, rat: 12, screamer: 2, thrower: 4 }, boss: 'ratking', every: 0.85, max: 22 },
-      { mix: { walker: 20, runner: 10, leaper: 8, brute: 3, riot: 4, bombie: 4, digger: 4, crow: 6 }, every: 0.8, max: 24 },
+      { mix: { walker: 20, runner: 10, leaper: 8, brute: 3, riot: 4, bombie: 4, digger: 4, crow: 6, groundhog: 4 }, every: 0.8, max: 24 },
       { mix: { walker: 22, runner: 10, leaper: 8, brute: 4, giant: 1, screamer: 3, thrower: 5, bat: 8, bloater: 4, lumberjack: 3 }, every: 0.75, max: 26 },
-      { mix: { walker: 24, runner: 12, leaper: 8, brute: 4, giant: 2, riot: 4, bombie: 5, digger: 5, rat: 12 }, boss: true, every: 0.7, max: 28 },
+      { mix: { walker: 24, runner: 12, leaper: 8, brute: 4, giant: 2, riot: 4, bombie: 5, digger: 5, rat: 12, mole: 4, groundhog: 4 }, boss: true, every: 0.7, max: 28 },
     ],
   },
   {
@@ -111,22 +112,22 @@ const LEVELS = [
     waves: [
       { mix: { walker: 16, runner: 6, dog: 6, para: 3 }, every: 1.0, max: 16 },
       { mix: { walker: 16, runner: 8, leaper: 4, para: 4, riot: 3, crow: 4 }, every: 0.95, max: 18 },
-      { mix: { walker: 18, runner: 8, para: 5, riot: 4, bombie: 3, digger: 3, bat: 6, thrower: 3 }, every: 0.9, max: 20 },
+      { mix: { walker: 18, runner: 8, para: 5, riot: 4, bombie: 3, digger: 3, bat: 6, thrower: 3, mole: 3 }, every: 0.9, max: 20 },
       { mix: { walker: 18, runner: 8, dog: 8, para: 6, screamer: 2, brute: 2 }, boss: 'breaker', every: 0.85, max: 22 },
-      { mix: { walker: 20, runner: 10, leaper: 8, para: 6, riot: 4, bombie: 4, digger: 4, crow: 6 }, every: 0.8, max: 24 },
+      { mix: { walker: 20, runner: 10, leaper: 8, para: 6, riot: 4, bombie: 4, digger: 4, crow: 6, groundhog: 3 }, every: 0.8, max: 24 },
       { mix: { walker: 22, runner: 10, para: 8, brute: 4, giant: 1, screamer: 3, thrower: 5, bat: 8, bloater: 4 }, every: 0.75, max: 26 },
-      { mix: { walker: 24, runner: 12, leaper: 8, para: 8, brute: 4, giant: 2, riot: 4, bombie: 5, digger: 5, dog: 8 }, boss: true, every: 0.7, max: 28 },
+      { mix: { walker: 24, runner: 12, leaper: 8, para: 8, brute: 4, giant: 2, riot: 4, bombie: 5, digger: 5, dog: 8, mole: 4, groundhog: 3 }, boss: true, every: 0.7, max: 28 },
     ],
   },
 ];
 // What to do in each fort (v0.5): tip = the main one (How to hold your fort, js/game.js), tips = more for the tip line in the day.
 const FORT_TIPS = {
   'Farmhouse Fort': { tip: 'Put a gun on a tower on Day 1. It fires all by itself!',
-    tips: ['Diggers tunnel under the walls and pop up inside: watch for moving dirt!', 'The Big Bad Ram comes on the last night. Stone walls hold him longer.'] },
+    tips: ['Diggers tunnel under the walls and pop up inside: watch for moving dirt!', 'Zombie Moles pop up inside the fort, then dive back down. Get them while they are up!', 'Groundhogs chew the generator three times as hard: shoot them first!', 'The Big Bad Ram comes on the last night. Stone walls hold him longer.'] },
   'Forest Fort': { tip: 'Lumberjacks chop through WOOD four times as fast: build stone walls!',
     tips: ['Lots of trap spots here: spikes and slime slow the wolves down.', 'Big Grizz comes on the last night. Keep him off your walls!'] },
   'Desert Fort': { tip: 'Only here: QUICKSAND that swallows small zombies. Mummies burn: build a Flame Turret!',
-    tips: ['Quicksand swallows scorpions, snakes and dogs whole. GULP!', "In a sandstorm the guns on their own can't see far: jump up and fire them yourself.", 'The Mummy King raises mummies from the sand: get him fast!'] },
+    tips: ['The Giant Sand Worm bursts out of the ground INSIDE the fort. Stand back, then let it have it!', 'Quicksand swallows scorpions, snakes and dogs whole. GULP!', "In a sandstorm the guns on their own can't see far: jump up and fire them yourself.", 'The Mummy King raises mummies from the sand: get him fast!'] },
   'Arctic Outpost': { tip: 'Stone walls and four towers: put a gun on every tower!',
     tips: ['Penguins slide at you on their bellies. Jump over them!', 'The Yeti throws giant snowballs on the last night.'] },
   'City Stronghold': { tip: 'Three rings of walls: build the outer ones to stop the zombies further out.',

@@ -134,6 +134,17 @@ const ZTYPES = {
   // The Digger: a miner zombie with a helmet lamp and a shovel.
   digger: { name: 'Digger', gear: true, dig: true, w: 30, h: 60, hp: 55, speed: [62, 76], dmg: 12, coins: [4, 6], jump: 480, mass: 1.1, atk: 0.9, eye: '#ffb02e', heart: 0.05,
     skins: ['#8fb573', '#86ad6e'], shirts: ['#6a5a3a', '#5a4e3e', '#4e5a6a'] },
+  // ---- More diggers (v0.6, the owner: "i do like the digging creatures... a zombie mole or something, ground hog, etc.").
+  // All dig (underground in G.diggers, out of reach, then they pop up inside the fort: js/fort.js). burrow = [shortest,
+  // longest] seconds one stays up before it dives back down and pops up somewhere else in the fort (whack-a-mole!).
+  // chew = how much harder it bites the generator. quake = it bursts out of the ground with a shockwave. digSpeed = how
+  // much faster than walking it digs. pop = what it says when it pops up. Pictures: js/creatures.js.
+  mole: { name: 'Zombie Mole', body: 'mole', dig: true, burrow: [3, 5], pop: 'MOLE!', w: 34, h: 26, hp: 40, speed: [95, 115], dmg: 8, coins: [3, 4], jump: 380, mass: 0.6, atk: 0.6, eye: '#ff3b3b', heart: 0.03,
+    skins: ['#3a3236', '#45393f'], shirts: ['#f0a0b0'] },
+  groundhog: { name: 'Zombie Groundhog', body: 'groundhog', dig: true, chew: 3, pop: 'GROUNDHOG!', w: 40, h: 36, hp: 75, speed: [70, 85], dmg: 10, coins: [3, 5], jump: 420, mass: 0.9, atk: 0.7, eye: '#ffb02e', heart: 0.04,
+    skins: ['#8a6a44', '#7a5c3a'], shirts: ['#d8c0a0'] },
+  worm: { name: 'Giant Sand Worm', body: 'worm', dig: true, burrow: [5, 7], quake: true, digSpeed: 2.5, pop: 'SAND WORM!', w: 64, h: 120, hp: 520, speed: [24, 32], dmg: 20, coins: [14, 18], jump: 0, mass: 8, atk: 1.1, eye: '#ffd23f', heart: 0.4,
+    skins: ['#c88a8a', '#b87a7a'], shirts: ['#f0c8a8'] },
   // The Lumberjack (Forest Fort): chops through WOODEN walls four times as fast (chop = how much harder it hits each kind of wall).
   // The answer: build stone. Its plaid shirt, beanie and axe are drawn in js/specials.js.
   lumberjack: { name: 'Lumberjack', gear: true, chop: { wood: 4, stone: 1.5, steel: 1 }, w: 34, h: 66, hp: 70, speed: [50, 62], dmg: 14, coins: [4, 6], jump: 480, mass: 1.4, atk: 0.8, eye: '#ffb02e', heart: 0.06,
@@ -194,11 +205,11 @@ function spawnZombie(type) {
   const ci = [randi(0, T.skins.length - 1), randi(0, T.shirts.length - 1), randi(0, PANTS.length - 1)];
   const sz = T.boss ? 1 : +rand(0.88, 1.14).toFixed(2);   // a bit bigger or smaller (bigger ones are tougher)
   const z = makeZombieBody(type, ci, sz);
-  const hp = T.hp * L.hp * crowd * sz;
+  const D = diffOf(), hp = T.hp * L.hp * crowd * sz * D.hp;   // HARD and INSANE: tougher (js/game.js)
   Object.assign(z, {
     uid: ++G.uid, x, y, prevY: y, vx: 0, vy: 0, kbx: 0, pose: 0,
     chargeCd: rand(1.2, 2.6), chargeT: 0, windT: 0, hopCd: rand(0, 0.4), hopV: 0, wasAir: false, swoopCd: rand(1, 2.5), swoopT: 0, throwCd: rand(1.5, 2.6), throwT: 0,
-    hp, maxHp: hp, speed: rand(T.speed[0], T.speed[1]) * L.speed,
+    hp, maxHp: hp, speed: rand(T.speed[0], T.speed[1]) * L.speed * D.speed,
     dmg: T.dmg, atkRate: T.atk, atkCd: 0.6, atkAnim: 0, jumpV: T.jump, jumpCd: rand(0.4, 1.4), stompCd: 3, stomping: false,
     mass: T.mass, facing: -side, onGround: true, onPlat: null, flash: 0, dead: false, deadT: 0,
     phase: rand(10), walkT: rand(10),
@@ -245,6 +256,7 @@ function updateZombies(dt) {
       continue;
     }
     if (z.dropping) { spiderDrop(z, dt); continue; }   // still coming down on its thread (js/creatures.js)
+    if (z.T.burrow && G.fort && z.onGround && (z.upT = (z.upT === undefined ? 4 : z.upT) - dt) <= 0) { z.dive = true; continue; }   // a mole dives back down (burrowDown in js/fort.js)
     if (z.chute) { paraDrop(z, dt); continue; }        // still floating down on its parachute (js/fort.js)
     if (z.T.statue && statueStill(z, dt)) continue;    // a mannequin someone is looking at doesn't move
     const target = z.T.fly ? nearestPlayer(z.x, z.y) : fortTarget(z), body = z.T.body;   // the generator, or a player close by (js/fort.js)
@@ -328,7 +340,10 @@ function updateZombies(dt) {
       }
     }
   }
-  for (let i = zs.length - 1; i >= 0; i--) if (zs[i].dead && zs[i].deadT > 1.7) zs.splice(i, 1);
+  for (let i = zs.length - 1; i >= 0; i--) {
+    if (zs[i].dead && zs[i].deadT > 1.7) zs.splice(i, 1);
+    else if (zs[i].dive && !zs[i].dead) burrowDown(zs.splice(i, 1)[0]);   // back underground for a moment (js/fort.js)
+  }
   if (G.boss && G.boss.dead && !zs.includes(G.boss)) G.boss = null;
 }
 // Moan now and then (only the ones near the screen, so it doesn't turn into mush).
@@ -569,7 +584,7 @@ function drawZombieBars(c) {
 // ---- Zombie animals -------------------------------------------------------
 // Each one is drawn facing right with its feet at (0, 0), at its normal size (BASE_H tall), then scaled.
 const BASE_H = { dog: 30, sheep: 42, roo: 78, crow: 22, bear: 66, mower: 100, rat: 70, yeti: 146, gator: 64, bat: 20, slime: 36,
-  penguin: 34, snake: 14, spider: 26, crab: 22, gull: 22, mascot: 160, catfish: 66, scorpion: 24, ztank: 110 };
+  penguin: 34, snake: 14, spider: 26, crab: 22, gull: 22, mascot: 160, catfish: 66, scorpion: 24, ztank: 110, mole: 26, groundhog: 36, worm: 120 };
 function zEye(c, x, y, r, col, dead) {
   if (dead) {
     c.strokeStyle = '#1a1a1a'; c.lineWidth = 1.1;
@@ -589,11 +604,11 @@ function drawAnimal(c, z) {
   const b = z.T.body, s = z.h / BASE_H[b], fl = z.flash > 0;
   const col = { fur: fl ? '#ffffff' : z.skin, dark: fl ? '#eeeeee' : z.dark, two: fl ? '#ffffff' : z.shirt, fl };
   c.save(); c.translate(z.x, z.y);
-  if (z.dead) { if (b !== 'ztank') c.rotate(-z.facing * Math.min(1, z.deadT * 3) * 1.45); c.globalAlpha = clamp((1.7 - z.deadT) / 0.6, 0, 1); }   // (a tank doesn't fall over)
+  if (z.dead) { if (b !== 'ztank' && b !== 'worm') c.rotate(-z.facing * Math.min(1, z.deadT * 3) * 1.45); c.globalAlpha = clamp((1.7 - z.deadT) / 0.6, 0, 1); }   // (a tank doesn't fall over)
   c.scale(z.facing * s, s);
   const atk = z.atkAnim > 0 ? Math.sin((1 - z.atkAnim / 0.35) * Math.PI) : 0;
   ({ dog: drawDog, sheep: drawSheep, roo: drawRoo, crow: drawCrow, bear: drawBear, mower: drawMower, rat: drawRat, yeti: drawYeti, gator: drawGator, bat: drawBat, slime: drawSlimeBlob,
-    penguin: drawPenguin, snake: drawSnake, spider: drawSpider, crab: drawCrab, gull: drawGull, mascot: drawMascot, catfish: drawCatfish, scorpion: drawScorpion, ztank: drawZombieTank })[b](c, z, col, atk);
+    penguin: drawPenguin, snake: drawSnake, spider: drawSpider, crab: drawCrab, gull: drawGull, mascot: drawMascot, catfish: drawCatfish, scorpion: drawScorpion, ztank: drawZombieTank, mole: drawMole, groundhog: drawGroundhog, worm: drawWorm })[b](c, z, col, atk);
   c.restore();
 }
 function dogLeg(c, x, y, ang, color, len = 14) {

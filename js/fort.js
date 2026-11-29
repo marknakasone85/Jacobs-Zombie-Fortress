@@ -365,7 +365,7 @@ function fortContact(z, target, dt) {
   }
   if (target && target.gen && Math.abs(z.x - target.x) < z.w / 2 + 52 && z.y > GROUND - 40) {
     if (z.T.bomb && !(z.fuse > 0)) { z.fuse = BOMB.fuse; z.pose = 1; Sound.play('fuse', z.x); }
-    if (z.atkCd <= 0 && !(z.fuse > 0)) { z.atkCd = z.atkRate; z.atkAnim = 0.35; Sound.zombie(z, 'attack'); hitGen(z.dmg * (z.T.boss ? 2 : 1)); }
+    if (z.atkCd <= 0 && !(z.fuse > 0)) { z.atkCd = z.atkRate; z.atkAnim = 0.35; Sound.zombie(z, 'attack'); hitGen(z.dmg * (z.T.boss ? 2 : 1) * (z.T.chew || 1)); }   // groundhogs chew the cables (T.chew)
     z.facing = target.x >= z.x ? 1 : -1;
     return true;
   }
@@ -450,22 +450,42 @@ function paraDrop(z, dt) {
 }
 
 // Diggers tunnel under the walls and traps (G.diggers, out of reach), then pop up inside the fort.
+// v0.6: moles and the Sand Worm (T.burrow) dive back down after a few seconds up (burrowDown) and pop up somewhere
+// else inside the fort (z.digTo); the worm bursts out with a shockwave (T.quake). Groundhogs chew the generator (T.chew).
 function updateDiggers(dt) {
   if (!G.fort) return;
   for (let i = G.diggers.length - 1; i >= 0; i--) {
-    const z = G.diggers[i], dir = Math.sign(G.fort.gen.x - z.x) || 1;
-    z.x += dir * z.speed * 0.9 * dt; z.walkT += dt * 6;
+    const z = G.diggers[i], to = z.digTo !== undefined ? z.digTo : G.fort.gen.x, dir = Math.sign(to - z.x) || 1;
+    z.x += dir * z.speed * 0.9 * (z.T.digSpeed || 1) * dt; z.walkT += dt * 6;
     if (Math.random() < dt * 10) addPart({ type: 'shell', x: z.x + rand(-14, 14), y: GROUND - 2, vx: rand(-60, 60), vy: rand(-200, -80), g: 1400, life: 0.6, size: rand(2, 4), col: '#6a5034', rot: 0, vr: 3, bounce: 0.2 });
     const inside = z.x > G.fort.lo + 70 && z.x < G.fort.hi - 70;
-    if (inside || Math.abs(z.x - G.fort.gen.x) < 160) {
+    if (z.digTo !== undefined ? Math.abs(z.x - z.digTo) < 14 : inside || Math.abs(z.x - G.fort.gen.x) < 160) {
       G.diggers.splice(i, 1);
-      Object.assign(z, { y: GROUND, prevY: GROUND, vy: -460, onGround: false, kbx: 0 });
+      Object.assign(z, { y: GROUND, prevY: GROUND, vy: z.T.quake ? -200 : -460, onGround: false, kbx: 0, digTo: undefined, dive: false });
+      if (z.T.burrow) z.upT = rand(z.T.burrow[0], z.T.burrow[1]);
       G.zombies.push(z);
       dust(z.x, GROUND, 14); smoke(z.x, GROUND - 10, 6, 10, '#7a6048'); ring(z.x, GROUND - 10, 50, '#c8a070', 0.35);
-      addText(z.x, GROUND - 90, 'DIGGER!', '#ffb02e', 14);
+      if (!z.popped) addText(z.x, GROUND - 90, z.T.pop || 'DIGGER!', '#ffb02e', 14);   // only the first time it pops up
+      z.popped = true;
+      if (z.T.quake) {   // the Sand Worm bursts out: everyone close is thrown back
+        ring(z.x, GROUND - 10, 160, '#e8c080', 0.5); dust(z.x, GROUND, 30); G.shake = Math.max(G.shake, 12);
+        for (const p of G.players) if (!p.dead && Math.abs(p.x - z.x) < 150 && p.y > GROUND - 140) hurtPlayer(p, 16, Math.sign(p.x - z.x) || 1, 1.8);
+        Sound.play('boom', z.x);
+      }
       Sound.play('thud', z.x); Sound.zombie(z, 'screech');
     }
   }
+}
+// A mole (or the Sand Worm) dives back underground and heads for another spot inside the fort.
+function burrowDown(z) {
+  const F = G.fort;
+  if (!F) { z.dive = false; return; }
+  const p = G.players.filter(q => !q.dead), near = p.length && Math.random() < 0.5 ? pick(p).x + rand(-120, 120) : rand(F.lo + 60, F.hi - 60);
+  z.digTo = clamp(near, F.lo + 40, F.hi - 40);
+  if (Math.abs(z.digTo - z.x) < 80) z.digTo = clamp(z.x + (Math.random() < 0.5 ? -1 : 1) * rand(160, 320), F.lo + 40, F.hi - 40);
+  Object.assign(z, { dive: false, y: GROUND, vy: 0, kbx: 0, sticky: 0, sand: 0, pose: 0, atkAnim: 0 });
+  dust(z.x, GROUND, 10); smoke(z.x, GROUND - 6, 4, 8, '#7a6048');
+  G.diggers.push(z);
 }
 
 // ---- Fixed weapons and traps (every frame of a night, on the host) -----------------------------------

@@ -1,7 +1,7 @@
 'use strict';
 // Shared constants, helpers, input, save data and world state for JACOB'S ZOMBIE FORTRESS (Part 2 of Jacob's Zombie Survival).
 
-const VERSION = '0.5';            // shown on the title screen; tools/make_release.py names the download after it
+const VERSION = '0.6';            // shown on the title screen; tools/make_release.py names the download after it
 const W = 960, H = 540;            // the game is always drawn at 960x540 (16:9), then scaled to fit
 const RES = 2;                     // canvas pixels per game pixel (keeps everything sharp)
 const GROUND = 468;                // y of the ground everybody walks on
@@ -109,7 +109,7 @@ const G = {
   camX: 0, shake: 0, hurtFlash: 0, coinPulse: 0,
   platforms: [], zombies: [], bullets: [], coins: [], particles: [], texts: [], beams: [], nades: [], pools: [], barrels: [], shots: [],
   diggers: [],                // zombies tunnelling under the walls (js/fort.js)
-  fort: null, night: 0, storm: 0, stormNight: false, buildFocus: null, hoverPad: -1, uiLock: false,   // the fort, how dark it is (0 day .. 1 night), the build spot being looked at
+  fort: null, night: 0, storm: 0, stormNight: false, fp: 1, fpNight: 1, diff: 0, buildFocus: null, hoverPad: -1, uiLock: false,   // the fort, how dark it is (0 day .. 1 night), the build spot being looked at
   queue: [], spawnT: 0, maxAlive: 8, every: 1.4, bossPending: false, bossAt: 0, boss: null,
   collectAll: false, clearT: 0, levelDone: false,
   banner: null, toast: null,
@@ -193,6 +193,7 @@ function loadSave(from) {
       if (s.numPlayers === 2) save.numPlayers = 2;
       save.muted = !!s.muted;
       save.help = s.help === true;   // they've seen How to hold your fort
+      save.diff = [0, 1, 2].includes(s.diff) ? s.diff : 0;   // NORMAL / HARD / INSANE (js/game.js, DIFFS)
     }
   } catch (e) { /* private mode or broken save: start fresh */ }
   for (const p of save.players) if (!p.owned.includes('pistol')) p.owned.unshift('pistol');   // everyone always has the starter pistol

@@ -10,7 +10,7 @@
 By **day**, build your fort: walls, watchtowers with big mounted guns, traps and exploding barrels. By **night**, hold it! If the zombies wreck the generator in the middle of your fort, the lights go out and the fort falls.
 All the guns, grenades, armor and zombies from Part 1 are here, plus new ones. (made by a 9 year old with Claude Code)
 
-**Version 0.5**: 6 forts (36 nights). New in 0.5: the **Military Base** (the last fort, with **Paratroopers** and **The Zombie Tank**), four new guns for the watchtowers (**Minigun**, **40mm Grenade Launcher**, **Heavy Crossbow**, **Missile Launcher**), and a **HOW TO** page and tips on screen that show you how to set up your fort. New in 0.4: the **Desert Fort**, with **quicksand** that swallows small zombies whole, **Mummies** (they burn!), **Zombie Scorpions**, **sandstorm** nights and **The Mummy King**. New in 0.3: **every night comes in waves**, and there are **far more zombies** (a Farmhouse Fort sends about 340 now, the City Stronghold more than 900). New in 0.2: the **Forest Fort** and its **Lumberjacks**, more coins, cheaper building, and fixed weapons that fire on their own as soon as you build them.
+**Version 0.6**: 6 forts (36 nights). New in 0.6: pick **NORMAL, HARD or INSANE** on the title screen, **FIREPOWER** (big guns and tower guns bring bigger hordes), and more diggers: **Zombie Moles** that pop up and dive back down, **Zombie Groundhogs** that chew your generator, and the **Giant Sand Worm**. New in 0.5: the **Military Base** (the last fort, with **Paratroopers** and **The Zombie Tank**), four new guns for the watchtowers (**Minigun**, **40mm Grenade Launcher**, **Heavy Crossbow**, **Missile Launcher**), and a **HOW TO** page and tips on screen that show you how to set up your fort. New in 0.4: the **Desert Fort**, with **quicksand** that swallows small zombies whole, **Mummies** (they burn!), **Zombie Scorpions**, **sandstorm** nights and **The Mummy King**. New in 0.3: **every night comes in waves**, and there are **far more zombies** (a Farmhouse Fort sends about 340 now, the City Stronghold more than 900). New in 0.2: the **Forest Fort** and its **Lumberjacks**, more coins, cheaper building, and fixed weapons that fire on their own as soon as you build them.
 
 ## Play it
 
@@ -55,6 +55,8 @@ The code is on GitHub: https://github.com/marknakasone85/Jacobs-Zombie-Fortress
 - **The generator** in the middle of the fort keeps the lights on. The zombies want to wreck it: if they do, **the fort falls**. If you go down, you're back at the generator 6 seconds later, as long as it's still running. Lose a night and you can try it again with your fort just as you built it.
 - **Stay behind your walls:** you can't go out past your own inner walls, but you can jump up onto the walls and the watchtowers to shoot down at the zombies.
 - **Coins** come from zombies (half as many again as in Part 1, from lots more zombies, and they fly to you like a black hole) and from every night you survive (50 coins and up, more every night and at every fort). The first time you reach a fort you find a supply crate with 100 coins. Holding a whole fort earns about 1,900 coins at the farm and over 5,000 in the City.
+- **NORMAL, HARD or INSANE:** pick it on the title screen. HARD sends about 1.6 times the zombies (a bit tougher and faster), INSANE about 2.4 times (much tougher and faster). In a Wi-Fi game the host's choice counts.
+- **FIREPOWER:** zombies are drawn to big guns. If your best gun and your tower guns are much stronger than usual for the fort you're in (a Minigun at the Farmhouse Fort, say), each night sends more zombies, up to about twice as many. The top of the screen shows it, like **FIREPOWER x1.8**. With the guns you'd normally have by then, it stays at x1.
 - **Kill counter:** next to the night number, a little skull shows how many zombies you've beaten out of everything the fort sends.
 - **Bosses:** the last night of every fort brings a boss, and the City Stronghold and the Military Base have an extra one halfway.
 
@@ -113,6 +115,9 @@ Every zombie, zombie animal and zombie with a trick from Part 1 can turn up: wal
 
 New in the fort:
 - **Diggers** (miners with a helmet lamp and a shovel) tunnel under your walls and traps, then **pop up inside the fort**. Watch for the moving dirt.
+- **Zombie Moles** tunnel in, pop up inside the fort, bite, and after a few seconds **dive back down** and pop up somewhere else. Whack-a-mole: get them while they're up!
+- **Zombie Groundhogs** tunnel in too, and **chew your generator** three times as hard as other zombies. Shoot them first.
+- **The Giant Sand Worm** (Desert Fort) bursts out of the ground inside the fort with a **shockwave** that throws you back, then dives and comes up somewhere else. It's huge and tough.
 - **Lumberjacks** (plaid shirt, beanie, a big axe) chop through **wooden** walls four times as fast as other zombies. Build stone!
 - **Mummies** (Desert Fort) are slow and tough, wrapped in old bandages, and **fire hurts them 2.5 times as much**. Build a Flame Turret, or bring a flamethrower!
 - **Zombie Scorpions** skitter at you in quick bursts, low down (aim low!). Quicksand swallows them whole.

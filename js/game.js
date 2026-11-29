@@ -455,6 +455,7 @@ function startLevel(i, fresh = false) {
   else { G.players = []; for (let k = 0; k < G.numPlayers; k++) G.players.push(makePlayer(k, sx + k * 60)); }
   refreshFort(true);
   G.night = 0; G.storm = 0; G.stormNight = false; G.camX = camTarget();
+  G.diff = save.diff || 0;   // NORMAL / HARD / INSANE (the host's, in a Wi-Fi game)
   hideOverlays();
   startDay(saved ? saved.night : 0);
   if (!save.gifts.includes(i)) {   // the first time at a fort, everyone finds a crate of supplies
@@ -473,6 +474,7 @@ function startDay(k) {
   refreshFort(true);
   for (const p of G.players) if (p.dead) revive(p, G.fort.gen.x + rand(-50, 50), Math.round(p.maxHp * 0.6));
   if (Net.isHost) for (const s of Object.values(NetGame.slots)) s.ready = false;
+  G.fp = G.fpNight = firepower(k);
   G.killGoal = G.run.kills; for (let j = k; j < L.waves.length; j++) G.killGoal += waveSize(j);
   setState('day');
   saveFort();
@@ -526,10 +528,41 @@ function startNight() {
 // WAVE_STALL seconds after the last one came in doesn't hold up the next.
 const HORDE = [1.6, 0.25, 2.8], WAVE_BREAK = 6, WAVE_STALL = 25, MAX_ALIVE = 48;
 const wavesIn = (k, wv) => Math.min(4, (k === 0 ? 2 : 3) + (wv.boss ? 1 : 0));
-const hordeOf = k => (1 + 0.3 * (Math.max(1, G.players.length) - 1)) * Math.min(HORDE[2], HORDE[0] + HORDE[1] * k);   // more players = more zombies too
+// v0.6 (the owner: "starting with the minigun is crazy... not sure if there are enough zombies"): two more things grow the horde.
+//  * FIREPOWER: your guns and tower guns, measured against what a player usually has by that fort (FP_GUN = the price
+//    of the best gun you own, averaged over the players; FP_TOWER = what's been spent on tower guns, growing every
+//    night). A Minigun at the Farmhouse Fort = about 2x the zombies, a rifle there about 1.4x; a normal player at any fort = 1x. Worked out by the
+//    host at the start of every night (G.fp; the HUD shows it), the day shows what it would be now.
+//  * DIFFICULTY: NORMAL / HARD / INSANE on the title screen (save.diff; the host's counts in a Wi-Fi game, G.diff).
+// HORDE_MAX = the most the night's ramp, firepower and difficulty may multiply a night by together.
+const FP_GUN = [50, 120, 300, 450, 600, 700], FP_TOWER = [90, 150, 250, 400, 600, 700], FP_MAX = 2.2, HORDE_MAX = 7;
+const DIFFS = [
+  { name: 'NORMAL', horde: 1, hp: 1, speed: 1, alive: 48, every: 1, desc: 'The game as it was made.' },
+  { name: 'HARD', horde: 1.6, hp: 1.2, speed: 1.05, alive: 60, every: 0.9, desc: 'About 1.6x the zombies, tougher and a bit faster.' },
+  { name: 'INSANE', horde: 2.4, hp: 1.4, speed: 1.1, alive: 72, every: 0.8, desc: 'About 2.4x the zombies, much tougher and faster. Good luck!' },
+];
+const diffOf = () => DIFFS[clamp(Math.floor(+G.diff || 0), 0, DIFFS.length - 1)];
+function firepower(k = G.waveIndex) {
+  if (!G.fort || !G.players.length) return 1;
+  const best = G.players.map(p => Math.max(0, ...((p.prof && p.prof.owned) || []).map(id => (WMAP[id] && WMAP[id].price) || 0)));
+  const gun = best.reduce((a, b) => a + b, 0) / best.length;
+  let tower = 0;
+  for (const p of G.fort.pads) {
+    if (p.type !== 'tower' || !TURRETS[p.kind]) continue;
+    const T = TURRETS[p.kind];
+    tower += (p.kind === p.start ? 0 : T.price) + (p.lv >= 2 ? T.up[0] : 0) + (p.lv >= 3 ? T.up[1] : 0);   // (a gun the fort starts with is free)
+  }
+  const li = clamp(G.levelIndex, 0, FP_GUN.length - 1), gBase = FP_GUN[li], tBase = FP_TOWER[li] * (1 + 0.35 * k);
+  const m = 1 + 0.3 * Math.log2(Math.max(1, gun / gBase)) + 0.25 * Math.log2(Math.max(1, tower / tBase));   // +0.3 for every doubling of the gun, +0.25 for the towers
+  return Math.round(clamp(m, 1, FP_MAX) * 10) / 10;
+}
+const hordeOf = k => (1 + 0.3 * (Math.max(1, G.players.length) - 1)) *   // more players = more zombies too
+  Math.min(HORDE_MAX, Math.min(HORDE[2], HORDE[0] + HORDE[1] * k) * (G.fpNight || 1) * diffOf().horde);
 function startWave(k) {
-  const L = G.level, wv = L.waves[k], team = Math.max(1, G.players.length), more = hordeOf(k);
+  const L = G.level, wv = L.waves[k], team = Math.max(1, G.players.length);
   G.waveIndex = k;
+  G.fp = G.fpNight = firepower(k);   // fixed for the whole night, so the kill counter stays exact
+  const more = hordeOf(k), D = diffOf(), big = Math.sqrt(G.fpNight * D.horde);   // a bigger horde comes in faster, so the night isn't endless
   const all = [];
   for (const [type, n] of Object.entries(wv.mix)) for (let i = 0; i < Math.round(n * more); i++) all.push(type);
   shuffle(all);
@@ -538,7 +571,8 @@ function startWave(k) {
   G.waves = []; let at = 0;
   weights.forEach((w, i) => { const size = i === n - 1 ? all.length - at : Math.round(all.length * w / total); G.waves.push(all.slice(at, at + size)); at += size; });
   G.subWave = 0; G.subWaves = n; G.queue = G.waves[0]; G.waveBreak = 0; G.idleT = 0;
-  G.spawnT = 2.2; G.every = wv.every * 0.75; G.maxAlive = Math.min(MAX_ALIVE, Math.round(wv.max * 1.5 * (1 + 0.15 * (team - 1))));
+  G.spawnT = 2.2; G.every = wv.every * 0.75 * D.every / big;
+  G.maxAlive = Math.min(IS_TOUCH ? Math.min(D.alive, 60) : D.alive, Math.round(wv.max * 1.5 * (1 + 0.15 * (team - 1)) * big));
   G.killGoal = G.run.kills; for (let j = k; j < L.waves.length; j++) G.killGoal += waveSize(j);   // the kill counter (drawKillCount)
   G.bossPending = !!wv.boss; G.bossAt = Math.floor(G.waves[n - 1].length / 2);
   G.stormNight = !!wv.storm;   // a sandstorm night (Desert Fort): the guns on their own can't see far (STORM_SIGHT in js/fort.js)
@@ -547,6 +581,7 @@ function startWave(k) {
   refillBarrels();
   saveFort();
   setState('playing');
+  if (G.fpNight > 1) toast(`FIREPOWER x${G.fpNight}: your big guns draw more zombies!`);
   if (wv.storm) banner(`NIGHT ${k + 1}: SANDSTORM!`, `Wave 1 of ${n}  ·  The guns can't see far in the storm: jump up and fire them yourself!`, 3.2, '#ffb02e');
   else banner(`NIGHT ${k + 1}`, `Wave 1 of ${n}  ·  ${wv.boss ? 'Something BIG is coming tonight...' : 'Here they come!'}`, 2.6, '#ff7a59');
   Sound.play('wave');
@@ -657,6 +692,7 @@ function update(dt) {
   G.hitStopCd = Math.max(0, G.hitStopCd - dt);
   G.night = approach(G.night || 0, G.state === 'playing' || G.state === 'dying' ? 1 : 0, dt * 0.6);   // dusk and dawn
   G.storm = approach(G.storm || 0, G.stormNight && (G.state === 'playing' || G.state === 'dying') ? 1 : 0, dt * 0.35);   // a sandstorm blows in (and out at dawn)
+  if (G.state === 'day' && !Net.isGuest && (G.fpT = (G.fpT || 0) - dt) <= 0) { G.fpT = 0.5; G.fp = firepower(); }   // what tonight's FIREPOWER would be
   if (G.hitStop > 0) { G.hitStop -= dt; return; }   // the world holds still for a moment after a huge hit
   for (const p of G.players) updatePlayer(p, dt);
   if (G.state === 'playing') updateSpawning(dt);
@@ -814,7 +850,8 @@ function drawHUD(c) {
   text(c, day ? `DAY ${G.waveIndex + 1}` : `NIGHT ${G.waveIndex + 1}/${L.waves.length}`, W / 2, ty, { size: 30, font: SPOOKY, color: day ? '#FFD23F' : '#7CFC4A', stroke: 'rgba(8,4,16,.85)', lw: 6 });
   if (!day) drawKillCount(c, ty);
   const waveTxt = G.subWaves > 1 ? `WAVE ${G.subWave + 1}/${G.subWaves}  ·  ` : '', brk = G.waveBreak > 0 ? `NEXT WAVE IN ${Math.ceil(G.waveBreak)}  ·  ` : '';
-  text(c, day ? `${L.name.toUpperCase()}  ·  BUILD YOUR FORT  ·  NIGHT ${G.waveIndex + 1} OF ${L.waves.length} IS NEXT` : `${L.name.toUpperCase()}  ·  ${waveTxt}${brk}${left} ZOMBIE${left === 1 ? '' : 'S'} LEFT`, W / 2, ty + 27, { size: 10, color: G.waveBreak > 0 ? '#FFD23F' : '#e4dcff', stroke: 'rgba(8,4,16,.85)', lw: 3 });
+  const extra = `${G.fp > 1 ? `  ·  FIREPOWER x${G.fp}` : ''}${G.diff ? `  ·  ${diffOf().name}` : ''}`;   // more zombies (see hordeOf)
+  text(c, day ? `${L.name.toUpperCase()}  ·  BUILD YOUR FORT  ·  NIGHT ${G.waveIndex + 1} OF ${L.waves.length} IS NEXT${extra}` : `${L.name.toUpperCase()}  ·  ${waveTxt}${brk}${left} ZOMBIE${left === 1 ? '' : 'S'} LEFT${extra}`, W / 2, ty + 27, { size: 10, color: G.waveBreak > 0 ? '#FFD23F' : '#e4dcff', stroke: 'rgba(8,4,16,.85)', lw: 3 });
   if (G.fort) {   // the generator: if it's wrecked, the fort falls
     const g = G.fort.gen, k = clamp(g.hp / g.maxHp, 0, 1), gw = 200, gx = (W - gw) / 2, gy = ty + 38;
     fillRR(c, gx - 3, gy - 3, gw + 6, 16, 7, 'rgba(10,6,24,.7)');
@@ -896,6 +933,9 @@ const PAD_HELP = 'stick move · <span class="kc">A</span> jump · <span class="k
 let titleMode = String(save.numPlayers);   // '1', '2' or 'net'
 function renderTitle() {
   $('verLine').textContent = `PART 2  ·  VERSION ${VERSION}`;
+  const d = clamp(save.diff || 0, 0, DIFFS.length - 1);
+  document.querySelectorAll('#diffRow button').forEach(b => b.classList.toggle('active', +b.dataset.d === d));
+  $('diffDesc').textContent = DIFFS[d].desc + (titleMode === 'net' ? ' (In a Wi-Fi game, the host\'s choice counts.)' : '') + ' Strong guns and tower guns bring more zombies too.';
   document.querySelectorAll('#modeRow button').forEach(b => b.classList.toggle('active', b.dataset.n === titleMode));
   const net = titleMode === 'net';
   $('localBox').style.display = net ? 'none' : '';
@@ -1284,6 +1324,11 @@ document.querySelectorAll('#modeRow button').forEach(b => b.addEventListener('cl
   titleMode = b.dataset.n;
   if (titleMode !== 'net') { save.numPlayers = +titleMode; writeSave(); }
   $('netErr').textContent = '';
+  renderTitle();
+}));
+document.querySelectorAll('#diffRow button').forEach(b => b.addEventListener('click', () => {
+  blurAll(); Sound.init(); Sound.play('click');
+  save.diff = clamp(+b.dataset.d || 0, 0, DIFFS.length - 1); writeSave();
   renderTitle();
 }));
 const wire = (id, fn) => $(id).addEventListener('click', () => { blurAll(); Sound.init(); fn(); });

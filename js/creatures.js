@@ -9,6 +9,9 @@
 //   The Mega Mascot  the mall boss: a giant zombie in a fluffy pink bunny costume that hops and belly-flops
 //   Zombie Scorpion  (Part 2, Desert Fort) low down, scuttles in bursts like the crab, and its stinger strikes over its head
 //   The Zombie Tank  (Part 2, Military Base boss) a rusty old tank with a zombie general in the hatch; it shells your walls
+//   Zombie Mole      (Part 2 digger) low and plump, a pink star nose and huge pink digging claws; pops up, bites, dives again
+//   Zombie Groundhog (Part 2 digger) chubby, half up on its back legs, big orange buck teeth that chomp the generator
+//   Giant Sand Worm  (Part 2 digger) a ringed body rising out of the ground, swaying, with a round mouth full of teeth
 // The charging, hopping and pouncing use the same code as the sheep, kangaroos and dogs (js/zombies.js).
 
 const SPIDER_DROP = 110;   // how fast a spider comes down its thread
@@ -376,4 +379,146 @@ function drawZombieTank(c, z, k, atk) {
   }
   c.restore();
   c.restore();
+}
+
+// ---- The diggers (Part 2, v0.6): they tunnel under the walls and pop up inside the fort (js/fort.js) ----
+// Rotten bits shared by the three: a green rot patch with a few dark stitches across it.
+function digRot(c, x, y, rx, ry, a, fl) {
+  if (fl) return;
+  c.fillStyle = 'rgba(120,170,70,0.75)'; c.beginPath(); c.ellipse(x, y, rx, ry, a, 0, Math.PI * 2); c.fill();
+  c.strokeStyle = 'rgba(20,12,16,0.75)'; c.lineWidth = 0.9; c.beginPath();
+  for (let i = -1; i <= 1; i++) { const sx = x + i * rx * 0.55; c.moveTo(sx - 1.4, y - ry * 0.9); c.lineTo(sx + 1.4, y + ry * 0.9); }
+  c.moveTo(x - rx * 0.9, y); c.lineTo(x + rx * 0.9, y); c.stroke();
+}
+// A zombie mole: plump and low, a big pink star nose, huge pink digging claws that paddle as it runs and slash when it bites.
+function drawMole(c, z, k, atk) {
+  const dead = z.dead, run = dead ? 0 : Math.sin(z.walkT * 2.2), bob = dead ? 0 : -Math.abs(run) * 1.2;
+  const fur = k.fur, dark = k.dark, pink = k.fl ? '#ffffff' : k.two, pinkDark = k.fl ? '#eeeeee' : shade(z.shirt, -0.25), lite = k.fl ? '#ffffff' : shade(z.skin, 0.2);
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  const claw = near => {   // a big pink spade of a hand with four long nails
+    const ph = dead ? 0.6 : Math.sin(z.walkT * 2.2 + (near ? 0 : Math.PI)) * 0.55, a = 0.35 + ph - atk * 1.3;
+    c.save(); c.translate(near ? 11 : 8, -6 + bob); c.rotate(a);
+    c.fillStyle = near ? pink : pinkDark; c.beginPath(); c.ellipse(4, 2, 5.5, 4, 0.2, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = k.fl ? '#ffffff' : '#f4ece0'; c.lineWidth = 1.5;
+    for (let i = 0; i < 4; i++) { c.beginPath(); c.moveTo(7, -1 + i * 2); c.lineTo(12.5, -2.5 + i * 2.6); c.stroke(); }
+    c.restore();
+  };
+  claw(false);
+  c.fillStyle = dark;   // little back feet and a pink tail
+  c.beginPath(); c.ellipse(-10 + run * 2, -1.5, 3.5, 2, 0, 0, Math.PI * 2); c.fill();
+  c.strokeStyle = pink; c.lineWidth = 2; c.beginPath(); c.moveTo(-16, -9 + bob); c.quadraticCurveTo(-21, -9 + bob, -22, -6 + bob + run); c.stroke();
+  c.fillStyle = fur; c.beginPath(); c.ellipse(-1, -10.5 + bob, 16, 10, -0.05, 0, Math.PI * 2); c.fill();   // the body
+  c.fillStyle = lite; c.beginPath(); c.ellipse(-4, -16.5 + bob, 9, 2.4, -0.08, 0, Math.PI * 2); c.fill();   // velvety shine
+  c.strokeStyle = k.fl ? '#ffffff' : 'rgba(255,240,250,0.35)'; c.lineWidth = 1.2;   // a light rim, so it shows on dark ground at night
+  c.beginPath(); c.ellipse(-1, -10.5 + bob, 16, 10, -0.05, Math.PI * 1.05, Math.PI * 1.95); c.stroke();
+  digRot(c, -6, -9 + bob, 4.5, 3, 0.2, k.fl);
+  if (!k.fl) {   // dirt on its back
+    c.fillStyle = '#7a5a36'; circle(c, -9, -19 + bob, 2.2); circle(c, -4, -20.5 + bob, 1.6); circle(c, 1, -19.5 + bob, 1.3);
+  }
+  c.fillStyle = fur; c.beginPath(); c.ellipse(10, -10 + bob, 7, 6.5, 0.15, 0, Math.PI * 2); c.fill();   // the head
+  c.fillStyle = pink; c.beginPath(); c.moveTo(14, -13 + bob); c.quadraticCurveTo(20, -12 + bob, 22, -10 + bob);   // the long pink snout
+  c.quadraticCurveTo(20, -7 + bob, 14, -7 + bob); c.closePath(); c.fill();
+  const wig = dead ? 0 : Math.sin(G.t * 9 + z.phase) * 0.25;   // the star nose: little pink feelers that wiggle
+  for (let i = 0; i < 8; i++) {
+    const a = i / 8 * Math.PI * 2 + wig;
+    c.fillStyle = i % 2 ? pinkDark : pink; c.beginPath(); c.ellipse(23 + Math.cos(a) * 2.6, -10 + bob + Math.sin(a) * 2.6, 2.1, 1.1, a, 0, Math.PI * 2); c.fill();
+  }
+  circle(c, 23, -10 + bob, 1.6, k.fl ? '#ffffff' : '#c85a74');
+  zEye(c, 12.5, -13.5 + bob, 1.1, z.eye, dead);
+  c.fillStyle = '#2a0f12'; c.fillRect(13, -6.5 + bob, 5, 1.3 + atk * 2);   // mouth, and two little fangs
+  if (!k.fl) { c.fillStyle = '#f4ece0'; c.fillRect(14, -6.5 + bob, 1, 1.6); c.fillRect(16.5, -6.5 + bob, 1, 1.6); }
+  claw(true);
+  c.lineCap = 'butt'; c.lineJoin = 'miter';
+}
+// A zombie groundhog: chubby, standing half up on its back legs, with big orange buck teeth that chomp when it bites.
+function drawGroundhog(c, z, k, atk) {
+  const dead = z.dead, run = dead ? 0 : Math.sin(z.walkT * 1.8), hop = dead ? 0 : -Math.abs(run) * 2;
+  const fur = k.fur, dark = k.dark, belly = k.fl ? '#ffffff' : z.shirt, lite = k.fl ? '#ffffff' : shade(z.skin, 0.18);
+  const tooth = k.fl ? '#ffffff' : '#f0a020', toothDark = k.fl ? '#eeeeee' : '#b86a10';
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  c.fillStyle = dark;   // the far back leg, and the stubby flat tail
+  c.beginPath(); c.ellipse(-4 - run * 3, -3, 6, 3.5, 0, 0, Math.PI * 2); c.fill();
+  c.beginPath(); c.ellipse(-15, -6 + hop, 4.5, 2.6, -0.5, 0, Math.PI * 2); c.fill();
+  c.save(); c.translate(-1, -15 + hop); c.rotate(0.18);   // the chubby body, leaning forward a little
+  c.fillStyle = fur; c.beginPath(); c.ellipse(0, 0, 12.5, 15.5, 0, 0, Math.PI * 2); c.fill();
+  c.fillStyle = belly; c.beginPath(); c.ellipse(5.5, 2, 6.5, 11, 0.05, 0, Math.PI * 2); c.fill();
+  c.fillStyle = lite; c.beginPath(); c.ellipse(-5, -8, 3, 6, 0.3, 0, Math.PI * 2); c.fill();
+  digRot(c, -6, 4, 3.5, 4, 0.4, k.fl);
+  c.restore();
+  c.fillStyle = fur;   // the near back leg (a big haunch and a foot)
+  c.beginPath(); c.ellipse(1 + run * 3, -5 + hop * 0.5, 6.5, 5, 0, 0, Math.PI * 2); c.fill();
+  c.fillStyle = dark; c.beginPath(); c.ellipse(4 + run * 3, -1, 5, 1.8, 0, 0, Math.PI * 2); c.fill();
+  c.save(); c.translate(7, -31 + hop); c.rotate(dead ? 0.5 : 0.1 + atk * 0.15);   // the head
+  c.fillStyle = fur; c.beginPath(); c.ellipse(0, 0, 9, 8, 0, 0, Math.PI * 2); c.fill();
+  circle(c, -4, -7, 3, fur); circle(c, -4, -7, 1.6, dark);           // a round ear...
+  poly(c, [2, -8.5, 3.5, -10, 5, -7.5, 3.5, -6.5], fur); c.fillStyle = dark; c.fillRect(3, -9, 1, 2);   // ...and a torn one
+  c.fillStyle = belly; c.beginPath(); c.ellipse(6.5, 2, 5, 3.6, 0, 0, Math.PI * 2); c.fill();   // the muzzle
+  circle(c, 10.5, 0.4, 1.8, k.fl ? '#ffffff' : '#2a1a14');   // nose
+  zEye(c, 4, -2.5, 1.5, z.eye, dead);
+  c.strokeStyle = k.fl ? '#ffffff' : 'rgba(30,20,16,0.6)'; c.lineWidth = 0.6; c.beginPath();   // whiskers
+  for (const dy of [-0.5, 1.5]) { c.moveTo(9, 1 + dy); c.lineTo(14, dy); }
+  c.stroke();
+  const open = dead ? 0 : atk * 3.5;   // BIG orange buck teeth; the jaw drops open on a bite
+  c.fillStyle = '#2a0f12'; c.fillRect(6.2, 4.6, 5, 1 + open);
+  fillRR(c, 6.2, 3.8, 2.3, 4.6, 0.6, tooth); fillRR(c, 8.8, 3.8, 2.3, 4.6, 0.6, tooth);
+  c.fillStyle = toothDark; c.fillRect(8.4, 4, 0.5, 4.2);
+  c.fillStyle = fur; c.beginPath(); c.ellipse(7.5, 9.2 + open, 3.6, 1.6, 0, 0, Math.PI * 2); c.fill();   // chin
+  c.restore();
+  const paw = (dx, ph) => {   // little front paws held up at the chest, scrabbling (and reaching on a bite)
+    const r = dead ? 0 : Math.sin(G.t * 7 + z.phase + ph) * 1.2;
+    c.fillStyle = dark; c.beginPath(); c.ellipse(11 + dx + atk * 3, -19 + hop + r, 2.6, 2, 0.4, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = k.fl ? '#ffffff' : '#f4ece0'; c.lineWidth = 0.8; c.beginPath(); c.moveTo(13 + dx + atk * 3, -19 + hop + r); c.lineTo(14.5 + dx + atk * 3, -18 + hop + r); c.stroke();
+  };
+  paw(-2.5, 1.5); paw(0, 0);
+  c.lineCap = 'butt'; c.lineJoin = 'miter';
+}
+// The Giant Sand Worm: a thick ringed body rising straight up out of the ground, swaying, with a big round mouth full of
+// teeth on top that gapes wide on a bite. Dead: it sags back down into its hole (it doesn't fall over).
+function drawWorm(c, z, k, atk) {
+  const dead = z.dead, sag = dead ? Math.min(1, z.deadT * 1.6) : 0, n = 11, segH = 10.5 * (1 - sag * 0.4);
+  const fur = k.fur, dark = k.dark, belly = k.fl ? '#ffffff' : z.shirt, lite = k.fl ? '#ffffff' : shade(z.skin, 0.15);
+  const sway = i => (dead ? sag * i * i * 0.14 : Math.sin(G.t * 1.7 + z.phase - i * 0.38) * 7 * (i / n) + Math.sin(G.t * 3.1 + z.phase * 2 - i * 0.5) * 1.2);
+  const pts = [];
+  for (let i = 0; i <= n; i++) pts.push([sway(i), -i * segH, 28 - i * 0.6]);   // x, y, half-width of each ring (getting a bit thinner)
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  for (let i = 0; i < n; i++) {   // the rings, from the ground up: body, a lighter belly stripe at the front, a dark seam
+    const [x0, y0, r0] = pts[i], [x1, y1, r1] = pts[i + 1];
+    c.fillStyle = i % 2 ? fur : lite; c.beginPath(); c.moveTo(x0 - r0, y0); c.lineTo(x1 - r1, y1 - 1); c.lineTo(x1 + r1, y1 - 1); c.lineTo(x0 + r0, y0); c.closePath(); c.fill();
+    c.fillStyle = belly; c.beginPath(); c.moveTo(x0 + r0 * 0.35, y0); c.lineTo(x1 + r1 * 0.35, y1 - 1); c.lineTo(x1 + r1 * 0.92, y1 - 1); c.lineTo(x0 + r0 * 0.92, y0); c.closePath(); c.fill();
+    c.strokeStyle = dark; c.lineWidth = 2; c.beginPath(); c.ellipse(x1, y1, r1, 3.2, 0, 0, Math.PI); c.stroke();
+    if (i === 3) digRot(c, x0 - r0 * 0.4, y0 - segH * 0.5, 6, 4, 0.2, k.fl);
+    if (i === 7) digRot(c, x0 - r0 * 0.1, y0 - segH * 0.4, 4, 3, -0.3, k.fl);
+  }
+  const [hx, hy, hr] = pts[n], open = dead ? 0.15 : 0.35 + atk * 0.65 + Math.sin(G.t * 2.4 + z.phase) * 0.05;
+  c.save(); c.translate(hx, hy); c.rotate(dead ? 0.9 * sag : 0.45 + atk * 0.2);   // the head, tipped towards you
+  c.fillStyle = fur; c.beginPath(); c.ellipse(0, -4, hr + 3, 11, 0, 0, Math.PI * 2); c.fill();
+  c.fillStyle = lite; c.beginPath(); c.ellipse(-6, -11, 9, 3, 0, 0, Math.PI * 2); c.fill();
+  const mw = (hr - 2) * (0.6 + open * 0.4), mh = 3 + open * 9;   // the round mouth on top, with rows of teeth all round the rim
+  c.fillStyle = k.fl ? '#ffffff' : '#3a0a12'; c.beginPath(); c.ellipse(4, -12, mw, mh, 0, 0, Math.PI * 2); c.fill();
+  if (!k.fl) { c.fillStyle = '#8a1a2a'; c.beginPath(); c.ellipse(4, -12 + mh * 0.25, mw * 0.55, mh * 0.45, 0, 0, Math.PI * 2); c.fill(); }
+  c.fillStyle = k.fl ? '#ffffff' : '#f4ecd0';
+  for (const ring of [1, 0.62]) {
+    const T = 14;
+    for (let j = 0; j < T; j++) {
+      const a = j / T * Math.PI * 2, ex = 4 + Math.cos(a) * mw * ring, ey = -12 + Math.sin(a) * mh * ring;
+      const ix = 4 + Math.cos(a) * mw * ring * 0.72, iy = -12 + Math.sin(a) * mh * ring * 0.72, tx = -Math.sin(a), ty = Math.cos(a);
+      poly(c, [ex + tx * 1.6, ey + ty * 1.6 * (mh / mw), ix, iy, ex - tx * 1.6, ey - ty * 1.6 * (mh / mw)]);
+    }
+  }
+  c.restore();
+  zEye(c, hx + hr * 0.55, hy - 1, 2.6, z.eye, dead);   // glowing yellow eyes, one each side of the head
+  zEye(c, hx + hr * 0.05, hy + 1, 2.1, z.eye, dead);
+  // where it comes out of the ground: a mound of sand, and grains spilling off it
+  const sand = k.fl ? '#ffffff' : '#c8a070', sandDark = k.fl ? '#eeeeee' : '#9a7448';
+  c.fillStyle = sandDark; c.beginPath(); c.ellipse(0, 0, 40, 8, 0, Math.PI, 0); c.fill();
+  c.fillStyle = sand; c.beginPath(); c.ellipse(-2, 0.5, 34, 6, 0, Math.PI, 0); c.fill();
+  for (const [dx, dy, r] of [[-26, -3, 3], [22, -4, 2.6], [-12, -6, 2], [14, -6.5, 2.2], [31, -1.5, 2]]) circle(c, dx, dy, r, sand);
+  if (!dead) {
+    c.fillStyle = sand;
+    for (let i = 0; i < 6; i++) {
+      const ph = (G.t * 0.9 + i / 6 + z.phase) % 1, side = i % 2 ? 1 : -1, sx = sway(2) + side * (26 + ph * 6), sy = -24 + ph * 22;
+      c.globalAlpha *= 1 - ph * 0.6; circle(c, sx, sy, 1.6); c.globalAlpha /= 1 - ph * 0.6;
+    }
+  }
+  c.lineCap = 'butt'; c.lineJoin = 'miter';
 }
