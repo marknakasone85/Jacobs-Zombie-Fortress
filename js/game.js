@@ -492,7 +492,7 @@ function startDay(k) {
 // Only fixed text goes into innerHTML here.
 const HOWTO = [
   ['wood', 'Build by day', 'Tap a glowing sign (or press <b>B</b>) and pick what goes there. Everyone builds with their own coins.'],
-  ['stone', 'Walls', 'Zombies have to smash through them. Build the outer walls too, and make them stronger: wood, stone, steel.'],
+  ['stone', 'Walls', 'Zombies have to smash through them. Build the outer walls too, and make them stronger: wood, stone, steel. Leapers and dogs <b>jump over wooden walls</b>!'],
   ['mg', 'Guns on the towers', 'They fire all by themselves. <b>Jump up onto a tower and shoot</b> to fire it yourself: faster, further, and where you aim.'],
   ['spike', 'Traps', 'They go outside the walls: spikes, slime, landmines... and something special in some forts.'],
   ['barrel_boom', 'Barrels', 'Put one near a wall and shoot it when the zombies crowd round it. BOOM!'],
@@ -500,7 +500,7 @@ const HOWTO = [
 ];
 const TIPS = ['Tap a glowing sign to build, or press B. Arrow keys pick another spot.', 'Guns on the towers fire by themselves. Jump up onto a tower and shoot to fire one yourself!',
   'Make a tower gun better: Rapid Fire, then Power Up.', 'Outer walls stop the zombies further out, where your guns and traps can get them.',
-  'Shoot a barrel when the zombies crowd round it!', 'Changed your mind? Take it down and you get all your coins back.', 'Broken walls are rebuilt for free every morning.',
+  'Shoot a barrel when the zombies crowd round it!', 'Leapers and zombie dogs jump over WOODEN walls (and badly smashed ones). Stone and steel are too tall for them!', 'Changed your mind? Take it down and you get all your coins back.', 'Broken walls are rebuilt for free every morning.',
   'The GUN SHOP has better guns, armor and grenades for you.', 'Lots of different tower guns: try a Minigun, a Heavy Crossbow or a Missile Launcher!', 'Not sure what to do? Press HOW TO.'];
 function makeGenIcon() {
   const cv = document.createElement('canvas'); cv.width = 240; cv.height = 96;

@@ -357,11 +357,22 @@ function wallFacing(z) {
 }
 // How far a zombie's middle stays from a wall's outside face.
 const wallGap = (z, p) => (p.x + p.side * WALLS[p.kind].w / 2) + p.side * z.w * 0.38;
-// Before it moves: is it right up against a wall or the generator? Then it stops and smashes it. true = stopped.
+// v0.9 (the owner: "some jumping zombies and dogs can also jump over weak walls"): Leapers, zombie dogs and kangaroos
+// JUMP OVER a weak wall: a wooden one, or any wall smashed below WEAK_WALL of its health. Stone and steel are too tall.
+const WEAK_WALL = 0.35;
+const wallJumper = z => !z.T.boss && (z.type === 'leaper' || z.T.body === 'dog' || z.T.body === 'roo');
+const weakWall = w => w.kind === 'wood' || w.hp < w.maxHp * WEAK_WALL;
+function wallJump(z, w) {
+  z.vy = -Math.sqrt(2 * GRAV * (WALLS[w.kind].h + 40)); z.onGround = false; z.jumpCd = rand(1.6, 2.6);
+  z.kbx += -w.side * 260; z.facing = -w.side;   // up and over, towards the fort
+  Sound.zombie(z, 'screech');
+}
+// Before it moves: is it right up against a wall or the generator? Then it stops and smashes it (or jumps it). true = stopped.
 function fortContact(z, target, dt) {
   if (!G.fort) return false;
   const w = wallFacing(z);
   if (w && (z.x - wallGap(z, w)) * w.side < 4) {
+    if (wallJumper(z) && z.onGround && z.jumpCd <= 0 && !(z.sticky > 0) && !(z.sand > 0) && weakWall(w)) { wallJump(z, w); return false; }
     if (z.T.bomb && !(z.fuse > 0)) { z.fuse = BOMB.fuse; z.pose = 1; Sound.play('fuse', z.x); }   // Bomb Carriers blow a hole in it
     if (z.atkCd <= 0 && !(z.fuse > 0)) {
       z.atkCd = z.atkRate; z.atkAnim = 0.35; Sound.zombie(z, 'attack');
