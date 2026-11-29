@@ -53,8 +53,9 @@ function shieldHit(z, dmg, kx) {
   Sound.play('clang', sx);
   if (z.shield > 0) return;
   z.shield = 0; z.speed *= 1.35;   // no shield: now it's angry, and faster
-  for (let i = 0; i < 12; i++) addPart({ type: 'goo', x: sx, y: z.y - z.h * rand(0.15, 0.85), vx: z.facing * rand(60, 260), vy: rand(-320, -80), g: 1400, life: rand(0.5, 0.9), size: rand(2, 4), col: pick(['#a8c4dc', '#d8e8f4', '#6a8aa8']), floor: true });
-  addText(z.x, z.y - z.h - 18, 'SHIELD BROKEN!', '#bfe0ff', 13);
+  const shell = z.T.body === 'beetle';   // a Giant Beetle's shell (v0.8) breaks the same way
+  for (let i = 0; i < 12; i++) addPart({ type: 'goo', x: sx, y: z.y - z.h * rand(0.15, 0.85), vx: z.facing * rand(60, 260), vy: rand(-320, -80), g: 1400, life: rand(0.5, 0.9), size: rand(2, 4), col: pick(shell ? [z.skin, z.dark, '#7CFC4A'] : ['#a8c4dc', '#d8e8f4', '#6a8aa8']), floor: true });
+  addText(z.x, z.y - z.h - 18, shell ? 'SHELL CRACKED!' : 'SHIELD BROKEN!', shell ? '#7CFC4A' : '#bfe0ff', 13);
   Sound.play('crack', sx);
 }
 
@@ -93,7 +94,7 @@ function splitZombie(z) {
   const n = z.T.minis, x = z.x, big = z.T.boss;
   goo(x, z.y - z.h * 0.5, big ? 50 : 12, 0, big ? 2.2 : 1.2);
   if (big) { ring(x, z.y - z.h * 0.5, 190, '#b8f07a', 0.5); flashAt(x, z.y - z.h * 0.5, 150); G.shake = Math.max(G.shake, 16); }
-  Sound.play('slime', x);
+  Sound.play(z.T.body === 'beetle' ? 'crack' : 'slime', x);   // a Giant Beetle cracks open
   for (let i = 0; i < n; i++) {
     const b = spawnZombie(z.T.mini), off = i - (n - 1) / 2;
     b.x = clamp(x + off * z.w * 0.3, 30, G.level.worldW - 30); b.y = z.y - 10; b.prevY = b.y;

@@ -6,7 +6,8 @@
 //              'farm' 'outback' 'zoo' (js/themes.js), 'nyc' 'bridge' (js/bigcity.js), 'sewer' (js/sewer.js), 'beach' 'mall' (js/beachmall.js)
 //   worldW     how wide the map is in pixels.  hp, speed = zombie toughness and speed (1 = normal)
 //   dark       how dark the nights get (0..1; the night themes are dark already)
-//   fort       the build spots (js/fort.js). gen = where the generator stands (the middle of the fort).
+//   fort       the build spots (js/fort.js). gen = where the generator stands. Since v0.8 every fort is ONE-SIDED: the
+//              generator at the back (x 300), everything else to its right, and the zombies only come from the right.
 //              walls: [x, 'wood'] = a wall that starts as a wooden barricade, [x] = an empty wall spot.
 //              The walls closest to the generator are the fort's edge: the players stay inside them.
 //              towers: watchtowers for fixed weapons. traps, barrels: spots outside the walls.
@@ -15,6 +16,7 @@
 //   boss       the boss's name, bossType = which boss (any boss in js/zombies.js), bossLine = what the banner says.
 //   zombies    every zombie from Part 1 (js/zombies.js, js/specials.js, js/creatures.js), plus the fort zombies:
 //              digger (tunnels under the walls and pops up inside), lumberjack (chops wooden walls 4x as fast),
+//              beetle (the Giant Zombie Beetle, rare: armored shell from the front, babies when it dies),
 //              mole (pops up inside, then dives back down: whack-a-mole), groundhog (chews the generator), worm (the
 //              Giant Sand Worm: bursts out of the ground with a shockwave), mummy (tough, burns fast), scorpion, para (Paratrooper: drops in from the sky, can land inside), and the bosses
 //              breaker (The Wall Breaker), mummyking (The Mummy King) and ztank (The Zombie Tank: shells your walls from afar).
@@ -27,9 +29,9 @@
 const LEVELS = [
   {
     name: 'Farmhouse Fort', blurb: 'The rescue helicopter ran out of fuel over the farm. Build a fort round the farmhouse and hold it for 5 nights!', theme: 'farm',
-    worldW: 3000, hp: 1, speed: 1, dark: 0.72, boss: 'The Big Bad Ram', bossType: 'ram', bossLine: 'He wants IN! Hit him with everything!',
+    worldW: 2300, hp: 1, speed: 1, dark: 0.72, boss: 'The Big Bad Ram', bossType: 'ram', bossLine: 'He wants IN! Hit him with everything!',
     platforms: [], coins: [],
-    fort: { gen: 1500, walls: [[1040, 'wood'], [720], [1960, 'wood'], [2280]], towers: [1130, 1870], traps: [860, 600, 2140, 2400], barrels: [985, 770, 2015, 2230] },
+    fort: { gen: 300, walls: [[760, 'wood'], [1080]], towers: [550, 670], traps: [940, 1200, 1350], barrels: [815, 1030] },
     waves: [
       { mix: { walker: 10, dog: 2 }, every: 1.5, max: 10 },
       { mix: { walker: 14, runner: 3, dog: 4, crow: 3, groundhog: 2 }, every: 1.2, max: 12 },
@@ -40,27 +42,27 @@ const LEVELS = [
   },
   {
     // Fort 2 since v0.2 (the owner asked for a forest fort): a double wooden palisade and lots of trap spots. Lumberjacks!
-    name: 'Forest Fort', blurb: 'A log fort deep in the pine forest, with a double wooden palisade and traps everywhere. Wolves, spiders, LUMBERJACKS that chop through wood... and Big Grizz. 5 nights.', theme: 'forest',
-    worldW: 3000, hp: 1.3, speed: 1.04, dark: 0.55, boss: 'Big Grizz', bossType: 'grizz', bossLine: 'The king of the forest. Keep him off your walls!',
+    name: 'Forest Fort', blurb: 'A log fort deep in the pine forest, with a double wooden palisade and five trap spots. Wolves, spiders, LUMBERJACKS that chop through wood... and Big Grizz. 5 nights.', theme: 'forest',
+    worldW: 2400, hp: 1.3, speed: 1.04, dark: 0.55, boss: 'Big Grizz', bossType: 'grizz', bossLine: 'The king of the forest. Keep him off your walls!',
     platforms: [], coins: [],
-    fort: { gen: 1500, walls: [[1050, 'wood'], [780, 'wood'], [1950, 'wood'], [2220, 'wood']], towers: [1140, 1860],
-      traps: [905, 650, 500, 2095, 2350, 2500], barrels: [995, 740, 2005, 2260] },
+    fort: { gen: 300, walls: [[750, 'wood'], [1080, 'wood']], towers: [550, 660],
+      traps: [915, 1180, 1330, 1480, 1630], barrels: [800, 1030] },
     waves: [
       { mix: { walker: 12, dog: 4, crow: 2 }, every: 1.3, max: 12 },
       { mix: { walker: 14, runner: 4, dog: 6, lumberjack: 2, crow: 4, mole: 2 }, every: 1.15, max: 14 },
       { mix: { walker: 16, runner: 6, dog: 6, spider: 4, lumberjack: 3, digger: 2, mole: 3, groundhog: 2 }, every: 1.05, max: 16 },
       { mix: { walker: 16, runner: 6, dog: 8, bear: 1, spider: 6, lumberjack: 4, bombie: 2, crow: 6, mole: 3, groundhog: 3 }, every: 0.95, max: 18 },
-      { mix: { walker: 18, runner: 8, dog: 8, bear: 2, spider: 6, lumberjack: 5, digger: 3, mole: 4, groundhog: 3 }, boss: true, every: 0.9, max: 20 },
+      { mix: { walker: 18, runner: 8, dog: 8, bear: 2, spider: 6, lumberjack: 5, digger: 3, mole: 4, groundhog: 3, beetle: 1 }, boss: true, every: 0.9, max: 20 },
     ],
   },
   {
     // Fort 3 since v0.4 (the owner: "add a desert fort level next"): an old sandstone fort at an oasis. Its strong points:
     // QUICKSAND (only here) and six barrel spots. Mummies (burn them!), scorpions, sandstorm nights and The Mummy King.
-    name: 'Desert Fort', blurb: 'An old sandstone fort at a desert oasis. Only here: QUICKSAND that swallows small zombies whole! Mummies (they burn!), scorpions, sandstorms... and The Mummy King. 6 nights.', theme: 'desert',
-    worldW: 3000, hp: 1.45, speed: 1.06, dark: 0.5, boss: 'The Mummy King', bossType: 'mummyking', bossLine: 'He raises mummies from the sand. BURN THEM!',
+    name: 'Desert Fort', blurb: 'An old sandstone fort at a desert oasis. Only here: QUICKSAND that swallows small zombies whole, and lots of barrel spots! Mummies (they burn!), scorpions, sandstorms... and The Mummy King. 6 nights.', theme: 'desert',
+    worldW: 2500, hp: 1.45, speed: 1.06, dark: 0.5, boss: 'The Mummy King', bossType: 'mummyking', bossLine: 'He raises mummies from the sand. BURN THEM!',
     platforms: [], coins: [],
-    fort: { gen: 1500, walls: [[1060, 'wood'], [740], [1940, 'wood'], [2260]], towers: [1150, 1850],
-      traps: [915, 600, 450, 2085, 2400, 2550], barrels: [1005, 800, 690, 1995, 2200, 2310] },
+    fort: { gen: 300, walls: [[740, 'wood'], [1060]], towers: [550, 650],
+      traps: [895, 1240, 1390, 1540], barrels: [795, 1000, 1145] },
     waves: [
       { mix: { walker: 12, scorpion: 4, snake: 2 }, every: 1.3, max: 12 },
       { mix: { walker: 14, runner: 4, scorpion: 6, mummy: 2, crow: 3 }, every: 1.15, max: 14 },
@@ -71,32 +73,32 @@ const LEVELS = [
     ],
   },
   {
-    name: 'Arctic Outpost', blurb: 'An old stone outpost in the frozen forest, with four watchtowers. Penguins, wolves, bears... and the Yeti. 6 nights.', theme: 'snow',
-    worldW: 3000, hp: 1.6, speed: 1.08, dark: 0.35, boss: 'The Yeti', bossType: 'yeti', bossLine: 'Giant snowballs incoming!',
+    name: 'Arctic Outpost', blurb: 'An old stone outpost in the frozen forest, with three watchtowers. Penguins, wolves, bears... and the Yeti. 6 nights.', theme: 'snow',
+    worldW: 2500, hp: 1.6, speed: 1.08, dark: 0.35, boss: 'The Yeti', bossType: 'yeti', bossLine: 'Giant snowballs incoming!',
     platforms: [], coins: [],
-    fort: { gen: 1500, walls: [[1060, 'stone'], [760], [1940, 'stone'], [2240]], towers: [1150, 1300, 1700, 1850], traps: [880, 590, 2120, 2410], barrels: [1000, 700, 2000, 2300] },
+    fort: { gen: 300, walls: [[860, 'stone'], [1160]], towers: [550, 660, 770], traps: [1015, 1260, 1410], barrels: [915, 1112] },
     waves: [
       { mix: { walker: 14, tiny: 8, penguin: 4 }, every: 1.1, max: 14 },
       { mix: { walker: 14, tiny: 10, dog: 6, penguin: 6, crow: 4 }, every: 1.0, max: 16 },
       { mix: { walker: 16, runner: 6, dog: 6, penguin: 6, bear: 1, digger: 3, mole: 3 }, every: 0.95, max: 18 },
       { mix: { walker: 18, tiny: 12, dog: 8, giant: 1, crow: 6, bombie: 3, riot: 2, lumberjack: 2 }, every: 0.9, max: 20 },
       { mix: { walker: 18, runner: 8, dog: 8, bear: 2, penguin: 8, digger: 4, screamer: 2, groundhog: 3, mole: 3 }, every: 0.85, max: 22 },
-      { mix: { walker: 20, tiny: 12, dog: 8, bear: 2, giant: 2, crow: 8, bombie: 3 }, boss: true, every: 0.8, max: 24 },
+      { mix: { walker: 20, tiny: 12, dog: 8, bear: 2, giant: 2, crow: 8, bombie: 3, beetle: 1 }, boss: true, every: 0.8, max: 24 },
     ],
   },
   {
     name: 'City Stronghold', blurb: 'A stronghold in the middle of downtown, with three rings of walls to build. Rats, riot zombies, diggers... and The Wall Breaker. 7 nights.', theme: 'city',
-    worldW: 3400, hp: 2.2, speed: 1.12, dark: 0.3, boss: 'The Wall Breaker', bossType: 'breaker', bossLine: 'He smashes walls with a giant wrecking ball!',
+    worldW: 2700, hp: 2.2, speed: 1.12, dark: 0.3, boss: 'The Wall Breaker', bossType: 'breaker', bossLine: 'He smashes walls with a giant wrecking ball!',
     platforms: [], coins: [],
-    fort: { gen: 1700, walls: [[1240, 'wood'], [960], [680], [2160, 'wood'], [2440], [2720]], towers: [1330, 1500, 1900, 2070],
-      traps: [1090, 800, 560, 2310, 2600, 2840], barrels: [1190, 900, 2210, 2500] },
+    fort: { gen: 300, walls: [[860, 'wood'], [1140], [1420]], towers: [550, 660, 770],
+      traps: [1015, 1295, 1560, 1710], barrels: [915, 1195] },
     waves: [
       { mix: { walker: 16, runner: 6, rat: 8, dog: 4 }, every: 1.0, max: 16 },
       { mix: { walker: 16, runner: 8, leaper: 4, rat: 10, thrower: 3, crow: 4 }, every: 0.95, max: 18 },
       { mix: { walker: 18, runner: 8, leaper: 6, brute: 2, riot: 3, bombie: 3, digger: 3, bat: 6, mole: 4 }, every: 0.9, max: 20 },
       { mix: { walker: 18, runner: 8, dog: 8, rat: 12, screamer: 2, thrower: 4 }, boss: 'ratking', every: 0.85, max: 22 },
       { mix: { walker: 20, runner: 10, leaper: 8, brute: 3, riot: 4, bombie: 4, digger: 4, crow: 6, groundhog: 4 }, every: 0.8, max: 24 },
-      { mix: { walker: 22, runner: 10, leaper: 8, brute: 4, giant: 1, screamer: 3, thrower: 5, bat: 8, bloater: 4, lumberjack: 3 }, every: 0.75, max: 26 },
+      { mix: { walker: 22, runner: 10, leaper: 8, brute: 4, giant: 1, screamer: 3, thrower: 5, bat: 8, bloater: 4, lumberjack: 3, beetle: 1 }, every: 0.75, max: 26 },
       { mix: { walker: 24, runner: 12, leaper: 8, brute: 4, giant: 2, riot: 4, bombie: 5, digger: 5, rat: 12, mole: 4, groundhog: 4 }, boss: true, every: 0.7, max: 28 },
     ],
   },
@@ -105,18 +107,18 @@ const LEVELS = [
     // stone walls and two machine guns from the start, and ELECTRIC FENCES (only here). Paratroopers drop in from the sky,
     // The Wall Breaker comes back on night 4, and The Zombie Tank shells your walls from far away.
     name: 'Military Base', blurb: 'The army base, the last fort of all. Stone walls and two machine guns are ready, and only here can you build ELECTRIC FENCES. Paratrooper zombies drop in from the sky... and The Zombie Tank shells your walls from far away. 7 nights.', theme: 'military',
-    worldW: 3400, hp: 2.5, speed: 1.15, dark: 0.25, boss: 'The Zombie Tank', bossType: 'ztank', bossLine: 'It shells your walls from far away. Hit it with everything!',
+    worldW: 2700, hp: 2.5, speed: 1.15, dark: 0.25, boss: 'The Zombie Tank', bossType: 'ztank', bossLine: 'It shells your walls from far away. Hit it with everything!',
     platforms: [], coins: [],
-    fort: { gen: 1700, walls: [[1240, 'stone'], [960, 'wood'], [680], [2160, 'stone'], [2440, 'wood'], [2720]], towers: [[1310, 'mg'], 1440, 1960, [2090, 'mg']],
-      traps: [1090, 800, 560, 2310, 2600, 2840], barrels: [1190, 900, 2210, 2500] },
+    fort: { gen: 300, walls: [[860, 'stone'], [1140, 'wood'], [1420]], towers: [[550, 'mg'], 660, [770, 'mg']],
+      traps: [1015, 1295, 1560, 1710], barrels: [915, 1195] },
     waves: [
       { mix: { walker: 16, runner: 6, dog: 6, para: 3 }, every: 1.0, max: 16 },
       { mix: { walker: 16, runner: 8, leaper: 4, para: 4, riot: 3, crow: 4 }, every: 0.95, max: 18 },
       { mix: { walker: 18, runner: 8, para: 5, riot: 4, bombie: 3, digger: 3, bat: 6, thrower: 3, mole: 3 }, every: 0.9, max: 20 },
       { mix: { walker: 18, runner: 8, dog: 8, para: 6, screamer: 2, brute: 2 }, boss: 'breaker', every: 0.85, max: 22 },
-      { mix: { walker: 20, runner: 10, leaper: 8, para: 6, riot: 4, bombie: 4, digger: 4, crow: 6, groundhog: 3 }, every: 0.8, max: 24 },
+      { mix: { walker: 20, runner: 10, leaper: 8, para: 6, riot: 4, bombie: 4, digger: 4, crow: 6, groundhog: 3, beetle: 1 }, every: 0.8, max: 24 },
       { mix: { walker: 22, runner: 10, para: 8, brute: 4, giant: 1, screamer: 3, thrower: 5, bat: 8, bloater: 4 }, every: 0.75, max: 26 },
-      { mix: { walker: 24, runner: 12, leaper: 8, para: 8, brute: 4, giant: 2, riot: 4, bombie: 5, digger: 5, dog: 8, mole: 4, groundhog: 3 }, boss: true, every: 0.7, max: 28 },
+      { mix: { walker: 24, runner: 12, leaper: 8, para: 8, brute: 4, giant: 2, riot: 4, bombie: 5, digger: 5, dog: 8, mole: 4, groundhog: 3, beetle: 1 }, boss: true, every: 0.7, max: 28 },
     ],
   },
 ];
@@ -128,7 +130,7 @@ const FORT_TIPS = {
     tips: ['Lots of trap spots here: spikes and slime slow the wolves down.', 'Big Grizz comes on the last night. Keep him off your walls!'] },
   'Desert Fort': { tip: 'Only here: QUICKSAND that swallows small zombies. Mummies burn: build a Flame Turret!',
     tips: ['The Giant Sand Worm bursts out of the ground INSIDE the fort. Stand back, then let it have it!', 'Quicksand swallows scorpions, snakes and dogs whole. GULP!', "In a sandstorm the guns on their own can't see far: jump up and fire them yourself.", 'The Mummy King raises mummies from the sand: get him fast!'] },
-  'Arctic Outpost': { tip: 'Stone walls and four towers: put a gun on every tower!',
+  'Arctic Outpost': { tip: 'Stone walls and three towers: put a gun on every tower!',
     tips: ['Penguins slide at you on their bellies. Jump over them!', 'The Yeti throws giant snowballs on the last night.'] },
   'City Stronghold': { tip: 'Three rings of walls: build the outer ones to stop the zombies further out.',
     tips: ['Riot zombies block bullets from the front: explosions get them.', 'The Wall Breaker smashes walls six times harder: steel walls!'] },
@@ -224,17 +226,17 @@ function bgData(L) {
     bg.farPines = []; for (let x = -40; x < L.worldW * 0.2 + W + 100; x += 26 + r() * 30) bg.farPines.push({ x, h: 50 + r() * 40 });
     bg.midPines = []; for (let x = -60; x < L.worldW * 0.45 + W + 120; x += 60 + r() * 70) bg.midPines.push({ x, h: 90 + r() * 60 });
     bg.trees = []; for (let x = 120; x < L.worldW - 120; x += 300 + r() * 260) bg.trees.push({ x, h: 130 + r() * 70 });
-    bg.snowmen = [520, 1700, 2560].filter(x => x < L.worldW - 80);
+    bg.snowmen = [1500, 2200].filter(x => x < L.worldW - 80);   // (out in the field, not in the fort)
   } else if (L.theme === 'desert') {
     bg.mesas = []; for (let x = -100; x < L.worldW * 0.1 + W + 300; x += 220 + r() * 260) bg.mesas.push({ x, w: 140 + r() * 220, h: 60 + r() * 90 });
     bg.farCacti = []; for (let x = 0; x < L.worldW * 0.35 + W + 100; x += 90 + r() * 140) bg.farCacti.push({ x, h: 30 + r() * 30 });
     bg.poles = []; for (let x = 0; x < L.worldW * 0.6 + W + 400; x += 260) bg.poles.push(x);
     bg.cacti = []; for (let x = 90; x < L.worldW - 90; x += 220 + r() * 260) bg.cacti.push({ x, h: 60 + r() * 50, arms: r() < 0.5 ? 1 : 2 });
     bg.skulls = [700, 1900, 2700];
-    if (L.fort) {   // Part 2's Desert Fort: no big cacti in the fort (so the walls and traps read clearly), and palm trees at the oasis
-      const out = x => Math.abs(x - L.fort.gen) > 820;
+    if (L.fort) {   // Part 2's Desert Fort: no big cacti in the fort (so the walls and traps read clearly), and palm trees at the oasis behind the keep
+      const end = Math.max(...L.fort.walls.map(([x]) => x)) + 80, out = x => x > end;
       bg.cacti = bg.cacti.filter(k => out(k.x)); bg.skulls = bg.skulls.filter(out);
-      bg.palms = [[L.fort.gen - 215, 150, -0.12], [L.fort.gen - 175, 118, 0.1], [L.fort.gen + 190, 160, 0.13], [L.fort.gen + 235, 112, -0.08]];
+      bg.palms = [[L.fort.gen - 250, 150, -0.1], [L.fort.gen - 205, 118, 0.12]];
     }
   } else if (L.theme === 'military') {
     bg.hangars = []; for (let x = -100; x < L.worldW * 0.12 + W + 300; x += 260 + r() * 140) bg.hangars.push({ x, w: 180 + r() * 80 });

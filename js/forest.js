@@ -4,7 +4,7 @@
 // a dirt path, a little mist, and fireflies (worked out from the clock, so nothing is sent over Wi-Fi).
 // The middle of the map (FOREST_CALM, where the fort stands) only gets small things, so walls, towers and traps read clearly.
 
-const FOREST_CALM = [960, 2040];
+const FOREST_CALM = [0, 1160];   // the fort (one-sided since v0.8: the generator at 300, the outer wall at 1080)
 const forestCalm = x => x > FOREST_CALM[0] && x < FOREST_CALM[1];
 // A pine: a trunk and four layers of branches. base = where it meets the ground, h = how tall.
 function forestPine(c, x, base, h, col, trunk) {

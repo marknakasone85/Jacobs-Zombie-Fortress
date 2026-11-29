@@ -1,7 +1,7 @@
 'use strict';
 // Shared constants, helpers, input, save data and world state for JACOB'S ZOMBIE FORTRESS (Part 2 of Jacob's Zombie Survival).
 
-const VERSION = '0.7';            // shown on the title screen; tools/make_release.py names the download after it
+const VERSION = '0.8';            // shown on the title screen; tools/make_release.py names the download after it
 const W = 960, H = 540;            // the game is always drawn at 960x540 (16:9), then scaled to fit
 const RES = 2;                     // canvas pixels per game pixel (keeps everything sharp)
 const GROUND = 468;                // y of the ground everybody walks on
@@ -152,7 +152,7 @@ const MAX_PLAYERS = 2;
 const newProfile = () => ({ coins: 0, owned: ['pistol'], equipped: 'pistol', armors: [], armor: '', boost: 0, nades: { frag: 3, he: 0, acid: 0, cryo: 0 }, nade: 'frag' });
 // fort = the fort you are building and the next night (js/fort.js, saveFort). gifts = forts where you already found the supply crate.
 // v = which order the forts are in (SAVE_V; see loadSave).
-const SAVE_V = 3;
+const SAVE_V = 4;
 const save = { players: [newProfile(), newProfile()], unlocked: 1, beaten: [], muted: false, numPlayers: 1, fort: null, gifts: [], v: SAVE_V };
 // from = a save someone pasted as a save code (js/game.js, useSaveCode): it gets exactly the same checks as a saved one.
 function loadSave(from) {
@@ -188,6 +188,18 @@ function loadSave(from) {
         save.beaten = save.beaten.map(move); save.gifts = save.gifts.map(move);
         if (save.unlocked >= at + 1) save.unlocked += 1;
         if (save.fort) save.fort.lv = move(save.fort.lv);
+      }
+      // v4 (v0.8): every fort got a new one-sided layout, so a fort in progress can't keep its old buildings. Everyone
+      // on this computer gets back what they paid for them; the night you were on is kept.
+      if (!(s.v >= 4) && save.fort) {
+        for (const pd of save.fort.pads) {
+          const paid = pd[2] || {};
+          for (const k of ['l0', 'l1']) {
+            const n = Math.floor(Math.min(+paid[k] || 0, 1000));
+            if (n > 0 && save.players[+k[1]]) save.players[+k[1]].coins = Math.min(999999, save.players[+k[1]].coins + n);
+          }
+        }
+        save.fort.pads = [];
       }
       save.v = SAVE_V;
       if (s.numPlayers === 2) save.numPlayers = 2;

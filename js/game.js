@@ -560,6 +560,8 @@ function firepower(k = G.waveIndex) {
   const m = 1 + 0.3 * Math.log2(Math.max(1, gun / gBase)) + 0.25 * Math.log2(Math.max(1, tower / tBase));   // +0.3 for every doubling of the gun, +0.25 for the towers
   return Math.round(clamp(m, 1, FP_MAX) * 10) / 10;
 }
+// How many of a kind come: the night's mix times the horde, except rare ones (T.rare, like the Giant Beetle: exactly as many as the mix says).
+const howMany = (type, n, more) => (ZTYPES[type] && ZTYPES[type].rare ? n : Math.round(n * more));
 const hordeOf = k => (1 + 0.3 * (Math.max(1, G.players.length) - 1)) *   // more players = more zombies too
   Math.min(HORDE_MAX, Math.min(HORDE[2], HORDE[0] + HORDE[1] * k) * (G.fpNight || 1) * diffOf().horde);
 function startWave(k) {
@@ -568,7 +570,7 @@ function startWave(k) {
   G.fp = G.fpNight = firepower(k);   // fixed for the whole night, so the kill counter stays exact
   const more = hordeOf(k), D = diffOf(), big = Math.sqrt(G.fpNight * D.horde);   // a bigger horde comes in faster, so the night isn't endless
   const all = [];
-  for (const [type, n] of Object.entries(wv.mix)) for (let i = 0; i < Math.round(n * more); i++) all.push(type);
+  for (const [type, n] of Object.entries(wv.mix)) for (let i = 0; i < howMany(type, n, more); i++) all.push(type);
   shuffle(all);
   // Split the night into waves that grow: 2 parts, then 3, 4, 5 (so the last wave is the biggest).
   const n = wavesIn(k, wv), weights = Array.from({ length: n }, (_, i) => 2 + i), total = weights.reduce((x, y) => x + y, 0);
@@ -605,7 +607,7 @@ const bossTypeOf = wv => (typeof wv.boss === 'string' && ZTYPES[wv.boss] ? wv.bo
 function waveSize(k) {
   const more = hordeOf(k), wv = G.level.waves[k];
   const boss = wv.boss ? brood(bossTypeOf(wv)) : 0;
-  return Object.entries(wv.mix).reduce((n, [type, c]) => n + Math.round(c * more) * brood(type), 0) + boss;
+  return Object.entries(wv.mix).reduce((n, [type, c]) => n + howMany(type, c, more) * brood(type), 0) + boss;
 }
 const aliveZombies = () => G.zombies.reduce((n, z) => n + (z.dead ? 0 : 1), 0);
 const laterWaves = () => (G.waves || []).slice(G.subWave + 1).reduce((n, w) => n + w.length, 0);
@@ -673,12 +675,15 @@ function afterClear() {
   else startDay(G.waveIndex + 1);
 }
 
+// In a one-sided fort the camera looks this far ahead of you, out at the field the zombies come across (v0.8).
+const LOOK_AHEAD = 300;
 function camTarget() {
   if (G.state === 'day' && G.buildFocus != null) return clamp(G.buildFocus - W / 2, 0, Math.max(0, G.level.worldW - W));   // looking at a build spot
   const alive = alivePlayers(), ps = alive.length ? alive : G.players;
   if (!ps.length) return G.camX;
   let cx = 0; for (const p of ps) cx += p.x + (G.players.length === 1 ? p.facing * 60 : 0);
   cx /= ps.length;
+  if (G.fort && oneSided(G.level)) cx += LOOK_AHEAD;
   return clamp(cx - W / 2, 0, Math.max(0, G.level.worldW - W));
 }
 function updateCamera(dt) {

@@ -145,6 +145,14 @@ const ZTYPES = {
     skins: ['#8a6a44', '#7a5c3a'], shirts: ['#d8c0a0'] },
   worm: { name: 'Giant Sand Worm', body: 'worm', dig: true, burrow: [5, 7], quake: true, digSpeed: 2.5, pop: 'SAND WORM!', w: 64, h: 120, hp: 520, speed: [24, 32], dmg: 20, coins: [14, 18], jump: 0, mass: 8, atk: 1.1, eye: '#ffd23f', heart: 0.4,
     skins: ['#c88a8a', '#b87a7a'], shirts: ['#f0c8a8'] },
+  // The Giant Zombie Beetle (v0.8, the owner: "some sort of giant digging zombie beetle"): digs under the walls and bursts
+  // up inside the fort. Its armored shell stops bullets from the FRONT (shield, like the Riot Zombie's: shieldHit in
+  // js/specials.js) until it cracks: get round behind it, or blast it. It chews the generator, and when it dies three
+  // baby beetles scuttle out (minis/mini, like the slime blobs). rare = the horde doesn't multiply it (the owner: "it can be more rare").
+  beetle: { name: 'Giant Zombie Beetle', body: 'beetle', rare: true, dig: true, shield: 220, chew: 2, minis: 3, mini: 'beetlet', pop: 'GIANT BEETLE!', knock: 1.6, w: 96, h: 58, hp: 380, speed: [42, 52], dmg: 18, coins: [12, 16], jump: 0, mass: 6, atk: 1.0, eye: '#7CFC4A', heart: 0.3,
+    skins: ['#2f4a3c', '#3c2f4e'], shirts: ['#7CFC4A'] },
+  beetlet: { name: 'Baby Beetle', body: 'beetle', scuttle: true, w: 30, h: 18, hp: 18, speed: [120, 150], dmg: 5, coins: [1, 1], jump: 360, mass: 0.4, atk: 0.5, eye: '#7CFC4A', heart: 0,
+    skins: ['#2f4a3c', '#3c2f4e'], shirts: ['#7CFC4A'] },
   // The Lumberjack (Forest Fort): chops through WOODEN walls four times as fast (chop = how much harder it hits each kind of wall).
   // The answer: build stone. Its plaid shirt, beanie and axe are drawn in js/specials.js.
   lumberjack: { name: 'Lumberjack', gear: true, chop: { wood: 4, stone: 1.5, steel: 1 }, w: 34, h: 66, hp: 70, speed: [50, 62], dmg: 14, coins: [4, 6], jump: 480, mass: 1.4, atk: 0.8, eye: '#ffb02e', heart: 0.06,
@@ -198,7 +206,7 @@ function makeZombieBody(type, ci, sz = 1) {
 function spawnZombie(type) {
   const T = ZTYPES[type], L = G.level;
   // Zombies come in from both edges of the map and head for the fort.
-  const side = Math.random() < 0.5 ? -1 : 1;
+  const side = oneSided(L) || Math.random() < 0.5 ? 1 : -1;   // a one-sided fort (v0.8): they all come from the right
   const x = side < 0 ? rand(20, 60) : L.worldW - rand(20, 60);
   const y = T.fly ? GROUND - rand(150, 230) : GROUND;   // crows fly in
   const crowd = 1 + 0.35 * (Math.max(1, G.players.length) - 1);    // tougher with more players
@@ -584,7 +592,7 @@ function drawZombieBars(c) {
 // ---- Zombie animals -------------------------------------------------------
 // Each one is drawn facing right with its feet at (0, 0), at its normal size (BASE_H tall), then scaled.
 const BASE_H = { dog: 30, sheep: 42, roo: 78, crow: 22, bear: 66, mower: 100, rat: 70, yeti: 146, gator: 64, bat: 20, slime: 36,
-  penguin: 34, snake: 14, spider: 26, crab: 22, gull: 22, mascot: 160, catfish: 66, scorpion: 24, ztank: 110, mole: 26, groundhog: 36, worm: 120 };
+  penguin: 34, snake: 14, spider: 26, crab: 22, gull: 22, mascot: 160, catfish: 66, scorpion: 24, ztank: 110, mole: 26, groundhog: 36, worm: 120, beetle: 58 };
 function zEye(c, x, y, r, col, dead) {
   if (dead) {
     c.strokeStyle = '#1a1a1a'; c.lineWidth = 1.1;
@@ -608,7 +616,7 @@ function drawAnimal(c, z) {
   c.scale(z.facing * s, s);
   const atk = z.atkAnim > 0 ? Math.sin((1 - z.atkAnim / 0.35) * Math.PI) : 0;
   ({ dog: drawDog, sheep: drawSheep, roo: drawRoo, crow: drawCrow, bear: drawBear, mower: drawMower, rat: drawRat, yeti: drawYeti, gator: drawGator, bat: drawBat, slime: drawSlimeBlob,
-    penguin: drawPenguin, snake: drawSnake, spider: drawSpider, crab: drawCrab, gull: drawGull, mascot: drawMascot, catfish: drawCatfish, scorpion: drawScorpion, ztank: drawZombieTank, mole: drawMole, groundhog: drawGroundhog, worm: drawWorm })[b](c, z, col, atk);
+    penguin: drawPenguin, snake: drawSnake, spider: drawSpider, crab: drawCrab, gull: drawGull, mascot: drawMascot, catfish: drawCatfish, scorpion: drawScorpion, ztank: drawZombieTank, mole: drawMole, groundhog: drawGroundhog, worm: drawWorm, beetle: drawBeetle })[b](c, z, col, atk);
   c.restore();
 }
 function dogLeg(c, x, y, ang, color, len = 14) {

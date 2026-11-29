@@ -25,136 +25,138 @@
       const calm = () => { G.texts.length = 0; };   // only the newest damage numbers in the picture
       const sturdy = () => { for (const b of G.barrels) b.hp = 1e9; };   // stray bullets don't set the barrels off
       let cam = null;
-      if (sc === 'build') {   // daytime: the build menu open on the left tower
-        build('trap', 860, 'spike'); build('barrel', 985, 'boom'); build('tower', 1870, 'mg', 1); build('wall', 1960, 'stone');
-        p.x = 1200; p.facing = -1;
+      // (v0.8: every fort is one-sided: the generator at x 300 on the left, the zombies come from the right.)
+      if (sc === 'build') {   // daytime: the build menu open on the second tower
+        build('trap', 940, 'spike'); build('barrel', 815, 'boom'); build('tower', 550, 'mg', 1); build('wall', 1080, 'wood');
+        p.x = 620; p.facing = 1;
         run(0.6);
-        openBuild(pad('tower', 1130));
-        G.camX = cam = 640;
+        openBuild(pad('tower', 670));
+        G.camX = cam = 260;
       } else if (sc === 'night') {   // the Farmhouse Fort at night: MG on the tower, traps, zombies at the walls
-        build('tower', 1130, 'mg', 1); build('tower', 1870, 'cannon', 1);
-        build('trap', 860, 'spike'); build('trap', 600, 'mines'); build('trap', 2140, 'slime');
-        build('barrel', 985, 'boom'); build('wall', 720, 'wood');   // (no barrel near the mines: a mine would set it off)
+        build('tower', 670, 'mg', 1); build('tower', 550, 'cannon', 1);
+        build('trap', 940, 'spike'); build('trap', 1200, 'mines'); build('trap', 1350, 'slime');
+        build('barrel', 815, 'boom'); build('wall', 1080, 'wood');   // (no barrel near the mines: a mine would set it off)
         night();
-        onTower(p, 1130); p.weapon = 'minigun';
+        onTower(p, 670); p.weapon = 'minigun';
         const kinds = ['walker', 'walker', 'runner', 'dog', 'walker', 'bloater', 'runner'];
-        for (let i = 0; i < 9; i++) place(pick(kinds), 1005 - i * 30 - Math.random() * 10, { atkCd: rand(0, 0.9) });
-        for (let i = 0; i < 6; i++) place(pick(kinds), 690 - i * 34 - Math.random() * 10);
-        place('sheep', 820, { facing: 1 }); place('brute', 940);
-        place('crow', 330, { y: GROUND - 250 });
+        for (let i = 0; i < 9; i++) place(pick(kinds), 790 + i * 30 + Math.random() * 10, { atkCd: rand(0, 0.9) });
+        for (let i = 0; i < 7; i++) place(pick(kinds), 1115 + i * 34 + Math.random() * 10);
+        place('sheep', 1000, { facing: -1 }); place('brute', 880);
+        place('crow', 1300, { y: GROUND - 250 });
         sturdy(); keys[' '] = true;
-        run(+extra || 0.3, () => { p.facing = -1; });
-        explode(605, GROUND - 40, TURRETS.cannon);   // a cannonball lands in the crowd outside the outer wall
+        run(+extra || 0.3, () => { p.facing = 1; });
+        explode(1200, GROUND - 40, TURRETS.cannon);   // a cannonball lands in the crowd outside the outer wall
         run(0.12);
         keys[' '] = false;
-        G.bullets.push({ x: 930, y: GROUND - 300, vx: -520, vy: 40, life: 2, max: 2, dist: 99, hide: 0, dmg: 0, pierce: 1, hit: new Set(), kind: 'ball', knock: 0, wp: TURRETS.cannon, owner: null });
-        cam = 520;
+        G.bullets.push({ x: 820, y: GROUND - 300, vx: 520, vy: 40, life: 2, max: 2, dist: 99, hide: 0, dmg: 0, pierce: 1, hit: new Set(), kind: 'ball', knock: 0, wp: TURRETS.cannon, owner: null });
+        cam = 440;
       } else if (sc === 'forest') {   // the Forest Fort at night: Lumberjacks chopping the outer palisade, wolves, spiders
-        build('tower', 1140, 'mg', 1); build('trap', 905, 'spike'); build('trap', 650, 'mines'); build('barrel', 995, 'goo');
+        build('tower', 660, 'mg', 1); build('trap', 915, 'spike'); build('trap', 1180, 'mines'); build('barrel', 1030, 'goo');
         night(3);
-        onTower(p, 1140); p.weapon = 'minigun';
-        const outer = G.fort.pads[pad('wall', 780)]; outer.hp = outer.maxHp * 0.45;   // the Lumberjacks have been at it
-        for (let i = 0; i < 4; i++) place('lumberjack', 745 - i * 34, { atkCd: i * 0.2 });
-        place('dog', 610, { facing: 1 }); place('dog', 560, { facing: 1 }); place('spider', 680); place('spider', 520);
-        place('walker', 470); place('runner', 430, { facing: 1 }); place('walker', 395);
-        for (let i = 0; i < 3; i++) place(pick(['walker', 'dog', 'lumberjack']), 1015 - i * 28);   // a few got past the outer wall
-        place('crow', 720, { y: GROUND - 250 });
+        onTower(p, 660); p.weapon = 'minigun';
+        const outer = G.fort.pads[pad('wall', 1080)]; outer.hp = outer.maxHp * 0.45;   // the Lumberjacks have been at it
+        for (let i = 0; i < 4; i++) place('lumberjack', 1115 + i * 34, { atkCd: i * 0.2 });
+        place('dog', 1250, { facing: -1 }); place('dog', 1300, { facing: -1 }); place('spider', 1230); place('spider', 1390);
+        place('walker', 1440); place('runner', 1480, { facing: -1 }); place('walker', 1515);
+        for (let i = 0; i < 3; i++) place(pick(['walker', 'dog', 'lumberjack']), 790 + i * 28);   // a few got past the outer wall
+        place('crow', 1180, { y: GROUND - 250 });
         sturdy(); keys[' '] = true;
-        run(+extra || 0.5, () => { p.facing = -1; });
-        calm(); run(0.25, () => { p.facing = -1; });
+        run(+extra || 0.5, () => { p.facing = 1; });
+        calm(); run(0.25, () => { p.facing = 1; });
         keys[' '] = false;
-        cam = 360;
+        cam = 560;
       } else if (sc === 'desert') {   // the Desert Fort: quicksand swallowing scorpions, mummies in the flames, The Mummy King raising more
-        build('tower', 1150, 'flame', 1); build('tower', 1850, 'mg', 1);
-        build('trap', 915, 'quick', 1); build('trap', 600, 'quick'); build('barrel', 1005, 'oil'); build('wall', 740, 'wood');
+        build('tower', 650, 'flame', 1); build('tower', 550, 'mg', 1);
+        build('trap', 895, 'quick', 1); build('trap', 1240, 'quick'); build('barrel', 795, 'oil'); build('wall', 1060, 'wood');
         night(5);   // the last night: The Mummy King's night, in a sandstorm
-        onTower(p, 1150);
-        const K = place('mummyking', 500, { raiseCd: 99, raised: 0 });
-        for (let i = 0; i < 3; i++) place('mummy', 1030 - i * 30, { atkCd: rand(0, 0.9) });   // at the inner wall, in the flames
-        const sinking = [place('scorpion', 585), place('walker', 615), place('scorpion', 640, { facing: 1 }), place('scorpion', 895), place('scorpion', 935, { facing: 1 })];
-        place('walker', 790); place('runner', 820, { facing: 1 });
-        place('crow', 880, { y: GROUND - 260 });
-        const pit = G.fort.pads[pad('trap', 915)], pit2 = G.fort.pads[pad('trap', 600)];
-        const hold = () => { p.facing = -1; p.aimMode = 'keys'; K.raiseCd = 99; pit.cd = pit2.cd = 9; sinking.forEach((z, i) => { z.x = [585, 615, 640, 895, 935][i]; }); };
+        onTower(p, 650);
+        const K = place('mummyking', 1380, { raiseCd: 99, raised: 0, facing: -1 });
+        for (let i = 0; i < 3; i++) place('mummy', 770 + i * 30, { atkCd: rand(0, 0.9) });   // at the inner wall, in the flames
+        const spots = [1215, 1245, 1270, 880, 920];
+        const sinking = [place('scorpion', 1215, { facing: -1 }), place('walker', 1245), place('scorpion', 1270), place('scorpion', 880, { facing: -1 }), place('scorpion', 920)];
+        place('walker', 990); place('runner', 960, { facing: -1 });
+        place('crow', 1000, { y: GROUND - 260 });
+        const pit = G.fort.pads[pad('trap', 895)], pit2 = G.fort.pads[pad('trap', 1240)];
+        const hold = () => { p.facing = 1; p.aimMode = 'keys'; K.raiseCd = 99; pit.cd = pit2.cd = 9; sinking.forEach((z, i) => { z.x = spots[i]; }); };
         sturdy(); keys[' '] = true;
         run(+extra || 0.5, hold);
         calm(); pit.cd = 0;   // GULP! the quicksand swallows a scorpion
         Object.assign(K, { raiseT: 0.6, pose: 1 }); raiseMummies(K, 2);   // two mummies climb out of the sand
-        run(0.25, () => { p.facing = -1; pit2.cd = 9; sinking.forEach((z, i) => { if (!z.dead) z.x = [585, 615, 640, 895, 935][i]; }); });
+        run(0.25, () => { p.facing = 1; pit2.cd = 9; sinking.forEach((z, i) => { if (!z.dead) z.x = spots[i]; }); });
         keys[' '] = false;
         G.storm = 0.3; G.night = 0.5;   // dusk, so the quicksand and the scorpions show
-        cam = 400;
+        cam = 520;
       } else if (sc === 'base') {   // the Military Base: The Zombie Tank shelling the wall, paratroopers dropping in, a missile salvo, the electric fence
-        build('tower', 1440, 'missile', 1); fortAct(0, pad('tower', 1310), 'up', '');
-        build('trap', 1090, 'fence'); build('barrel', 1190, 'boom');
+        build('tower', 660, 'missile', 1); fortAct(0, pad('tower', 770), 'up', '');
+        build('trap', 1015, 'fence'); build('barrel', 915, 'boom');
         night(6);   // the last night: The Zombie Tank's night
-        onTower(p, 1440);
-        const T = place('ztank', 735, { tankCd: 99 });
-        const zapped = [place('riot', 1075, { facing: 1 }), place('walker', 1105), place('runner', 1130)];
-        place('walker', 905); place('dog', 990, { facing: 1 }); place('bombie', 870);
-        const sky = [[1000, 150], [1215, 95], [1530, 185]], paras = sky.map(([x]) => place('para', x));
-        const hold = () => { p.facing = -1; p.aimMode = 'keys'; T.tankCd = 99; paras.forEach((z, i) => Object.assign(z, { x: sky[i][0], y: GROUND - 300 + sky[i][1], prevY: GROUND - 301 + sky[i][1], chute: true, pose: 3, vy: 85 })); };
+        onTower(p, 660);
+        const T = place('ztank', 1470, { tankCd: 99, facing: -1 });
+        const zapped = [place('riot', 1000, { facing: -1 }), place('walker', 1030), place('runner', 1055)];
+        place('walker', 1240); place('dog', 1180, { facing: -1 }); place('bombie', 1270);
+        const sky = [[1100, 150], [880, 95], [700, 185]], paras = sky.map(([x]) => place('para', x));
+        const hold = () => { p.facing = 1; p.aimMode = 'keys'; T.tankCd = 99; paras.forEach((z, i) => Object.assign(z, { x: sky[i][0], y: GROUND - 300 + sky[i][1], prevY: GROUND - 301 + sky[i][1], chute: true, pose: 3, vy: 85 })); };
         sturdy(); keys[' '] = true;
         run(+extra || 0.6, hold);
         calm(); T.tankCd = 0;   // FIRE!
         run(0.3, hold);
         keys[' '] = false;
         zapped.forEach(z => { z.shocked = 0.5; });
-        cam = 620;
-      } else if (sc === 'arctic') {   // the Arctic Outpost: stone walls, four towers, penguins, a bear and the Yeti
-        build('tower', 1150, 'flame', 1); build('tower', 1300, 'mg', 1); build('tower', 1700, 'cannon', 1); build('tower', 1850, 'mg', 1);
-        build('trap', 880, 'spike'); build('barrel', 700, 'ice');
+        cam = 610;
+      } else if (sc === 'arctic') {   // the Arctic Outpost: stone walls, three towers, penguins, a bear and the Yeti
+        build('tower', 770, 'flame', 1); build('tower', 660, 'mg', 1); build('tower', 550, 'cannon', 1);
+        build('trap', 1015, 'spike'); build('barrel', 1112, 'ice');
         night(5);   // the last night: the Yeti's night
-        onTower(p, 1300); p.weapon = 'minigun';
-        place('yeti', 990, { throwCd: 99 });
-        place('bear', 860); place('dog', 760, { facing: 1 }); place('dog', 640, { facing: 1 });
-        place('penguin', 930, { chargeT: 1, pose: 2, facing: 1 }); place('penguin', 700, { chargeT: 1, pose: 2, facing: 1 }); place('penguin', 600);
-        place('walker', 1010); place('tiny', 1030); place('tiny', 820); place('walker', 560);
-        place('crow', 640, { y: GROUND - 260 });
+        onTower(p, 660); p.weapon = 'minigun';
+        place('yeti', 940, { throwCd: 99, facing: -1 });
+        place('bear', 1060); place('dog', 1190, { facing: -1 }); place('dog', 1300, { facing: -1 });
+        place('penguin', 1000, { chargeT: 1, pose: 2, facing: -1 }); place('penguin', 1230, { chargeT: 1, pose: 2, facing: -1 }); place('penguin', 1340);
+        place('walker', 900); place('tiny', 885); place('tiny', 1100); place('walker', 1390);
+        place('crow', 1250, { y: GROUND - 260 });
         sturdy(); keys[' '] = true;
-        run(+extra || 0.5, () => { p.facing = -1; });
-        calm(); run(0.2, () => { p.facing = -1; });
+        run(+extra || 0.5, () => { p.facing = 1; });
+        calm(); run(0.2, () => { p.facing = 1; });
         keys[' '] = false;
-        cam = 520;
+        cam = 460;
       } else if (sc === 'city') {   // the City Stronghold: three rings of walls and The Wall Breaker
-        const outer = build('wall', 680, 'wood'); build('wall', 960, 'wood'); fortAct(0, pad('wall', 960), 'build', 'stone');
-        fortAct(0, pad('wall', 1240), 'build', 'stone'); fortAct(0, pad('wall', 1240), 'build', 'steel');
-        build('tower', 1330, 'mg', 1); build('tower', 1900, 'cannon');   // (on the far side: its blasts would hide the boss)
-        build('trap', 800, 'slime'); build('trap', 1090, 'spike'); build('barrel', 1190, 'goo');
+        const outer = build('wall', 1420, 'wood'); fortAct(0, pad('wall', 1140), 'build', 'wood'); fortAct(0, pad('wall', 1140), 'build', 'stone');
+        fortAct(0, pad('wall', 860), 'build', 'stone'); fortAct(0, pad('wall', 860), 'build', 'steel');
+        build('tower', 770, 'mg', 1); build('tower', 550, 'cannon');   // (at the back: its blasts would hide the boss)
+        build('trap', 1295, 'slime'); build('trap', 1015, 'spike'); build('barrel', 1195, 'goo');
         night(6);   // the last night: The Wall Breaker's night
         outer.hp = 0; outer.broken = true; G.platforms = fortPlatforms();   // the outer wall is already down
-        onTower(p, 1330); p.weapon = 'minigun';
-        const wb = place('breaker', 880, { atkCd: 99 });
-        place('riot', 780, { facing: 1 }); place('riot', 720, { facing: 1 });
-        const bomb = place('bombie', 840, { facing: 1, atkCd: 99 });
-        for (let i = 0; i < 5; i++) place('rat', 620 + i * 40, { facing: 1 });
-        place('walker', 700); place('runner', 650); place('leaper', 760);
-        place('bat', 1050, { y: GROUND - 200 }); place('bat', 760, { y: GROUND - 250 });
-        const dig = spawnZombie('digger'); dig.x = 1140;
+        onTower(p, 770); p.weapon = 'minigun';
+        const wb = place('breaker', 1220, { atkCd: 99, facing: -1 });
+        place('riot', 1320, { facing: -1 }); place('riot', 1380, { facing: -1 });
+        const bomb = place('bombie', 1270, { facing: -1, atkCd: 99 });
+        for (let i = 0; i < 5; i++) place('rat', 1360 + i * 40, { facing: -1 });
+        place('walker', 1400); place('runner', 1450); place('leaper', 1340);
+        place('bat', 1050, { y: GROUND - 200 }); place('bat', 1340, { y: GROUND - 250 });
+        const dig = spawnZombie('digger'); dig.x = 700;
         sturdy(); keys[' '] = true;
-        const hold = () => { p.facing = -1; wb.atkCd = 99; bomb.fuse = 0; G.diggers.forEach(d => { d.x = 1140; }); };
+        const hold = () => { p.facing = 1; wb.atkCd = 99; bomb.fuse = 0; G.diggers.forEach(d => { d.x = 700; }); };
         run(+extra || 0.4, hold); calm(); run(0.2, hold);
         keys[' '] = false;
         bomb.fuse = 0.5; bomb.pose = 1;
-        Object.assign(wb, { atkAnim: 0.17, facing: 1 });
-        cam = 600;
+        Object.assign(wb, { atkAnim: 0.17, facing: -1 });
+        cam = 560;
       } else if (sc === 'wifi') {   // three friends: one at the machine gun, one on the wall, one at the generator
-        build('tower', 1870, 'mg', 1); build('trap', 2140, 'spike'); build('wall', 1960, 'stone');
-        const p2 = makePlayer(1, 1960, { ctrl: CONTROLS.remote, prof: save.players[1], remote: { fire: true } });
-        const p3 = makePlayer(2, 1560, { ctrl: CONTROLS.remote, prof: Object.assign(newProfile(), { owned: ['pistol', 'aa12'], equipped: 'aa12', armors: ['riot'], armor: 'riot' }), remote: { fire: true } });
+        build('tower', 670, 'mg', 1); build('trap', 940, 'spike'); build('wall', 760, 'stone');
+        const p2 = makePlayer(1, 760, { ctrl: CONTROLS.remote, prof: save.players[1], remote: { fire: true } });
+        const p3 = makePlayer(2, 380, { ctrl: CONTROLS.remote, prof: Object.assign(newProfile(), { owned: ['pistol', 'aa12'], equipped: 'aa12', armors: ['riot'], armor: 'riot' }), remote: { fire: true } });
         G.players.push(p2, p3); applyGear(p2); applyGear(p3);
         night();
-        onTower(p, 1870); p.weapon = 'minigun'; p2.weapon = 'plasma'; p3.weapon = 'aa12';
+        onTower(p, 670); p.weapon = 'minigun'; p2.weapon = 'plasma'; p3.weapon = 'aa12';
         Object.assign(p2, { y: GROUND - WALLS.stone.h - 2, prevY: GROUND - WALLS.stone.h - 4, vy: 0, onGround: false });
         const kinds = ['walker', 'walker', 'runner', 'dog', 'riot', 'walker'];
-        for (let i = 0; i < 10; i++) place(pick(kinds), 2010 + i * 28 + Math.random() * 10, { atkCd: rand(0, 0.9) });
-        place('brute', 2150); place('crow', 1780, { y: GROUND - 230 }); place('bat', 2050, { y: GROUND - 200 });
-        const dig = place('digger', 1640, { facing: -1 });   // a digger popped up inside, right by the generator!
+        for (let i = 0; i < 10; i++) place(pick(kinds), 810 + i * 28 + Math.random() * 10, { atkCd: rand(0, 0.9) });
+        place('brute', 1120); place('crow', 600, { y: GROUND - 230 }); place('bat', 900, { y: GROUND - 200 });
+        const dig = place('digger', 450, { facing: -1 });   // a digger popped up inside, right by the generator!
         keys[' '] = true;
         run(+extra || 0.5, () => { p.facing = 1; p2.facing = 1; p3.facing = 1; });
         calm(); run(0.2, () => { p.facing = 1; p2.facing = 1; p3.facing = 1; });
         keys[' '] = false;
-        cam = 1350;
+        cam = 150;
       }
       G.texts.splice(0, Math.max(0, G.texts.length - 5));   // just a few damage numbers
       if (G.killGoal) G.run.kills = Math.max(G.run.kills, Math.round(G.killGoal * 0.4));

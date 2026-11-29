@@ -12,6 +12,7 @@
 //   Zombie Mole      (Part 2 digger) low and plump, a pink star nose and huge pink digging claws; pops up, bites, dives again
 //   Zombie Groundhog (Part 2 digger) chubby, half up on its back legs, big orange buck teeth that chomp the generator
 //   Giant Sand Worm  (Part 2 digger) a ringed body rising out of the ground, swaying, with a round mouth full of teeth
+//   Giant Zombie Beetle (Part 2 digger) a glossy armored shell that cracks open, a digging horn, snapping mandibles; Baby Beetles = small ones
 // The charging, hopping and pouncing use the same code as the sheep, kangaroos and dogs (js/zombies.js).
 
 const SPIDER_DROP = 110;   // how fast a spider comes down its thread
@@ -519,6 +520,170 @@ function drawWorm(c, z, k, atk) {
       const ph = (G.t * 0.9 + i / 6 + z.phase) % 1, side = i % 2 ? 1 : -1, sx = sway(2) + side * (26 + ph * 6), sy = -24 + ph * 22;
       c.globalAlpha *= 1 - ph * 0.6; circle(c, sx, sy, 1.6); c.globalAlpha /= 1 - ph * 0.6;
     }
+  }
+  c.lineCap = 'butt'; c.lineJoin = 'miter';
+}
+
+// The Giant Zombie Beetle (v0.8, a digger) and the Baby Beetles that scuttle out of it when it dies: the same picture, smaller
+// (thicker lines, bigger eyes, a stubby horn and fewer small bits, so it still reads at 18 tall). About 100 wide, 58 tall.
+// A domed, glossy armored shell with rivets and glowing green rot spots, a big digging horn, two toothed mandibles that
+// snap open wide on a bite, six jointed legs that scuttle (the front pair are toothed digging rakes that paddle), dirt
+// clods and green rot at the joints. The shell (z.shield, shieldHit in js/specials.js) stops bullets from the front:
+// whole, it shines (and flashes on a hit); under half it gets a hairline crack; broken (shield 0), glowing cracks and
+// missing chunks with green flesh showing. Only a type WITH a shell looks broken (a Wi-Fi guest gets shield 0 for every
+// zombie that has none, like the babies). Dead: legs curled up under it (and twitching for a moment).
+function drawBeetle(c, z, k, atk) {
+  const dead = z.dead, fl = k.fl, F = col => (fl ? '#ffffff' : col), ga = c.globalAlpha;
+  const baby = z.T.h < BASE_H.beetle / 2, lw = baby ? 1.6 : 1, eyeS = baby ? 1.8 : 1;
+  const cracked = !!z.T.shield && !(z.shield > 0), worn = !!z.T.shield && !cracked && z.shield < (z.maxShield || 0) * 0.5;
+  const walk = dead ? 0 : z.walkT * 2.4, bob = dead ? 0 : -Math.abs(Math.sin(walk)) * 1.2;
+  const shell = k.fur, dark = k.dark, glowG = k.two, lite = F(shade(z.skin, 0.7)), legC = F(shade(z.skin, 0.35)), deep = F(shade(z.skin, -0.6));
+  const flesh = F('#4e9a32'), dirt = F('#6b4a2c'), dirtLite = F('#937048'), bone = F('#ece4cc'), hornC = F(shade(z.skin, 0.2));
+  const glowDot = (x, y, r) => { if (fl) return; c.globalAlpha = ga * 0.35; circle(c, x, y, r * 2.2, glowG); c.globalAlpha = ga; circle(c, x, y, r, glowG); };
+  const clod = (x, y, r) => { circle(c, x, y, r, dirt); circle(c, x + r * 0.8, y + r * 0.35, r * 0.65, dirt); if (!fl) circle(c, x - r * 0.3, y - r * 0.35, r * 0.45, dirtLite); };
+  const line = (pts, col, w) => { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) c.lineTo(pts[i], pts[i + 1]); c.stroke(); };
+  const trace = h => { c.moveTo(h[0], h[1]); for (let i = 2; i < h.length; i += 2) c.lineTo(h[i], h[i + 1]); c.closePath(); };
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  // ---- Legs: 3 a side (near = the side facing you). Near front, near back and far middle step together, then the others.
+  const HIP = [17, 3, -13], KNEE = [10, -4, -11], FOOT = [19, -6, -21];
+  const leg = (i, near) => {
+    const hx = HIP[i] + (near ? 0 : 3), hy = -11 + bob - (near ? 0 : 1.5), col = near ? legC : dark;
+    let kx, ky, fx, fy;
+    if (dead) {   // curled up under the belly
+      kx = hx + KNEE[i] * 0.45; ky = hy + 7;
+      fx = hx + KNEE[i] * 0.1 - 1; fy = hy + 3 + (z.deadT < 0.9 ? Math.sin(G.t * 34 + i * 2 + (near ? 0 : 1)) * 1.5 : 0);
+    } else {
+      const a = walk + ((i === 1) === near ? Math.PI : 0), sw = Math.sin(a), up = Math.max(0, Math.cos(a)), reach = i === 0 ? 7 : 4.5;   // the front pair paddles like it's digging
+      kx = hx + KNEE[i] + sw * reach * 0.4; ky = hy - 7 - up * 2.5;
+      fx = hx + FOOT[i] + sw * reach; fy = -up * (i === 0 ? 5 : 3.5);
+    }
+    if (near && !fl) circle(c, hx, hy, 2.2 * lw, flesh);   // rotten flesh at the hip
+    line([hx, hy, kx, ky], col, 5 * lw);                    // the thick upper leg
+    if (i === 0) {   // the front legs: wide digging rakes with teeth along the front edge
+      const len = Math.hypot(fx - kx, fy - ky);
+      c.save(); c.translate(kx, ky); c.rotate(Math.atan2(fy - ky, fx - kx));
+      poly(c, [0, -2 * lw, len, -3.2 * lw, len + 1, 0.8, 0, 2 * lw], col);
+      for (let j = 0; j < 3; j++) { const tx = len * (0.42 + j * 0.22), ey = -lw * (2 + 1.2 * tx / len); poly(c, [tx - 1.6, ey + 0.4, tx + 0.6, ey - 2.4 * lw, tx + 1, ey + 0.4], col); }
+      c.restore();
+    } else line([kx, ky, fx, fy], col, 3.6 * lw);
+    line([fx + (i === 2 ? 1 : -1.5), fy, fx + (i === 2 ? -3 : 3), fy - 0.5], near ? dark : deep, 1.5 * lw);   // a little hooked foot
+    if (!fl) circle(c, kx, ky, 1.3 * lw, near ? '#5aa83a' : '#35662a');   // and a rotten knee
+  };
+  for (let i = 0; i < 3; i++) leg(i, false);
+  c.save(); c.translate(0, bob);
+  // ---- The belly underneath, in segments.
+  c.fillStyle = dark; c.beginPath(); c.ellipse(-4, -10, 31, 5.5, -0.04, 0, Math.PI * 2); c.fill();
+  if (!fl && !baby) { c.strokeStyle = deep; c.lineWidth = 1; c.beginPath(); for (const bx of [-22, -13, -4, 5]) { c.moveTo(bx, -14.5); c.quadraticCurveTo(bx + 1.5, -10, bx, -5.5); } c.stroke(); }
+  // ---- The shell (the wing cases): a glossy dome.
+  const shellPath = () => { c.beginPath(); c.ellipse(-15, -15, 33, 35, -0.06, Math.PI * 0.97, Math.PI * 2.03); c.quadraticCurveTo(-14, -5, -47.6, -9.7); c.closePath(); };
+  const CUTS = [[-35, -57, -31, -45, -26, -47, -23, -39, -18, -44, -13, -41, -9, -57],   // broken: a chunk gone from the top,
+    [-14, -32, -9, -36, -4, -33, -2, -27, -6, -22, -11, -24, -15, -27],                     // a hole in the side
+    [-43, -24, -38, -27, -35, -21, -40, -18]];                                               // and a small one at the back
+  if (cracked) {   // under the broken shell: glowing green flesh (it only shows through the holes)
+    c.save(); shellPath(); c.clip();
+    c.fillStyle = F('#24461a'); c.beginPath(); c.ellipse(-15, -14, 30, 31, -0.06, 0, Math.PI * 2); c.fill();
+    if (!fl) {
+      for (const [gx, gy, gr] of [[-22, -42, 7], [-9, -29, 5], [-39, -22, 3.2]]) {
+        c.globalAlpha = ga * 0.8; circle(c, gx, gy, gr, '#4e9a32'); c.globalAlpha = ga * 0.6; circle(c, gx, gy, gr * 0.65, glowG);
+      }
+      c.globalAlpha = ga; for (const [gx, gy, gr] of [[-24, -42, 1.6], [-18, -41.5, 1.3], [-9, -30, 1.6], [-39, -22, 1]]) circle(c, gx, gy, gr, '#d8ffb0');
+      c.fillStyle = '#16290e'; for (const [px, py] of [[-28, -42.5], [-21, -40], [-6, -26], [-12, -32]]) circle(c, px, py, 0.9);
+    }
+    c.restore();
+  }
+  c.save();
+  if (cracked) { c.beginPath(); c.rect(-90, -100, 180, 110); for (const h of CUTS) trace(h); c.clip('evenodd'); }   // the missing chunks
+  shellPath(); c.fillStyle = shell; c.fill();
+  if (!fl) {
+    c.save(); shellPath(); c.clip();
+    c.fillStyle = 'rgba(0,0,0,0.3)'; c.beginPath(); c.ellipse(-15, -5, 42, 11, -0.06, 0, Math.PI * 2); c.fill();   // darker along the bottom edge
+    c.fillStyle = 'rgba(0,0,0,0.18)'; c.beginPath(); c.ellipse(-52, -22, 14, 30, 0, 0, Math.PI * 2); c.fill();    // and round the back
+    if (!baby) {
+      c.strokeStyle = 'rgba(0,0,0,0.32)'; c.lineWidth = 1;   // grooves along the dome, with rivet-like bumps between them
+      for (const f of [0.8, 0.58]) { c.beginPath(); c.ellipse(-15, -15, 33 * (f + 0.1), 35 * f, -0.06, Math.PI * 1.03, Math.PI * 1.97); c.stroke(); }
+      for (const [rx, ry] of [[-41, -26], [-31, -34], [-19, -38.5], [-6, -37.5]]) {
+        circle(c, rx + 0.4, ry + 0.6, 1.7, 'rgba(0,0,0,0.4)'); circle(c, rx, ry, 1.45, lite); circle(c, rx - 0.45, ry - 0.45, 0.55, 'rgba(255,255,255,0.7)');
+      }
+    }
+    c.fillStyle = 'rgba(255,255,255,0.17)'; c.beginPath(); c.ellipse(-20, -40, 20, 5.5, -0.12, 0, Math.PI * 2); c.fill();   // the glossy shine
+    c.fillStyle = 'rgba(255,255,255,0.5)'; c.beginPath(); c.ellipse(-26, -43, 7, 2, -0.18, 0, Math.PI * 2); c.fill();
+    circle(c, -14, -45, 1.3, 'rgba(255,255,255,0.65)');
+    glowDot(-33, -19, 1.8); glowDot(-9, -22, 1.3); if (!baby) glowDot(-25, -29, 1);   // glowing green rot spots
+    if (!cracked) { const h = [-45, -31, -41, -27, -43, -23, -39, -20]; line(h, deep, 1.8); line(h, glowG, 0.8); }   // and a small glowing crack
+    if (worn) { const h = [-12, -51, -14, -45, -9, -40, -12, -34, -7, -29]; line(h, deep, 1.8); line(h, glowG, 0.7); }   // nearly broken: a long one
+    if (z.shieldFlash > 0) { c.fillStyle = 'rgba(255,255,255,0.45)'; c.fillRect(-60, -60, 90, 60); }   // CLANG: a bullet bounced off
+    c.restore();
+    c.strokeStyle = 'rgba(210,255,180,0.3)'; c.lineWidth = 1.5 * lw;   // a light rim, so it shows on dark ground at night
+    c.beginPath(); c.ellipse(-15, -15, 31.8, 33.8, -0.06, Math.PI * 1.08, Math.PI * 1.9); c.stroke();
+  }
+  c.restore();
+  if (cracked && !fl) {   // the broken edges of the shell, and glowing cracks running out from the holes
+    c.save(); shellPath(); c.clip();
+    for (const [col, w] of [[deep, 2.4], [lite, 0.8]]) { c.strokeStyle = col; c.lineWidth = w; for (const h of CUTS) { c.beginPath(); trace(h); c.stroke(); } }
+    for (const h of [[-23, -39, -21, -36, -24, -33, -19, -31, -15, -29], [-6, -22, -9, -18, -5, -15, -8, -9], [-2, -28, 2, -31, 5, -27, 9, -30],
+      [-31, -45, -35, -40, -32, -36, -38, -32, -38, -27], [-34, -38, -40, -41, -44, -37], [-40, -19, -45, -14], [-13, -41, -9, -45, -4, -43]]) {
+      c.globalAlpha = ga * 0.28; line(h, glowG, 3.6); c.globalAlpha = ga; line(h, deep, 1.9); line(h, glowG, 0.8);
+    }
+    c.restore();
+  }
+  clod(-36, -12, 3); clod(-25, -9.5, 2.2); if (!baby) clod(-45, -15, 1.7);   // mud caked on from digging
+  // ---- The head shield (lower than the shell, with a hump), and green rot showing in the joint between them.
+  c.fillStyle = flesh; c.beginPath(); c.ellipse(3, -30, 2.8, 11.5, 0.15, 0, Math.PI * 2); c.fill();
+  glowDot(3, -36, 1.1);
+  const proPath = () => { c.beginPath(); c.moveTo(2, -38); c.bezierCurveTo(12, -47, 28, -42, 32, -28); c.quadraticCurveTo(34, -15, 26, -11); c.lineTo(2, -11); c.closePath(); };
+  proPath(); c.fillStyle = shell; c.fill();
+  if (!fl) {
+    c.save(); proPath(); c.clip();
+    c.fillStyle = 'rgba(0,0,0,0.28)'; c.beginPath(); c.ellipse(18, -9, 20, 9, 0.1, 0, Math.PI * 2); c.fill();
+    c.fillStyle = 'rgba(255,255,255,0.2)'; c.beginPath(); c.ellipse(15, -39, 9, 2.6, -0.2, 0, Math.PI * 2); c.fill();
+    circle(c, 11, -40, 1.1, 'rgba(255,255,255,0.65)');
+    c.restore();
+    c.strokeStyle = 'rgba(210,255,180,0.3)'; c.lineWidth = 1.5 * lw; c.beginPath(); c.moveTo(4, -37.5); c.bezierCurveTo(13, -45.5, 27, -41, 30.5, -29); c.stroke();
+    if (!baby) for (const [rx, ry] of [[20, -35], [26, -29]]) { circle(c, rx + 0.4, ry + 0.6, 1.5, 'rgba(0,0,0,0.4)'); circle(c, rx, ry, 1.25, lite); }
+  }
+  clod(25, -16, 2.2);
+  // ---- The head: a big digging horn, glowing eyes, feelers, and two mandibles that snap (wide open on a bite).
+  const open = dead ? 0.1 : Math.max(atk, 0.12 + Math.abs(Math.sin(G.t * 3.4 + z.phase)) * 0.2);
+  const jawFar = F(shade(z.skin, 0.08));
+  const mand = near => {   // a curved pincer with teeth on the inside
+    const sd = near ? 1 : -1;
+    c.save(); c.translate(near ? 9 : 7, near ? 5 : 3); c.rotate(sd * (0.08 + open * 0.75)); c.scale(1.35, 1.35 * sd);
+    c.fillStyle = near ? legC : jawFar; c.beginPath(); c.moveTo(0, -2.2); c.quadraticCurveTo(7, -0.6, 12.5, -3.4); c.quadraticCurveTo(10.5, 3.8, 0, 3.2); c.closePath(); c.fill();
+    c.fillStyle = bone; poly(c, [3, -1.5, 4.3, -3.8, 5.6, -1.3]); poly(c, [7, -1.1, 8.3, -3.4, 9.6, -1.5]);
+    c.restore();
+  };
+  c.save(); c.translate(30, -21); c.rotate(dead ? 0.35 : atk * 0.22 + Math.sin(G.t * 2.3 + z.phase) * 0.04 + Math.sin(walk * 2) * 0.025);
+  mand(false);
+  c.fillStyle = shell; c.beginPath(); c.ellipse(5, 1, 11, 9, 0.2, 0, Math.PI * 2); c.fill();
+  if (!fl) { c.fillStyle = 'rgba(0,0,0,0.25)'; c.beginPath(); c.ellipse(6, 5.5, 8, 3.5, 0.2, 0, Math.PI * 2); c.fill(); }
+  zEye(c, 3.5, -3.5, 1.5 * eyeS, z.eye, dead);   // the far eye
+  c.save(); c.translate(5, -4); if (baby) c.scale(0.62, 0.62);   // the horn (a stubby one on a baby)
+  const B0 = [-6, -1], BC = [4, -18], TIP = [-2, -34], FC = [14, -20], F0 = [7, 1];
+  const q = (a, b, d, t) => [0, 1].map(j => (1 - t) * (1 - t) * a[j] + 2 * (1 - t) * t * b[j] + t * t * d[j]);
+  c.fillStyle = hornC; c.beginPath(); c.moveTo(B0[0], B0[1]); c.quadraticCurveTo(BC[0], BC[1], TIP[0], TIP[1]); c.quadraticCurveTo(FC[0], FC[1], F0[0], F0[1]); c.closePath(); c.fill();
+  poly(c, [5.5, -21.5, 11.5, -27, 6.8, -25.6], hornC);   // a spike on the front of it
+  if (!fl) {
+    c.strokeStyle = deep; c.lineWidth = 1.1; c.beginPath();   // ridges across it
+    for (const t of [0.28, 0.5, 0.7]) { const [ax, ay] = q(B0, BC, TIP, t), [bx, by] = q(TIP, FC, F0, 1 - t); c.moveTo(ax, ay); c.quadraticCurveTo((ax + bx) / 2, (ay + by) / 2 + 1.5, bx, by); }
+    c.stroke();
+    c.strokeStyle = 'rgba(255,255,255,0.35)'; c.lineWidth = 1.4; c.beginPath();   // a shine down the front edge
+    for (let t = 0.08; t <= 0.62; t += 0.06) { const [x, y] = q(TIP, FC, F0, t); if (t < 0.1) c.moveTo(x - 1.2, y); else c.lineTo(x - 1.2, y); }
+    c.stroke();
+    clod(-1.5, -31, 1.4);   // dirt on the tip, from digging
+  }
+  clod(7, -1, 2);
+  c.restore();
+  zEye(c, 9, -1, 2.3 * eyeS, z.eye, dead);   // the near eye
+  c.fillStyle = F('#2a0f12'); c.beginPath(); c.ellipse(10.5, 4.2, 3, 1.2 + open * 2.4, 0, 0, Math.PI * 2); c.fill();   // the mouth
+  if (!fl && atk > 0.25) { c.globalAlpha = ga * 0.85; circle(c, 13.5, 6 + atk * 5, 1.2, glowG); c.globalAlpha = ga; }   // green drool
+  mand(true);
+  c.restore();
+  c.restore();
+  for (let i = 0; i < 3; i++) leg(i, true);
+  if (!dead && !fl && !baby) {   // crumbs of dirt falling off it
+    c.fillStyle = dirt;
+    for (let i = 0; i < 3; i++) { const ph = (G.t * 1.1 + i / 3 + z.phase) % 1; c.globalAlpha = ga * (1 - ph); circle(c, -38 + i * 10, -12 + bob + ph * 12, 1.2); }
+    c.globalAlpha = ga;
   }
   c.lineCap = 'butt'; c.lineJoin = 'miter';
 }

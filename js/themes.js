@@ -120,7 +120,7 @@ const THEMES = {
       bg.farms = []; for (let x = 60; x < L.worldW * 0.18 + W + 300; x += 460 + r() * 320) bg.farms.push({ x, barn: r() < 0.55, mill: r() < 0.6 });
       bg.bales = []; for (let x = 200; x < L.worldW - 120; x += 280 + r() * 300) bg.bales.push({ x, r: 18 + r() * 10 });
       bg.flowers = []; for (let x = 80; x < L.worldW - 60; x += 46 + r() * 70) if (r() < 0.55) bg.flowers.push({ x, h: 46 + r() * 34 });
-      bg.scare = [620, 1800, 2950].filter(x => x < L.worldW - 80);
+      bg.scare = [1550, 2150].filter(x => x < L.worldW - 80);   // (out in the field, not in the fort)
     },
     backdrop(c, L, camX, bg) {
       const g = c.createLinearGradient(0, 0, 0, GROUND);

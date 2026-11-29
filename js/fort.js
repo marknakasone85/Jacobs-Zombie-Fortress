@@ -85,16 +85,23 @@ function buildFort(L) {
     const ws = pads.filter(p => p.type === 'wall' && p.side === s).sort((a, b) => Math.abs(a.x - F.gen) - Math.abs(b.x - F.gen));
     ws.forEach((p, i) => { p.inner = i === 0; p.ring = i; });
   }
-  const names = { wall: 'Wall', tower: 'Tower', trap: 'Trap Spot', barrel: 'Barrel Spot' };
+  const names = { wall: 'Wall', tower: 'Tower', trap: 'Trap Spot', barrel: 'Barrel Spot' }, one = !pads.some(p => p.side < 0);
   for (const p of pads) {
     const same = pads.filter(q => q.type === p.type && q.side === p.side).sort((a, b) => Math.abs(a.x - F.gen) - Math.abs(b.x - F.gen));
-    const n = same.indexOf(p);
-    p.label = `${p.side < 0 ? 'Left' : 'Right'} ${p.type === 'wall' ? (p.inner ? '' : 'Outer ') : ''}${names[p.type]}${p.type !== 'wall' && same.length > 1 ? ' ' + (n + 1) : ''}`;
+    const n = same.indexOf(p), rings = same.length;
+    if (one) p.label = p.type === 'wall' ? `${p.inner ? 'Inner' : n === rings - 1 ? 'Outer' : 'Middle'} Wall` : `${names[p.type]}${rings > 1 ? ' ' + (n + 1) : ''}`;   // a one-sided fort (v0.8)
+    else p.label = `${p.side < 0 ? 'Left' : 'Right'} ${p.type === 'wall' ? (p.inner ? '' : 'Outer ') : ''}${names[p.type]}${p.type !== 'wall' && same.length > 1 ? ' ' + (n + 1) : ''}`;
   }
   pads.sort((a, b) => a.x - b.x);   // spot numbers go left to right (the build menu's arrows)
-  const inner = pads.filter(p => p.inner);
-  return { pads, gen: { x: F.gen, hp: GEN_HP, maxHp: GEN_HP, hurt: 0, warnT: 0 }, lo: inner[0].x - 18, hi: inner[inner.length - 1].x + 18 };
+  // The players' edges: the inner walls; a one-sided fort's back edge is behind the keep.
+  const inLeft = pads.find(p => p.inner && p.side < 0), inRight = pads.find(p => p.inner && p.side > 0);
+  return { pads, gen: { x: F.gen, hp: GEN_HP, maxHp: GEN_HP, hurt: 0, warnT: 0 },
+    lo: inLeft ? inLeft.x - 18 : Math.max(40, F.gen - 260), hi: inRight ? inRight.x + 18 : Math.min(L.worldW - 40, F.gen + 260) };
 }
+// v0.8 (the owner: "is it possible to keep just one side with two towers? I hardly see any zombies I am shooting at, it is
+// good to see them coming"): every fort is ONE-SIDED. The generator is at the back (left), the zombies all come from
+// the right, and the camera looks ahead (LOOK_AHEAD in js/game.js). A fort with walls on both sides still works.
+const oneSided = L => !!(L && L.fort && L.fort.walls.every(([x]) => x > L.fort.gen));
 const fortPad = i => (G.fort && Number.isInteger(i) ? G.fort.pads[i] : null);
 const wallStanding = p => p.type === 'wall' && p.kind && !p.broken;
 const padTop = p => (p.type === 'tower' ? GROUND - TOWER_H : wallStanding(p) ? GROUND - WALLS[p.kind].h : GROUND);
@@ -437,7 +444,8 @@ function fortBlast(x, y, r, dmg) {
 const PARA = { fall: 85, inside: 0.3, top: GROUND - 600 };
 function paraStart(z) {
   const F = G.fort, inside = Math.random() < PARA.inside;
-  const x = clamp(inside ? rand(F.lo + 40, F.hi - 40) : Math.random() < 0.5 ? rand(F.lo - 650, F.lo - 60) : rand(F.hi + 60, F.hi + 650), 40, G.level.worldW - 40);
+  const outRight = oneSided(G.level) || Math.random() < 0.5;   // (a one-sided fort: only out in front)
+  const x = clamp(inside ? rand(F.lo + 40, F.hi - 40) : outRight ? rand(F.hi + 60, F.hi + 650) : rand(F.lo - 650, F.lo - 60), 40, G.level.worldW - 40);
   const y = PARA.top + rand(-80, 0);
   Object.assign(z, { x, y, prevY: y, vy: PARA.fall, onGround: false, chute: true, pose: 3, facing: Math.sign(F.gen.x - x) || 1 });
   if (!(G.t < G.paraWarnAt)) { G.paraWarnAt = G.t + 20; toast('PARATROOPERS! Shoot them before they land!'); }
@@ -456,7 +464,7 @@ function updateDiggers(dt) {
   if (!G.fort) return;
   for (let i = G.diggers.length - 1; i >= 0; i--) {
     const z = G.diggers[i], to = z.digTo !== undefined ? z.digTo : G.fort.gen.x, dir = Math.sign(to - z.x) || 1;
-    z.x += dir * z.speed * 0.9 * (z.T.digSpeed || 1) * dt; z.walkT += dt * 6;
+    z.x += dir * z.speed * 0.9 * (z.T.digSpeed || 1.5) * dt; z.walkT += dt * 6;   // (1.5: the one-sided maps are long, v0.8)
     if (Math.random() < dt * 10) addPart({ type: 'shell', x: z.x + rand(-14, 14), y: GROUND - 2, vx: rand(-60, 60), vy: rand(-200, -80), g: 1400, life: 0.6, size: rand(2, 4), col: '#6a5034', rot: 0, vr: 3, bounce: 0.2 });
     const inside = z.x > G.fort.lo + 70 && z.x < G.fort.hi - 70;
     if (z.digTo !== undefined ? Math.abs(z.x - z.digTo) < 14 : inside || Math.abs(z.x - G.fort.gen.x) < 160) {
