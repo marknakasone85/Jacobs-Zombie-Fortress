@@ -381,7 +381,90 @@ function drawTrap(c, x, kind, level, mines, t) {
       poly(c, [x + 79, g - 44, x + 90, g - 26, x + 68, g - 26], '#ffd23f');
       text(c, '!', x + 79, g - 31, { size: 10, color: '#1a1a1e' });
     }
+  } else if (kind === 'quick') {   // QUICKSAND (Desert Fort only): a swirling pit of wet sand that pulls zombies down
+    const w = big ? 150 : 120, hw = w / 2;
+    c.fillStyle = '#c08648'; c.beginPath(); c.ellipse(x, g, hw + 8, 10, 0, 0, Math.PI * 2); c.fill();   // a dry, raised rim
+    c.fillStyle = '#8a5c2c'; c.beginPath(); c.ellipse(x, g + 0.5, hw, 7.5, 0, 0, Math.PI * 2); c.fill();   // wet sand
+    c.fillStyle = '#5e3c1a'; c.beginPath(); c.ellipse(x, g + 1, hw * 0.5, 3.8, 0, 0, Math.PI * 2); c.fill();   // the deep middle
+    c.lineWidth = 1.4;
+    for (let r = 0; r < 3; r++) {   // ripples swirling round, in and out
+      const k = 0.88 - r * 0.24, a0 = t * (0.9 + r * 0.55) * (r % 2 ? -1 : 1) + r * 2.1;
+      c.strokeStyle = r === 2 ? 'rgba(200,150,90,0.5)' : 'rgba(236,196,128,0.6)';
+      c.beginPath(); c.ellipse(x, g + 0.5, hw * k, 7 * k, 0, a0, a0 + 2.1); c.stroke();
+      c.beginPath(); c.ellipse(x, g + 0.5, hw * k, 7 * k, 0, a0 + Math.PI, a0 + Math.PI + 1.5); c.stroke();
+    }
+    for (let i = 0; i < (big ? 12 : 9); i++) {   // grains trickling into the middle
+      const ph = (t * 0.35 + hash(i * 3.1 + x)) % 1, a = hash(i * 7.7 + x) * Math.PI * 2 + ph * 2.5, rr = 1 - ph;
+      circle(c, x + Math.cos(a) * hw * 0.9 * rr, g + 0.5 + Math.sin(a) * 6.5 * rr, 1.3, ph > 0.75 ? 'rgba(236,196,128,0.45)' : '#ecc480');
+    }
+    const hb = Math.sin(t * 0.9 + x) * 2, hx = x + hw * 0.36;   // a zombie hand sticking out, slowly sinking
+    fillRR(c, hx - 2.8, g - 9 + hb, 5.6, 12, 2, '#7fa865');
+    c.fillStyle = '#8fb573'; for (const [fx, fh] of [[-2.6, 5], [-0.7, 6.5], [1.2, 6], [3, 4]]) fillRR(c, hx + fx - 0.8, g - 9 + hb - fh, 1.8, fh + 1, 0.9, '#8fb573');
+    c.fillStyle = '#c08648'; c.beginPath(); c.ellipse(hx, g + 1.5, 6, 2.2, 0, 0, Math.PI * 2); c.fill();
+    const bx = x - hw * 0.48;   // and an old bone
+    c.save(); c.translate(bx, g - 1); c.rotate(-0.18);
+    fillRR(c, -7, -1.2, 14, 2.4, 1.2, '#efe6cf');
+    for (const ex of [-7, 7]) { circle(c, ex, -1.3, 1.8, '#efe6cf'); circle(c, ex, 1.3, 1.8, '#efe6cf'); }
+    c.restore();
+    if (big) {   // a warning post: DANGER, sinking sand
+      const px = x + hw + 14;
+      c.fillStyle = '#6a4022'; c.fillRect(px, g - 32, 2.5, 32);
+      fillRR(c, px - 9, g - 46, 21, 15, 2, '#ffd23f'); c.strokeStyle = '#1a1a1e'; c.lineWidth = 1.5; c.beginPath();
+      for (const wy of [-41, -36]) { c.moveTo(px - 6, g + wy); c.quadraticCurveTo(px - 2, g + wy - 3, px + 1, g + wy); c.quadraticCurveTo(px + 5, g + wy + 3, px + 9, g + wy); }
+      c.stroke();
+    }
   }
+}
+// The near edge of a quicksand pit, drawn AFTER the zombies (js/fort.js): wet sand over the legs of the ones sinking in.
+// x = the middle of the pit, w = how wide it is.
+function drawQuicksandFront(c, x, w, t) {
+  const g = GROUND, hw = w / 2, n = 14;
+  c.beginPath(); c.moveTo(x - hw - 4, g + 2);
+  for (let i = 0; i <= n; i++) c.lineTo(x - hw + (w * i) / n, g - 2.5 + Math.sin(t * 2 + i * 1.3 + x) * 0.8 + Math.abs(i - n / 2) * 0.25);
+  c.lineTo(x + hw + 4, g + 2);
+  c.quadraticCurveTo(x + hw + 8, g + 18, x + hw - 12, g + 18);
+  c.lineTo(x - hw + 12, g + 18);
+  c.quadraticCurveTo(x - hw - 8, g + 18, x - hw - 4, g + 2);
+  c.closePath();
+  const gr = c.createLinearGradient(0, g - 3, 0, g + 18);
+  gr.addColorStop(0, '#9a6a34'); gr.addColorStop(0.4, '#b47e44'); gr.addColorStop(1, '#d09a58');
+  c.fillStyle = gr; c.fill();
+  c.strokeStyle = '#e2b474'; c.lineWidth = 1.5; c.beginPath();   // the wet rim catching the light
+  for (let i = 0; i <= n; i++) { const px = x - hw + (w * i) / n, py = g - 2.5 + Math.sin(t * 2 + i * 1.3 + x) * 0.8 + Math.abs(i - n / 2) * 0.25; i ? c.lineTo(px, py) : c.moveTo(px, py); }
+  c.stroke();
+  c.strokeStyle = 'rgba(240,204,140,0.5)'; c.lineWidth = 1.1; c.beginPath();   // ripples sliding along
+  for (const [ry, sp, k] of [[4.5, 14, 0.7], [10, -10, 0.55]]) {
+    const off = ((t * sp) % 30 + 30) % 30;
+    for (let rx = -hw * k + off - 30; rx < hw * k; rx += 30) { const a = Math.max(-hw * k, rx), b = Math.min(hw * k, rx + 16); if (b > a) { c.moveTo(x + a, g + ry); c.quadraticCurveTo(x + (a + b) / 2, g + ry - 1.6, x + b, g + ry); } }
+  }
+  c.stroke();
+}
+// A SANDSTORM over the whole screen (screen space, 0..W x 0..H). k = 0..1 how strong. camX = the camera, t = the clock.
+// A warm haze (thicker near the ground), big soft dust clouds drifting through, and fast streaks of sand. No random numbers.
+function drawSandstorm(c, k, camX, t) {
+  if (!(k > 0)) return;
+  k = Math.min(1, k);
+  c.save();
+  const hz = c.createLinearGradient(0, 0, 0, H);
+  hz.addColorStop(0, `rgba(190,124,60,${0.1 * k})`); hz.addColorStop(0.65, `rgba(204,138,70,${0.2 * k})`); hz.addColorStop(1, `rgba(214,150,80,${0.3 * k})`);
+  c.fillStyle = hz; c.fillRect(0, 0, W, H);
+  for (let i = 0; i < 4; i++) {   // big soft dust clouds
+    const span = W + 700, cx = ((hash(i * 5.3) * span + t * (90 + i * 35) - camX * 0.25) % span + span) % span - 350;
+    const cy = 150 + hash(i * 2.9) * 300 + Math.sin(t * 0.5 + i) * 30, r = 180 + hash(i * 8.1) * 140;
+    const gr = c.createRadialGradient(cx, cy, 0, cx, cy, r);
+    gr.addColorStop(0, `rgba(222,160,92,${0.3 * k})`); gr.addColorStop(0.6, `rgba(222,160,92,${0.14 * k})`); gr.addColorStop(1, 'rgba(222,160,92,0)');
+    c.fillStyle = gr; c.fillRect(cx - r, cy - r, r * 2, r * 2);
+  }
+  const n = Math.round((IS_TOUCH ? 45 : 110) * k), span = W + 140;   // fast streaks of sand
+  c.fillStyle = '#f4d29a';
+  for (let i = 0; i < n; i++) {
+    const d = 0.3 + hash(i + 41) * 0.7, len = 16 + 42 * d;
+    const sx = ((hash(i * 1.7) * span + t * (520 + 700 * d) - camX * (0.4 + 0.6 * d)) % span + span) % span - 70;
+    const sy = hash(i * 3.3 + 9) * H * 0.96 + Math.sin(t * 2.4 + i) * 8;
+    c.globalAlpha = (0.18 + 0.42 * d) * k;
+    c.fillRect(sx, sy, len, 1 + 1.4 * d); c.fillRect(sx + len * 0.6, sy + 1 + 1.4 * d, len * 0.4, 0.8);
+  }
+  c.restore();
 }
 // An empty barrel spot: a pallet and a chalk outline of a barrel with an X.
 function drawBarrelPad(c, x) {
@@ -459,7 +542,7 @@ function makeFortIcons() {
   const onGround = (c, s) => { c.translate(120, 90); c.scale(s, s); c.translate(0, -GROUND); };
   for (const k of ['wood', 'stone', 'steel']) make(k, c => { onGround(c, 0.72); drawWall(c, 0, k, 56, 104, 1, -1, 0, 0); });
   for (const k of ['mg', 'cannon', 'flame']) make(k, c => { onGround(c, 1.55); fillRR(c, -32, GROUND - 6, 64, 8, 3, '#a8784a'); drawTurret(c, 0, GROUND - 6, k, 1, -0.12, 0, false, 0.3); });
-  for (const k of ['spike', 'slime', 'mines']) make(k, c => { onGround(c, k === 'mines' ? 1.45 : 1.6); c.translate(0, k === 'slime' ? -8 : 0); drawTrap(c, 0, k, 1, null, 0.4); });
+  for (const k of ['spike', 'slime', 'mines', 'quick']) make(k, c => { onGround(c, k === 'mines' ? 1.45 : 1.6); c.translate(0, k === 'slime' || k === 'quick' ? -8 : 0); drawTrap(c, 0, k, 1, null, 0.4); });
   make('auto', c => {
     c.translate(120, 48); c.scale(2.6, 2.6);
     fillRR(c, -14, -9, 28, 18, 4, '#22262c'); c.fillStyle = '#22262c'; c.fillRect(-9, -17, 2.5, 8);

@@ -6,15 +6,15 @@
   window.onerror = (m, src, l) => { document.title = 'ERR ' + m + ' @' + l; };
   setTimeout(() => {
     try {
-      save.unlocked = LEVELS.length; save.numPlayers = 1; save.fort = null; save.gifts = [0, 1, 2, 3];
+      save.unlocked = LEVELS.length; save.numPlayers = 1; save.fort = null; save.gifts = [0, 1, 2, 3, 4];
       const suits = ['military', 'space'];
       save.players.forEach((pr, i) => { pr.owned = ['pistol', 'shotgun', 'rifle', 'plasma', 'minigun', 'rocket', 'quad']; pr.coins = 9000; pr.armors = ARMORS.map(a => a.id); pr.armor = suits[i % 2]; });
-      const lvl = { night: 0, build: 0, wifi: 0, forest: 1, arctic: 2, city: 3 }[sc];
+      const lvl = { night: 0, build: 0, wifi: 0, forest: 1, desert: 2, arctic: 3, city: 4 }[sc];
       startLevel(lvl, true);
       const p = G.players[0];
       const pad = (type, x) => G.fort.pads.findIndex(q => q.type === type && q.x === x);
       const build = (type, x, kind, ups = 0) => { const i = pad(type, x); fortAct(0, i, 'build', kind); for (let k = 0; k < ups; k++) fortAct(0, i, 'up', ''); return G.fort.pads[i]; };
-      const run = (sec, f) => { for (let i = 0; i < Math.round(sec * 60); i++) { for (const q of G.players) { q.hp = q.maxHp; q.inv = 1e9; } if (f) f(i); step(1 / 60); } };
+      const run = (sec, f) => { for (let i = 0; i < Math.round(sec * 60); i++) { G.uiLock = false; for (const q of G.players) { q.hp = q.maxHp; q.inv = 1e9; } if (f) f(i); step(1 / 60); } };   // (uiLock: the title menu was open a moment ago)
       const place = (type, x, o = {}) => {   // tougher than usual, so they're still standing when the picture is taken
         const z = spawnZombie(type); z.x = x; z.hp = z.maxHp = z.maxHp * 4;
         if (!z.T.fly && !z.T.drops && !z.T.dig) { z.y = GROUND; z.prevY = GROUND; }
@@ -64,6 +64,26 @@
         calm(); run(0.25, () => { p.facing = -1; });
         keys[' '] = false;
         cam = 360;
+      } else if (sc === 'desert') {   // the Desert Fort: quicksand swallowing scorpions, mummies in the flames, The Mummy King raising more
+        build('tower', 1150, 'flame', 1); build('tower', 1850, 'mg', 1);
+        build('trap', 915, 'quick', 1); build('trap', 600, 'quick'); build('barrel', 1005, 'oil'); build('wall', 740, 'wood');
+        night(5);   // the last night: The Mummy King's night, in a sandstorm
+        onTower(p, 1150);
+        const K = place('mummyking', 500, { raiseCd: 99, raised: 0 });
+        for (let i = 0; i < 3; i++) place('mummy', 1030 - i * 30, { atkCd: rand(0, 0.9) });   // at the inner wall, in the flames
+        const sinking = [place('scorpion', 585), place('walker', 615), place('scorpion', 640, { facing: 1 }), place('scorpion', 895), place('scorpion', 935, { facing: 1 })];
+        place('walker', 790); place('runner', 820, { facing: 1 });
+        place('crow', 880, { y: GROUND - 260 });
+        const pit = G.fort.pads[pad('trap', 915)], pit2 = G.fort.pads[pad('trap', 600)];
+        const hold = () => { p.facing = -1; p.aimMode = 'keys'; K.raiseCd = 99; pit.cd = pit2.cd = 9; sinking.forEach((z, i) => { z.x = [585, 615, 640, 895, 935][i]; }); };
+        sturdy(); keys[' '] = true;
+        run(+extra || 0.5, hold);
+        calm(); pit.cd = 0;   // GULP! the quicksand swallows a scorpion
+        Object.assign(K, { raiseT: 0.6, pose: 1 }); raiseMummies(K, 2);   // two mummies climb out of the sand
+        run(0.25, () => { p.facing = -1; pit2.cd = 9; sinking.forEach((z, i) => { if (!z.dead) z.x = [585, 615, 640, 895, 935][i]; }); });
+        keys[' '] = false;
+        G.storm = 0.3; G.night = 0.5;   // dusk, so the quicksand and the scorpions show
+        cam = 400;
       } else if (sc === 'arctic') {   // the Arctic Outpost: stone walls, four towers, penguins, a bear and the Yeti
         build('tower', 1150, 'flame', 1); build('tower', 1300, 'mg', 1); build('tower', 1700, 'cannon', 1); build('tower', 1850, 'mg', 1);
         build('trap', 880, 'spike'); build('barrel', 700, 'ice');

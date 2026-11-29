@@ -27,9 +27,27 @@ const TRAPS = Object.assign(Object.create(null), {
   spike: { name: 'Spike Strip', price: 30, up: 60, w: [110, 130], dps: [40, 80], desc: 'Steel spikes: hurt and slow every zombie that walks over them.' },
   slime: { name: 'Slime Pit', price: 45, up: 75, w: [120, 150], desc: 'Sticky pink slime: zombies can only wade through, very slowly.' },
   mines: { name: 'Landmines', price: 35, up: 80, w: [150, 150], dmg: [220, 330], radius: 105, rearm: [0, 12], desc: 'Three mines that BLOW UP when a zombie steps on one. Back every night.' },
+  // Only in the Desert Fort (only = the fort's theme). Zombies sink in (sinkOf), get stuck and slowly hurt; small ones
+  // (mass 0.7 or less: scorpions, snakes, dogs, tinies...) get swallowed whole, one every gulp seconds.
+  quick: { name: 'Quicksand', price: 50, up: 90, w: [120, 150], dps: [8, 16], gulp: [2.5, 1.5], only: 'desert',
+    desc: 'Only in the desert! Zombies sink in and get stuck, and small ones get swallowed whole. GULP!' },
 });
+// Can this trap be built in this fort? (Quicksand only in the desert.)
+const trapHere = (k, L) => !!TRAPS[k] && (!TRAPS[k].only || (!!L && L.theme === TRAPS[k].only));
+// How far a zombie has sunk into quicksand, in pixels (worked out from where it is, so Wi-Fi guests see it too).
+function sinkOf(z) {
+  if (!G.fort || !G.level || G.level.theme !== 'desert' || z.T.fly || z.y < GROUND - 3) return 0;
+  for (const p of G.fort.pads) {
+    if (p.type !== 'trap' || p.kind !== 'quick') continue;
+    const hw = TRAPS.quick.w[clamp(p.lv, 1, 2) - 1] / 2, d = Math.abs(z.x - p.x);
+    if (d < hw) return Math.min(16, z.h * 0.45) * Math.min(1, (1 - d / hw) * 2.2) + (z.gulp ? Math.min(z.h + 10, z.deadT * 70) : 0);
+  }
+  return 0;
+}
 const BARREL_PRICE = Object.assign(Object.create(null), { boom: 15, oil: 15, acid: 20, goo: 20, ice: 25, gas: 20, zap: 25 });
 const GEN_HP = 1500, TOWER_H = 128, TOWER_W = 72, TURRET_PIVOT = 26;
+// In a sandstorm (a night with storm: true, Desert Fort) the guns on their own only see this much as far. Jump up and fire them yourself!
+const STORM_SIGHT = 0.6;
 // On its own (nobody on the tower), by level: how much of the range it sees, and how much slower it fires than a player.
 // (Until v0.2 a new gun only fired with a player on the tower, and the owner couldn't see them firing.)
 const AUTO = [null, { range: 0.6, slow: 2.4 }, { range: 0.75, slow: 1.6 }, { range: 0.75, slow: 1.6 }];
@@ -106,7 +124,7 @@ function loadFort(L, s) {
   F.pads.forEach((p, i) => {
     const [kind, lv, paid] = Array.isArray(s.pads[i]) ? s.pads[i] : [];
     if (kind === '' && !p.start) { p.kind = ''; p.lv = 0; }
-    else if (typeof kind === 'string' && KIND_OK[p.type](kind)) { p.kind = kind; p.lv = clamp(Math.floor(+lv || 1), 1, p.type === 'tower' ? 3 : p.type === 'trap' ? 2 : 1); }
+    else if (typeof kind === 'string' && KIND_OK[p.type](kind) && (p.type !== 'trap' || trapHere(kind, L))) { p.kind = kind; p.lv = clamp(Math.floor(+lv || 1), 1, p.type === 'tower' ? 3 : p.type === 'trap' ? 2 : 1); }
     p.paid = p.kind ? cleanPaid(p, paid) : {};
   });
   return F;
@@ -169,7 +187,7 @@ function buildOptions(p) {
         desc: auto ? 'A sensor box: it fires much faster and further all by itself.' : '60% more damage, and it fires faster. The best there is!' });
     }
   } else if (p.type === 'trap') {
-    if (!p.kind) for (const [k, T] of Object.entries(TRAPS)) out.push({ act: 'build', kind: k, name: T.name, price: T.price, desc: T.desc, icon: k });
+    if (!p.kind) { for (const [k, T] of Object.entries(TRAPS)) if (trapHere(k, G.level)) out.push({ act: 'build', kind: k, name: T.name, price: T.price, desc: T.desc, icon: k }); }
     else if (p.lv < 2) { const T = TRAPS[p.kind]; out.push({ act: 'up', kind: '', name: `Bigger ${T.name}`, price: T.up, icon: p.kind, desc: p.kind === 'mines' ? 'Bigger booms, and used mines re-arm themselves after 12 seconds.' : 'Wider and stronger.' }); }
   } else if (p.type === 'barrel') {
     for (const k of Object.keys(BARREL_PRICE)) if (k !== p.kind) out.push({ act: 'build', kind: k, name: BARRELS[k].name, price: BARREL_PRICE[k], desc: BARREL_DESC[k], icon: 'barrel_' + k });
@@ -448,7 +466,7 @@ function updateTurret(pad, i, dt) {
     for (const z of G.zombies) {
       if (z.dead) continue;
       const dx = z.x - px, dy = (z.y - z.h * 0.5) - py, d = Math.hypot(dx, dy);
-      if (d > (man ? T.range : T.range * AUTO[pad.lv].range) || d < 30) continue;   // on its own it only sees closer zombies
+      if (d > (man ? T.range : T.range * AUTO[pad.lv].range * (G.storm > 0.5 ? STORM_SIGHT : 1)) || d < 30) continue;   // on its own it only sees closer zombies (less in a sandstorm)
       if (man && dx * man.facing < -20 && G.zombies.length > 1) continue;   // a player at the gun aims the way they face
       if (d < bd) { bd = d; target = z; }
     }
@@ -487,6 +505,22 @@ function updateTrap(pad, dt) {
     for (const z of G.zombies) if (on(z)) { z.spiked = 0.15; if (hit) { hurtZombie(z, T.dps[pad.lv - 1] * 0.25, 0, 0, true, true); if (Math.random() < 0.3) goo(z.x, GROUND - 6, 2, 0); } }
   } else if (pad.kind === 'slime') {
     for (const z of G.zombies) if (on(z)) z.sticky = Math.max(z.sticky || 0, 0.3);
+  } else if (pad.kind === 'quick') {   // sinking (drawn with sinkOf), stuck, and now and then... GULP! (pad.cd = time to the next gulp)
+    pad.tick -= dt; pad.cd = Math.max(pad.cd, -1);
+    const hit = pad.tick <= 0;
+    if (hit) pad.tick = 0.25;
+    for (const z of G.zombies) {
+      if (!on(z)) continue;
+      z.sand = Math.max(z.sand || 0, 0.3);   // (not z.sticky: that's slime, with pink goo on their feet)
+      if (hit) hurtZombie(z, T.dps[pad.lv - 1] * 0.25, 0, 0, true, false);
+      if (z.dead || z.T.boss || z.mass > 0.7 || pad.cd > 0 || sinkOf(z) < 6) continue;
+      pad.cd = T.gulp[pad.lv - 1];
+      z.hp = 0; killZombie(z, 0); z.gulp = true; z.vy = 0; z.kbx = 0;
+      dust(z.x, GROUND, 16); ring(z.x, GROUND - 6, 46, '#e8c080', 0.4);
+      for (let k = 0; k < 10; k++) addPart({ type: 'shell', x: z.x + rand(-16, 16), y: GROUND - 4, vx: rand(-90, 90), vy: rand(-320, -140), g: 1400, life: 0.7, size: rand(2, 4), col: '#d9a35f', rot: 0, vr: 3, bounce: 0.2 });
+      addText(z.x, GROUND - 70, 'GULP!', '#ffd23f', 16);
+      Sound.play('thud', z.x);
+    }
   } else if (pad.kind === 'mines') {
     for (let k = 0; k < 3; k++) {   // three mines, 50 apart (the picture in js/fortart.js)
       const mx = pad.x + (k - 1) * 50;
@@ -525,6 +559,7 @@ function drawFortFront(c) {
   for (const z of G.diggers) drawDirtMound(c, z.x, G.t + z.phase);
   F.pads.forEach((p, i) => {
     if (p.x < G.camX - 200 || p.x > G.camX + W + 200) return;
+    if (p.type === 'trap' && p.kind === 'quick' && typeof drawQuicksandFront === 'function') drawQuicksandFront(c, p.x, TRAPS.quick.w[clamp(p.lv, 1, 2) - 1], G.t);   // over the sunk zombies' legs (js/fortart.js)
     if (wallStanding(p) && p.hp < p.maxHp && G.state !== 'day') {
       const T = WALLS[p.kind], k = clamp(p.hp / p.maxHp, 0, 1), bw = 54, bx = p.x - bw / 2, by = GROUND - T.h - 16;
       fillRR(c, bx - 1, by - 1, bw + 2, 7, 3, 'rgba(0,0,0,.6)');
@@ -591,7 +626,7 @@ function fortSnap() {
   return {
     p: F.pads.map(p => [FORT_KINDS.indexOf(p.kind), p.lv, r2(p.maxHp ? clamp(p.hp / p.maxHp, 0, 1) : 1), (p.broken ? 1 : 0) | (p.manned ? 2 : 0), r2(p.aim), r2(p.recoil), r2(p.flash),
       p.mines.reduce((m, on, k) => m | (on ? 1 << k : 0), 0), Object.values(p.paid).reduce((a, b) => a + b, 0), paidMask(p)]),
-    g: [r2(clamp(F.gen.hp / F.gen.maxHp, 0, 1)), r2(F.gen.hurt)], d: G.diggers.map(z => Math.round(z.x)), n: r2(G.night || 0),
+    g: [r2(clamp(F.gen.hp / F.gen.maxHp, 0, 1)), r2(F.gen.hurt)], d: G.diggers.map(z => Math.round(z.x)), n: r2(G.night || 0), st: r2(G.storm || 0),
   };
 }
 function applyFortSnap(s) {
@@ -612,5 +647,6 @@ function applyFortSnap(s) {
   if (Array.isArray(s.g)) { F.gen.maxHp = 1; F.gen.hp = clamp(+s.g[0] || 0, 0, 1); F.gen.hurt = +s.g[1] || 0; }
   G.diggers = (Array.isArray(s.d) ? s.d.slice(0, 60) : []).filter(Number.isFinite).map((x, i) => ({ x, phase: i * 1.7 }));
   G.night = clamp(+s.n || 0, 0, 1);
+  G.storm = clamp(+s.st || 0, 0, 1);   // a sandstorm
   G.platforms = fortPlatforms();
 }

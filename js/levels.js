@@ -14,10 +14,12 @@
 //              boss: true = the fort's boss (bossType) shows up halfway through, or boss: 'ratking' = that boss.
 //   boss       the boss's name, bossType = which boss (any boss in js/zombies.js), bossLine = what the banner says.
 //   zombies    every zombie from Part 1 (js/zombies.js, js/specials.js, js/creatures.js), plus the fort zombies:
-//              digger (tunnels under the walls and pops up inside), lumberjack (chops wooden walls 4x as fast)
-//              and the boss breaker (The Wall Breaker).
+//              digger (tunnels under the walls and pops up inside), lumberjack (chops wooden walls 4x as fast),
+//              mummy (tough, burns fast), scorpion, and the bosses breaker (The Wall Breaker) and mummyking (The Mummy King).
+//   storm      on a wave (night): true = a sandstorm night (the guns on their own can't see far; STORM_SIGHT in js/fort.js).
+//   Quicksand traps can only be built in the 'desert' theme (TRAPS.quick.only in js/fort.js).
 //   Forts are saved by number (save.unlocked, save.beaten, save.fort.lv, save.gifts). Add new ones at the end, or, if one
-//   goes in between, raise SAVE_V and move old saves along in loadSave (js/util.js), like the Forest Fort (v2).
+//   goes in between, raise SAVE_V and move old saves along in loadSave (js/util.js), like the Forest Fort (v2) and the Desert Fort (v3).
 
 const LEVELS = [
   {
@@ -46,6 +48,23 @@ const LEVELS = [
       { mix: { walker: 16, runner: 6, dog: 6, spider: 4, lumberjack: 3, digger: 2 }, every: 1.05, max: 16 },
       { mix: { walker: 16, runner: 6, dog: 8, bear: 1, spider: 6, lumberjack: 4, bombie: 2, crow: 6 }, every: 0.95, max: 18 },
       { mix: { walker: 18, runner: 8, dog: 8, bear: 2, spider: 6, lumberjack: 5, digger: 3 }, boss: true, every: 0.9, max: 20 },
+    ],
+  },
+  {
+    // Fort 3 since v0.4 (the owner: "add a desert fort level next"): an old sandstone fort at an oasis. Its strong points:
+    // QUICKSAND (only here) and six barrel spots. Mummies (burn them!), scorpions, sandstorm nights and The Mummy King.
+    name: 'Desert Fort', blurb: 'An old sandstone fort at a desert oasis. Only here: QUICKSAND that swallows small zombies whole! Mummies (they burn!), scorpions, sandstorms... and The Mummy King. 6 nights.', theme: 'desert',
+    worldW: 3000, hp: 1.45, speed: 1.06, dark: 0.5, boss: 'The Mummy King', bossType: 'mummyking', bossLine: 'He raises mummies from the sand. BURN THEM!',
+    platforms: [], coins: [],
+    fort: { gen: 1500, walls: [[1060, 'wood'], [740], [1940, 'wood'], [2260]], towers: [1150, 1850],
+      traps: [915, 600, 450, 2085, 2400, 2550], barrels: [1005, 800, 690, 1995, 2200, 2310] },
+    waves: [
+      { mix: { walker: 12, scorpion: 4, snake: 2 }, every: 1.3, max: 12 },
+      { mix: { walker: 14, runner: 4, scorpion: 6, mummy: 2, crow: 3 }, every: 1.15, max: 14 },
+      { mix: { walker: 14, runner: 5, scorpion: 6, mummy: 4, snake: 3, dog: 3, digger: 2 }, every: 1.05, max: 16 },
+      { mix: { walker: 16, runner: 6, scorpion: 8, mummy: 5, bombie: 2, thrower: 3, leaper: 3 }, storm: true, every: 1.0, max: 18 },
+      { mix: { walker: 16, runner: 6, scorpion: 8, mummy: 6, bloater: 3, bombie: 3, digger: 3, brute: 1, crow: 4 }, every: 0.95, max: 20 },
+      { mix: { walker: 18, runner: 8, scorpion: 10, mummy: 8, snake: 4, giant: 1, bombie: 3, lumberjack: 2 }, boss: true, storm: true, every: 0.9, max: 22 },
     ],
   },
   {
@@ -174,6 +193,11 @@ function bgData(L) {
     bg.poles = []; for (let x = 0; x < L.worldW * 0.6 + W + 400; x += 260) bg.poles.push(x);
     bg.cacti = []; for (let x = 90; x < L.worldW - 90; x += 220 + r() * 260) bg.cacti.push({ x, h: 60 + r() * 50, arms: r() < 0.5 ? 1 : 2 });
     bg.skulls = [700, 1900, 2700];
+    if (L.fort) {   // Part 2's Desert Fort: no big cacti in the fort (so the walls and traps read clearly), and palm trees at the oasis
+      const out = x => Math.abs(x - L.fort.gen) > 820;
+      bg.cacti = bg.cacti.filter(k => out(k.x)); bg.skulls = bg.skulls.filter(out);
+      bg.palms = [[L.fort.gen - 215, 150, -0.12], [L.fort.gen - 175, 118, 0.1], [L.fort.gen + 190, 160, 0.13], [L.fort.gen + 235, 112, -0.08]];
+    }
   } else if (L.theme === 'military') {
     bg.hangars = []; for (let x = -100; x < L.worldW * 0.12 + W + 300; x += 260 + r() * 140) bg.hangars.push({ x, w: 180 + r() * 80 });
     bg.lights = [0.15, 0.5, 0.85];
@@ -246,6 +270,11 @@ function drawBackdrop(c, L, camX) {
     const sx = 480 - camX * 0.03, sy = 330;
     glow(c, sx, sy, 260, '255,200,110', 0.45); circle(c, sx, sy, 78, '#ffd87a');
     c.fillStyle = 'rgba(190,80,60,0.35)'; for (let i = 0; i < 4; i++) c.fillRect(sx - 80, sy + 8 + i * 14, 160, 3 + i);   // stripes across the sun
+    for (const [px, ph] of [[230, 118], [400, 76], [740, 96]]) {   // pyramids far away
+      const x = px - camX * 0.06, b = GROUND - 40;
+      poly(c, [x - ph * 1.3, b, x, b - ph, x + ph * 1.3, b], '#9a4632');
+      poly(c, [x, b - ph, x + ph * 1.3, b, x + ph * 0.25, b], '#7a3628');   // the shady side
+    }
     for (const m of bg.mesas) {   // flat-topped desert rocks
       const x = m.x - camX * 0.1; if (x > W + 300 || x + m.w < -300) continue;
       const top = GROUND - 50 - m.h;
@@ -492,11 +521,12 @@ function drawWorldBack(c, L, camX) {
     }
     c.fillStyle = '#d9a35f'; c.fillRect(x0, GROUND, x1 - x0, 10);
     c.fillStyle = '#e8b870'; c.fillRect(x0, GROUND, x1 - x0, 2);
-    c.fillStyle = '#3a3438'; c.fillRect(x0, GROUND + 10, x1 - x0, H - GROUND);
-    c.fillStyle = '#a8874a'; for (let dx = Math.floor(x0 / 90) * 90; dx < x1; dx += 90) if (hash(dx) > 0.25) c.fillRect(dx, GROUND + 40, 46, 4);
-    c.strokeStyle = '#2a2428'; c.lineWidth = 1.2; c.beginPath();
-    for (let cx = Math.floor(x0 / 70) * 70; cx < x1; cx += 70) { const k = hash(cx * 1.7); if (k < 0.5) continue; c.moveTo(cx, GROUND + 18); c.lineTo(cx + 10 * k, GROUND + 30); c.lineTo(cx + 4, GROUND + 44); }
+    for (const [x, h, lean] of bg.palms || []) if (vis(x, 120)) beachPalm(c, x, GROUND - 4, h, lean);   // the oasis palms (js/beachmall.js)
+    c.fillStyle = '#c08a52'; c.fillRect(x0, GROUND + 10, x1 - x0, H - GROUND);   // sand (Part 1's gas stop had a road here)
+    c.strokeStyle = '#a8743f'; c.lineWidth = 2; c.beginPath();   // ripples the wind made
+    for (let dx = Math.floor(x0 / 60) * 60; dx < x1; dx += 60) { const k = hash(dx), y = GROUND + 24 + k * 42; c.moveTo(dx, y); c.quadraticCurveTo(dx + 20, y - 5, dx + 40 + k * 14, y); }
     c.stroke();
+    c.fillStyle = '#dcae72'; for (let sx = Math.floor(x0 / 46) * 46; sx < x1; sx += 46) if (hash(sx * 1.3) > 0.55) circle(c, sx + hash(sx) * 20, GROUND + 18 + hash(sx * 2.7) * 50, 1.6);
   } else if (L.theme === 'military') {
     for (const b of bg.bags) if (vis(b)) drawSandbags(c, b);
     for (const s of bg.signs) if (vis(s)) drawWarnSign(c, s);

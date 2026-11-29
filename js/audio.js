@@ -441,6 +441,9 @@ const Sound = (() => {
     tiny: { f0: [300, 370], shift: 1.3, rasp: 0.35, raspHz: 48, breath: 0.4, vol: 0.32 },
     giant: { f0: [38, 46], shift: 0.6, rasp: 1, raspHz: 18, breath: 0.3, vol: 0.8 },
     breaker: { f0: [38, 46], shift: 0.6, rasp: 1, raspHz: 18, breath: 0.3, vol: 0.8 },
+    mummy: { f0: [58, 74], shift: 0.8, rasp: 0.95, raspHz: 19, breath: 0.6, vol: 0.45 },       // a dry, dusty moan
+    mummyking: { f0: [36, 44], shift: 0.6, rasp: 1, raspHz: 15, breath: 0.6, vol: 0.85 },
+    scorpion: { f0: [240, 300], shift: 1.2, rasp: 0.5, raspHz: 40, breath: 0.4, vol: 0.32 },
     bloater: { f0: [70, 90], shift: 0.85, rasp: 1, raspHz: 12, breath: 0.55, vol: 0.5 },   // gurgly
     kingbloat: { f0: [46, 56], shift: 0.7, rasp: 1, raspHz: 10, breath: 0.6, vol: 0.9 },   // gurglier
     roadhulk: { f0: [44, 52], shift: 0.64, rasp: 1, raspHz: 15, breath: 0.4, vol: 0.9 },
@@ -555,7 +558,7 @@ const Sound = (() => {
       else if (kind === 'die') { if (limited('zdie', 40)) return; hiss(0, 0.8, 0.5); splat(x); }
       else if (kind === 'hit') { if (limited('zhit', 45)) return; squelch(x, 0.35); }
       else hiss(0, 1.4, 0.7);
-    } else if (body === 'spider' || body === 'crab') {   // clicking, chittering and snapping
+    } else if (body === 'spider' || body === 'crab' || body === 'scorpion') {   // clicking, chittering and snapping
       const fast = body === 'spider';
       if (kind === 'groan') clicks(0, fast ? 8 : 5, fast ? 0.04 : 0.08, fast ? 2400 : 1600);
       else if (kind === 'screech') { clicks(0, 12, 0.03, 2800); V({ f0: f * 1.5, f1: f * 1.2, dur: 0.25, from: 'eh', atk: 0.01, vol: v.vol * 0.8 }); }

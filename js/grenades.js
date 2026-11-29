@@ -176,7 +176,7 @@ function updatePools(dt) {
       for (const z of G.zombies) {
         if (z.dead || z.T.fly || Math.abs(z.x - q.x) > q.w / 2 + z.w * 0.25 || Math.abs(z.y - q.y) > 8) continue;
         if (q.kind === 'goo') { z.sticky = Math.max(z.sticky || 0, 0.4); continue; }   // see updateZombies
-        hurtZombie(z, q.dps * 0.25, 0, 0, true, false);
+        hurtZombie(z, q.dps * 0.25 * (q.kind === 'fire' ? z.T.burn || 1 : 1), 0, 0, true, false);   // fire hurts mummies extra
         if (Math.random() < 0.5) {
           if (q.kind === 'fire') addPart({ type: 'fire', x: z.x + rand(-z.w / 2, z.w / 2), y: z.y - rand(0, z.h * 0.6), vx: rand(-20, 20), vy: rand(-120, -50), g: 0, life: rand(0.25, 0.5), size: rand(4, 8) });
           else smoke(z.x + rand(-6, 6), z.y - 6, 1, 6, '#9be36a');

@@ -138,6 +138,8 @@ function gearBody(c, z, tw, fl) {
     c.fillStyle = 'rgba(255,255,255,0.12)'; for (let y = -21; y < -2; y += 6) c.fillRect(-tw, y, tw * 2, 1);
     c.fillStyle = '#3a2618'; c.fillRect(-tw * 0.62, -26, 2.6, 22); c.fillRect(tw * 0.42, -26, 2.6, 22);
     c.fillRect(-tw, -6, tw * 2, 3); c.fillStyle = '#c8a050'; c.fillRect(tw * 0.1, -6, 3, 3);
+  } else if (z.type === 'mummy' || z.type === 'mummyking') {   // old bandages wound round and round (js/specials.js, mummyWraps)
+    mummyWraps(c, z, tw);
   } else if (z.type === 'mannequin') {   // a joint at the waist, and a price tag on a string
     c.fillStyle = 'rgba(0,0,0,0.25)'; c.fillRect(-tw, -3, tw * 2, 1.5);
     c.strokeStyle = '#ddd'; c.lineWidth = 0.8; c.beginPath(); c.moveTo(tw * 0.6, -4); c.lineTo(tw * 0.9, 4); c.stroke();
@@ -174,6 +176,8 @@ function gearHead(c, z, fl) {
     c.fillStyle = W1 || '#b8661a'; c.fillRect(-9.2, -10, 19.5, 4);
     if (!fl) { c.fillStyle = 'rgba(0,0,0,0.18)'; for (let x = -7; x < 9; x += 3) c.fillRect(x, -15, 1, 5); }
     circle(c, -1, -17, 3.2, W1 || '#f4e6cc');
+  } else if (z.type === 'mummy' || z.type === 'mummyking') {   // a wrapped-up head, eyes glowing through a gap (and the King's crown)
+    mummyHead(c, z, fl);
   } else if (z.type === 'mannequin' && z.pose !== 3 && !fl) {   // moving: cracks in its plastic face
     c.strokeStyle = 'rgba(60,40,30,0.7)'; c.lineWidth = 0.8; c.beginPath(); c.moveTo(-4, -8); c.lineTo(-1, -3); c.lineTo(-3, 1); c.moveTo(7, -7); c.lineTo(5, -4); c.stroke();
   } else if (z.type === 'screamer') {   // long stringy hair, and a HUGE mouth when it screams
@@ -197,6 +201,8 @@ function gearArm(z, atk) {
   if (z.type === 'lumberjack') return lumberSwing(z) >= 0 ? lerp(-1.15, -2.6, Math.min(1, lumberSwing(z) / 0.4)) + Math.max(0, lumberSwing(z) - 0.4) / 0.6 * 3.2 : -1.15 + Math.sin(z.walkT) * 0.05;   // axe up, then CHOP
   if (z.type === 'breaker') return 0.35 - atk * 2.2;   // the wrecking ball hangs low, then swings up and over
   if (z.type === 'mannequin' && z.pose === 3) return -1.3;   // posing like a model in a shop window
+  if (z.type === 'mummy') return -0.24 + Math.sin(z.walkT * 0.5) * 0.04 - atk * 1.0;   // stiff and straight out in front, then a clubbing swipe
+  if (z.type === 'mummyking') return z.pose === 1 ? -2.5 + Math.sin(G.t * 3) * 0.06 : 0.45 + Math.sin(z.walkT) * 0.05 - atk * 1.6;   // the staff held high while he raises mummies
   return walk;
 }
 function gearHand(c, z, bw, a, fl) {
@@ -210,6 +216,8 @@ function gearHand(c, z, bw, a, fl) {
     poly(c, [-6, 8, 5, 8, 4, 18, -0.5, 21, -5, 18], fl ? '#ffffff' : '#9aa2ac');
     c.restore();
   } else if (z.type === 'breaker') drawWreckingBall(c, hx, hy, Math.sin(G.t * 2.2 + z.phase) * 0.35 - a * 0.5, 7);   // js/fortart.js
+  else if (z.type === 'mummy') mummyStrip(c, hx - 1, hy + 2, z, 4, fl);   // a loose end of bandage dangling from the hand
+  else if (z.type === 'mummyking') mummyStaff(c, hx, hy, z, fl);
   else if (z.type === 'lumberjack') {   // a big woodcutter's axe: resting on the shoulder, swung blade-first in a chop
     const k = lumberSwing(z);
     c.save(); c.translate(hx, hy); c.rotate(a - (k >= 0 ? lerp(1.55, 0.35, clamp((k - 0.3) / 0.5, 0, 1)) : 1.55));
@@ -331,4 +339,84 @@ function drawSlimeBlob(c, z, k, atk) {
   c.fillStyle = '#1a3a10'; c.beginPath(); c.ellipse(9, -hh * 0.32, 6, 1.5 + open * 4, 0.1, 0, Math.PI * 2); c.fill();
   c.fillStyle = '#f0ead8'; for (const tx of [5, 8, 11]) poly(c, [tx, -hh * 0.32 - 1.5 - open * 3.5, tx + 1.2, -hh * 0.32 + 0.5 - open * 2, tx + 2.4, -hh * 0.32 - 1.5 - open * 3.5]);
   if (z.pose === 1 && boss && !z.dead) { circle(c, 9, -hh * 0.32, 3.4, '#9acd32'); circle(c, 8, -hh * 0.32 - 1, 1.2, '#e0ff9a'); }
+}
+
+// ---- The Desert Fort's mummies (v0.4) ------------------------------------------------------------------
+// The Mummy and the Mummy King (stats in ZTYPES, js/zombies.js). Their skin, shirt and pants colours are all bandage colours,
+// so drawZombie draws a bandage-coloured zombie and these add the wraps, the loose ends, and the King's gold.
+// A loose bandage end, from (x, y), fluttering in the wind. n = how many bits long.
+function mummyStrip(c, x, y, z, n, fl, dx = -1) {
+  const ph = G.t * 5 + z.phase;
+  c.strokeStyle = fl ? '#ffffff' : z.skin; c.lineWidth = 2.6; c.lineCap = 'round'; c.lineJoin = 'round';
+  c.beginPath(); c.moveTo(x, y);
+  for (let i = 1; i <= n; i++) c.lineTo(x + dx * i * 2.2 + Math.sin(ph + i) * 0.8, y + i * 2.4 + Math.sin(ph + i * 0.9) * (0.4 + i * 0.35));
+  c.stroke(); c.lineCap = 'butt'; c.lineJoin = 'miter';
+}
+// In the body's frame (gearBody): bandages wound across the chest, dark rot showing in the gaps, and a strip off the waist.
+function mummyWraps(c, z, tw) {
+  const dk = shade(z.shirt, -0.32), lt = shade(z.shirt, 0.2), king = z.type === 'mummyking';
+  c.lineWidth = 1.4; c.strokeStyle = dk; c.beginPath();
+  for (let i = 0; i < 6; i++) { const y = -23 + i * 4.2; c.moveTo(-tw, y + 1.6); c.lineTo(tw, y - 1.6 + (i % 2) * 0.8); }
+  c.stroke();
+  c.lineWidth = 0.8; c.strokeStyle = lt; c.beginPath();
+  for (let i = 0; i < 5; i++) { const y = -21.6 + i * 4.2; c.moveTo(-tw, y + 1.6); c.lineTo(tw * 0.7, y - 0.9); }
+  c.stroke();
+  c.fillStyle = 'rgba(46,30,18,0.75)';   // gaps where the rot shows through
+  for (const [gx, gy, gw] of [[-0.45, -15, 3], [0.5, -7.5, 2.4], [0.05, -20.5, 2]]) { c.beginPath(); c.ellipse(tw * gx, gy, gw, 1.2, -0.25, 0, Math.PI * 2); c.fill(); }
+  mummyStrip(c, -tw + 1, -4, z, 5, false);
+  if (king) {   // a broad gold collar with turquoise stripes and a green gem
+    c.fillStyle = '#e8b830'; c.beginPath(); c.moveTo(-tw - 1, -26.5); c.lineTo(tw + 1, -26.5); c.lineTo(tw * 0.9, -20);
+    c.quadraticCurveTo(0, -12, -tw * 0.9, -20); c.closePath(); c.fill();
+    c.strokeStyle = '#2a9a8e'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(-tw * 0.85, -23.5); c.quadraticCurveTo(0, -17.5, tw * 0.85, -23.5); c.stroke();
+    c.strokeStyle = '#a87818'; c.lineWidth = 0.9; c.beginPath(); c.moveTo(-tw * 0.9, -20); c.quadraticCurveTo(0, -12, tw * 0.9, -20); c.stroke();
+    circle(c, 0, -17.2, 2.3, '#2ad890'); circle(c, -0.6, -17.9, 0.8, '#d8fff0');
+  }
+}
+// In the head's frame (gearHead): bands over the top and the jaw, a dark gap with the eyes glowing in it, a loose end behind.
+function mummyHead(c, z, fl) {
+  const band = fl ? '#ffffff' : z.skin, dk = fl ? '#e4e4e4' : shade(z.skin, -0.32), king = z.type === 'mummyking';
+  mummyStrip(c, -7.5, -5, z, 4, fl);
+  c.save(); rr(c, -8, -9, 17, 18, 7); c.clip();
+  c.fillStyle = band; c.fillRect(-9, -10, 20, 5.2); c.fillRect(-9, 1.4, 20, 9); c.fillRect(-9, -10, 6.5, 20);
+  c.strokeStyle = dk; c.lineWidth = 1.1; c.beginPath();
+  for (const y of [-7.2, 3.4, 6.4]) { c.moveTo(-9, y + 1.3); c.lineTo(11, y - 1.3); }
+  c.moveTo(-2.6, -10); c.lineTo(-3.6, 10);
+  c.stroke();
+  c.fillStyle = fl ? '#d8d8d8' : 'rgba(34,22,14,0.92)'; c.fillRect(-2.4, -4.8, 12, 5.8);   // the gap
+  c.restore();
+  if (!z.dead && !fl) {
+    const ga = c.globalAlpha;
+    c.globalAlpha = ga * 0.45; circle(c, 5.5, -1.9, 3.2, z.eye); circle(c, 1, -2.1, 2.6, z.eye);
+    c.globalAlpha = ga; circle(c, 5.5, -1.9, 1.5, z.eye); circle(c, 1, -2.1, 1.2, z.eye);
+  }
+  if (king) {   // a gold crown with three points and a glowing green gem
+    const gold = fl ? '#ffffff' : '#f0c030', dg = fl ? '#e8e8e8' : '#b8861a';
+    poly(c, [-9.5, -8, -9.5, -12, -8, -19, -5.5, -12, -1.5, -22, 2.5, -12, 7.5, -19, 10.5, -12, 10.5, -8], gold);
+    c.fillStyle = dg; c.fillRect(-9.5, -9.5, 20, 1.5);
+    c.fillStyle = gold; for (const [px, py] of [[-8, -19], [-1.5, -22], [7.5, -19]]) circle(c, px, py, 1.3);
+    if (!fl) {
+      c.save(); c.globalCompositeOperation = 'lighter'; glow(c, 0.5, -12.5, 8, '80,255,170', 0.55); c.restore();
+      circle(c, 0.5, -12.5, 2.2, '#2ad890'); circle(c, -0.2, -13.2, 0.8, '#e0fff2');
+    }
+  }
+}
+// The Mummy King's staff, held at (x, y): dark wood with gold bands and a green orb on top that blazes while he raises mummies.
+function mummyStaff(c, x, y, z, fl) {
+  const raising = z.pose === 1 && !z.dead, gold = fl ? '#ffffff' : '#e8b830';
+  c.save(); c.translate(x, y); c.rotate(-0.06);
+  fillRR(c, -1.5, -36, 3, 52, 1.4, fl ? '#ffffff' : '#5a3a1e');
+  c.fillStyle = gold; for (const by of [-30, -14, 8]) c.fillRect(-2, by, 4, 2.2);
+  poly(c, [-4.5, -36, -3, -41, 0, -38, 3, -41, 4.5, -36], gold);   // a claw holding the orb
+  if (!fl) {
+    const pulse = raising ? 0.75 + Math.sin(G.t * 14) * 0.2 : 0.3 + Math.sin(G.t * 3 + z.phase) * 0.08;
+    c.save(); c.globalCompositeOperation = 'lighter'; glow(c, 0, -43, raising ? 30 : 11, '90,255,180', pulse);
+    if (raising) for (let i = 0; i < 6; i++) {   // green sparks whirling round the orb
+      const a = G.t * 4 + i * 1.047, r = 9 + Math.sin(G.t * 7 + i) * 2.5;
+      circle(c, Math.cos(a) * r, -43 + Math.sin(a) * r * 0.8, 1.3, '#9affd0');
+    }
+    c.restore();
+  }
+  circle(c, 0, -43, 4.6, fl ? '#ffffff' : raising ? '#8affc8' : '#2ad890');
+  if (!fl) circle(c, -1.4, -44.6, 1.4, '#eafff6');
+  c.restore();
 }

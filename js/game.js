@@ -192,7 +192,7 @@ function updateBullets(dt) {
           const dir = Math.sign(b.vx) || 1;
           let blocked = false;   // a Riot Zombie's shield stops it (js/specials.js)
           if (isFlame(b.kind)) {   // fire doesn't flash, it sets them burning
-            blocked = hurtZombie(z, b.dmg, dir * b.knock, 0, false, false);
+            blocked = hurtZombie(z, b.dmg * (z.T.burn || 1), dir * b.knock, 0, false, false);   // mummies burn like paper (burn in js/zombies.js)
             if (!blocked && Math.random() < 0.35) addPart({ type: 'fire', x: z.x + rand(-z.w / 2, z.w / 2), y: z.y - rand(0, z.h), vx: rand(-20, 20), vy: rand(-120, -50), g: 0, life: rand(0.25, 0.5), size: rand(4, 8) });
           } else if (b.kind === 'plasma') {
             blocked = hurtZombie(z, b.dmg, dir * b.knock, -60, true);
@@ -452,7 +452,7 @@ function startLevel(i, fresh = false) {
   if (Net.isHost) { G.players = NetGame.buildPlayers(sx); for (const s of Object.values(NetGame.slots)) s.ready = false; }
   else { G.players = []; for (let k = 0; k < G.numPlayers; k++) G.players.push(makePlayer(k, sx + k * 60)); }
   refreshFort(true);
-  G.night = 0; G.camX = camTarget();
+  G.night = 0; G.storm = 0; G.stormNight = false; G.camX = camTarget();
   hideOverlays();
   startDay(saved ? saved.night : 0);
   if (!save.gifts.includes(i)) {   // the first time at a fort, everyone finds a crate of supplies
@@ -503,12 +503,14 @@ function startWave(k) {
   G.spawnT = 2.2; G.every = wv.every * 0.75; G.maxAlive = Math.min(MAX_ALIVE, Math.round(wv.max * 1.5 * (1 + 0.15 * (team - 1))));
   G.killGoal = G.run.kills; for (let j = k; j < L.waves.length; j++) G.killGoal += waveSize(j);   // the kill counter (drawKillCount)
   G.bossPending = !!wv.boss; G.bossAt = Math.floor(G.waves[n - 1].length / 2);
+  G.stormNight = !!wv.storm;   // a sandstorm night (Desert Fort): the guns on their own can't see far (STORM_SIGHT in js/fort.js)
   G.collectAll = false; G.levelDone = false;
   for (const p of G.players) p.armor = p.maxArmor || 0;   // armor is repaired for every night
   refillBarrels();
   saveFort();
   setState('playing');
-  banner(`NIGHT ${k + 1}`, `Wave 1 of ${n}  ·  ${wv.boss ? 'Something BIG is coming tonight...' : 'Here they come!'}`, 2.6, '#ff7a59');
+  if (wv.storm) banner(`NIGHT ${k + 1}: SANDSTORM!`, `Wave 1 of ${n}  ·  The guns can't see far in the storm: jump up and fire them yourself!`, 3.2, '#ffb02e');
+  else banner(`NIGHT ${k + 1}`, `Wave 1 of ${n}  ·  ${wv.boss ? 'Something BIG is coming tonight...' : 'Here they come!'}`, 2.6, '#ff7a59');
   Sound.play('wave');
 }
 // The break is over: the next wave comes.
@@ -616,6 +618,7 @@ function updateCamera(dt) {
 function update(dt) {
   G.hitStopCd = Math.max(0, G.hitStopCd - dt);
   G.night = approach(G.night || 0, G.state === 'playing' || G.state === 'dying' ? 1 : 0, dt * 0.6);   // dusk and dawn
+  G.storm = approach(G.storm || 0, G.stormNight && (G.state === 'playing' || G.state === 'dying') ? 1 : 0, dt * 0.35);   // a sandstorm blows in (and out at dawn)
   if (G.hitStop > 0) { G.hitStop -= dt; return; }   // the world holds still for a moment after a huge hit
   for (const p of G.players) updatePlayer(p, dt);
   if (G.state === 'playing') updateSpawning(dt);
@@ -656,8 +659,8 @@ function render() {
     drawBarrels(c, false);
     for (const z of G.zombies) if (!z.dead) drawShadow(c, z.x, z.y, z.w);
     for (const p of G.players) if (!p.dead) drawShadow(c, p.x, p.y, 26);
-    for (const z of G.zombies) if (z.dead) drawZombie(c, z);
-    for (const z of G.zombies) if (!z.dead) drawZombie(c, z);
+    for (const z of G.zombies) if (z.dead) drawSunk(c, z);
+    for (const z of G.zombies) if (!z.dead) drawSunk(c, z);
     drawSlimeFeet(c);
     drawShocked(c);
     drawIce(c);
@@ -679,9 +682,16 @@ function render() {
   drawTexts(c);
   drawWorldFront(c, L, G.camX);
   c.restore();
+  if (G.storm > 0.01 && typeof drawSandstorm === 'function') drawSandstorm(c, G.storm, G.camX, G.t);   // js/fortart.js
   drawVignette(c);
   if (inGame && G.players.length) drawHUD(c);
   drawBanner(c); drawToast(c);
+}
+// A zombie, lower down when it's sinking into quicksand (sinkOf in js/fort.js; drawFortFront covers its legs).
+function drawSunk(c, z) {
+  const s = sinkOf(z);
+  if (!s) { drawZombie(c, z); return; }
+  c.save(); c.translate(0, s); drawZombie(c, z); c.restore();
 }
 function drawAimMarkers(c) {
   for (const p of G.players) {

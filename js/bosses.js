@@ -4,6 +4,8 @@
 //   The Rat King (Downtown)      a giant sewer rat with a crown. Huge pounces.
 //   The Yeti (Frozen Forest)     throws giant snowballs and stomps the ground.
 //   King Bloat (Desert Gas Stop) spits goo and belly-flops. When he pops, four little bloaters burst out.
+//   The Mummy King (Desert Fort, Part 2) stops now and then, raises his staff, and mummies climb out of the sand.
+//                (his pictures are in js/specials.js, with the mummy's bandages)
 // Also here: the things bosses throw at you (G.shots).
 
 const SHOT_KINDS = Object.assign(Object.create(null), {   // no prototype, like WMAP
@@ -110,6 +112,37 @@ function kingBloatPop(z) {
     b.x = clamp(x + off * 34, 30, G.level.worldW - 30); b.y = z.y - 30; b.prevY = b.y;
     b.vy = -rand(420, 560); b.kbx = off * 170; b.onGround = false;
   }
+}
+
+// ---- The Mummy King -------------------------------------------------------------------------
+// Every few seconds he stops and holds his staff up high (pose 1), and RAISE.n mummies climb out of the sand behind him.
+// T.raise = how many he raises in all. When he falls, the rest climb out at once (killZombie), so the kill counter
+// (brood in js/zombies.js) stays exact.
+const RAISE = { first: [3, 5], every: [7, 10], wind: 1.1, n: 2 };
+function mummyKingAI(z, dt) {
+  if (z.raised === undefined) { z.raised = 0; z.raiseCd = rand(RAISE.first[0], RAISE.first[1]); }
+  if (z.raiseT > 0) {
+    z.vx = 0; z.pose = 1;
+    if (Math.random() < dt * 25) addPart({ type: 'spark', x: z.x + z.facing * 40 + rand(-10, 10), y: z.y - z.h - rand(0, 20), vx: rand(-40, 40), vy: rand(-120, -40), g: 0, life: 0.5, size: 3, col: '#7affd8' });
+    if ((z.raiseT -= dt) <= 0) { z.raiseT = 0; z.pose = 0; raiseMummies(z, RAISE.n); z.raiseCd = rand(RAISE.every[0], RAISE.every[1]); }
+    return;
+  }
+  if (z.raised >= z.T.raise || !z.onGround || z.stomping) return;
+  if ((z.raiseCd -= dt) <= 0) {
+    z.raiseT = RAISE.wind; z.pose = 1;
+    addText(z.x, z.y - z.h - 30, 'RISE, MY MUMMIES!', '#7affd8', 15);
+    Sound.zombie(z, 'screech');
+  }
+}
+function raiseMummies(z, n) {
+  n = Math.min(n, z.T.raise - (z.raised || 0));
+  for (let i = 0; i < n; i++) {
+    z.raised = (z.raised || 0) + 1;
+    const m = spawnZombie('mummy'), x = clamp(z.x - z.facing * (60 + i * 55) + rand(-15, 15), 30, G.level.worldW - 30);
+    Object.assign(m, { x, y: GROUND, prevY: GROUND, vy: -360, onGround: false, kbx: 0, facing: z.facing });
+    dust(x, GROUND, 14); smoke(x, GROUND - 10, 5, 10, '#c8a070'); ring(x, GROUND - 8, 44, '#e8c080', 0.35);
+  }
+  if (n > 0) Sound.play('thud', z.x);
 }
 
 // ---- Pictures (facing right, feet at (0, 0)) ----------------------------------------

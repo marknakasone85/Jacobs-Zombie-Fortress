@@ -10,7 +10,7 @@
 By **day**, build your fort: walls, watchtowers with big mounted guns, traps and exploding barrels. By **night**, hold it! If the zombies wreck the generator in the middle of your fort, the lights go out and the fort falls.
 All the guns, grenades, armor and zombies from Part 1 are here, plus new ones. (made by a 9 year old with Claude Code)
 
-**Version 0.3**: 4 forts (23 nights), with more to come. New in 0.3: **every night comes in waves**, and there are **far more zombies** (a Farmhouse Fort sends about 340 now, the City Stronghold more than 900). New in 0.2: the **Forest Fort** and its **Lumberjacks**, more coins, cheaper building, and fixed weapons that fire on their own as soon as you build them.
+**Version 0.4**: 5 forts (29 nights), with more to come. New in 0.4: the **Desert Fort**, with **quicksand** that swallows small zombies whole, **Mummies** (they burn!), **Zombie Scorpions**, **sandstorm** nights and **The Mummy King**. New in 0.3: **every night comes in waves**, and there are **far more zombies** (a Farmhouse Fort sends about 340 now, the City Stronghold more than 900). New in 0.2: the **Forest Fort** and its **Lumberjacks**, more coins, cheaper building, and fixed weapons that fire on their own as soon as you build them.
 
 ## Play it
 
@@ -35,12 +35,12 @@ The code is on GitHub: https://github.com/marknakasone85/Jacobs-Zombie-Fortress
 <td width="50%"><img src="screenshots/forest-fort.jpg" alt="The Forest Fort at night: Lumberjack zombies with axes hacking at the outer wooden palisade, wolves and spiders, the player at the machine gun on a watchtower"><br><b>Forest Fort:</b> Lumberjacks chopping through the wooden palisade.</td>
 </tr>
 <tr>
+<td><img src="screenshots/desert-fort.jpg" alt="The Desert Fort in a sandstorm: zombie scorpions sinking into quicksand, mummies burning in front of a flame turret, and The Mummy King raising his staff as two mummies climb out of the sand"><br><b>Desert Fort:</b> quicksand, burning mummies and The Mummy King.</td>
 <td><img src="screenshots/arctic-outpost.jpg" alt="The Arctic Outpost at night: stone walls, watchtowers with turrets, penguins, wolves and the Yeti"><br><b>Arctic Outpost:</b> stone walls, four watchtowers and the Yeti.</td>
-<td><img src="screenshots/city-stronghold.jpg" alt="The City Stronghold at night: The Wall Breaker swings a spiked wrecking ball at a wall while riot zombies and a Bomb Carrier attack"><br><b>City Stronghold:</b> The Wall Breaker and his wrecking ball.</td>
 </tr>
 <tr>
+<td><img src="screenshots/city-stronghold.jpg" alt="The City Stronghold at night: The Wall Breaker swings a spiked wrecking ball at a wall while riot zombies and a Bomb Carrier attack"><br><b>City Stronghold:</b> The Wall Breaker and his wrecking ball.</td>
 <td><img src="screenshots/three-friends.jpg" alt="Three players defending the fort together: one at the machine gun on a tower, one on top of a wall, one by the generator"><br><b>Friends on Wi-Fi:</b> up to 4 players defend the same fort.</td>
-<td></td>
 </tr>
 </table>
 
@@ -60,8 +60,9 @@ The code is on GitHub: https://github.com/marknakasone85/Jacobs-Zombie-Fortress
 |---|---|---|---|
 | 1 | Farmhouse Fort (a farm on a sunny morning) | 5 | wooden walls, two watchtowers. Walkers, runners, dogs, crows, charging sheep, the first Diggers... and **The Big Bad Ram** |
 | 2 | Forest Fort (deep in the pine forest at dusk) | 5 | a **double wooden palisade** and **six trap spots**. Zombie wolves, spiders, **Lumberjacks** that chop through wood... and **Big Grizz** |
-| 3 | Arctic Outpost (the frozen forest under the northern lights) | 6 | it starts with **stone walls** and has **four watchtowers**. Tiny zombies, penguins, wolves, bears, giants... and **The Yeti** |
-| 4 | City Stronghold (downtown at night) | 7 | **three rings of walls** to build. Rats, riot zombies, Bomb Carriers, Screamers, Diggers, **The Rat King** on night 4... and **The Wall Breaker** |
+| 3 | Desert Fort (an old sandstone fort at an oasis, at sunset) | 6 | the only fort with **quicksand**, and **six barrel spots**. Scorpions, snakes, **Mummies** that burn like paper, **sandstorm** nights... and **The Mummy King** |
+| 4 | Arctic Outpost (the frozen forest under the northern lights) | 6 | it starts with **stone walls** and has **four watchtowers**. Tiny zombies, penguins, wolves, bears, giants... and **The Yeti** |
+| 5 | City Stronghold (downtown at night) | 7 | **three rings of walls** to build. Rats, riot zombies, Bomb Carriers, Screamers, Diggers, **The Rat King** on night 4... and **The Wall Breaker** |
 
 ## Building your fort
 
@@ -90,6 +91,7 @@ Click or tap a glowing sign during the day (or press **B**; **←** **→** pick
 | Spike Strip | 30 | 60 | hurts and slows every zombie that walks over it |
 | Slime Pit | 45 | 75 | sticky pink slime: zombies can only wade through, very slowly |
 | Landmines | 35 | 80 | three mines that BLOW UP when a zombie steps on one, back every night. Level 2: bigger booms, and they re-arm themselves after 12 seconds |
+| Quicksand (only in the Desert Fort) | 50 | 90 | zombies sink in, get stuck and slowly get hurt. Small ones (scorpions, snakes, dogs, tiny zombies) get **swallowed whole**: GULP! Level 2 is wider and swallows faster |
 
 **Barrels:** put any of Part 1's barrels on a barrel spot (15 to 25 coins; swapping one gives you the old one's coins back): explosive, oil, toxic, sticky slime, liquid nitrogen, gas tank or electric. Shoot them when the zombies crowd round. They're back every night, and 30 seconds after they go off.
 
@@ -100,6 +102,10 @@ Every zombie, zombie animal and zombie with a trick from Part 1 can turn up: wal
 New in the fort:
 - **Diggers** (miners with a helmet lamp and a shovel) tunnel under your walls and traps, then **pop up inside the fort**. Watch for the moving dirt.
 - **Lumberjacks** (plaid shirt, beanie, a big axe) chop through **wooden** walls four times as fast as other zombies. Build stone!
+- **Mummies** (Desert Fort) are slow and tough, wrapped in old bandages, and **fire hurts them 2.5 times as much**. Build a Flame Turret, or bring a flamethrower!
+- **Zombie Scorpions** skitter at you in quick bursts, low down (aim low!). Quicksand swallows them whole.
+- **Sandstorms:** on some Desert Fort nights a sandstorm blows in. The guns on their own can't see far in it, so jump up onto the towers and fire them yourself.
+- **The Mummy King** (boss of the Desert Fort): a giant mummy with a golden crown and a staff. Now and then he stops, raises his staff, and **mummies climb out of the sand**. When he falls, the rest of his mummies climb out too.
 - **The Wall Breaker** (boss of the City Stronghold): a huge zombie in an iron helmet swinging a spiked **wrecking ball**. He smashes walls six times harder than anyone else.
 
 ## Weapons
@@ -243,7 +249,7 @@ Security: only the game files are shared, read-only. Only the host's own compute
 - `js/util.js`: shared helpers, controls and save data
 - `js/fort.js`: **the fort**: walls, watchtowers and fixed weapons, traps, barrel spots, the generator, the build menu, Diggers, saving the fort
 - `js/fortart.js`: the fort's pictures (the keep, the generator, walls, towers, turrets, traps, build signs) and the build menu's icons
-- `js/levels.js`: the forts (build spots, nights, bosses) and the backgrounds
+- `js/levels.js`: the forts (build spots, nights, bosses) and the backgrounds (the Desert Fort's desert too)
 - `js/forest.js`: the Forest Fort's pine forest background
 - `js/themes.js`, `js/bigcity.js`, `js/sewer.js`, `js/beachmall.js`, `js/river.js`: more backgrounds from Part 1, for forts still to come
 - `js/audio.js`: all the sounds

@@ -1,7 +1,7 @@
 'use strict';
 // Shared constants, helpers, input, save data and world state for JACOB'S ZOMBIE FORTRESS (Part 2 of Jacob's Zombie Survival).
 
-const VERSION = '0.3';            // shown on the title screen; tools/make_release.py names the download after it
+const VERSION = '0.4';            // shown on the title screen; tools/make_release.py names the download after it
 const W = 960, H = 540;            // the game is always drawn at 960x540 (16:9), then scaled to fit
 const RES = 2;                     // canvas pixels per game pixel (keeps everything sharp)
 const GROUND = 468;                // y of the ground everybody walks on
@@ -109,7 +109,7 @@ const G = {
   camX: 0, shake: 0, hurtFlash: 0, coinPulse: 0,
   platforms: [], zombies: [], bullets: [], coins: [], particles: [], texts: [], beams: [], nades: [], pools: [], barrels: [], shots: [],
   diggers: [],                // zombies tunnelling under the walls (js/fort.js)
-  fort: null, night: 0, buildFocus: null, hoverPad: -1, uiLock: false,   // the fort, how dark it is (0 day .. 1 night), the build spot being looked at
+  fort: null, night: 0, storm: 0, stormNight: false, buildFocus: null, hoverPad: -1, uiLock: false,   // the fort, how dark it is (0 day .. 1 night), the build spot being looked at
   queue: [], spawnT: 0, maxAlive: 8, every: 1.4, bossPending: false, bossAt: 0, boss: null,
   collectAll: false, clearT: 0, levelDone: false,
   banner: null, toast: null,
@@ -152,7 +152,7 @@ const MAX_PLAYERS = 2;
 const newProfile = () => ({ coins: 0, owned: ['pistol'], equipped: 'pistol', armors: [], armor: '', boost: 0, nades: { frag: 3, he: 0, acid: 0, cryo: 0 }, nade: 'frag' });
 // fort = the fort you are building and the next night (js/fort.js, saveFort). gifts = forts where you already found the supply crate.
 // v = which order the forts are in (SAVE_V; see loadSave).
-const SAVE_V = 2;
+const SAVE_V = 3;
 const save = { players: [newProfile(), newProfile()], unlocked: 1, beaten: [], muted: false, numPlayers: 1, fort: null, gifts: [], v: SAVE_V };
 // from = a save someone pasted as a save code (js/game.js, useSaveCode): it gets exactly the same checks as a saved one.
 function loadSave(from) {
@@ -180,12 +180,13 @@ function loadSave(from) {
       const f = s.fort;
       save.fort = f && typeof f === 'object' && Number.isInteger(f.lv) && f.lv >= 0 && f.lv < 64 && Number.isInteger(f.night) && f.night >= 0 && Array.isArray(f.pads) && f.pads.length <= 64
         ? { lv: f.lv, night: f.night, pads: f.pads.map(cleanPadSave) } : null;
-      // v0.2: the Forest Fort came in as fort 2, before the Arctic Outpost: every fort from there on moves along one.
-      // A fort you could already play stays open (and so does the Forest Fort before it).
-      if (!(s.v >= 2)) {
-        const move = i => (i >= 1 ? i + 1 : i);
+      // A fort put in between moves the later ones along one: v2 = the Forest Fort came in as fort 2 (v0.2),
+      // v3 = the Desert Fort as fort 3 (v0.4). A fort you could already play stays open (and so does the new one before it).
+      for (const [v, at] of [[2, 1], [3, 2]]) {
+        if (s.v >= v) continue;
+        const move = i => (i >= at ? i + 1 : i);
         save.beaten = save.beaten.map(move); save.gifts = save.gifts.map(move);
-        if (save.unlocked >= 2) save.unlocked += 1;
+        if (save.unlocked >= at + 1) save.unlocked += 1;
         if (save.fort) save.fort.lv = move(save.fort.lv);
       }
       save.v = SAVE_V;

@@ -7,6 +7,7 @@
 //   Mannequin        only moves when nobody is looking at it (Shopping Mall; drawn by drawZombie + js/specials.js)
 //   Captain Crab     the beach boss: a giant crab in a pirate hat that throws coconuts and scuttles at you
 //   The Mega Mascot  the mall boss: a giant zombie in a fluffy pink bunny costume that hops and belly-flops
+//   Zombie Scorpion  (Part 2, Desert Fort) low down, scuttles in bursts like the crab, and its stinger strikes over its head
 // The charging, hopping and pouncing use the same code as the sheep, kangaroos and dogs (js/zombies.js).
 
 const SPIDER_DROP = 110;   // how fast a spider comes down its thread
@@ -216,4 +217,60 @@ function drawMascot(c, z, k, atk) {
   c.strokeStyle = '#8a3a4a'; c.lineWidth = 1.4; c.beginPath(); c.moveTo(-16, 8); c.quadraticCurveTo(1, 26, 18, 8); c.stroke();   // the costume's big stitched grin
   c.restore();
   c.restore();
+}
+
+// A zombie scorpion (Desert Fort). Low down, with two snapping pincers, and a tail that arches over its back:
+// on a bite (atk 0..1) the amber stinger STRIKES forward over its head.
+function drawScorpion(c, z, k, atk) {
+  const dead = z.dead, walk = dead ? 0 : z.walkT * 2.4, shell = k.fur, dark = k.dark, sting = k.fl ? '#ffffff' : z.shirt, lite = k.fl ? '#ffffff' : shade(z.skin, 0.22);
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  const leg = (i, near) => {   // 4 a side; near = the side facing you
+    const bx = 7 - i * 5, dir = i < 2 ? 1 : -1, ph = Math.sin(walk + i * 1.7 + (near ? 0 : Math.PI)) * 3;
+    c.strokeStyle = near ? lite : dark; c.lineWidth = near ? 2.2 : 1.9; c.beginPath(); c.moveTo(bx, -6);
+    if (dead) { c.lineTo(bx + dir * 3, -11); c.lineTo(bx + dir * 1, -14); }   // curled up
+    else { c.lineTo(bx + dir * 4, -11 - Math.max(0, ph) * 0.6); c.lineTo(bx + dir * 8 + ph, 0); }
+    c.stroke();
+  };
+  const claw = near => {   // an arm and a big pincer; it snaps open and shut
+    const open = dead ? 0.1 : Math.max(atk, 0.2 + Math.abs(Math.sin(G.t * 6 + z.phase + (near ? 0 : 1.3))) * 0.45);
+    const y0 = near ? -4.5 : -7.5, cx = near ? 24 : 22, cy = near ? -6 : -9.5, col = near ? lite : dark;
+    c.strokeStyle = col; c.lineWidth = 3; c.beginPath(); c.moveTo(12, y0); c.quadraticCurveTo(18, y0 + 1.5, cx - 3, cy); c.stroke();
+    c.save(); c.translate(cx, cy); c.rotate(-0.2);
+    c.fillStyle = col; c.beginPath(); c.ellipse(0, 0, 5.5, 4, 0, 0, Math.PI * 2); c.fill();
+    poly(c, [3, -2, 12, -4.5 - open * 5, 10.5, -0.5], col); poly(c, [3, 1.5, 11, 2.5 + open * 3.5, 9.5, 1], col);
+    c.restore();
+  };
+  // the tail: a curve from the back end up over the body; on a strike the tip swings forward over the head
+  const sw = dead ? 0 : Math.sin(G.t * 3 + z.phase) * 1.2;
+  const P = [[-13, -8], [-25, -12 - atk * 6], [lerp(-25, -8, atk), -29 - atk * 4], [lerp(-8, 14, atk) + sw, lerp(-27, -20, atk)]];
+  const bez = t => { const u = 1 - t; return [0, 1].map(j => u * u * u * P[0][j] + 3 * u * u * t * P[1][j] + 3 * u * t * t * P[2][j] + t * t * t * P[3][j]); };
+  for (let i = 0; i < 4; i++) leg(i, false);
+  claw(false);
+  c.strokeStyle = shell; c.lineWidth = 5; c.beginPath();   // the tail: one curve, then segments along it, getting smaller
+  c.moveTo(P[0][0], P[0][1]); c.bezierCurveTo(P[1][0], P[1][1], P[2][0], P[2][1], P[3][0], P[3][1]); c.stroke();
+  for (let i = 0; i < 7; i++) {
+    const [tx, ty] = bez(0.1 + i * 0.13), r = 4.4 - i * 0.3;
+    circle(c, tx, ty, r, shell);
+    if (!k.fl) { c.strokeStyle = dark; c.lineWidth = 0.9; c.beginPath(); c.arc(tx, ty, r, 0.3, 2.2); c.stroke(); circle(c, tx - r * 0.3, ty - r * 0.4, r * 0.3, 'rgba(255,255,255,0.14)'); }
+  }
+  const [sx, sy] = P[3], ang = Math.atan2(P[3][1] - P[2][1], P[3][0] - P[2][0]);
+  c.save(); c.translate(sx, sy); c.rotate(ang);
+  c.fillStyle = sting; c.beginPath(); c.ellipse(0, 0, 4, 3, 0, 0, Math.PI * 2); c.fill();   // the venom bulb and the hooked stinger
+  poly(c, [2.5, -1.8, 9, 1, 8, 4.5, 3, 2], sting);
+  if (!k.fl) { c.fillStyle = 'rgba(255,255,255,0.35)'; c.beginPath(); c.ellipse(-1, -1, 1.6, 0.9, 0, 0, Math.PI * 2); c.fill(); }
+  c.restore();
+  for (let i = 0; i < 4; i++) leg(i, true);
+  // the body: a long segmented back and a head
+  c.fillStyle = shell; c.beginPath(); c.ellipse(-2, -7.5, 13, 5.5, 0, 0, Math.PI * 2); c.fill();
+  c.beginPath(); c.ellipse(9.5, -7.5, 6.5, 4.8, 0, 0, Math.PI * 2); c.fill();
+  if (!k.fl) {
+    c.strokeStyle = dark; c.lineWidth = 1.1; c.beginPath();
+    for (const bx of [-10, -5, 0, 5]) { c.moveTo(bx, -12.6); c.quadraticCurveTo(bx + 1.6, -7.5, bx, -2.4); }
+    c.stroke();
+    c.fillStyle = 'rgba(255,255,255,0.16)'; c.beginPath(); c.ellipse(-2, -11, 10, 1.6, 0, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#7fa865'; circle(c, -6, -9, 1.6); circle(c, 3, -6, 1.2);   // rotten green spots
+  }
+  zEye(c, 12.5, -10.6, 1.4, z.eye, dead); zEye(c, 9.8, -11.4, 1, z.eye, dead);
+  claw(true);
+  c.lineCap = 'butt'; c.lineJoin = 'miter';
 }

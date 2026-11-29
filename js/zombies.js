@@ -138,9 +138,22 @@ const ZTYPES = {
   // The answer: build stone. Its plaid shirt, beanie and axe are drawn in js/specials.js.
   lumberjack: { name: 'Lumberjack', gear: true, chop: { wood: 4, stone: 1.5, steel: 1 }, w: 34, h: 66, hp: 70, speed: [50, 62], dmg: 14, coins: [4, 6], jump: 480, mass: 1.4, atk: 0.8, eye: '#ffb02e', heart: 0.06,
     skins: ['#8fb573', '#86ad6e', '#7fa865'], shirts: ['#b8322a', '#2a5a8a'] },
+  // ---- The Desert Fort's zombies (v0.4). Their pictures: bandages in js/specials.js, the scorpion in js/creatures.js.
+  // burn = how much more fire hurts it (flame turrets, flamethrowers, burning oil). pants = its own leg colours.
+  // The Mummy: slow and tough, wrapped in old bandages... and they burn like paper. Build a Flame Turret!
+  mummy: { name: 'Mummy', gear: true, burn: 2.5, w: 32, h: 64, hp: 85, speed: [36, 48], dmg: 14, coins: [4, 6], jump: 460, mass: 1.4, atk: 1, eye: '#7affd8', heart: 0.05,
+    skins: ['#d8cca4', '#cdbf94', '#e0d4ae'], shirts: ['#c8b888', '#bcae84'], pants: ['#bfae80', '#c8b888'] },
+  // The Zombie Scorpion: small and fast, it skitters in bursts like a crab (aim low!). Quicksand swallows it whole.
+  scorpion: { name: 'Zombie Scorpion', body: 'scorpion', scuttle: true, knock: 0.8, w: 44, h: 24, hp: 30, speed: [115, 145], dmg: 9, coins: [2, 3], jump: 420, mass: 0.6, atk: 0.6, eye: '#ff3b3b', heart: 0.03,
+    skins: ['#4a3422', '#3a2a1e', '#5a4026'], shirts: ['#d8a040'] },
   // The Wall Breaker (City Stronghold): a huge zombie swinging a spiked wrecking ball. wallDmg = how much harder it hits walls.
   breaker: { name: 'The Wall Breaker', boss: true, gear: true, wallDmg: 6, w: 92, h: 150, hp: 3200, speed: [40, 46], dmg: 34, coins: [80, 90], jump: 520, mass: 14, atk: 1.3, eye: '#ff3a2e', heart: 1,
     skins: ['#7aa060'], shirts: ['#4a3a2a'] },
+  // The Mummy King (Desert Fort): a giant mummy with a golden crown and a staff. Now and then he stops, raises his arms
+  // and 2 mummies climb out of the sand (raise = how many in all; any left climb out when he falls, so the kill counter
+  // stays exact). Fire hurts him extra too.
+  mummyking: { name: 'The Mummy King', boss: true, gear: true, burn: 1.5, raise: 8, w: 88, h: 146, hp: 3000, speed: [38, 44], dmg: 32, coins: [75, 85], jump: 520, mass: 13, atk: 1.25, eye: '#7affd8', heart: 1,
+    skins: ['#d8cca4'], shirts: ['#c8b888'], pants: ['#bfae80'] },
   catfish: { name: 'Old Whiskers', body: 'catfish', boss: true, throws: 'junk', hop: [520, 620], hopGap: [0.9, 1.4], w: 190, h: 100, hp: 2800, speed: [70, 80], dmg: 32, coins: [70, 80], jump: 640, mass: 12, atk: 1.1, eye: '#ffe14a', heart: 1,
     skins: ['#7a8a5a'], shirts: ['#d8d0a8'] },
 };
@@ -153,13 +166,13 @@ const COIN_MULT = 1.5;
 const ZTYPE_NAMES = Object.keys(ZTYPES);
 // How many kills one zombie of this kind is worth in the end: itself, plus whatever pops out of it
 // (a slime blob = 3: itself and two little blobs). The kill counter uses it (waveSize in js/game.js).
-const brood = type => { const T = ZTYPES[type]; return T ? 1 + (T.minis || 0) * (T.mini ? brood(T.mini) : 1) : 1; };
+const brood = type => { const T = ZTYPES[type]; return T ? 1 + (T.minis || 0) * (T.mini ? brood(T.mini) : 1) + (T.raise || 0) : 1; };
 
 // The look of a zombie (also used by Wi-Fi guests to rebuild zombies from the host's updates).
 // ci = which skin, shirt and pants colors. sz = how big this one is (they come in different sizes).
 function makeZombieBody(type, ci, sz = 1) {
   const T = ZTYPES[type], skin = T.skins[ci[0]] || T.skins[0];
-  return { type, T, ci, sz, w: T.w * sz, h: T.h * sz, skin, dark: shade(skin, -0.28), shirt: T.shirts[ci[1]] || T.shirts[0], pants: PANTS[ci[2]] || PANTS[0], eye: T.eye };
+  return { type, T, ci, sz, w: T.w * sz, h: T.h * sz, skin, dark: shade(skin, -0.28), shirt: T.shirts[ci[1]] || T.shirts[0], pants: T.pants ? T.pants[ci[2] % T.pants.length] || T.pants[0] : PANTS[ci[2]] || PANTS[0], eye: T.eye };
 }
 
 function spawnZombie(type) {
@@ -208,6 +221,7 @@ function updateZombies(dt) {
     if (z.rage > 0) z.rage -= dt;   // a Screamer made it go wild (js/specials.js)
     if (z.shieldFlash > 0) z.shieldFlash -= dt;
     if (z.spiked > 0) z.spiked -= dt;   // walking over a spike strip (js/fort.js)
+    if (z.sand > 0) z.sand -= dt;       // sinking in quicksand (js/fort.js)
     if (z.fuse > 0 && burnFuse(z, dt)) continue;   // the Bomb Carrier's fuse ran out: BOOM
     // Frozen solid by a Cryo Grenade, or zapped by an electric barrel: no walking, no biting (crows fall out of the sky).
     if (z.frozen > 0 || z.shocked > 0) {
@@ -248,15 +262,17 @@ function updateZombies(dt) {
       }
       z.vx = adx < 6 ? 0 : dir * sp;
       if (fortContact(z, target, dt)) { z.vx = 0; sp = 0; }   // smashing a wall or the generator (js/fort.js)
-      // Stuck in sticky slime (js/barrels.js): a slow wade, and no charging, hopping or jumping.
-      const stuck = z.sticky > 0;
-      if (stuck) { z.vx *= z.T.boss ? 0.45 : SLIME_SLOW; z.chargeT = z.windT = 0; z.pose = 0; }
+      // Stuck in sticky slime (js/barrels.js) or quicksand (js/fort.js): a slow wade, and no charging, hopping or jumping.
+      const stuck = z.sticky > 0 || z.sand > 0;
+      if (stuck) { z.vx *= z.T.boss ? 0.45 : SLIME_SLOW; z.chargeT = z.windT = 0; if (!(z.raiseT > 0)) z.pose = 0; }
+      if (z.sand > 0) z.vx *= z.T.boss ? 0.75 : 0.7;   // quicksand holds them even tighter than slime
+      if (z.T.raise) mummyKingAI(z, dt);   // stops and raises mummies from the sand (js/bosses.js)
       if ((body === 'sheep' || body === 'mower' || body === 'gator' || z.T.lunge) && !stuck) sheepCharge(z, target, adx, dir, dt);   // Mr. Mower, gators, penguins, snakes and Captain Crab charge like a sheep
       if (z.T.throws && !stuck) bossThrowAI(z, target, adx, dir, dt);   // snowballs, goo and junk (js/bosses.js)
       if (z.T.bomb) bombieAI(z, target, adx);         // lights the fuse when it's close (js/specials.js)
       if (z.T.scream) screamAI(z, target, adx, dir, dt);   // stops and SCREAMS now and then
       if ((body === 'roo' || body === 'slime' || body === 'mascot' || body === 'catfish') && !stuck) rooHop(z, target, adx, dir, sp, dt);   // slime blobs and the Mega Mascot hop too
-      else if (!stuck && z.onGround && !(z.chargeT > 0) && !(z.windT > 0) && !(z.throwT > 0) && !(z.fuse > 0) && !(z.screamT > 0)) {
+      else if (!stuck && z.onGround && !(z.chargeT > 0) && !(z.windT > 0) && !(z.throwT > 0) && !(z.fuse > 0) && !(z.screamT > 0) && !(z.raiseT > 0)) {
         if (target.y < z.y - 24 && adx < 170 && z.jumpCd <= 0) {
           // You're up on something: try to jump up after you.
           z.vy = -z.jumpV * rand(0.9, 1.05); z.onGround = false; z.jumpCd = rand(1.0, 2.2);
@@ -421,6 +437,7 @@ function killZombie(z, kx) {
   if (Math.random() < z.T.heart) G.coins.push({ kind: 'heart', val: 25, x: z.x, y: z.y - z.h * 0.6, vx: rand(-80, 80), vy: -380, t: 0, spin: 0 });
   if (z.type === 'bloater') bloaterPop(z);
   if (z.type === 'kingbloat') kingBloatPop(z);   // js/bosses.js
+  if (z.T.raise) raiseMummies(z, z.T.raise - (z.raised || 0));   // the Mummy King's last mummies climb out (js/bosses.js)
   if (z.T.mini) splitZombie(z);                  // slime blobs split in two (js/specials.js)
   if (z.T.bomb && !(z.boomT > 0)) z.boomT = BOMB.delay;   // the bomb goes off a moment later (so bombs set each other off one by one)
   z.fuse = z.screamT = z.rage = 0;
@@ -467,7 +484,7 @@ function zArm(c, x, y, ang, skin, sleeve, bw) {
 function drawZombie(c, z) {
   if (z.rage > 0 && !z.dead) drawRage(c, z);   // a Screamer made it go wild (js/specials.js)
   if (z.T.body) { drawAnimal(c, z); return; }
-  const s = z.h / 62, king = z.type === 'kingbloat', road = z.type === 'roadhulk', big = z.type === 'brute' || z.type === 'boss' || z.type === 'giant' || z.type === 'breaker' || road;
+  const s = z.h / 62, king = z.type === 'kingbloat', road = z.type === 'roadhulk', big = z.type === 'brute' || z.type === 'boss' || z.type === 'giant' || z.type === 'breaker' || z.type === 'mummyking' || road;
   const gear = z.T.gear;   // the Sewer update's zombies have extra things to draw (js/specials.js)
   const bw = king ? 1.6 : road ? 1.5 : big ? 1.4 : z.type === 'bloater' ? 1.5 : z.type === 'runner' ? 0.85 : z.type === 'tiny' ? 0.95 : 1;
   const fl = z.flash > 0;
@@ -539,7 +556,7 @@ function drawZombieBars(c) {
 // ---- Zombie animals -------------------------------------------------------
 // Each one is drawn facing right with its feet at (0, 0), at its normal size (BASE_H tall), then scaled.
 const BASE_H = { dog: 30, sheep: 42, roo: 78, crow: 22, bear: 66, mower: 100, rat: 70, yeti: 146, gator: 64, bat: 20, slime: 36,
-  penguin: 34, snake: 14, spider: 26, crab: 22, gull: 22, mascot: 160, catfish: 66 };
+  penguin: 34, snake: 14, spider: 26, crab: 22, gull: 22, mascot: 160, catfish: 66, scorpion: 24 };
 function zEye(c, x, y, r, col, dead) {
   if (dead) {
     c.strokeStyle = '#1a1a1a'; c.lineWidth = 1.1;
@@ -563,7 +580,7 @@ function drawAnimal(c, z) {
   c.scale(z.facing * s, s);
   const atk = z.atkAnim > 0 ? Math.sin((1 - z.atkAnim / 0.35) * Math.PI) : 0;
   ({ dog: drawDog, sheep: drawSheep, roo: drawRoo, crow: drawCrow, bear: drawBear, mower: drawMower, rat: drawRat, yeti: drawYeti, gator: drawGator, bat: drawBat, slime: drawSlimeBlob,
-    penguin: drawPenguin, snake: drawSnake, spider: drawSpider, crab: drawCrab, gull: drawGull, mascot: drawMascot, catfish: drawCatfish })[b](c, z, col, atk);
+    penguin: drawPenguin, snake: drawSnake, spider: drawSpider, crab: drawCrab, gull: drawGull, mascot: drawMascot, catfish: drawCatfish, scorpion: drawScorpion })[b](c, z, col, atk);
   c.restore();
 }
 function dogLeg(c, x, y, ang, color, len = 14) {
