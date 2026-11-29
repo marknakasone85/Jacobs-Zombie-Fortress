@@ -512,13 +512,13 @@ const HOWTO = [
   ['wood', 'Build by day', 'Tap a glowing sign (or press <b>B</b>) and pick what goes there. Everyone builds with their own coins.'],
   ['stone', 'Walls', 'Zombies have to smash through them. Build the outer walls too, and make them stronger: wood, stone, steel. Leapers and dogs <b>jump over wooden walls</b>!'],
   ['mg', 'Guns on the towers', '<b>Jump up onto a tower and shoot</b> to fire its gun: full power, wherever you aim. Buy <b>AUTO-FIRE</b> and it shoots on its own too (slower).'],
-  ['spike', 'Traps', 'They go outside the walls: spikes, slime, landmines... and something special in some forts.'],
+  ['spike', 'Traps', 'They go outside the walls: spikes, slime, landmines... and something special in some forts. Traps that hurt <b>wear out</b> in a big horde (spikes fill up with bodies): they are fixed every night and a bit every wave.'],
   ['barrel_boom', 'Barrels', 'Put one near a wall and shoot it when the zombies crowd round it. BOOM!'],
   ['gen', 'The generator', 'It is in the middle of the fort. If the zombies wreck it, the fort falls. Ready? Press <b>START NIGHT</b>.'],
 ];
 const TIPS = ['Tap a glowing sign to build, or press B. Arrow keys pick another spot.', 'A new tower gun only fires when you jump up onto its tower and shoot!',
   'Make a tower gun better: AUTO-FIRE (it shoots on its own, slower), then Power Up.', 'Outer walls stop the zombies further out, where your guns and traps can get them.',
-  'Shoot a barrel when the zombies crowd round it!', 'Leapers and zombie dogs jump over WOODEN walls (and badly smashed ones). Stone and steel are too tall for them!', 'Changed your mind? Take it down and you get all your coins back.', 'Broken walls are rebuilt for free every morning.',
+  'Shoot a barrel when the zombies crowd round it!', 'Spikes fill up with bodies in a big horde! Slime and quicksand keep slowing them all night.', 'Leapers and zombie dogs jump over WOODEN walls (and badly smashed ones). Stone and steel are too tall for them!', 'Changed your mind? Take it down and you get all your coins back.', 'Broken walls are rebuilt for free every morning.',
   'The GUN SHOP has better guns, armor and grenades for you.', "A Gunner's Nest on a tower: stand in it and YOUR gun hits harder and further.",
   "AUTO-FIRE runs on a battery: when it's empty, jump up onto the tower to recharge it!", 'Lots of different tower guns: try a Minigun, a Heavy Crossbow or a Missile Launcher!', 'Not sure what to do? Press HOW TO.'];
 function makeGenIcon() {
@@ -607,7 +607,7 @@ function startWave(k) {
   G.collectAll = false; G.levelDone = false;
   for (const p of G.players) p.armor = p.maxArmor || 0;   // armor is repaired for every night
   refillBarrels();
-  for (const p of G.fort.pads) p.battery = 1;   // AUTO-FIRE batteries start the night full (js/fort.js)
+  for (const p of G.fort.pads) { p.battery = 1; p.wear = 1; }   // AUTO-FIRE batteries and traps start the night full (js/fort.js)
   saveFort();
   setState('playing');
   if (G.fpNight > 1) toast(`FIREPOWER x${G.fpNight}: your big guns draw more zombies!`);
@@ -619,7 +619,7 @@ function startWave(k) {
 // The break is over: the next wave comes.
 function nextWave() {
   G.subWave++; G.queue = G.waves[G.subWave] || []; G.idleT = 0; G.spawnT = 0.4;
-  for (const p of G.fort.pads) p.battery = Math.min(1, (p.battery || 0) + BATTERY.wave);   // a top-up between waves
+  for (const p of G.fort.pads) { p.battery = Math.min(1, (p.battery || 0) + BATTERY.wave); p.wear = Math.min(1, trapWear(p) + TRAP_WEAR_WAVE); }   // a top-up between waves
   const last = G.subWave === G.subWaves - 1;
   banner(`WAVE ${G.subWave + 1} OF ${G.subWaves}`, last ? (G.bossPending ? 'The last wave... and something BIG!' : 'The last wave of the night!') : 'Here they come!', 2.2, '#ff7a59');
   Sound.play('wave');

@@ -40,8 +40,8 @@ const TURRETS = Object.assign(Object.create(null), {
 });
 // Traps outside the walls. up = the price of level 2. w = how wide (level 1, level 2).
 const TRAPS = Object.assign(Object.create(null), {
-  spike: { name: 'Spike Strip', price: 30, up: 60, w: [110, 130], dps: [40, 80], desc: 'Steel spikes: hurt and slow every zombie that walks over them.' },
-  slime: { name: 'Slime Pit', price: 45, up: 75, w: [120, 150], desc: 'Sticky pink slime: zombies can only wade through, very slowly.' },
+  spike: { name: 'Spike Strip', price: 30, up: 60, w: [110, 130], dps: [40, 80], desc: 'Steel spikes: hurt and slow every zombie that walks over them, until they fill up with bodies.' },
+  slime: { name: 'Slime Pit', price: 45, up: 75, w: [120, 150], desc: 'Sticky pink slime: zombies can only wade through, very slowly. It never wears out.' },
   mines: { name: 'Landmines', price: 35, up: 80, w: [150, 150], dmg: [220, 330], radius: 105, rearm: [0, 12], desc: 'Three mines that BLOW UP when a zombie steps on one. Back every night.' },
   // Only in the Desert Fort (only = the fort's theme). Zombies sink in (sinkOf), get stuck and slowly hurt; small ones
   // (mass 0.7 or less: scorpions, snakes, dogs, tinies...) get swallowed whole, one every gulp seconds.
@@ -54,6 +54,18 @@ const TRAPS = Object.assign(Object.create(null), {
 // Can this trap be built in this fort? (Quicksand only in the desert.)
 const hereOK = (T, L) => !!T && (!T.only || (!!L && L.theme === T.only));   // things with only: '<theme>' are built in that fort only
 const trapHere = (k, L) => hereOK(TRAPS[k], L);
+// v0.12 Traps that HURT wear out; traps that SLOW keep slowing (the owner: "the quick sand can slow them down, the spikes do
+// a lot of damage and after a while would be filled with bodies anyways"). The damage they do runs them down: spikes fill
+// up with bodies (drawSpikeBodies; they still slow zombies climbing over them, but don't hurt), the fence runs out of
+// power, quicksand stops hurting and swallowing (a gulp counts as 40 damage) but still holds them, and mines stop coming
+// back. Slime never wears out. So a bigger horde wears them out sooner. Full at the start of every night, topped up at
+// every new wave (TRAP_WEAR_WAVE). By level 1, level 2 (mines: booms).
+// (In v0.11 traps hurt every zombie queuing on them all night: on INSANE a fort full of traps killed whole hordes.)
+const TRAP_WEAR = Object.assign(Object.create(null), { spike: [1000, 1700], fence: [900, 1500], quick: [600, 1000], mines: [3, 7] });
+const TRAP_WEAR_WAVE = 0.35;
+const WORN_WORD = Object.assign(Object.create(null), { spike: 'FULL OF BODIES', fence: 'NO POWER', quick: 'NO MORE GULPS', mines: 'NO MINES LEFT' });
+const trapWear = p => clamp(p.wear === undefined ? 1 : +p.wear || 0, 0, 1);
+const trapWorn = p => p.type === 'trap' && !!TRAP_WEAR[p.kind] && p.kind !== 'mines' && trapWear(p) <= 0;
 // How far a zombie has sunk into quicksand, in pixels (worked out from where it is, so Wi-Fi guests see it too).
 function sinkOf(z) {
   if (!G.fort || !G.level || G.level.theme !== 'desert' || z.T.fly || z.y < GROUND - 3) return 0;
@@ -149,6 +161,7 @@ function readyPad(p) {
   p.broken = false; p.flash = 0;
   if (p.type === 'wall') p.hp = p.maxHp = p.kind ? WALLS[p.kind].hp * (1 + 0.25 * (Math.max(1, G.players.length) - 1)) : 0;
   if (p.type === 'trap' && p.kind === 'mines') { p.mines = [true, true, true]; p.mineT = [0, 0, 0]; }
+  if (p.type === 'trap') p.wear = 1;   // cleared of bodies, recharged (TRAP_WEAR)
 }
 function fortBarrels() { return G.fort ? G.fort.pads.filter(p => p.type === 'barrel' && p.kind).map(p => makeBarrel(p.kind, p.x)) : []; }
 function refreshFort(full) {
@@ -238,7 +251,7 @@ function buildOptions(p) {
     }
   } else if (p.type === 'trap') {
     if (!p.kind) { for (const [k, T] of Object.entries(TRAPS)) if (trapHere(k, G.level)) out.push({ act: 'build', kind: k, name: T.name, price: T.price, desc: T.desc, icon: k }); }
-    else if (p.lv < 2) { const T = TRAPS[p.kind]; out.push({ act: 'up', kind: '', name: `Bigger ${T.name}`, price: T.up, icon: p.kind, desc: p.kind === 'mines' ? 'Bigger booms, and used mines re-arm themselves after 12 seconds.' : 'Wider and stronger.' }); }
+    else if (p.lv < 2) { const T = TRAPS[p.kind]; out.push({ act: 'up', kind: '', name: `Bigger ${T.name}`, price: T.up, icon: p.kind, desc: p.kind === 'mines' ? 'Bigger booms, and used mines re-arm themselves after 12 seconds (about 4 times a night).' : p.kind === 'slime' ? 'Wider and stickier.' : 'Wider, stronger, and it lasts longer before it wears out.' }); }
   } else if (p.type === 'barrel') {
     for (const k of Object.keys(BARREL_PRICE)) if (k !== p.kind) out.push({ act: 'build', kind: k, name: BARRELS[k].name, price: BARREL_PRICE[k], desc: BARREL_DESC[k], icon: 'barrel_' + k });
   }
@@ -607,37 +620,44 @@ function fireTurret(pad, T, px, py) {
   Sound.play(T.sfx, px);
 }
 function updateTrap(pad, dt) {
-  const T = TRAPS[pad.kind], w = T.w[pad.lv - 1], x0 = pad.x - w / 2, x1 = pad.x + w / 2;
+  const T = TRAPS[pad.kind], lv = clamp(pad.lv, 1, 2), w = T.w[lv - 1], x0 = pad.x - w / 2, x1 = pad.x + w / 2;
   const on = z => !z.dead && z.onGround && z.y > GROUND - 4 && z.x > x0 - z.w / 2 && z.x < x1 + z.w / 2;
-  if (pad.kind === 'spike') {
+  const cap = TRAP_WEAR[pad.kind] ? TRAP_WEAR[pad.kind][lv - 1] : 0;
+  if (pad.wear === undefined) pad.wear = 1;
+  const wear = work => { if (cap && work > 0) pad.wear = Math.max(0, pad.wear - work / cap); };   // TRAP_WEAR
+  const hurt = (z, dmg, num, flash) => { const h0 = z.hp; hurtZombie(z, dmg, 0, 0, num, flash); wear(Math.max(0, h0 - Math.max(0, z.hp))); };
+  const live = pad.wear > 0;   // worn out = full of bodies, no power, no more gulps (until the next wave or night)
+  if (pad.kind === 'spike') {   // full of bodies: they still slow down climbing over them, but don't get hurt
     pad.tick -= dt;
-    const hit = pad.tick <= 0;
+    const hit = live && pad.tick <= 0;
     if (hit) pad.tick = 0.25;
-    for (const z of G.zombies) if (on(z)) { z.spiked = 0.15; if (hit) { hurtZombie(z, T.dps[pad.lv - 1] * 0.25, 0, 0, true, true); if (Math.random() < 0.3) goo(z.x, GROUND - 6, 2, 0); } }
-  } else if (pad.kind === 'slime') {
+    for (const z of G.zombies) if (on(z)) { z.spiked = 0.15; if (hit) { hurt(z, T.dps[lv - 1] * 0.25, true, true); if (Math.random() < 0.3) goo(z.x, GROUND - 6, 2, 0); } }
+  } else if (pad.kind === 'slime') {   // slime only slows them: it never wears out
     for (const z of G.zombies) if (on(z)) z.sticky = Math.max(z.sticky || 0, 0.3);
   } else if (pad.kind === 'fence') {   // ZAP! every zombie touching it, now and then, and they freeze for a moment
+    if (!live) return;
     pad.tick -= dt;
     if (pad.tick > 0) return;
     pad.tick = T.every;
     for (const z of G.zombies) {
       if (!on(z)) continue;
-      hurtZombie(z, T.dmg[pad.lv - 1], 0, 0, true, true);
-      z.shocked = Math.max(z.shocked || 0, T.stun[pad.lv - 1] * (z.T.boss ? 0.4 : 1));
-      zapArc(clamp(z.x, x0, x1), GROUND - 40 - pad.lv * 6, z.x + rand(-6, 6), z.y - z.h * rand(0.3, 0.7));
+      hurt(z, T.dmg[lv - 1], true, true);
+      z.shocked = Math.max(z.shocked || 0, T.stun[lv - 1] * (z.T.boss ? 0.4 : 1));
+      zapArc(clamp(z.x, x0, x1), GROUND - 40 - lv * 6, z.x + rand(-6, 6), z.y - z.h * rand(0.3, 0.7));
       if (Math.random() < 0.4) Sound.play('zap', z.x);
     }
   } else if (pad.kind === 'quick') {   // sinking (drawn with sinkOf), stuck, and now and then... GULP! (pad.cd = time to the next gulp)
-    pad.tick -= dt; pad.cd = Math.max(pad.cd, -1);
-    const hit = pad.tick <= 0;
+    pad.tick -= dt; pad.cd = Math.max(pad.cd, -1);   // worn out: it still holds them (slows), but no more hurting or gulping
+    const hit = live && pad.tick <= 0;
     if (hit) pad.tick = 0.25;
     for (const z of G.zombies) {
       if (!on(z)) continue;
       z.sand = Math.max(z.sand || 0, 0.3);   // (not z.sticky: that's slime, with pink goo on their feet)
-      if (hit) hurtZombie(z, T.dps[pad.lv - 1] * 0.25, 0, 0, true, false);
-      if (z.dead || z.T.boss || z.mass > 0.7 || pad.cd > 0 || sinkOf(z) < 6) continue;
-      pad.cd = T.gulp[pad.lv - 1];
+      if (hit) hurt(z, T.dps[lv - 1] * 0.25, true, false);
+      if (!live || z.dead || z.T.boss || z.mass > 0.7 || pad.cd > 0 || sinkOf(z) < 6) continue;
+      pad.cd = T.gulp[lv - 1];
       z.hp = 0; killZombie(z, 0); z.gulp = true; z.vy = 0; z.kbx = 0;
+      wear(40);   // a gulp wears it like 40 damage
       dust(z.x, GROUND, 16); ring(z.x, GROUND - 6, 46, '#e8c080', 0.4);
       for (let k = 0; k < 10; k++) addPart({ type: 'shell', x: z.x + rand(-16, 16), y: GROUND - 4, vx: rand(-90, 90), vy: rand(-320, -140), g: 1400, life: 0.7, size: rand(2, 4), col: '#d9a35f', rot: 0, vr: 3, bounce: 0.2 });
       addText(z.x, GROUND - 70, 'GULP!', '#ffd23f', 16);
@@ -646,8 +666,9 @@ function updateTrap(pad, dt) {
   } else if (pad.kind === 'mines') {
     for (let k = 0; k < 3; k++) {   // three mines, 50 apart (the picture in js/fortart.js)
       const mx = pad.x + (k - 1) * 50;
-      if (!pad.mines[k]) { if (T.rearm[pad.lv - 1] && (pad.mineT[k] += dt) > T.rearm[pad.lv - 1]) { pad.mines[k] = true; pad.mineT[k] = 0; } continue; }
-      if (pad.mineT[k] > 0) { if ((pad.mineT[k] -= dt) <= 0) { pad.mines[k] = false; pad.mineT[k] = 0; explode(mx, GROUND - 6, { radius: T.radius, blast: T.dmg[pad.lv - 1], knock: 520 }); } continue; }
+      // a used mine re-arms (level 2) only while there's wear left: about 4 times a night, plus the wave top-ups
+      if (!pad.mines[k]) { if (T.rearm[lv - 1] && pad.wear > 0.01 && (pad.mineT[k] += dt) > T.rearm[lv - 1]) { pad.mines[k] = true; pad.mineT[k] = 0; } continue; }
+      if (pad.mineT[k] > 0) { if ((pad.mineT[k] -= dt) <= 0) { pad.mines[k] = false; pad.mineT[k] = 0; wear(1); explode(mx, GROUND - 6, { radius: T.radius, blast: T.dmg[lv - 1], knock: 520 }); } continue; }
       if (G.zombies.some(z => on(z) && Math.abs(z.x - mx) < z.w / 2 + 6)) { pad.mineT[k] = 0.12; Sound.play('beep', mx); }
     }
   }
@@ -664,7 +685,13 @@ function drawFortBack(c) {
   for (const p of F.pads) {
     if (p.x < G.camX - 200 || p.x > G.camX + W + 200) continue;
     if (p.type === 'tower') drawTower(c, p.x, GROUND - TOWER_H, TOWER_W);
-    else if (p.type === 'trap') { if (p.kind) drawTrap(c, p.x, p.kind, p.lv, p.mines, G.t); }
+    else if (p.type === 'trap' && p.kind) {
+      const worn = p.kind === 'fence' && trapWorn(p);   // a fence with no power: faded, until the next wave
+      if (worn) { c.save(); c.globalAlpha = 0.35; }
+      drawTrap(c, p.x, p.kind, p.lv, p.mines, G.t);
+      if (worn) c.restore();
+      if (p.kind === 'spike' && typeof drawSpikeBodies === 'function') drawSpikeBodies(c, p.x, p.lv, 1 - trapWear(p));   // js/fortart.js
+    }
     else if (p.type === 'barrel') { if (!p.kind || G.state === 'day') drawBarrelPad(c, p.x); }
   }
   for (const p of F.pads) {
@@ -723,6 +750,14 @@ function drawFortHints(c) {
     text(c, tag, p.x, GROUND - TOWER_H + 18, { size: 9, color: col });
   }
   if (G.state !== 'playing') return;
+  // At night: how much each trap has left before it wears out (TRAP_WEAR), in the dirt under it.
+  for (const p of F.pads) {
+    if (p.type !== 'trap' || !TRAP_WEAR[p.kind] || (p.kind === 'mines' && p.lv < 2) || p.x < G.camX - 100 || p.x > G.camX + W + 100) continue;
+    const b = trapWear(p), y = GROUND + 12;
+    fillRR(c, p.x - 31, y, 62, 9, 4, 'rgba(10,6,24,.8)');
+    if (b > 0) fillRR(c, p.x - 29, y + 2, 58 * b, 5, 2.5, b > 0.4 ? '#7CFC4A' : b > 0.15 ? '#f2c94c' : '#ff5a5a');
+    else text(c, WORN_WORD[p.kind], p.x, y + 22, { size: 9, color: '#ff7a5a', stroke: 'rgba(0,0,0,.8)', lw: 3 });
+  }
   // Standing under a tower with a gun on it at night: tell them how to fire it.
   const meP = Net.isGuest ? G.players.find(q => q.id === Net.id) : null;
   for (const p of F.pads) {
@@ -766,7 +801,7 @@ function fortSnap() {
   const r2 = v => Math.round(v * 100) / 100;
   return {
     p: F.pads.map(p => [FORT_KINDS.indexOf(p.kind), p.lv, r2(p.maxHp ? clamp(p.hp / p.maxHp, 0, 1) : 1), (p.broken ? 1 : 0) | (p.manned ? 2 : 0), r2(p.aim), r2(p.recoil), r2(p.flash),
-      p.mines.reduce((m, on, k) => m | (on ? 1 << k : 0), 0), Object.values(p.paid).reduce((a, b) => a + b, 0), paidMask(p), r2(p.battery === undefined ? 1 : p.battery)]),
+      p.mines.reduce((m, on, k) => m | (on ? 1 << k : 0), 0), Object.values(p.paid).reduce((a, b) => a + b, 0), paidMask(p), r2(p.battery === undefined ? 1 : p.battery), r2(trapWear(p))]),
     g: [r2(clamp(F.gen.hp / F.gen.maxHp, 0, 1)), r2(F.gen.hurt)], d: G.diggers.map(z => Math.round(z.x)), n: r2(G.night || 0), st: r2(G.storm || 0),
   };
 }
@@ -785,6 +820,7 @@ function applyFortSnap(s) {
     p.paid = total > 0 ? { x: Math.min(total, 1e6) } : {};   // a guest only needs the total (for "take it down")...
     p.sellMask = Math.floor(+a[9]) || 0;                     // ...and who paid (canTakeDown)
     p.battery = clamp(Number.isFinite(+a[10]) ? +a[10] : 1, 0, 1);   // the AUTO-FIRE battery
+    p.wear = clamp(Number.isFinite(+a[11]) ? +a[11] : 1, 0, 1);         // how worn the trap is (TRAP_WEAR)
   });
   if (Array.isArray(s.g)) { F.gen.maxHp = 1; F.gen.hp = clamp(+s.g[0] || 0, 0, 1); F.gen.hurt = +s.g[1] || 0; }
   G.diggers = (Array.isArray(s.d) ? s.d.slice(0, 60) : []).filter(Number.isFinite).map((x, i) => ({ x, phase: i * 1.7 }));

@@ -425,6 +425,27 @@ function drawTurret(c, x, y, kind, level, aim, recoil, manned, t) {
 // ---- Traps on the ground ---------------------------------------------------------------------
 // spike = a plank of steel spikes, slime = a sticky pink pit, mines = three landmines (mines[i] = still armed?),
 // quick = quicksand (Desert Fort), fence = an electric fence (Military Base).
+// v0.12: zombie bodies piling up on a spike strip as it wears out (full = 0..1; at 1 the spikes are covered and stop
+// hurting). Up to 6 cartoon bodies lying across it, each one appearing as it fills; the same pile every time (hash).
+function drawSpikeBodies(c, x, level, full) {
+  if (!(full > 0.04)) return;
+  const g = GROUND, w = level >= 2 ? 130 : 110, n = Math.min(6, Math.ceil(full * 6));
+  const skins = ['#8fb36a', '#7fa35e', '#9cbf78', '#86a874'], shirts = ['#5a4a7a', '#7a3a3a', '#3a5a7a', '#6a6a3a', '#4a6a4a', '#7a5a3a'];
+  for (let i = 0; i < n; i++) {
+    const r = hash(i * 7.3 + x), bx = x - w / 2 + 14 + ((i * 0.61 + r * 0.3) % 1) * (w - 28), by = g - 12 - (i >= 3 ? 9 : 0) - r * 3;
+    const dir = hash(i + x * 0.37) > 0.5 ? 1 : -1, tilt = (r - 0.5) * 0.35, skin = skins[i % skins.length];
+    c.save(); c.translate(bx, by); c.rotate(tilt); c.scale(dir, 1);
+    c.fillStyle = '#3e4a5a'; c.fillRect(-26, -3, 12, 6);                                   // legs
+    c.fillStyle = shirts[(i + Math.floor(r * 5)) % shirts.length];
+    c.beginPath(); c.ellipse(-4, 0, 13, 7, 0, 0, Math.PI * 2); c.fill();                   // body
+    circle(c, 13, -2, 7, skin);                                                            // head
+    c.fillStyle = '#2a1a1a'; c.fillRect(11, -5, 2.5, 2.5); c.fillRect(15, -5, 2.5, 2.5);     // x-ed out eyes
+    c.strokeStyle = skin; c.lineWidth = 4; c.lineCap = 'round';                            // an arm sticking up
+    c.beginPath(); c.moveTo(0, -4); c.lineTo(4 + r * 6, -15 - r * 4); c.stroke();
+    c.restore();
+  }
+  if (full >= 1) { c.fillStyle = 'rgba(70,110,40,.55)'; c.beginPath(); c.ellipse(x, g - 4, w / 2, 5, 0, 0, Math.PI * 2); c.fill(); }   // green goo under them
+}
 function drawTrap(c, x, kind, level, mines, t) {
   const g = GROUND, big = level >= 2;
   if (kind === 'spike') {
