@@ -79,11 +79,9 @@ function updatePlayer(p, dt) {
   const shooting = (held(p, 'fire') || clicking) && G.state !== 'dying';
   p.firing = shooting;
   if (shooting && !p.manning) tryShoot(p);   // standing at a fixed weapon fires that instead (js/fort.js)
-  // The flamethrowers roar and the minigun motor whines for as long as you hold fire. The laser sword always hums.
-  Sound.hold('flame' + p.id, p.weapon === 'incin' ? 'inferno' : 'flame', shooting && isFlame(WMAP[p.weapon].kind), p.x);
+  // The minigun motor whines for as long as you hold fire.
   Sound.hold('motor' + p.id, 'motor', shooting && p.weapon === 'minigun', p.x);
-  Sound.hold('hum' + p.id, 'hum', p.weapon === 'saber', p.x);
-  p.inv -= dt; p.recoil = Math.max(0, p.recoil - dt * 9); p.flashT -= dt; p.swingT = Math.max(0, (p.swingT || 0) - dt);
+  p.inv -= dt; p.recoil = Math.max(0, p.recoil - dt * 9); p.flashT -= dt;
   p.nadeCd -= dt; p.throwT = Math.max(0, (p.throwT || 0) - dt);
 }
 
@@ -158,11 +156,11 @@ function tryShoot(p) {
   const nb = nestBonus(p), wp = nb ? nestWeapon(WMAP[p.weapon], nb) : WMAP[p.weapon];   // up in a Gunner's Nest: harder, further (js/fort.js)
   if (p.cd > 0) return;
   p.cd = wp.cd;
-  if (wp.kind === 'melee') { meleeSwing(p, wp); return; }
   const sh = shoulder(p), a = p.aim, L = 14 + wp.len;
   const sx = sh.x + Math.cos(a) * 6, sy = sh.y + Math.sin(a) * 6 - 1.5;    // bullets start inside the gun so zombies in your face get hit
   const mx = sh.x + Math.cos(a) * L, my = sh.y + Math.sin(a) * L - 1.5;   // the muzzle
   if (wp.kind === 'laser') fireLaser(p, sx, sy, mx, my, a, wp);
+  else if (wp.kind === 'tesla') fireTesla(p, sx, sy, mx, my, a, wp);   // lightning (js/game.js)
   else {
     for (let i = 0; i < wp.pellets; i++) {
       let aa = a;
@@ -188,40 +186,6 @@ function tryShoot(p) {
   if (!isFlame(wp.kind)) Sound.play(wp.sfx, p.x);
 }
 
-// Swords and hammers hit every zombie right in front of you in one big swing.
-function meleeSwing(p, wp) {
-  p.swingT = p.swingDur = wp.swing;
-  const dir = p.facing, hit = new Set();
-  for (const z of G.zombies) {
-    if (z.dead) continue;
-    const dx = (z.x - p.x) * dir;
-    if (dx + z.w / 2 > -12 && dx - z.w / 2 < wp.reach && z.y - z.h < p.y + 6 && z.y > p.y - p.h - 34) {
-      hit.add(z);
-      const hx = z.x - dir * z.w * 0.3, hy = Math.max(z.y - z.h * 0.7, p.y - 52);
-      hurtZombie(z, wp.dmg, dir * wp.knock, -wp.lift, true);
-      goo(hx, hy, 6, dir);
-      sparks(hx, hy, 5, dir > 0 ? 0 : Math.PI, 0.8, wp.id === 'saber' ? '#9fffc0' : '#fff2c0', 300);
-    }
-  }
-  if (wp.quake && p.onGround) {   // the war hammer shakes the ground around where it lands
-    const qx = p.x + dir * 50;
-    for (const z of G.zombies) {
-      if (z.dead || hit.has(z) || !z.onGround || Math.abs(z.y - p.y) > 8 || Math.abs(z.x - qx) > wp.quake) continue;
-      hit.add(z); hurtZombie(z, wp.dmg * 0.35, (Math.sign(z.x - qx) || dir) * 260, -260, true);
-    }
-    dust(qx, p.y, 10); ring(qx, p.y - 2, wp.quake, '#e8d8b0', 0.4);
-  }
-  for (const b of G.barrels) {   // whack a barrel and it goes off (js/barrels.js)
-    if (b.gone || b.fly || b.drop > 0) continue;
-    const dx = (b.x - p.x) * dir;
-    if (dx + b.w / 2 > -12 && dx - b.w / 2 < wp.reach && b.y - b.h < p.y + 6 && b.y > p.y - p.h - 34) hitBarrel(b, wp.dmg, dir);
-  }
-  addPart({ type: 'slash', x: p.x + dir * 6, y: p.y - 44, vx: 0, vy: 0, g: 0, life: 0.18, size: wp.reach, dir, col: wp.id === 'saber' ? '#7fffa0' : wp.id === 'hammer' ? '#e8d8b0' : '#ffffff' });
-  G.shake = Math.max(G.shake, hit.size ? wp.shake : wp.shake * 0.3);
-  Sound.play(wp.sfx, p.x);
-  if (hit.size) Sound.play(wp.hitSfx, p.x);
-}
-
 // ---- Drawing --------------------------------------------------------------
 function pLeg(c, x, y, ang, jeans, shoe, pad) {
   c.save(); c.translate(x, y); c.rotate(ang);
@@ -235,6 +199,8 @@ function muzzleFlash(c, x, y, kind) {
   const s = kind === 'pellet' ? 1.4 : kind === 'slug' || kind === 'rocket' ? 1.6 : 1;
   c.save(); c.translate(x, y); c.globalCompositeOperation = 'lighter';
   if (kind === 'laser') { circle(c, 3, 0, 11, 'rgba(255,60,40,.8)'); circle(c, 3, 0, 5, '#fff'); }
+  else if (kind === 'tesla') { circle(c, 3, 0, 12, 'rgba(90,180,255,.7)'); circle(c, 3, 0, 5, '#f0faff'); }
+  else if (kind === 'ice') { circle(c, 4, 0, 8, 'rgba(160,230,255,.6)'); circle(c, 3, 0, 3.5, '#ffffff'); }
   else { poly(c, [0, -5 * s, 9 * s, -1.5 * s, 18 * s, 0, 9 * s, 1.5 * s, 0, 5 * s, 4 * s, 0], '#ffd36b'); circle(c, 3 * s, 0, 4.5 * s, '#fff4c0'); }
   c.restore();
 }
@@ -261,12 +227,8 @@ function drawCivilian(c, p) {
   pLeg(c, -2, -26 + bob, air ? 0.55 : sw, jeansD, shoe, pad && shade(pad, -0.2));
   pLeg(c, 3, -26 + bob, air ? -0.3 : -sw, jeans, shoe, pad);
   c.translate(0, bob);
-  let la = localAim(p);
-  const rec = wp.kind === 'melee' ? 0 : p.recoil * 5;
-  if (wp.kind === 'melee') {   // swing from over your head down to the front, or rest it on your shoulder
-    if (p.swingT > 0) { const k = 1 - p.swingT / (p.swingDur || wp.swing); la = -2.1 + (1 - (1 - k) * (1 - k)) * 3.0; }
-    else la = -0.95 + Math.sin(G.t * 2 + p.id) * 0.04;
-  }
+  const la = localAim(p);
+  const rec = p.recoil * 5;
   // throwing a grenade: the back arm swings over your head (js/grenades.js)
   if (p.throwT > 0) drawThrowArm(c, p, shirtD, A ? shade(sleeve, -0.2) : k.skinD, hand);
   // back arm reaching forward to hold the gun

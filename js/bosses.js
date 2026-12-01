@@ -19,6 +19,7 @@ const SHOT_KINDS = Object.assign(Object.create(null), {   // no prototype, like 
   coconut: { r: 11, dmg: 16, knock: 1.2 },   // Captain Crab's coconuts (js/creatures.js)
   rock: { r: 12, dmg: 18, knock: 1.4 },      // Bigfoot's rocks (v0.13)
   shell: { r: 10, dmg: 24, knock: 1.6, wall: 80, blast: 95 },   // the Zombie Tank's shells: they blow up (wall = damage to walls, half to the generator)
+  bomb: { r: 9, dmg: 16, knock: 1.4, wall: 45, blast: 75 },     // v0.14: bombs from an empty Zombie Helicopter (they blow up like shells)
 });
 const JUNK = ['brick', 'can', 'boot'];
 const SHOT_IDS = Object.keys(SHOT_KINDS);
@@ -50,7 +51,7 @@ function updateShots(dt) {
   for (let i = G.shots.length - 1; i >= 0; i--) {
     const q = G.shots[i], S = SHOT_KINDS[q.kind];
     q.life -= dt; q.vy += SHOT_G * dt; q.x += q.vx * dt; q.y += q.vy * dt;
-    q.rot = q.kind === 'shell' ? Math.atan2(q.vy, q.vx) : q.rot + dt * 7 * (Math.sign(q.vx) || 1);   // a shell points the way it flies
+    q.rot = q.kind === 'shell' || q.kind === 'bomb' ? Math.atan2(q.vy, q.vx) : q.rot + dt * 7 * (Math.sign(q.vx) || 1);   // a shell points the way it flies
     let hit = false;
     for (const p of G.players) {
       if (p.dead || Math.abs(p.x - q.x) > p.w / 2 + S.r || q.y < p.y - p.h - S.r || q.y > p.y + S.r) continue;
@@ -71,8 +72,8 @@ function shotSplat(q) {
     dust(q.x, y, 8, '#9a968e'); smoke(q.x, y - 4, 3, 8, '#8a867e');
     for (let i = 0; i < 7; i++) addPart({ type: 'shell', x: q.x + rand(-6, 6), y: y - rand(2, 10), vx: rand(-220, 220), vy: rand(-360, -140), g: 1500, life: rand(0.7, 1.1), size: rand(1.8, 3.6), col: pick(['#85858c', '#6a6a72', '#a8a8b0']), rot: rand(6), vr: rand(-14, 14), bounce: 0.3 });
     Sound.play('thud', q.x);
-  } else if (q.kind === 'shell') {   // BOOM: it hurts the walls (and the generator) and anyone close, not the zombies
-    const S = SHOT_KINDS.shell;
+  } else if (q.kind === 'shell' || q.kind === 'bomb') {   // BOOM: it hurts the walls (and the generator) and anyone close, not the zombies
+    const S = SHOT_KINDS[q.kind];
     fortBlast(q.x, y, S.blast, S.wall);
     for (const p of G.players) if (!p.dead && Math.hypot(p.x - q.x, (p.y - 30) - y) < S.blast) hurtPlayer(p, S.dmg, Math.sign(p.x - q.x) || 1, S.knock);
     flashAt(q.x, y, 110); fireBurst(q.x, y, 20, 0.9); smoke(q.x, y, 10, 14, '#3e3846'); ring(q.x, y, S.blast, '#ffd27a', 0.4);
@@ -94,6 +95,9 @@ function drawShots(c) {
     } else if (q.kind === 'shell') {   // a tank shell with a glowing tail
       c.globalCompositeOperation = 'lighter'; poly(c, [-8, -3, -26, 0, -8, 3], 'rgba(255,170,60,0.8)'); c.globalCompositeOperation = 'source-over';
       fillRR(c, -9, -4, 16, 8, 3, '#8a8a6a'); poly(c, [7, -4, 14, 0, 7, 4], '#b8a050'); c.fillStyle = '#5a5a44'; c.fillRect(-4, -4, 2, 8);
+    } else if (q.kind === 'bomb') {   // a fat little bomb with fins and a blinking light
+      fillRR(c, -9, -5, 17, 10, 5, '#4a4e3a'); poly(c, [-8, -2, -15, -6, -15, 6, -8, 2], '#3a3e2e'); c.fillStyle = '#c9a227'; c.fillRect(-2, -5, 2, 10);
+      if (Math.floor(G.t * 10) % 2) circle(c, 6, 0, 2, '#ff4a3a');
     } else if (q.kind === 'rock') {   // a lumpy grey boulder (drawBoulder in js/creatures.js: it tumbles, lit from the top left)
       c.rotate(-(q.rot || 0)); drawBoulder(c, 12, false, q.rot || 0);
     } else if (q.kind === 'coconut') {
@@ -190,6 +194,98 @@ function raiseMummies(z, n) {
     dust(x, GROUND, 14); smoke(x, GROUND - 10, 5, 10, '#c8a070'); ring(x, GROUND - 8, 44, '#e8c080', 0.35);
   }
   if (n > 0) Sound.play('thud', z.x);
+}
+
+// ---- Zombie vehicles (v0.14) --------------------------------------------------------------------------------------------
+// The Zombie Helicopter (ZTYPES.heli) flies in high over the field, stops over a spot out in front of your walls and
+// drops its paratroopers a few at a time (pose 1 = the side door is open); the last ones it drops over the fort, so they
+// land inside. Empty, it hovers over your outer wall and drops bombs on it until you shoot it down: it CRASHES in a big
+// blast that hurts the zombies under it (heliCrash). alt = how high it flies, front = how far out in front of the outer wall
+// it stops, group = troopers per drop.
+const HELI = { alt: [230, 290], front: [140, 420], first: [1, 1.8], every: [2.2, 3.2], group: 2, bomb: [5, 7], crash: { radius: 170, dmg: 320, knock: 480, blast: 320 } };
+const heliSpot = (z, inside) => {
+  const F = G.fort, out = F ? F.outer : G.camX + W * 0.6;
+  return clamp(inside && F ? rand(F.gen.x + 260, out - 40) : out + rand(HELI.front[0], HELI.front[1]), 80, G.level.worldW - 80);
+};
+function heliAI(z, dt) {
+  const T = z.T, F = G.fort;
+  if (z.alt === undefined) { z.alt = rand(HELI.alt[0], HELI.alt[1]); z.carried = 0; z.dropCd = rand(HELI.first[0], HELI.first[1]); z.bombCd = rand(HELI.bomb[0], HELI.bomb[1]); z.spot = heliSpot(z, false); }
+  if (z.doorT > 0 && (z.doorT -= dt) <= 0) z.pose = 0;
+  const dx = z.spot - z.x, ty = GROUND - z.alt + Math.sin(G.t * 1.7 + z.phase) * 9;
+  z.vx = Math.abs(dx) < 6 ? 0 : Math.sign(dx) * Math.min(z.speed, Math.abs(dx) * 1.4 + 20);
+  if (F || z.vx) z.facing = F ? -1 : Math.sign(z.vx);   // nose towards the fort
+  z.prevY = z.y; z.y += (ty - z.y) * Math.min(1, dt * 2); z.vy = 0;
+  z.x = clamp(z.x + (z.vx + z.kbx) * dt, 30, G.level.worldW - 30); z.kbx *= Math.exp(-3 * dt);
+  z.walkT += dt; z.onGround = false;
+  if (Math.abs(dx) > 40) return;
+  if (z.carried < T.carry) {   // over the spot: open the door and drop a few
+    if ((z.dropCd -= dt) > 0) return;
+    for (let i = 0; i < HELI.group && z.carried < T.carry; i++) dropTrooper(z, i);
+    z.pose = 1; z.doorT = 0.7; z.dropCd = rand(HELI.every[0], HELI.every[1]);
+    z.spot = heliSpot(z, T.carry - z.carried <= HELI.group);   // move on (the last ones land inside the fort)
+    return;
+  }
+  // Empty: bomb the outer wall that's still standing (or the generator).
+  const w = F && F.pads.filter(p => p.type === 'wall' && wallStanding(p) && p.side > 0).sort((a, b) => b.x - a.x)[0];
+  z.spot = clamp(w ? w.x + 20 : F ? F.gen.x + 60 : z.x, 80, G.level.worldW - 80);
+  if ((z.bombCd -= dt) > 0) return;
+  z.bombCd = rand(HELI.bomb[0], HELI.bomb[1]); z.pose = 1; z.doorT = 0.5;
+  G.shots.push({ kind: 'bomb', x: z.x, y: z.y - 14, vx: z.vx * 0.5, vy: 40, rot: Math.PI / 2, life: 4 });
+  Sound.play('whistle', z.x);
+}
+// One paratrooper out of the door: a normal Paratrooper (its parachute opens at once, paraDrop in js/fort.js).
+function dropTrooper(z, i) {
+  z.carried = (z.carried || 0) + 1;
+  const tr = z.T.troop, m = spawnZombie(tr[randi(0, tr.length - 1)]), x = clamp(z.x + (i - 0.5) * 80 + rand(-10, 10), 30, G.level.worldW - 30), y = z.y - z.h * 0.3 + i * 30;
+  Object.assign(m, { x, y, prevY: y, kbx: 0 });
+}
+// The Zombie Troop Truck (ZTYPES.truck) comes in at full speed (chargeT) and RAMS the first wall (the ram in fortContact,
+// js/fort.js), stops and unloads its zombies out of the back (pose 1), smashes the wall like a big zombie, and every few
+// seconds backs up and rams it again (pose 2 = it just rammed). With no wall left it rams the generator.
+const TRUCK = { first: 30, every: 0.5, group: 2, back: [0.8, 140], again: [4, 6], charge: 1.7, fast: 1.6 };
+function truckAI(z, touching, dt) {
+  const T = z.T;
+  if (z.carried === undefined) { z.carried = 0; z.rams = 0; z.chargeT = TRUCK.first; z.backT = 0; z.againT = rand(TRUCK.again[0], TRUCK.again[1]); }
+  if (z.ramT > 0 && (z.ramT -= dt) <= 0 && z.pose === 2) z.pose = 0;
+  if (z.rams > 0 && z.carried < T.carry) {   // rammed: open the back and let them out
+    z.vx = 0; z.chargeT = 0; z.pose = 1;
+    if ((z.unloadCd = (z.unloadCd || 0) - dt) <= 0) { z.unloadCd = TRUCK.every; for (let i = 0; i < TRUCK.group && z.carried < T.carry; i++) unloadTroop(z); }
+    if (z.carried >= T.carry) z.pose = 0;
+    return;
+  }
+  if (z.backT > 0) {   // backing up for another run at it
+    z.backT -= dt; z.vx = -z.facing * TRUCK.back[1]; z.chargeT = 0;
+    if (z.backT <= 0) { z.chargeT = TRUCK.charge; Sound.zombie(z, 'screech'); }
+    return;
+  }
+  if (z.chargeT > 0) {   // full speed ahead (fortContact rams with it)
+    z.vx = z.facing * z.speed * TRUCK.fast;
+    if (Math.random() < dt * 20) dust(z.x - z.facing * z.w * 0.45, z.y, 1);
+    if (!T.carry || z.rams) z.chargeT -= dt;
+    return;
+  }
+  if (touching && (z.againT -= dt) <= 0) { z.againT = rand(TRUCK.again[0], TRUCK.again[1]); z.backT = TRUCK.back[0]; }
+}
+function unloadTroop(z) {
+  z.carried = (z.carried || 0) + 1;
+  const tr = z.T.troop, m = spawnZombie(tr[randi(0, tr.length - 1)]), x = clamp(z.x - z.facing * (z.w * 0.5 + 8) + rand(-10, 10), 20, G.level.worldW - 20);
+  Object.assign(m, { x, y: GROUND - 30, prevY: GROUND - 30, vy: -320, onGround: false, kbx: -z.facing * rand(40, 160), facing: z.facing });
+  dust(x, GROUND, 6);
+}
+// Wrecked with zombies still inside: they all jump out at once (so the kill counter stays exact).
+function bailOut(z) {
+  const left = z.T.carry - (z.carried || 0);
+  for (let i = 0; i < left; i++) z.T.body === 'heli' ? dropTrooper(z, i % 3) : unloadTroop(z);
+}
+// A shot-down helicopter hits the ground: a huge blast (zombies under it get it; your walls don't).
+function heliCrash(z) {
+  z.crashed = true;
+  const y = Math.min(z.y, GROUND) - 20;
+  explode(z.x, y, HELI.crash);
+  fireBurst(z.x, y, 40, 1.6); smoke(z.x, y - 20, 18, 24, '#2a2630');
+  for (let i = 0; i < 14; i++) addPart({ type: 'shell', x: z.x + rand(-60, 60), y: y - rand(0, 40), vx: rand(-420, 420), vy: rand(-620, -200), g: 1500, life: 1.5, size: rand(3, 7), col: pick(['#3a3e2e', '#4e5a34', '#2a2a2a']), rot: rand(6), vr: rand(-16, 16), bounce: 0.3 });
+  G.shake = Math.max(G.shake, 20); hitStop(0.1);
+  addText(z.x, y - 70, 'CRASH!', '#ffb02e', 22);
 }
 
 // ---- Pictures (facing right, feet at (0, 0)) ----------------------------------------

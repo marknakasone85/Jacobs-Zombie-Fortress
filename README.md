@@ -8,9 +8,9 @@
 
 **Part 2 of [Jacob's Zombie Survival](https://github.com/marknakasone85/Jacobs-Zombie-Survival).** The rescue helicopter that flew you out of Zombie City ran out of fuel, and the zombies followed you.
 By **day**, build your fort: walls, watchtowers with big mounted guns, traps and exploding barrels. By **night**, hold it! If the zombies wreck the generator in the middle of your fort, the lights go out and the fort falls.
-All the guns, grenades, armor and zombies from Part 1 are here, plus new ones. (made by a 9 year old with Claude Code)
+The best guns, the grenades, the armor and all the zombies from Part 1 are here, plus new ones. (made by a 9 year old with Claude Code)
 
-**Version 0.13**: 6 forts (36 nights). New in 0.13: **big zombies in every fort**: the **Zombie Bull** that charges and rams your walls, **Bigfoot** who throws rocks, the **Woolly Mammoth**, the **Zombie Gorilla** that vaults stone walls and the armored **Juggernaut**, plus far more brutes, giants and bears. **Climb up onto the castle** (jump from Tower 1): HIGH GROUND, your gun shoots 40% further. **Bigger hordes**, growing from fort to fort: on INSANE about 3,000 zombies at the Farmhouse Fort up to about 10,000 at the Military Base. And the **back tower's AUTO-FIRE now reaches the outer walls**. New in 0.12: **traps that hurt wear out** in a big horde: spike strips **fill up with bodies**, the electric fence runs out of power, quicksand stops swallowing and landmines stop coming back, until the next wave tops them up a bit (and every night they're as good as new). Traps that slow them (slime, and quicksand's grip) keep slowing all night. New in 0.11: the **Gunner's Nest** (sandbags on a tower where **your own gun** hits harder and further), and **AUTO-FIRE runs on a battery**: when it's empty, jump up onto the tower to recharge it. New in 0.10: **tower guns only fire when you jump up and fire them**, until you buy the **AUTO-FIRE** upgrade (so you have to fight, not just watch), and **explosions blow up diggers** in their tunnels. New in 0.9: **Leapers and zombie dogs jump over wooden walls** (and badly smashed ones), so build stone where they come! New in 0.8: **every fort faces one way**: your generator is at the back, your watchtowers and walls in front, and the whole horde comes at you across one big field, so you **see them coming**. And the rare **Giant Zombie Beetle** digs in with an armored shell. New in 0.7: **all your fort coins come back** when you hold a fort (or leave it for another one), so you can build again at the next, and the **Gun Shop is open any time**, at night too. New in 0.6: pick **NORMAL, HARD or INSANE** on the title screen, **FIREPOWER** (big guns and tower guns bring bigger hordes), and more diggers: **Zombie Moles** that pop up and dive back down, **Zombie Groundhogs** that chew your generator, and the **Giant Sand Worm**. New in 0.5: the **Military Base** (the last fort, with **Paratroopers** and **The Zombie Tank**), four new guns for the watchtowers (**Minigun**, **40mm Grenade Launcher**, **Heavy Crossbow**, **Missile Launcher**), and a **HOW TO** page and tips on screen that show you how to set up your fort. New in 0.4: the **Desert Fort**, with **quicksand** that swallows small zombies whole, **Mummies** (they burn!), **Zombie Scorpions**, **sandstorm** nights and **The Mummy King**. New in 0.3: **every night comes in waves**, and there are **far more zombies** (a Farmhouse Fort sends about 340 now, the City Stronghold more than 900). New in 0.2: the **Forest Fort** and its **Lumberjacks**, more coins, cheaper building, and fixed weapons that fire on their own as soon as you build them.
+**Version 0.14**: 6 forts (36 nights). New in 0.14: **a new Gun Shop**: only guns that reach the horde from your wall. Out went the 9mm, shotguns, swords, the hammer and the other short or weak guns (you get their coins back). In came the **Scout Carbine** (the new starter), the **Harpoon Gun** that pins zombies to the ground, the **Ripsaw Launcher** whose blades roll along the ground through the little ones, the **Cryo Cannon** that freezes the horde at your wall and the **Tesla Gun**'s chain lightning. And **zombie vehicles** in every fort: the **Zombie Helicopter** drops **paratroopers** (shoot it down and it crashes on the zombies below!) and the **Zombie Troop Truck** rams your wall and unloads zombies. New in 0.13: **big zombies in every fort**: the **Zombie Bull** that charges and rams your walls, **Bigfoot** who throws rocks, the **Woolly Mammoth**, the **Zombie Gorilla** that vaults stone walls and the armored **Juggernaut**, plus far more brutes, giants and bears. **Climb up onto the castle** (jump from Tower 1): HIGH GROUND, your gun shoots 40% further. **Bigger hordes**, growing from fort to fort: on INSANE about 3,000 zombies at the Farmhouse Fort up to about 10,000 at the Military Base. And the **back tower's AUTO-FIRE now reaches the outer walls**. New in 0.12: **traps that hurt wear out** in a big horde: spike strips **fill up with bodies**, the electric fence runs out of power, quicksand stops swallowing and landmines stop coming back, until the next wave tops them up a bit (and every night they're as good as new). Traps that slow them (slime, and quicksand's grip) keep slowing all night. New in 0.11: the **Gunner's Nest** (sandbags on a tower where **your own gun** hits harder and further), and **AUTO-FIRE runs on a battery**: when it's empty, jump up onto the tower to recharge it. New in 0.10: **tower guns only fire when you jump up and fire them**, until you buy the **AUTO-FIRE** upgrade (so you have to fight, not just watch), and **explosions blow up diggers** in their tunnels. New in 0.9: **Leapers and zombie dogs jump over wooden walls** (and badly smashed ones), so build stone where they come! New in 0.8: **every fort faces one way**: your generator is at the back, your watchtowers and walls in front, and the whole horde comes at you across one big field, so you **see them coming**. And the rare **Giant Zombie Beetle** digs in with an armored shell. New in 0.7: **all your fort coins come back** when you hold a fort (or leave it for another one), so you can build again at the next, and the **Gun Shop is open any time**, at night too. New in 0.6: pick **NORMAL, HARD or INSANE** on the title screen, **FIREPOWER** (big guns and tower guns bring bigger hordes), and more diggers: **Zombie Moles** that pop up and dive back down, **Zombie Groundhogs** that chew your generator, and the **Giant Sand Worm**. New in 0.5: the **Military Base** (the last fort, with **Paratroopers** and **The Zombie Tank**), four new guns for the watchtowers (**Minigun**, **40mm Grenade Launcher**, **Heavy Crossbow**, **Missile Launcher**), and a **HOW TO** page and tips on screen that show you how to set up your fort. New in 0.4: the **Desert Fort**, with **quicksand** that swallows small zombies whole, **Mummies** (they burn!), **Zombie Scorpions**, **sandstorm** nights and **The Mummy King**. New in 0.3: **every night comes in waves**, and there are **far more zombies** (a Farmhouse Fort sends about 340 now, the City Stronghold more than 900). New in 0.2: the **Forest Fort** and its **Lumberjacks**, more coins, cheaper building, and fixed weapons that fire on their own as soon as you build them.
 
 ## Play it
 
@@ -45,6 +45,10 @@ The code is on GitHub: https://github.com/marknakasone85/Jacobs-Zombie-Fortress
 <tr>
 <td><img src="screenshots/three-friends.jpg" alt="Three players defending the fort together: one at the machine gun on a tower, one on top of a wall, one by the generator"><br><b>Friends on Wi-Fi:</b> up to 4 players defend the same fort.</td>
 <td><img src="screenshots/big-zombies.jpg" alt="The Arctic Outpost at night: the player fires a rifle from the top of the castle while a Juggernaut in a bomb suit, a leaping Zombie Gorilla, a charging Zombie Bull, a Woolly Mammoth and Bigfoot come at the walls"><br><b>Big zombies and the castle:</b> every fort has its own big one. Jump up onto the castle for the high ground!</td>
+</tr>
+<tr>
+<td><img src="screenshots/zombie-vehicles.jpg" alt="The Military Base at night: a Zombie Helicopter drops paratroopers over the field while a Zombie Troop Truck rams the outer wall and zombies climb out of its back; one player shoots chain lightning with the Tesla Gun from a tower, another fires the Harpoon Gun from the wall"><br><b>Zombie vehicles (new in 0.14):</b> helicopters full of paratroopers and troop trucks that ram your walls. And new guns: the Tesla Gun's lightning and the Harpoon Gun.</td>
+<td><img src="screenshots/new-guns.jpg" alt="The Desert Fort at night: the player fires spinning saw blades from the Ripsaw Launcher that roll along the sand through zombie scorpions, while a friend on the wall freezes zombies solid with the Cryo Cannon"><br><b>New guns (0.14):</b> the Ripsaw Launcher's blades roll through the little ones, the Cryo Cannon freezes them at your wall.</td>
 </tr>
 </table>
 
@@ -136,41 +140,35 @@ New in the fort:
 - **Zombie Groundhogs** tunnel in too, and **chew your generator** three times as hard as other zombies. Shoot them first.
 - **The Giant Sand Worm** (Desert Fort) bursts out of the ground inside the fort with a **shockwave** that throws you back, then dives and comes up somewhere else. It's huge and tough.
 - **Lumberjacks** (plaid shirt, beanie, a big axe) chop through **wooden** walls four times as fast as other zombies. Build stone!
-- **Mummies** (Desert Fort) are slow and tough, wrapped in old bandages, and **fire hurts them 2.5 times as much**. Build a Flame Turret, or bring a flamethrower!
+- **Mummies** (Desert Fort) are slow and tough, wrapped in old bandages, and **fire hurts them 2.5 times as much**. Build a Flame Turret!
 - **Zombie Scorpions** skitter at you in quick bursts, low down (aim low!). Quicksand swallows them whole.
 - **Sandstorms:** on some Desert Fort nights a sandstorm blows in. The guns on their own can't see far in it, so jump up onto the towers and fire them yourself.
-- **Paratroopers** (Military Base) float down from the sky on parachutes, and some land **inside your fort**, or up on a wall or a tower. Shoot them on the way down!
+- **Paratroopers** (Military Base, and from the helicopters in every fort) float down from the sky on parachutes, and some land **inside your fort**, or up on a wall or a tower. Shoot them on the way down!
+- **Zombie vehicles** (new in 0.14), in every fort from night 3 (from night 1 at the Military Base), more of them on HARD and INSANE:
+  - **Zombie Helicopter**: flies in over the field and **drops paratroopers**, the last ones right over your fort. Empty, it hovers over your outer wall and drops bombs on it. **Shoot it down** and it **crashes in a huge blast** that wrecks the zombies under it. If you get it early, the troopers still inside jump out.
+  - **Zombie Troop Truck**: drives up fast, **rams your wall**, opens the back and **unloads 8 zombies**, then backs up and rams again. Stop it before it gets to your wall!
 - **The Zombie Tank** (boss of the Military Base): a rusty old tank with a zombie general in the hatch. It **parks out of reach and shells your walls**, one after another, then the generator. Missiles and cannons reach it; so do you, if you're quick.
 - **The Mummy King** (boss of the Desert Fort): a giant mummy with a golden crown and a staff. Now and then he stops, raises his staff, and **mummies climb out of the sand**. When he falls, the rest of his mummies climb out too.
 - **The Wall Breaker** (boss of the City Stronghold): a huge zombie in an iron helmet swinging a spiked **wrecking ball**. He smashes walls six times harder than anyone else.
 
 ## Weapons
 
-Ammo never runs out. Melee weapons hit every zombie right in front of you in one swing.
+Ammo never runs out. Every gun reaches the horde from your wall (v0.14: the short and weak ones from Part 1 are gone, and anyone who had them gets all their coins back).
 Damage numbers add up: keep hitting the same zombie and its number counts up (it turns gold at 50 and orange at 200). A really big hit (200 or more, like an Anti-Materiel Rifle shot, a rocket or a High Explosive grenade) freezes the action for a split second, so you feel it.
-You start with a plain 9mm pistol: save up after the first night for the Pump Shotgun. Don't like a gun you bought? **Sell it back** in the Gun Shop and you get all your coins back (you can't sell the starter pistol).
+You start with the Scout Carbine. Don't like a gun you bought? **Sell it back** in the Gun Shop and you get all your coins back (you can't sell the starter).
 
 | Weapon | Price | What it does |
 |---|---|---|
-| 9mm Pistol | starter | weak and slow (as strong per shot as the SMG, but much slower) |
-| Pump Shotgun | 35 | wide blast, knocks zombies back |
-| Rapid SMG | 50 | very fast, small bullets |
-| Sword | 80 | melee: slices everything in front of you |
-| Magnum Revolver | 90 | a huge hand cannon, each shot goes through 2 zombies |
-| Assault Rifle | 120 | strong, accurate, fast |
-| Hand Cannon | 180 | a giant .50 pistol: 110 damage a shot, but it only goes through 1 zombie |
-| Bolt-Action Rifle | 200 | a wooden hunting rifle with a scope: one big shot (150 damage) through 4 zombies, then you work the bolt |
-| War Hammer | 250 | melee: slow but huge, sends zombies flying and shakes the ground |
-| Flamethrower | 300 | short range, burns through crowds |
-| Boom Crossbow | 350 | exploding bolts that arc through the air |
-| Anti-Materiel Rifle | 400 | the biggest sniper rifle there is (it used to be the 200-coin Sniper): one massive shot (250 damage) through 8 zombies |
+| Scout Carbine | starter | a light rifle that shoots far: every bullet goes through 2 zombies |
+| Assault Rifle | 90 | strong, accurate and fully automatic, through 2 zombies, right across the field |
+| Harpoon Gun | 180 | a steel harpoon through 6 zombies like a kebab, and it **pins them to the ground** for a few seconds (big ones not so long) |
+| Ripsaw Launcher | 300 | spinning saw blades that land and **roll along the ground**, slicing through 12 zombies each, the little ones too |
+| Anti-Materiel Rifle | 400 | the biggest sniper rifle there is: one massive shot (250 damage) through 8 zombies |
 | Rocket Launcher | 450 | a huge blast (320 damage) that hits everything nearby |
-| Laser Sword | 500 | melee: a humming blade of light, super fast with long reach |
-| AA-12 Auto Shotgun | 550 | a fully automatic shotgun: hold fire for a storm of buckshot |
-| Plasma Rifle | 600 | glowing plasma balls that burn through 3 zombies |
+| Cryo Cannon | 500 | sprays ice: a few hits and a zombie is **frozen solid** (it stops dead and takes extra damage). Freeze the horde at your wall! |
+| Tesla Gun | 600 | **chain lightning**: it jumps from zombie to zombie (up to 8), right round riot shields, and stuns them |
 | Minigun | 700 | six spinning barrels of 7.62 rifle rounds: 40 damage a bullet, each going through 3 zombies, about 20 a second |
 | Grenade Launcher | 750 | lobs grenades in an arc (it aims the arc for you); they bounce once, then explode |
-| Heavy Incinerator | 850 | a monster flamethrower: twice as far and much hotter |
 | Laser Cannon | 1000 | a GIANT red laser beam: 150 damage to every zombie in a line, right across the screen |
 | Quad Rocket System | 1200 | the ultimate weapon: four high explosive rockets at once that fly far, smash through 5 zombies each and end in huge explosions. The most damage of any weapon |
 

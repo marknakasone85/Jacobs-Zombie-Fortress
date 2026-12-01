@@ -185,6 +185,7 @@ function zapChain(x, y, T, chain) {
   }
 }
 function shockZombie(z, t) {
+  if (z.T.vehicle && z.T.fly) return;   // (a helicopter keeps flying)
   z.shocked = Math.max(z.shocked || 0, z.T.boss ? t * 0.4 : t);
   z.chargeT = z.windT = 0; z.pose = 0;
 }

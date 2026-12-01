@@ -160,7 +160,7 @@ function nadeBoom(g, on) {
 }
 // Frozen solid for a while (bosses shake it off sooner). See updateZombies in js/zombies.js.
 function freezeZombie(z, t) {
-  if (z.dead) return;
+  if (z.dead || (z.T.vehicle && z.T.fly)) return;   // (a helicopter doesn't freeze in mid air)
   if (!(z.frozen > 0)) sparks(z.x, z.y - z.h * 0.5, 6, -Math.PI / 2, Math.PI, '#dff8ff', 200);
   z.frozen = Math.max(z.frozen || 0, z.T.boss ? t * 0.4 : t);
   z.chargeT = z.windT = 0; z.pose = 0; z.kbx *= 0.3;

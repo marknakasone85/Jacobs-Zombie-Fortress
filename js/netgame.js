@@ -10,7 +10,7 @@
 // Between waves everyone shops together: you see your teammates' wallets, buy for yourself and press READY.
 
 const WEAPON_IDS = WEAPONS.map(w => w.id);
-const BULLET_KINDS = ['pellet', 'bullet', 'slug', 'flame', 'rocket', 'bolt', 'plasma', 'inferno', 'shrap', 'gl', 'hrocket', 'ball'];   // ball = cannonballs (js/fort.js)
+const BULLET_KINDS = ['pellet', 'bullet', 'slug', 'flame', 'rocket', 'bolt', 'shrap', 'gl', 'hrocket', 'ball', 'harpoon', 'saw', 'ice'];   // ball = cannonballs (js/fort.js); harpoon, saw, ice = v0.14 guns
 const r1 = v => Math.round(v * 10) / 10, r2 = v => Math.round(v * 100) / 100;
 const ownedMask = prof => WEAPON_IDS.reduce((m, id, i) => m | (prof.owned.includes(id) ? 1 << i : 0), 0);
 const maskOwned = m => WEAPON_IDS.filter((id, i) => m & (1 << i));
@@ -162,11 +162,11 @@ const NetGame = {
     const s = { t: 's', n: ++this.seq, st: G.state === 'paused' ? G.pausedFrom : G.state, lv: G.levelIndex, wv: G.waveIndex, cam: r1(G.camX), left: zombiesLeft(), sh: r1(G.shake), hf: r2(G.hurtFlash), boss: G.boss && !G.boss.dead ? G.boss.uid : 0, fx: b.fx, au: b.au };
     s.pl = G.players.map(p => [p.id, r1(p.x), r1(p.y), Math.round(p.vx), p.facing, r2(p.aim), p.onGround ? 1 : 0, Math.ceil(p.hp), p.dead ? 1 : 0, r2(p.deadT), r2(p.inv),
       WEAPON_IDS.indexOf(p.weapon), r2(p.recoil), r2(p.flashT), r2(p.walkT), p.cd <= 0.08 ? 1 : 0, p.prof.coins, r2(p.coinPulse || 0),
-      p.target && !p.target.dead ? p.target.uid : 0, p.aimMode === 'mouse' ? 1 : 0, p.firing ? 1 : 0, ownedMask(p.prof), p.maxHp, r2(p.swingT || 0), r2(p.swingDur || 0),
+      p.target && !p.target.dead ? p.target.uid : 0, p.aimMode === 'mouse' ? 1 : 0, p.firing ? 1 : 0, ownedMask(p.prof), p.maxHp, 0, 0,   // (23, 24 were melee swings: no swords any more, v0.14)
       ARMOR_IDS.indexOf(p.armorId) + 1, Math.ceil(p.armor || 0), p.maxArmor || 0, armorMask(p.prof), p.prof.boost || 0,
       NADE_IDS.map(id => nadeCount(p.prof, id)), Math.max(0, NADE_IDS.indexOf(p.prof.nade)), r2(p.throwT || 0), p.manning ? 1 : 0]);
     s.zs = G.zombies.map(z => [z.uid, ZTYPE_NAMES.indexOf(z.type), r1(z.x), r1(z.y), z.facing, z.flash > 0 ? 1 : 0, z.dead ? 1 : 0, r2(z.deadT), r2(z.walkT), r2(z.atkAnim), r2(clamp(z.hp / z.maxHp, 0, 1)), z.ci[0], z.ci[1], z.ci[2], r1(z.phase), z.sz || 1, z.pose || 0, z.onGround ? 1 : 0, z.frozen > 0 ? 1 : 0, z.sticky > 0 ? 1 : 0, z.shocked > 0 ? 1 : 0,
-      z.shield > 0 ? Math.max(0.01, r2(z.shield / z.maxShield)) : 0, z.rage > 0 ? 1 : 0]);
+      z.shield > 0 ? Math.max(0.01, r2(z.shield / z.maxShield)) : 0, z.rage > 0 ? 1 : 0, z.pinned > 0 ? (z.pinDir < 0 ? -1 : 1) : 0]);
     s.bu = G.bullets.filter(q => q.dist >= q.hide * 0.7).map(q => [BULLET_KINDS.indexOf(q.kind), Math.round(q.x), Math.round(q.y), Math.round(q.vx), Math.round(q.vy), r2(q.life / q.max)]);
     s.gr = G.nades.map(g => [NADE_IDS.indexOf(g.type), Math.round(g.x), Math.round(g.y), r1(g.rot), g.stuck ? 1 : 0, r2(g.fuse)]);
     s.po = G.pools.map(q => [Math.round(q.x), Math.round(q.y), q.w, r2(q.t / q.max), Math.max(0, POOL_KINDS.indexOf(q.kind))]);
@@ -230,8 +230,6 @@ const NetGame = {
       p.weapon = pickOf(WEAPON_IDS, a[11], 'pistol'); p.recoil = num(a[12], 0, 2); p.flashT = num(a[13], -1e4, 1); p.walkT = num(a[14], -1e6, 1e6); p.cd = a[15] ? 0 : 1;
       p.prof.coins = int(a[16], 0, 1e7); p.coinPulse = num(a[17], 0, 2); p.targetUid = num(a[18], 0, 1e9); p.aimMode = a[19] ? 'mouse' : 'keys'; p.firing = !!a[20];
       p.prof.owned = maskOwned(int(a[21], 0, 2 ** 31)); p.prof.equipped = p.weapon; p.maxHp = num(a[22], 1, 1e4, 100);
-      const swing = num(a[23], 0, 5);
-      if (swing > (p.swingT || 0) + 0.02) { p.swingT = swing; p.swingDur = num(a[24], 0.01, 5, 0.3); }   // a new melee swing started (we animate it here)
       p.armorId = pickOf(ARMOR_IDS, int(a[25], 0, 99) - 1, ''); p.armor = num(a[26], 0, 1e4); p.maxArmor = num(a[27], 0, 1e4);   // armor and health boosts
       p.prof.armors = maskArmors(int(a[28], 0, 2 ** 31)); p.prof.armor = p.armorId; p.prof.boost = int(a[29], 0, HEALTH_BOOSTS.length);
       p.prof.nades = Object.fromEntries(NADE_IDS.map((id, i) => [id, Array.isArray(a[30]) ? int(a[30][i], 0, 99) : 0])); p.prof.nade = pickOf(NADE_IDS, a[31], 'frag');
@@ -251,6 +249,7 @@ const NetGame = {
       z.frozen = a[18] ? 1 : 0;                          // stuck in a block of ice
       z.sticky = a[19] ? 1 : 0; z.shocked = a[20] ? 1 : 0;   // stuck in slime, zapped by lightning (js/barrels.js)
       z.shield = num(a[21], 0, 1); z.maxShield = 1; z.rage = a[22] ? 1 : 0;   // a riot shield (how much is left), gone wild after a scream (js/specials.js)
+      z.pinned = a[23] ? 1 : 0; z.pinDir = a[23] === -1 ? -1 : 1;   // a harpoon through it, and which way it points (v0.14)
       return z;
     });
     const bossUid = num(s.boss, 0, 1e12);
@@ -315,15 +314,11 @@ const NetGame = {
   guestTick(dt) {
     Net.maintain(dt, () => this.sayHello(), () => leaveWifi('The Wi-Fi game ended or has a new code. Ask the host for the code and join again.'));
     for (const c of G.coins) { c.spin = G.t * 6 + c.x * 0.1; if (c.float) c.y = c.baseY + Math.sin(G.t * 3 + c.x * 0.05) * 3; }
-    for (const p of G.players) { p.coinPulse = Math.max(0, (p.coinPulse || 0) - dt * 3); p.flashT -= dt; p.swingT = Math.max(0, (p.swingT || 0) - dt); p.throwT = Math.max(0, (p.throwT || 0) - dt); }
+    for (const p of G.players) { p.coinPulse = Math.max(0, (p.coinPulse || 0) - dt * 3); p.flashT -= dt; p.throwT = Math.max(0, (p.throwT || 0) - dt); }
     G.hurtFlash = Math.max(0, G.hurtFlash - dt);
     updateFX(dt);
     if (G.state === 'day' && G.buildFocus != null) G.camX = lerp(G.camX, clamp(G.buildFocus - W / 2, 0, Math.max(0, G.level.worldW - W)), Math.min(1, dt * 5));   // your own look at a build spot
-    for (const p of G.players) {
-      Sound.hold('flame' + p.id, p.weapon === 'incin' ? 'inferno' : 'flame', p.firing && !p.dead && isFlame(WMAP[p.weapon].kind), p.x);
-      Sound.hold('motor' + p.id, 'motor', p.firing && !p.dead && p.weapon === 'minigun', p.x);
-      Sound.hold('hum' + p.id, 'hum', !p.dead && p.weapon === 'saber', p.x);
-    }
+    for (const p of G.players) Sound.hold('motor' + p.id, 'motor', p.firing && !p.dead && p.weapon === 'minigun', p.x);
     this.sendInput(dt);
     // Heartbeat, and keep saying hello until the host has us on its list.
     this.hbT = (this.hbT || 0) - dt;
@@ -400,7 +395,7 @@ const pickOf = (arr, i, d) => (Number.isInteger(i) && i >= 0 && i < arr.length ?
 // The first `max` items of a list (only lists inside it, unless rows = false).
 const list = (v, max, rows = true) => (Array.isArray(v) ? v.slice(0, max).filter(a => !rows || Array.isArray(a)) : []);
 const colOf = v => (typeof v === 'string' && v.length <= 32 && /^(#[0-9a-f]{3,8}|rgba?\([0-9., ]+\))$/i.test(v) ? v : undefined);
-const PART_TYPES = new Set(['dust', 'fire', 'flash', 'goo', 'plus', 'ring', 'shell', 'slash', 'smoke', 'spark', 'zap']);
+const PART_TYPES = new Set(['dust', 'fire', 'flash', 'goo', 'plus', 'ring', 'shell', 'smoke', 'spark', 'zap']);
 // How to check each effect's arguments: 'x' = a place, 's' = short text, 'c' = a colour, [lo, hi] = a number in that range.
 const FX_ARGS = {
   goo: ['x', 'x', [0, 60], [-1, 1], [0, 3], 's'], sparks: ['x', 'x', [0, 60], [-10, 10], [0, 7], 'c', [0, 3000]],

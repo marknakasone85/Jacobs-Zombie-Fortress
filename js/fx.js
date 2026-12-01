@@ -116,14 +116,6 @@ function drawParticles(c) {
       case 'ring':
         c.globalAlpha = a; c.strokeStyle = p.col; c.lineWidth = 3 * a + 1;
         c.beginPath(); c.arc(p.x, p.y, p.size * (1.15 - a), 0, Math.PI * 2); c.stroke(); break;
-      case 'slash': {   // the swoosh of a melee swing
-        const r = p.size * (0.85 + (1 - a) * 0.25);
-        c.globalAlpha = a * 0.8; c.strokeStyle = p.col; c.lineCap = 'round'; c.lineWidth = 7 * a + 1;
-        c.beginPath();
-        if (p.dir > 0) c.arc(p.x, p.y, r, -1.5, 0.9); else c.arc(p.x, p.y, r, Math.PI - 0.9, Math.PI + 1.5);
-        c.stroke(); c.lineCap = 'butt';
-        break;
-      }
       case 'plus':
         c.globalAlpha = a; c.fillStyle = p.col; c.fillRect(p.x - 1.5, p.y - 5, 3, 10); c.fillRect(p.x - 5, p.y - 1.5, 10, 3); break;
     }

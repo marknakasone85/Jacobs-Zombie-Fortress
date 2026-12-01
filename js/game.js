@@ -10,16 +10,22 @@ const IS_TOUCH = matchMedia('(pointer: coarse)').matches;
 const MEDKIT = { price: 25, heal: 50 };
 
 // Clean up the save in case it mentions guns or levels that don't exist (any more).
+// v0.14: the guns that left the shop (js/weapons.js) are traded in for what they cost (TRADE_IN = how many coins came back).
+const OLD_GUNS = Object.assign(Object.create(null), { shotgun: 35, smg: 50, sword: 80, magnum: 90, deagle: 180, bolt: 200, hammer: 250, flame: 300, crossbow: 350, saber: 500, aa12: 550, plasma: 600, incin: 850 });
+let TRADE_IN = 0;
 for (const prof of save.players) {
+  const back = prof.owned.reduce((n, id) => n + (WMAP[id] ? 0 : OLD_GUNS[id] || 0), 0);
+  if (back) { prof.coins = clamp((+prof.coins || 0) + back, 0, 999999); TRADE_IN += back; }
   prof.owned = [...new Set(prof.owned.filter(id => WMAP[id]))];
-  if (!prof.owned.includes('pistol')) prof.owned.unshift('pistol');   // the starter pistol (older saves keep their shotgun)
-  if (!prof.owned.includes(prof.equipped)) prof.equipped = 'pistol';
+  if (!prof.owned.includes('pistol')) prof.owned.unshift('pistol');   // the starter (the Scout Carbine since v0.14; id 'pistol')
+  if (!prof.owned.includes(prof.equipped)) prof.equipped = WEAPONS.filter(w => prof.owned.includes(w.id)).pop().id;   // (its gun left the shop: the best one you still have)
   prof.armors = [...new Set((prof.armors || []).filter(id => ARMOR_MAP[id]))];
   if (!prof.armors.includes(prof.armor)) prof.armor = '';
   prof.boost = clamp(prof.boost || 0, 0, HEALTH_BOOSTS.length);
   prof.nades = cleanNades(prof.nades);
   if (!NADE_MAP[prof.nade]) prof.nade = 'frag';
 }
+if (TRADE_IN) writeSave();   // (the coins are in the save now, and the old guns are gone from it)
 // The fort after every fort you've held is open (v0.5: holding the City used to open everything there was, before the Military Base came).
 const openAfterBeaten = () => { for (const i of save.beaten) if (Number.isInteger(i)) save.unlocked = Math.max(save.unlocked, Math.min(LEVELS.length, i + 2)); };
 save.unlocked = clamp(save.unlocked, 1, LEVELS.length); openAfterBeaten();
@@ -30,7 +36,9 @@ const ownedList = prof => WEAPONS.filter(w => prof.owned.includes(w.id)).map(w =
 
 const PLAYING = ['playing', 'cleared', 'dying', 'day'];   // the world keeps going (day = build time at the fort)
 const slotOfKey = k => (k === '0' ? 9 : +k - 1);   // keys 1-9 pick the first nine weapons, 0 picks the tenth
-const zombiesLeft = () => (Net.isGuest ? G.netLeft || 0 : G.queue.length + laterWaves() + aliveZombies() + G.diggers.length + (G.bossPending ? 1 : 0));
+const zombiesLeft = () => (Net.isGuest ? G.netLeft || 0 : G.queue.length + laterWaves() + aliveZombies() + G.diggers.length + (G.bossPending ? 1 : 0) + stillInside());
+// Zombies still to come out of a vehicle (v0.14) or climb out of the sand for the Mummy King, so the counter on the HUD is right.
+const stillInside = () => G.zombies.reduce((n, z) => n + (z.dead ? 0 : Math.max(0, (z.T.carry || 0) - (z.carried || 0)) + Math.max(0, (z.T.raise || 0) - (z.raised || 0))), 0);
 const tagHtml = p => (G.players.length > 1 || Net.active ? `<span class="ptag p${(p.id % 4) + 1}">${p.look.tag}</span>` : '');
 function clearWorld() {
   for (const arr of [G.zombies, G.bullets, G.coins, G.particles, G.texts, G.beams, G.nades, G.pools, G.barrels, G.shots, G.diggers]) arr.length = 0;
@@ -172,8 +180,9 @@ function updateBullets(dt) {
     const b = bs[i]; let dead = false;
     b.life -= dt;
     if (b.kind === 'flame') { const k = Math.exp(-2.2 * dt); b.vx *= k; b.vy = b.vy * k - 90 * dt; }
-    else if (b.kind === 'inferno') { const k = Math.exp(-1.5 * dt); b.vx *= k; b.vy = b.vy * k - 60 * dt; }   // the incinerator reaches further
     if (b.kind === 'bolt') b.vy += 650 * dt;   // crossbow bolts arc down
+    else if (b.kind === 'harpoon') b.vy += b.wp.lob * dt;   // a heavy harpoon drops a little
+    else if (b.kind === 'saw') { if (!b.roll) b.vy += b.wp.lob * dt; b.spin = (b.spin || 0) + dt * (b.roll ? 40 : 24) * (Math.sign(b.vx) || 1); }   // a saw blade arcs down, then rolls
     else if (b.kind === 'gl') { b.vy += b.wp.lob * dt; b.spin = (b.spin || 0) + dt * 14; }   // launcher grenades are lobbed
     else if (b.kind === 'ball') { b.vy += b.wp.lob * dt; b.trail = (b.trail || 0) - dt; if (b.trail <= 0) { b.trail = 0.03; smoke(b.x, b.y, 1, 5, '#8a8494'); } }   // cannonballs (js/fort.js)
     const boom = (b.kind === 'rocket' || b.kind === 'bolt' || b.kind === 'gl' || b.kind === 'ball') && !(b.wp && b.wp.skewer), hrock = b.kind === 'hrocket';   // hrocket = the quad's rockets; skewer = the Heavy Crossbow's bolts go through instead (js/fort.js)
@@ -196,9 +205,14 @@ function updateBullets(dt) {
           if (isFlame(b.kind)) {   // fire doesn't flash, it sets them burning
             blocked = hurtZombie(z, b.dmg * (z.T.burn || 1), dir * b.knock, 0, false, false);   // mummies burn like paper (burn in js/zombies.js)
             if (!blocked && Math.random() < 0.35) addPart({ type: 'fire', x: z.x + rand(-z.w / 2, z.w / 2), y: z.y - rand(0, z.h), vx: rand(-20, 20), vy: rand(-120, -50), g: 0, life: rand(0.25, 0.5), size: rand(4, 8) });
-          } else if (b.kind === 'plasma') {
-            blocked = hurtZombie(z, b.dmg, dir * b.knock, -60, true);
-            sparks(b.x, b.y, 6, Math.atan2(b.vy, b.vx) + Math.PI, 0.9, '#8fffd0', 280);
+          } else if (b.kind === 'ice') {   // Cryo Cannon: a few hits and it's frozen solid
+            blocked = hurtZombie(z, b.dmg, dir * b.knock, 0, true);
+            if (!blocked && !z.dead) chillZombie(z, b.wp);
+            sparks(b.x, b.y, 3, Math.atan2(b.vy, b.vx) + Math.PI, 0.9, '#dff8ff', 220);
+          } else if (b.kind === 'harpoon' || b.kind === 'saw') {   // skewered, or sliced (the saw's blade throws goo)
+            blocked = hurtZombie(z, b.dmg, dir * b.knock, b.kind === 'saw' ? -60 : 0, true);
+            if (!blocked) { goo(b.x, b.y, b.kind === 'saw' ? 7 : 5, dir); if (b.kind === 'harpoon' && !z.dead) pinZombie(z, b.wp.pin, dir); }
+            if (b.kind === 'saw') { sparks(b.x, b.y, 4, -Math.PI / 2, 1.2, '#fff2c0', 260); if (Math.random() < 0.3) Sound.play('clink', b.x); }
           } else {
             blocked = hurtZombie(z, b.dmg, dir * b.knock, -40, true);
             if (!blocked) goo(b.x, b.y, b.kind === 'slug' || b.kind === 'bolt' ? 6 : 3, dir);
@@ -216,12 +230,17 @@ function updateBullets(dt) {
           if (!isFlame(b.kind) && --b.pierce <= 0) { if (hrock) explode(b.x, b.y, b.wp); dead = true; }
         }
       }
-      if (!dead && b.y >= GROUND) {
+      if (!dead && b.kind === 'saw' && b.y >= GROUND - SAW_R) {   // the blade hits the ground and rolls on along it
+        if (!b.roll) { b.roll = true; b.vx = (Math.sign(b.vx) || 1) * b.wp.roll; b.vy = 0; dust(b.x, GROUND, 4); Sound.play('clink', b.x); }
+        b.y = GROUND - SAW_R;
+        if (Math.random() < 0.5) addPart({ type: 'spark', x: b.x - Math.sign(b.vx) * 6, y: GROUND - 2, vx: -Math.sign(b.vx) * rand(80, 220), vy: rand(-180, -60), g: 900, life: 0.3, size: 2, col: '#ffd27a' });
+      } else if (!dead && b.y >= GROUND) {
         if (b.kind === 'gl' && !b.bounced) {   // a launcher grenade bounces once, then blows up
           b.bounced = true; b.y = GROUND - 2; b.vy = -Math.abs(b.vy) * 0.42; b.vx *= 0.65; Sound.play('clink', b.x);
         } else {
           if (boom || hrock) explode(b.x, GROUND - 4, b.wp);
-          else if (!isFlame(b.kind)) sparks(b.x, GROUND - 1, 3, -Math.PI / 2, 1.2, b.kind === 'plasma' ? '#8fffd0' : '#ffd27a', 200);
+          else if (b.kind === 'ice') smoke(b.x, GROUND - 4, 1, 5, '#e8f8ff');
+          else if (!isFlame(b.kind)) { sparks(b.x, GROUND - 1, 3, -Math.PI / 2, 1.2, '#ffd27a', 200); if (b.kind === 'harpoon') dust(b.x, GROUND, 5); }
           dead = true;
         }
       }
@@ -282,6 +301,41 @@ function rayBox(ox, oy, dx, dy, x0, y0, x1, y1) {
   }
   return tmin;
 }
+// ---- The v0.14 guns (js/weapons.js) -------------------------------------------------------------------------
+const SAW_R = 13;   // a Ripsaw blade's size (it rolls along the ground at GROUND - SAW_R)
+// Tesla Gun: the lightning hits the first zombie in line, then jumps on through the crowd (zapChain in js/barrels.js),
+// right round riot shields. Missed? It crackles out at the end of its reach.
+function fireTesla(p, sx, sy, mx, my, a, wp) {
+  const dx = Math.cos(a), dy = Math.sin(a);
+  let end = wp.range, best = null;
+  if (dy > 0) end = Math.min(end, (GROUND - sy) / dy);
+  for (const z of G.zombies) {
+    if (z.dead) continue;
+    const t = rayBox(sx, sy, dx, dy, z.x - z.w / 2 - 10, z.y - z.h - 10, z.x + z.w / 2 + 10, z.y + 10);
+    if (t !== null && t <= end) { end = t; best = z; }
+  }
+  const ex = best ? best.x : sx + dx * end, ey = best ? best.y - best.h * 0.5 : sy + dy * end;
+  zapArc(mx, my, ex, ey); zapArc(mx, my, ex, ey);
+  if (best) { G.noShield = true; zapChain(ex, ey, { radius: 24, dmg: wp.dmg, knock: wp.knock, arcs: wp.arcs }, 0); G.noShield = false; }
+  sparks(ex, ey, 8, a + Math.PI, 1.2, '#bfe8ff', 300);
+}
+// Cryo Cannon: every hit chills it (chill, going off again after a while), full = frozen solid (big ones only half as long).
+function chillZombie(z, wp) {
+  if (z.frozen > 0 || (z.T.vehicle && z.T.fly)) return;
+  z.chill = Math.max(0, (z.chill || 0) - (G.t - (z.chillAt || 0)) * 0.4) + wp.chill; z.chillAt = G.t;
+  if (z.chill >= 1) { z.chill = 0; freezeZombie(z, wp.freeze * (z.T.big ? 0.5 : 1)); Sound.play('freeze', z.x); }
+}
+// Harpoon Gun: stuck to the ground for t seconds (bosses and big ones not so long; flyers and vehicles just get hurt).
+// pinDir = which way the harpoon points (drawPins).
+function pinZombie(z, t, dir) {
+  if (z.T.fly || z.T.vehicle) return;
+  z.pinned = Math.max(z.pinned || 0, t * (z.T.boss ? 0.3 : z.T.big ? 0.5 : 1)); z.pinDir = dir;
+  z.chargeT = z.windT = 0; z.kbx *= 0.2;
+}
+// The harpoons sticking out of pinned zombies (Wi-Fi guests get pinDir from the host).
+function drawPins(c) {
+  for (const z of G.zombies) if (!z.dead && z.pinned > 0) drawStuckHarpoon(c, z.x, z.y - z.h * 0.55, z.pinDir < 0 ? Math.PI - 0.12 : 0.12, z.w + 30);
+}
 function fireLaser(p, sx, sy, mx, my, a, wp) {
   const dx = Math.cos(a), dy = Math.sin(a);
   let end = wp.range;
@@ -309,9 +363,12 @@ function fireLaser(p, sx, sy, mx, my, a, wp) {
 }
 function drawBullets(c) {
   for (const b of G.bullets) {
-    if (b.dist < b.hide || isFlame(b.kind) || b.kind === 'plasma') continue;
+    if (b.dist < b.hide || isFlame(b.kind)) continue;
     const a = Math.atan2(b.vy, b.vx);
     if (b.kind === 'ball') { circle(c, b.x, b.y, 7.5, '#16161c'); circle(c, b.x - 2.5, b.y - 2.5, 2.4, '#6a6a78'); }   // an iron cannonball
+    else if (b.kind === 'harpoon') drawHarpoon(c, b.x, b.y, a);
+    else if (b.kind === 'saw') drawSawBlade(c, b.x, b.y, b.spin !== undefined ? b.spin : b.x / SAW_R, SAW_R);   // (guests: it turns as it goes)
+    else if (b.kind === 'ice') drawIceShard(c, b.x, b.y, a, clamp(b.life / b.max, 0, 1));
     else if (b.kind === 'gl') {   // a fat 40mm grenade, tumbling
       c.save(); c.translate(b.x, b.y); c.rotate(b.spin || G.t * 14); c.scale(1.5, 1.5);
       fillRR(c, -5, -4, 10, 8, 3.5, '#5a6e30'); c.fillStyle = '#c9a227'; c.fillRect(-1, -4, 2, 8);
@@ -343,15 +400,7 @@ function drawBullets(c) {
     if (!isFlame(b.kind) || b.dist < b.hide * 0.7) continue;
     const k = b.life / b.max;
     c.globalAlpha = clamp(k * 1.3, 0, 0.9);
-    if (b.kind === 'inferno') circle(c, b.x, b.y, 5 + (1 - k) * 21, k > 0.78 ? '#e8fbff' : k > 0.55 ? '#ffe070' : k > 0.3 ? '#ff8a2e' : '#ff3d1a');   // white-hot
-    else circle(c, b.x, b.y, 4 + (1 - k) * 15, k > 0.7 ? '#fff0a0' : k > 0.4 ? '#ff9a2e' : '#ff4d1f');
-  }
-  for (const b of G.bullets) {   // plasma balls glow
-    if (b.kind !== 'plasma' || b.dist < b.hide) continue;
-    c.globalAlpha = 0.35; c.strokeStyle = '#5fffb0'; c.lineWidth = 6;
-    c.beginPath(); c.moveTo(b.x - b.vx * 0.03, b.y - b.vy * 0.03); c.lineTo(b.x, b.y); c.stroke();
-    c.globalAlpha = 0.5; circle(c, b.x, b.y, 9, '#3fffa0');
-    c.globalAlpha = 1; circle(c, b.x, b.y, 4, '#eafff4');
+    circle(c, b.x, b.y, 4 + (1 - k) * 15, k > 0.7 ? '#fff0a0' : k > 0.4 ? '#ff9a2e' : '#ff4d1f');
   }
   for (const bm of G.beams) {   // the Laser Cannon's giant red beam: a wide red glow, a hot orange-red middle, a white core
     const k = bm.t / bm.max, line = (col, w, a) => { c.globalAlpha = a; c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(bm.x1, bm.y1); c.lineTo(bm.x2, bm.y2); c.stroke(); };
@@ -466,6 +515,7 @@ function startLevel(i, fresh = false) {
     const back = restartFort();
     if (back > 0) setTimeout(() => toast(`+${back} coins back from ${LEVELS[i] ? 'the fort you left' : 'your old fort'}!`), 600);
   }
+  if (TRADE_IN) { const n = TRADE_IN; TRADE_IN = 0; setTimeout(() => toast(`New guns in the shop! Your old guns were traded in: +${n} coins.`), 900); }
   G.levelIndex = i; G.level = LEVELS[i];
   clearWorld();
   const saved = !fresh && fortSaved(i);
@@ -519,7 +569,7 @@ const HOWTO = [
 const TIPS = ['Tap a glowing sign to build, or press B. Arrow keys pick another spot.', 'A new tower gun only fires when you jump up onto its tower and shoot!',
   'Make a tower gun better: AUTO-FIRE (it shoots on its own, slower), then Power Up.', 'Outer walls stop the zombies further out, where your guns and traps can get them.',
   'Shoot a barrel when the zombies crowd round it!', 'Spikes fill up with bodies in a big horde! Slime and quicksand keep slowing them all night.', 'Jump from Tower 1 onto the castle: HIGH GROUND, your gun shoots 40% further up there!', 'Big zombies come in every fort now: bulls, Bigfoot, mammoths, gorillas, Juggernauts... use the big guns!', 'Leapers and zombie dogs jump over WOODEN walls (and badly smashed ones). Stone and steel are too tall for them!', 'Changed your mind? Take it down and you get all your coins back.', 'Broken walls are rebuilt for free every morning.',
-  'The GUN SHOP has better guns, armor and grenades for you.', "A Gunner's Nest on a tower: stand in it and YOUR gun hits harder and further.",
+  'The GUN SHOP has new guns: a Harpoon Gun that pins them down, a Ripsaw Launcher for the little ones, a Cryo Cannon, a Tesla Gun!', 'Zombie helicopters drop paratroopers: shoot them down and they CRASH on the zombies below!', 'A Zombie Troop Truck rams your wall and unloads zombies: hit it before it gets there!', "A Gunner's Nest on a tower: stand in it and YOUR gun hits harder and further.",
   "AUTO-FIRE runs on a battery: when it's empty, jump up onto the tower to recharge it!", 'Lots of different tower guns: try a Minigun, a Heavy Crossbow or a Missile Launcher!', 'Not sure what to do? Press HOW TO.'];
 function makeGenIcon() {
   const cv = document.createElement('canvas'); cv.width = 240; cv.height = 96;
@@ -584,7 +634,11 @@ function firepower(k = G.waveIndex) {
 }
 // How many of a kind come: the night's mix times the horde, except rare ones (T.rare, like the Giant Beetle: exactly as many as the mix says).
 // rare ones aren't multiplied by the horde; big ones (v0.13) only by its square root: more of them, still big moments.
-const howMany = (type, n, more) => { const T = ZTYPES[type]; return T && T.rare ? n : T && T.big ? Math.round(n * Math.sqrt(more)) : Math.round(n * more); };
+// v0.14 vehicles (T.vehicle): exactly the mix's number on NORMAL, 1.5x on HARD, 2x on INSANE (a few big moments, not a horde of them).
+const howMany = (type, n, more) => {
+  const T = ZTYPES[type];
+  return T && T.rare ? n : T && T.vehicle ? Math.round(n * (1 + 0.5 * clamp(Math.floor(+G.diff || 0), 0, 2))) : T && T.big ? Math.round(n * Math.sqrt(more)) : Math.round(n * more);
+};
 // L.horde (v0.13, the owner: "even on insane 3-4k zombies is ok... we can try 10k as the levels increase") = how many more
 // each fort sends: INSANE goes from about 3,000 zombies at the Farmhouse Fort to about 10,000 at the Military Base.
 // It builds up over the first nights (fortHorde: night 1 as before, the full L.horde from night 3), while you get coins.
@@ -779,6 +833,7 @@ function render() {
     drawSlimeFeet(c);
     drawShocked(c);
     drawIce(c);
+    drawPins(c);   // harpoons (v0.14)
     for (const p of G.players) drawPlayer(c, p);
   }
   drawFortFront(c);   // the fixed weapons, wall health and the build signs

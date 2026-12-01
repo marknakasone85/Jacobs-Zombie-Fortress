@@ -2,7 +2,7 @@
 // Every sound is made in code with the Web Audio API, so there are no sound files.
 //
 // Guns are built in layers like a real recording: a sharp crack, the blast, a deep boom,
-// mechanical clicks (shotgun pump, sniper bolt), shells clinking on the ground, and an
+// mechanical clicks (the sniper's bolt), shells clinking on the ground, and an
 // outdoor echo bouncing off the buildings.
 // Zombie voices use "formant" filters (the way a throat and mouth shape a vowel sound)
 // fed by a gritty buzz, with a fast rattle on top that makes it raspy and gross.
@@ -131,37 +131,13 @@ const Sound = (() => {
 
   // ---- Guns ---------------------------------------------------------------
   const GUNS = {
-    shotgun(x) {
-      const b = bus(x, 1, 0.35, 0.3), p = shaper(b, punch);
-      nz(p, { dur: 0.012, type: 'highpass', f0: 2500, vol: 1.2 });                       // crack
-      nz(p, { dur: 0.3, f0: 6500, f1: 280, vol: 1.1 });                                 // blast
-      osc(p, { dur: 0.32, f0: 120, f1: 38, vol: 1.2 });                                 // boom
-      osc(b, { dur: 0.45, f0: 58, f1: 30, vol: 0.7 });                                  // sub thump
-      nz(b, { at: 0.34, dur: 0.07, type: 'bandpass', f0: 2600, f1: 1800, q: 2, vol: 0.25 });
-      click(b, 0.36, 1700, 1.1); click(b, 0.47, 1200, 1.3);                              // pump: chk-chk
-      tink(b, 0.75, 0.06); tink(b, 0.88, 0.035);                                         // shell bounces
-    },
-    pistol(x) {   // the starter pistol: a small, flat pop
-      const b = bus(x, 0.8, 0.22, 0.12), p = shaper(b, punch);
-      nz(p, { dur: 0.01, type: 'highpass', f0: 2800, vol: 1 });
-      nz(p, { dur: 0.12, f0: 5200, f1: 700, vol: 0.85 });
-      osc(p, { dur: 0.12, f0: 160, f1: 55, vol: 0.7 });
-      tink(b, 0.4, 0.03);
-    },
-    hcannon(x) {   // the hand cannon: an enormous BOOM with a long echo
+    hcannon(x) {   // an enormous BOOM with a long echo (the Cannon tower and the Zombie Tank)
       const b = bus(x, 1.15, 0.45, 0.5), p = shaper(b, punch);
       nz(p, { dur: 0.016, type: 'highpass', f0: 1800, vol: 1.5 });
       nz(p, { dur: 0.45, f0: 6000, f1: 160, vol: 1.3 });
       osc(p, { dur: 0.5, f0: 95, f1: 28, vol: 1.5 });
       osc(b, { dur: 0.6, f0: 50, f1: 24, vol: 0.8 });
       click(b, 0.32, 1500, 0.8); tink(b, 0.6, 0.05);
-    },
-    smg(x) {
-      const b = bus(x, 0.75, 0.18, 0.08), p = shaper(b, punch);
-      nz(p, { dur: 0.008, type: 'highpass', f0: 3000, vol: 0.9 });
-      nz(p, { dur: 0.07, f0: 5000, f1: 900, vol: 0.7 });
-      osc(p, { dur: 0.06, f0: 170, f1: 60, vol: 0.6 });
-      if (Math.random() < 0.2) tink(b, 0.45, 0.02);
     },
     rifle(x) {
       const b = bus(x, 0.9, 0.25, 0.15), p = shaper(b, punch);
@@ -179,24 +155,6 @@ const Sound = (() => {
       nz(b, { at: 0.55, dur: 0.08, type: 'bandpass', f0: 3000, f1: 2000, q: 3, vol: 0.25 });
       click(b, 0.66, 1500, 1.2);                                                         // bolt forward
       tink(b, 0.9, 0.05);
-    },
-    bolt(x) {   // the Bolt-Action Rifle: a sharp crack, then the bolt goes up, back, forward and down
-      const b = bus(x, 1.0, 0.35, 0.35), p = shaper(b, punch);
-      nz(p, { dur: 0.012, type: 'highpass', f0: 2200, vol: 1.2 });
-      nz(p, { dur: 0.3, f0: 7000, f1: 260, vol: 1.0 });
-      osc(p, { dur: 0.32, f0: 120, f1: 36, vol: 0.95 });
-      click(b, 0.42, 2600, 0.9);                                                         // bolt up and back
-      nz(b, { at: 0.47, dur: 0.06, type: 'bandpass', f0: 3400, f1: 2400, q: 3, vol: 0.2 });
-      click(b, 0.58, 1800, 1.0);                                                         // bolt forward and down
-      tink(b, 0.8, 0.045);
-    },
-    aa12(x) {   // a shotgun blast, but no pump: the next shell is in already
-      const b = bus(x, 0.95, 0.3, 0.2), p = shaper(b, punch);
-      nz(p, { dur: 0.01, type: 'highpass', f0: 2600, vol: 1.1 });
-      nz(p, { dur: 0.19, f0: 6000, f1: 360, vol: 1.0 });
-      osc(p, { dur: 0.2, f0: 125, f1: 42, vol: 1.1 });
-      click(b, 0.09, 1900, 0.7);
-      if (Math.random() < 0.4) tink(b, 0.5, 0.035);
     },
     mini(x) {
       const b = bus(x, 0.6, 0.15, 0.05), p = shaper(b, punch);
@@ -246,13 +204,6 @@ const Sound = (() => {
       osc(b, { type: 'sine', dur: 0.32, f0: 110, f1: 45, vol: 0.55 });
       nz(b, { dur: 0.14, type: 'highpass', f0: 3600, vol: 0.4 });
     },
-    magnum(x) {   // a huge BANG, then the cylinder clicks round
-      const b = bus(x, 1.05, 0.38, 0.4), p = shaper(b, punch);
-      nz(p, { dur: 0.014, type: 'highpass', f0: 2000, vol: 1.4 });
-      nz(p, { dur: 0.32, f0: 6800, f1: 200, vol: 1.2 });
-      osc(p, { dur: 0.4, f0: 110, f1: 32, vol: 1.3 });
-      click(b, 0.3, 1900, 0.9); click(b, 0.36, 2600, 0.6);
-    },
     crossbow(x) {   // string twang and the bolt whooshing away
       const b = bus(x, 0.8, 0.2, 0.05);
       osc(b, { type: 'triangle', dur: 0.18, f0: 190, f1: 90, vol: 0.6 });
@@ -260,20 +211,7 @@ const Sound = (() => {
       nz(b, { at: 0.02, dur: 0.35, type: 'bandpass', f0: 900, f1: 2400, q: 1.5, vol: 0.25, atk: 0.04 });
       click(b, 0.45, 1600, 0.8);
     },
-    plasma(x) {
-      const b = bus(x, 0.6, 0.3, 0.1);
-      osc(b, { type: 'sawtooth', dur: 0.16, f0: 520, f1: 1500, vol: 0.32 });
-      osc(b, { dur: 0.2, f0: 220, f1: 90, vol: 0.5 });
-      nz(b, { dur: 0.1, type: 'bandpass', f0: 3000, f1: 1200, q: 2, vol: 0.5 });
-    },
-    sword(x) { const b = bus(x, 0.7, 0.15); nz(b, { dur: 0.2, type: 'bandpass', f0: 500, f1: 3000, q: 1.6, vol: 0.9, atk: 0.04 }); },   // swish
     hammer(x) { const b = bus(x, 0.9, 0.2); nz(b, { dur: 0.34, type: 'bandpass', f0: 250, f1: 900, q: 1.2, vol: 1, atk: 0.08 }); },   // big whoosh
-    saber(x) {   // vwoom
-      const b = bus(x, 0.7, 0.25);
-      osc(b, { type: 'sawtooth', dur: 0.22, f0: 95, f1: 150, vol: 0.4, atk: 0.02 });
-      osc(b, { type: 'sawtooth', dur: 0.22, f0: 97, f1: 155, vol: 0.3, atk: 0.02 });
-      nz(b, { dur: 0.2, type: 'bandpass', f0: 700, f1: 1800, q: 3, vol: 0.5 });
-    },
     toss(x) {   // pin out (ping!) and a whoosh
       const b = bus(x, 0.9, 0.12);
       click(b, 0, 3400, 1.2, 12); osc(b, { at: 0.01, dur: 0.14, f0: 3900, vol: 0.1 });
@@ -305,6 +243,7 @@ const Sound = (() => {
     },
     clang(x) { const b = bus(x, 0.6, 0.3); osc(b, { type: 'triangle', dur: 0.25, f0: 1800, f1: 1700, vol: 0.25 }); osc(b, { dur: 0.3, f0: 2700, vol: 0.15 }); nz(b, { dur: 0.06, type: 'highpass', f0: 3000, vol: 0.5 }); },
     thud(x) { const b = bus(x, 1, 0.3, 0.15), p = shaper(b, punch); osc(p, { dur: 0.35, f0: 90, f1: 30, vol: 1.3 }); nz(p, { dur: 0.25, f0: 1200, f1: 80, vol: 1 }); },
+    cryo(x) { const b = bus(x, 0.3, 0.1); nz(b, { dur: 0.09, type: 'highpass', f0: 4200, vol: 0.4 }); osc(b, { type: 'triangle', dur: 0.07, f0: 2600 + Math.random() * 500, f1: 3600, vol: 0.05 }); },   // the Cryo Cannon: a short icy hiss
     zap(x) { const b = bus(x, 0.6, 0.2); osc(b, { type: 'square', dur: 0.12, f0: 1400, f1: 300, vol: 0.2 }); nz(b, { dur: 0.1, type: 'highpass', f0: 3500, vol: 0.5 }); },
     splat(x) {   // a bloater bursting
       const b = bus(x, 1, 0.3, 0.1), p = shaper(b, grit);
@@ -314,30 +253,22 @@ const Sound = (() => {
     },
   };
 
-  // Sounds that keep going while you hold fire: the flamethrower roar and the minigun motor.
+  // Sounds that keep going while you hold fire: the Flame Turret's roar and the minigun motor.
   function startLoop(kind, x) {
     const b = bus(x, 1, 0.2, 0, 0), t = ac.currentTime, parts = [];
     let tune = null;
     const env = ac.createGain(); env.gain.setValueAtTime(0.0001, t); env.gain.exponentialRampToValueAtTime(1, t + 0.08); env.connect(b);
-    if (kind === 'flame' || kind === 'inferno') {   // inferno = the Heavy Incinerator: a deeper, louder roar
-      const big = kind === 'inferno';
+    if (kind === 'flame') {   // the Flame Turret's roar
       const src = ac.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
-      const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = big ? 850 : 1100;
-      const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = big ? 290 : 380; bp.Q.value = 0.8;
-      const g1 = ac.createGain(); g1.gain.value = big ? 1.1 : 0.9; const g2 = ac.createGain(); g2.gain.value = big ? 0.8 : 0.6;
+      const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1100;
+      const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 380; bp.Q.value = 0.8;
+      const g1 = ac.createGain(); g1.gain.value = 0.9; const g2 = ac.createGain(); g2.gain.value = 0.6;
       const flutter = ac.createGain(); flutter.gain.value = 0.75;
       const lfo = ac.createOscillator(); lfo.frequency.value = 11; const lg = ac.createGain(); lg.gain.value = 0.25;
       lfo.connect(lg); lg.connect(flutter.gain);
       src.connect(lp); lp.connect(g1); g1.connect(flutter); src.connect(bp); bp.connect(g2); g2.connect(flutter); flutter.connect(env);
       src.start(); lfo.start(); parts.push(src, lfo);
       nz(b, { dur: 0.3, type: 'bandpass', f0: 300, f1: 1800, q: 1, vol: 0.6, atk: 0.02 });  // fwoosh as it lights
-    } else if (kind === 'hum') {   // the laser sword's low hum
-      const o1 = ac.createOscillator(), o2 = ac.createOscillator();
-      o1.type = 'sawtooth'; o2.type = 'sawtooth'; o1.frequency.value = 88; o2.frequency.value = 90.5;
-      const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 340;
-      const g = ac.createGain(); g.gain.value = 0.06;
-      o1.connect(lp); o2.connect(lp); lp.connect(g); g.connect(env);
-      o1.start(); o2.start(); parts.push(o1, o2);
     } else if (kind === 'engine') {   // a truck engine: tune(r) revs it up with the speed (r = 0..1)
       const o1 = ac.createOscillator(), o2 = ac.createOscillator(), lfo = ac.createOscillator();
       o1.type = 'sawtooth'; o2.type = 'square'; o1.frequency.value = 55; o2.frequency.value = 110.5; lfo.frequency.value = 22;

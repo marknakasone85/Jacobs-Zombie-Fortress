@@ -114,7 +114,7 @@ function makeGearIcons() {
   for (const a of ARMORS) {
     const cv = document.createElement('canvas'); cv.width = 240; cv.height = 96;
     const c = cv.getContext('2d');
-    const dummy = { id: 0, x: 0, y: 0, look: LOOKS[0], facing: 1, weapon: 'shotgun', onGround: true, vx: 0, walkT: 0, aim: -0.35, recoil: 0, flashT: 0, cd: 1, dead: false, inv: 0, armorId: a.id };
+    const dummy = { id: 0, x: 0, y: 0, look: LOOKS[0], facing: 1, weapon: 'rifle', onGround: true, vx: 0, walkT: 0, aim: -0.35, recoil: 0, flashT: 0, cd: 1, dead: false, inv: 0, armorId: a.id };
     c.translate(120, 92); c.scale(1.2, 1.2);
     drawPlayer(c, dummy);
     ARMOR_URL[a.id] = cv.toDataURL();

@@ -32,6 +32,8 @@ SCENES = {
     'base': ('military-base', 4000),
     'wifi': ('three-friends', 4000),
     'big': ('big-zombies', 4000),
+    'vehicles': ('zombie-vehicles', 4000),
+    'guns': ('new-guns', 4000),
 }
 
 

@@ -110,7 +110,7 @@ const NEST_WP = new Map();
 function nestWeapon(wp, nb) {   // a copy of the gun with the nest's bonus (kept, so a shot doesn't make a new one)
   const key = wp.id + NEST.indexOf(nb);
   if (!NEST_WP.has(key)) NEST_WP.set(key, Object.assign({}, wp, { dmg: wp.dmg * nb.dmg, blast: wp.blast && wp.blast * nb.dmg, life: wp.life * nb.range,
-    range: wp.range && wp.range * nb.range, reach: wp.reach && wp.reach * nb.range, cd: wp.cd / nb.rate }));
+    range: wp.range && wp.range * nb.range, cd: wp.cd / nb.rate }));
   return NEST_WP.get(key);
 }
 // How far the muzzle is from the gun's pivot (the barrels in js/fortart.js; level 3 guns are 15% bigger).
@@ -442,8 +442,9 @@ function fortContact(z, target, dt) {
   const w = wallFacing(z);
   if (w && (z.x - wallGap(z, w)) * w.side < 4) {
     if (z.onGround && z.jumpCd <= 0 && !(z.sticky > 0) && !(z.sand > 0) && ((wallJumper(z) && weakWall(w)) || (z.T.vault && (z.T.vault[w.kind] || weakWall(w))))) { wallJump(z, w); return false; }   // the gorilla vaults stone too (T.vault)
-    if (z.T.ram && z.chargeT > 0) {   // the Zombie Bull rams it at full speed
-      hitWall(w, z.T.ram, z); G.shake = Math.max(G.shake, 7); z.kbx += w.side * 240;
+    if (z.T.ram && z.chargeT > 0) {   // the Zombie Bull (and the Troop Truck, js/bosses.js) rams it at full speed
+      hitWall(w, z.T.ram, z); G.shake = Math.max(G.shake, 7); z.kbx += w.side * 240; z.rams = (z.rams || 0) + 1; z.ramT = 0.5;
+      if (z.T.vehicle) { z.pose = 2; G.shake = Math.max(G.shake, 11); smoke(z.x - w.side * z.w * 0.45, z.y - z.h * 0.6, 6, 12, '#e8e8f0'); }
       dust(z.x - w.side * z.w * 0.4, GROUND, 10); addText(z.x, z.y - z.h - 14, 'RAM!', '#ff9a4a', 15); Sound.play('thud', z.x);
     }
     if (z.T.bomb && !(z.fuse > 0)) { z.fuse = BOMB.fuse; z.pose = 1; Sound.play('fuse', z.x); }   // Bomb Carriers blow a hole in it
@@ -456,7 +457,7 @@ function fortContact(z, target, dt) {
   }
   if (target && target.gen && Math.abs(z.x - target.x) < z.w / 2 + 52 && z.y > GROUND - 40) {
     if (z.T.bomb && !(z.fuse > 0)) { z.fuse = BOMB.fuse; z.pose = 1; Sound.play('fuse', z.x); }
-    if (z.T.ram && z.chargeT > 0) { hitGen(z.T.ram * 0.5); G.shake = Math.max(G.shake, 7); z.kbx -= z.facing * 240; z.chargeT = 0; z.pose = 0; addText(z.x, z.y - z.h - 14, 'RAM!', '#ff9a4a', 15); Sound.play('thud', z.x); }   // a bull charging the generator
+    if (z.T.ram && z.chargeT > 0) { hitGen(z.T.ram * 0.5); G.shake = Math.max(G.shake, 7); z.kbx -= z.facing * 240; z.chargeT = 0; z.pose = 0; z.rams = (z.rams || 0) + 1; addText(z.x, z.y - z.h - 14, 'RAM!', '#ff9a4a', 15); Sound.play('thud', z.x); }   // a bull charging the generator
     if (z.atkCd <= 0 && !(z.fuse > 0)) { z.atkCd = z.atkRate; z.atkAnim = 0.35; Sound.zombie(z, 'attack'); hitGen(z.dmg * (z.T.boss ? 2 : 1) * (z.T.chew || 1)); }   // groundhogs chew the cables (T.chew)
     z.facing = target.x >= z.x ? 1 : -1;
     return true;
@@ -536,6 +537,7 @@ function paraStart(z) {
   if (!(G.t < G.paraWarnAt)) { G.paraWarnAt = G.t + 20; toast('PARATROOPERS! Shoot them before they land!'); }
 }
 function paraDrop(z, dt) {
+  z.pose = 3;   // (the parachute again after a shock or a freeze knocked it out of shape)
   z.prevY = z.y; z.vy = PARA.fall; z.y += PARA.fall * dt; z.walkT += dt * 0.5;
   z.x = clamp(z.x + Math.sin(G.t * 1.3 + z.phase) * 22 * dt, 20, G.level.worldW - 20);
   land(z);   // on the ground, or a wall top, or a tower

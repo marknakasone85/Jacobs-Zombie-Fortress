@@ -203,6 +203,20 @@ const ZTYPES = {
   // stops bullets from the front until it breaks: blast it, or get round behind it. Its suit is drawn in js/specials.js.
   juggernaut: { name: 'Juggernaut', gear: true, big: true, pop: 'JUGGERNAUT!', shield: 450, w: 56, h: 104, hp: 520, speed: [30, 38], dmg: 30, coins: [16, 20], jump: 420, mass: 6, atk: 1.3, eye: '#ff3a2e', heart: 0.5,
     skins: ['#5f8f4e', '#6a9a55'], shirts: ['#4a5a3a', '#3a4a3e'], pants: ['#3e4a30', '#36402c'] },
+  // ---- v0.14 zombie VEHICLES (the owner: "it still needs more big things... the parachuting zombies was great... the military
+  // base is the best level"), in every fort from night 3 (night 1 at the base). carry = how many zombies ride inside (troop =
+  // which kind): they come out during the night, and the ones still inside jump out when it's wrecked (bailOut in
+  // js/bosses.js), so the kill counter stays exact (brood). vehicle = it doesn't tip over when wrecked (drawAnimal).
+  // The Zombie Helicopter flies over the field and drops paratroopers (heliAI); shot down, it CRASHES in a big blast.
+  // Freezing, shocks and harpoons can't hold it (freezeZombie, shockZombie, pinZombie).
+  heli: { name: 'Zombie Helicopter', body: 'heli', fly: true, vehicle: true, big: true, pop: 'ZOMBIE HELICOPTER!', popLine: 'Shoot it down before it drops its troops!', carry: 6, troop: ['para'],
+    w: 170, h: 80, hp: 700, speed: [120, 140], dmg: 0, coins: [30, 40], jump: 0, mass: 20, atk: 1, eye: '#ff3a2e', heart: 0.5,
+    skins: ['#4e5a34', '#56583a', '#465236'], shirts: ['#7aa060'] },
+  // The Zombie Troop Truck drives up fast, RAMS your wall (ram) and unloads its zombies out of the back, then backs up and
+  // rams again (truckAI in js/bosses.js).
+  truck: { name: 'Zombie Troop Truck', body: 'truck', vehicle: true, big: true, pop: 'ZOMBIE TROOP TRUCK!', popLine: 'It rams your wall and unloads zombies!', carry: 8, troop: ['walker', 'walker', 'runner', 'riot'],
+    ram: 150, wallDmg: 2, knock: 2, w: 200, h: 100, hp: 800, speed: [140, 160], dmg: 30, coins: [30, 40], jump: 0, mass: 20, atk: 1.2, eye: '#ff3a2e', heart: 0.5,
+    skins: ['#4e5a34', '#5a5638', '#465236'], shirts: ['#8a7a58'] },
 };
 // How hard each kind of animal knocks you back when it hits you.
 const KNOCK = { sheep: 1.4, roo: 1.9, bear: 1.5, mower: 1.8, rat: 1.4, yeti: 1.6, gator: 1.8, ztank: 2 };
@@ -213,7 +227,7 @@ const COIN_MULT = 1.1;   // v0.10: about 2x as many zombies again, so a little l
 const ZTYPE_NAMES = Object.keys(ZTYPES);
 // How many kills one zombie of this kind is worth in the end: itself, plus whatever pops out of it
 // (a slime blob = 3: itself and two little blobs). The kill counter uses it (waveSize in js/game.js).
-const brood = type => { const T = ZTYPES[type]; return T ? 1 + (T.minis || 0) * (T.mini ? brood(T.mini) : 1) + (T.raise || 0) : 1; };
+const brood = type => { const T = ZTYPES[type]; return T ? 1 + (T.minis || 0) * (T.mini ? brood(T.mini) : 1) + (T.raise || 0) + (T.carry || 0) : 1; };   // (troops in a vehicle: v0.14)
 
 // The look of a zombie (also used by Wi-Fi guests to rebuild zombies from the host's updates).
 // ci = which skin, shirt and pants colors. sz = how big this one is (they come in different sizes).
@@ -249,7 +263,7 @@ function spawnZombie(type) {
   if (T.drops) spiderStart(z);   // spiders come down from above (js/creatures.js)
   if (T.chute && G.fort) paraStart(z);   // paratroopers float down over the fort (js/fort.js)
   if (T.boss) G.boss = z;
-  if (T.big && T.pop && G.bigSeen && !G.bigSeen[type]) { G.bigSeen[type] = 1; toast(`${T.pop} Here comes a big one!`); }   // v0.13 BIG zombies
+  if (T.big && T.pop && G.bigSeen && !G.bigSeen[type]) { G.bigSeen[type] = 1; toast(`${T.pop} ${T.popLine || 'Here comes a big one!'}`); }   // v0.13 BIG zombies
   if (T.dig && G.fort) { z.y = GROUND; G.diggers.push(z); return z; }   // underground: out of reach until it pops up (js/fort.js)
   G.zombies.push(z);
   if ((type === 'runner' || type === 'leaper') && Math.random() < 0.5) Sound.zombie(z, 'screech');
@@ -264,6 +278,7 @@ function updateZombies(dt) {
     if (z.dead) {
       z.deadT += dt; z.vy += GRAV * dt; z.prevY = z.y; z.y += z.vy * dt; z.x += z.kbx * dt; z.kbx *= Math.exp(-5 * dt); land(z);
       if (z.boomT > 0 && (z.boomT -= dt) <= 0) bombieBlast(z);   // a Bomb Carrier's bomb goes off (js/specials.js)
+      if (z.T.body === 'heli' && !z.crashed && (z.onGround || z.deadT > 1)) heliCrash(z);   // KABOOM (js/bosses.js)
       continue;
     }
     z.atkCd -= dt; z.jumpCd -= dt; z.atkAnim = Math.max(0, z.atkAnim - dt);
@@ -274,8 +289,11 @@ function updateZombies(dt) {
     if (z.spiked > 0) z.spiked -= dt;   // walking over a spike strip (js/fort.js)
     if (z.sand > 0) z.sand -= dt;       // sinking in quicksand (js/fort.js)
     if (z.fuse > 0 && burnFuse(z, dt)) continue;   // the Bomb Carrier's fuse ran out: BOOM
-    // Frozen solid by a Cryo Grenade, or zapped by an electric barrel: no walking, no biting (crows fall out of the sky).
-    if (z.frozen > 0 || z.shocked > 0) {
+    if (z.T.body === 'heli') { heliAI(z, dt); zombieGroan(z, dt); continue; }   // flies over the field and drops paratroopers (js/bosses.js)
+    if (z.pinned > 0) z.pinned = Math.max(0, z.pinned - dt);   // a harpoon through it (pinZombie in js/game.js)
+    // Frozen solid by a Cryo Grenade or the Cryo Cannon, zapped by an electric barrel or the Tesla Gun, or pinned to the
+    // ground by a harpoon: no walking, no biting (crows fall out of the sky).
+    if (z.frozen > 0 || z.shocked > 0 || z.pinned > 0) {
       if (z.frozen > 0) {
         z.frozen -= dt;
         if (z.frozen <= 0) { z.frozen = 0; sparks(z.x, z.y - z.h * 0.5, 12, -Math.PI / 2, Math.PI, '#dff8ff', 260); Sound.play('crack', z.x); }
@@ -314,7 +332,9 @@ function updateZombies(dt) {
         }
       }
       z.vx = adx < 6 ? 0 : dir * sp;
-      if (fortContact(z, target, dt)) { z.vx = 0; sp = 0; }   // smashing a wall or the generator (js/fort.js)
+      const touching = fortContact(z, target, dt);
+      if (touching) { z.vx = 0; sp = 0; }   // smashing a wall or the generator (js/fort.js)
+      if (body === 'truck') truckAI(z, touching, dt);   // rams the wall, unloads, backs up, rams again (js/bosses.js)
       // Stuck in sticky slime (js/barrels.js) or quicksand (js/fort.js): a slow wade, and no charging, hopping or jumping.
       const stuck = z.sticky > 0 || z.sand > 0;
       if (stuck) { z.vx *= z.T.boss ? 0.45 : SLIME_SLOW; z.chargeT = z.windT = 0; if (!(z.raiseT > 0)) z.pose = 0; }
@@ -498,6 +518,7 @@ function killZombie(z, kx) {
   if (z.type === 'bloater') bloaterPop(z);
   if (z.type === 'kingbloat') kingBloatPop(z);   // js/bosses.js
   if (z.T.raise) raiseMummies(z, z.T.raise - (z.raised || 0));   // the Mummy King's last mummies climb out (js/bosses.js)
+  if (z.T.carry) bailOut(z);                     // the troops still in a wrecked vehicle jump out (js/bosses.js)
   if (z.T.mini) splitZombie(z);                  // slime blobs split in two (js/specials.js)
   if (z.T.bomb && !(z.boomT > 0)) z.boomT = BOMB.delay;   // the bomb goes off a moment later (so bombs set each other off one by one)
   z.fuse = z.screamT = z.rage = 0;
@@ -618,7 +639,7 @@ function drawZombieBars(c) {
 // Each one is drawn facing right with its feet at (0, 0), at its normal size (BASE_H tall), then scaled.
 const BASE_H = { dog: 30, sheep: 42, roo: 78, crow: 22, bear: 66, mower: 100, rat: 70, yeti: 146, gator: 64, bat: 20, slime: 36,
   penguin: 34, snake: 14, spider: 26, crab: 22, gull: 22, mascot: 160, catfish: 66, scorpion: 24, ztank: 110, mole: 26, groundhog: 36, worm: 120, beetle: 58,
-  bull: 74, bigfoot: 120, mammoth: 110, gorilla: 96 };
+  bull: 74, bigfoot: 120, mammoth: 110, gorilla: 96, heli: 80, truck: 100 };
 function zEye(c, x, y, r, col, dead) {
   if (dead) {
     c.strokeStyle = '#1a1a1a'; c.lineWidth = 1.1;
@@ -638,12 +659,16 @@ function drawAnimal(c, z) {
   const b = z.T.body, s = z.h / BASE_H[b], fl = z.flash > 0;
   const col = { fur: fl ? '#ffffff' : z.skin, dark: fl ? '#eeeeee' : z.dark, two: fl ? '#ffffff' : z.shirt, fl };
   c.save(); c.translate(z.x, z.y);
-  if (z.dead) { if (b !== 'ztank' && b !== 'worm') c.rotate(-z.facing * Math.min(1, z.deadT * 3) * 1.45); c.globalAlpha = clamp((1.7 - z.deadT) / 0.6, 0, 1); }   // (a tank doesn't fall over)
+  if (z.dead) {   // (a tank, the worm and the truck don't fall over; a helicopter nose-dives)
+    if (b === 'heli') c.rotate(-z.facing * Math.min(0.7, z.deadT * 1.6));
+    else if (b !== 'ztank' && b !== 'worm' && b !== 'truck') c.rotate(-z.facing * Math.min(1, z.deadT * 3) * 1.45);
+    c.globalAlpha = clamp((1.7 - z.deadT) / 0.6, 0, 1);
+  }
   c.scale(z.facing * s, s);
   const atk = z.atkAnim > 0 ? Math.sin((1 - z.atkAnim / 0.35) * Math.PI) : 0;
   ({ dog: drawDog, sheep: drawSheep, roo: drawRoo, crow: drawCrow, bear: drawBear, mower: drawMower, rat: drawRat, yeti: drawYeti, gator: drawGator, bat: drawBat, slime: drawSlimeBlob,
     penguin: drawPenguin, snake: drawSnake, spider: drawSpider, crab: drawCrab, gull: drawGull, mascot: drawMascot, catfish: drawCatfish, scorpion: drawScorpion, ztank: drawZombieTank, mole: drawMole, groundhog: drawGroundhog, worm: drawWorm, beetle: drawBeetle,
-    bull: drawBull, bigfoot: drawBigfoot, mammoth: drawMammoth, gorilla: drawGorilla })[b](c, z, col, atk);
+    bull: drawBull, bigfoot: drawBigfoot, mammoth: drawMammoth, gorilla: drawGorilla, heli: drawZombieHeli, truck: drawZombieTruck })[b](c, z, col, atk);
   c.restore();
 }
 function dogLeg(c, x, y, ang, color, len = 14) {

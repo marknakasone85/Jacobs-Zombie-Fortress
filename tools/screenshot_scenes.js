@@ -8,8 +8,8 @@
     try {
       save.unlocked = LEVELS.length; save.numPlayers = 1; save.help = true; save.fort = null; save.gifts = [0, 1, 2, 3, 4, 5];
       const suits = ['military', 'space'];
-      save.players.forEach((pr, i) => { pr.owned = ['pistol', 'shotgun', 'rifle', 'plasma', 'minigun', 'rocket', 'quad']; pr.coins = 9000; pr.armors = ARMORS.map(a => a.id); pr.armor = suits[i % 2]; });
-      const lvl = { night: 0, build: 0, wifi: 0, forest: 1, desert: 2, arctic: 3, city: 4, base: 5, big: 3 }[sc];
+      save.players.forEach((pr, i) => { pr.owned = ['pistol', 'rifle', 'harpoon', 'saw', 'cryo', 'tesla', 'minigun', 'rocket', 'quad']; pr.coins = 9000; pr.armors = ARMORS.map(a => a.id); pr.armor = suits[i % 2]; });
+      const lvl = { night: 0, build: 0, wifi: 0, forest: 1, desert: 2, arctic: 3, city: 4, base: 5, big: 3, vehicles: 5, guns: 2 }[sc];
       startLevel(lvl, true);
       const p = G.players[0];
       const pad = (type, x) => G.fort.pads.findIndex(q => q.type === type && q.x === x);
@@ -155,13 +155,46 @@
         bomb.fuse = 0.5; bomb.pose = 1;
         Object.assign(wb, { atkAnim: 0.17, facing: -1 });
         cam = 560;
+      } else if (sc === 'guns') {   // v0.14: new guns at the Desert Fort: the Ripsaw Launcher's blades, the Cryo Cannon's ice, harpoons
+        build('tower', 650, 'nest', 1); build('wall', 1060, 'wood'); build('wall', 1060, 'stone'); build('wall', 740, 'stone');
+        const p2 = makePlayer(1, 860, { ctrl: CONTROLS.remote, prof: save.players[1], remote: { fire: true } });
+        G.players.push(p2); applyGear(p2);
+        night(); G.stormNight = false; G.storm = 0;
+        onTower(p, 650); p.weapon = 'saw'; p2.weapon = 'cryo';
+        Object.assign(p2, { x: 740, y: GROUND - WALLS.stone.h - 2, prevY: GROUND - WALLS.stone.h - 4, vy: 0, onGround: false });
+        const kinds = ['scorpion', 'walker', 'scorpion', 'mummy', 'runner', 'tiny'];
+        for (let i = 0; i < 14; i++) place(pick(kinds), 1090 + i * 22 + Math.random() * 10, { atkCd: rand(0, 0.9) });
+        place('brute', 1300);
+        keys[' '] = true;
+        const hold = () => { p.facing = 1; p2.facing = 1; };
+        run(+extra || 0.9, hold); calm(); run(0.15, hold);
+        for (const z of G.zombies.filter(z => !z.dead && z.x < 1260).slice(0, 4)) freezeZombie(z, 3);
+        keys[' '] = false;
+        cam = 560;
+      } else if (sc === 'vehicles') {   // v0.14: a Zombie Helicopter drops paratroopers, a Troop Truck rams the wall and unloads; new guns
+        build('tower', 660, 'nest', 1); build('wall', 1140, 'stone');
+        const p2 = makePlayer(1, 860, { ctrl: CONTROLS.remote, prof: save.players[1], remote: { fire: true } });
+        G.players.push(p2); applyGear(p2);
+        night();
+        onTower(p, 660); p.weapon = 'tesla'; p2.weapon = 'harpoon';
+        Object.assign(p2, { y: GROUND - WALLS.stone.h - 2, prevY: GROUND - WALLS.stone.h - 4, vy: 0, onGround: false });
+        const heli = place('heli', 1480, { y: GROUND - 270, alt: 270, carried: 2, spot: 1480, dropCd: 99, pose: 1, doorT: 9 });
+        for (const [x, y] of [[1470, GROUND - 200], [1545, GROUND - 150]]) { const m = place('para', x); Object.assign(m, { y, prevY: y, chute: true, pose: 3, vy: 0 }); }
+        const truck = place('truck', 1262, { carried: 3, rams: 1, facing: -1, pose: 1, unloadCd: 99 });
+        for (const x of [1385, 1415, 1445]) place(pick(['walker', 'runner', 'riot']), x, { facing: -1 });
+        for (let i = 0; i < 6; i++) place(pick(['walker', 'walker', 'runner', 'riot']), 1440 + i * 22 + Math.random() * 10, { atkCd: rand(0, 0.9) });
+        keys[' '] = true;
+        const hold = () => { p.facing = 1; p2.facing = 1; heli.dropCd = 99; heli.y = GROUND - 270; truck.unloadCd = 99; truck.vx = 0; truck.x = 1262; truck.pose = 1; };
+        run(+extra || 0.45, hold); calm(); run(0.15, hold);
+        keys[' '] = false;
+        cam = 600;
       } else if (sc === 'wifi') {   // three friends: one at the machine gun, one on the wall, one in the Gunner's Nest
         build('tower', 670, 'mg', 1); build('trap', 940, 'spike'); build('wall', 760, 'stone'); build('tower', 550, 'nest', 1);
         const p2 = makePlayer(1, 760, { ctrl: CONTROLS.remote, prof: save.players[1], remote: { fire: true } });
-        const p3 = makePlayer(2, 380, { ctrl: CONTROLS.remote, prof: Object.assign(newProfile(), { owned: ['pistol', 'aa12'], equipped: 'aa12', armors: ['riot'], armor: 'riot' }), remote: { fire: true } });
+        const p3 = makePlayer(2, 380, { ctrl: CONTROLS.remote, prof: Object.assign(newProfile(), { owned: ['pistol', 'tesla'], equipped: 'tesla', armors: ['riot'], armor: 'riot' }), remote: { fire: true } });
         G.players.push(p2, p3); applyGear(p2); applyGear(p3);
         night();
-        onTower(p, 670); onTower(p3, 550); p.weapon = 'minigun'; p2.weapon = 'plasma'; p3.weapon = 'aa12';
+        onTower(p, 670); onTower(p3, 550); p.weapon = 'minigun'; p2.weapon = 'cryo'; p3.weapon = 'tesla';
         Object.assign(p2, { y: GROUND - WALLS.stone.h - 2, prevY: GROUND - WALLS.stone.h - 4, vy: 0, onGround: false });
         const kinds = ['walker', 'walker', 'runner', 'dog', 'riot', 'walker'];
         for (let i = 0; i < 10; i++) place(pick(kinds), 810 + i * 28 + Math.random() * 10, { atkCd: rand(0, 0.9) });
