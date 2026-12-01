@@ -27,6 +27,8 @@ Your coins, guns, forts and the fort you're building are saved in the web browse
 
 The code is on GitHub: https://github.com/marknakasone85/Jacobs-Zombie-Fortress
 
+**Testing a new version with your family?** [TESTING.md](TESTING.md) is a checklist of what's new to try, with a test save that opens every fort.
+
 ## Pictures from the game
 
 <table>
@@ -392,6 +394,7 @@ Security: only the game files are shared, read-only. Only the host's own compute
 - `tools/make_release.py`: makes a download ZIP for a GitHub Release
 - `manifest.webmanifest`, `icons/`, `sw.js`: the phone home screen and playing with no internet. `python3 tools/make_icons.py` draws the icons
 - `screenshots/`: the pictures on this page. `python3 tools/take_screenshots.py` takes them again (scenes in `tools/screenshot_scenes.js`)
+- `TESTING.md`: a checklist for testing a new version with the family
 - `LICENSE`: the MIT license
 
 ## About
