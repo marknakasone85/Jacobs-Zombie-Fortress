@@ -2738,3 +2738,588 @@ function kingCrocHead(c, z, fl) {
   }
   c.restore();
 }
+
+// ---- v0.19 OIL RIG AT SEA (stats in ZTYPES, js/zombies.js) ---------------------------------------------------------------
+//   Zombie Boat    a rusty old fishing motorboat crammed with zombies; it stops at the ladder and drops its bow ramp
+//   Zombie Shark   its fin cuts through the water, it LEAPS out of the sea onto the deck, then flops about up there
+//   The Kraken     the Oil Rig's boss: a giant rotten zombie squid rising out of the sea; drawKrakenTentacle = its slam
+//   (the Deep-Sea Diver is a humanoid with gear: js/specials.js)
+// A smooth closed outline through n points (flat [x, y, x, y, ...]): curves through the midpoints, the points pull it.
+function seaLoop(c, P, n) {
+  c.beginPath(); c.moveTo((P[2 * n - 2] + P[0]) / 2, (P[2 * n - 1] + P[1]) / 2);
+  for (let i = 0; i < n; i++) { const j = (i + 1) % n; c.quadraticCurveTo(P[2 * i], P[2 * i + 1], (P[2 * i] + P[2 * j]) / 2, (P[2 * i + 1] + P[2 * j + 1]) / 2); }
+  c.closePath();
+}
+const SEA_FOAM = 'rgba(236,246,252,0.9)', SEA_DROP = '#a8dcf4';
+
+// ---- Zombie Shark ----
+// Facing right, belly at (0, 0), about 34 tall (to the top of its dorsal fin) and 78 long (tail fin x -42, snout x +37).
+// Its body is built along a bendy spine of 10 points (tail to snout), so one outline does the swimming wave, the leap's
+// arch and the funny flop. Grey hide (k.fur) with a pale belly (k.two), a torn dorsal fin, a notched tail, a hole in its
+// side with the ribs showing, glowing eyes (z.eye) and LOTS of teeth.
+//   swimming (in the sea): a wave runs down its body and the tail sweeps. In the sea it's drawn 20 px lower (SHARK_SINK)
+//     so only the fin and its back show: a little bow wave of foam where the fin cuts the water.
+//   in the air (!z.onGround): LEAPING, arched, nose up as it rises and down as it falls (z.vy), jaws open, water dripping off.
+//   on the deck (not inSea(z), js/fort.js; elsewhere: not onSlope): FLOPPING about: it bends into a U, then an arch, again and again,
+//     slapping its tail, gasping, googly eyes rolling, a puddle under it and drops flying off.
+//   atk = a bite (the jaws snap open). Dead: belly up, eyes X'd (drawAnimal should NOT tip it over).
+const SHARK_SINK = 20;   // how much lower it's drawn while it swims (only for the foam at the fin; the caller moves it down)
+const SHARK_TOP = [2.4, 4, 6, 8, 9.6, 10.6, 11, 10.4, 8.4, 4.6], SHARK_BOT = [2, 3.2, 4.8, 6.6, 8.2, 9.2, 9.4, 8.6, 6.8, 3.6];
+const SHK_X = new Float64Array(10), SHK_Y = new Float64Array(10), SHK_A = new Float64Array(10), SHK_O = new Float64Array(42), SHK_B = new Float64Array(30);
+const SHARK_COLS = {};
+const sharkCols = (skin, belly) => SHARK_COLS[skin + belly] || (SHARK_COLS[skin + belly] = { deep: shade(skin, -0.42), lite: shade(skin, 0.4), bellyDk: shade(belly, -0.22) });
+function drawShark(c, z, k, atk) {
+  const dead = z.dead, fl = k.fl, F = col => (fl ? '#ffffff' : col), ph = z.phase || 0, ga = c.globalAlpha, K = sharkCols(z.skin, z.shirt);
+  const wet = G.level && G.level.sea && typeof inSea === 'function' ? inSea(z) : onSlope(z.x);   // (in the sea: the same test as its sink, js/fort.js)
+  const air = !z.onGround && !dead, deck = !air && !dead && !wet, swim = !air && !dead && !deck;
+  const hide = k.fur, belly = k.two, deep = F(K.deep), T = G.t * 7.5 + ph, flop = deck ? Math.sin(T) : 0;
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  c.save();
+  if (dead) { c.translate(0, -11); c.scale(1, -1); c.translate(0, 11); }   // belly up
+  else if (air) {   // nose up as it leaps, down as it falls
+    c.translate(0, -11); c.rotate(clamp(Math.atan2(z.vy || 0, Math.max(160, Math.abs(z.vx || 0))), -1, 1)); c.translate(0, 11);
+  } else if (deck) {   // flop: a little hop and a wobble each time it slaps down
+    c.translate(0, -Math.abs(Math.sin(T)) * 4); c.translate(0, -8); c.rotate(Math.sin(T * 0.5 + 1) * 0.16); c.translate(0, 8);
+  }
+  // the spine, tail (0) to snout (9)
+  for (let i = 0; i < 10; i++) {
+    const u = i / 9; let y = -11;
+    if (deck) y -= flop > 0 ? flop * 17 * (2 * u - 1) * (2 * u - 1) : -flop * 13 * (1 - (2 * u - 1) * (2 * u - 1));   // a U, then an arch
+    else if (air) y -= 5 * Math.sin(Math.PI * u) - 3;   // arched (the middle up)
+    else if (swim) y += Math.sin(z.walkT * 1.1 - u * 2.6) * 2.8 * (1 - u) * (1 - u);   // a wave down to the tail
+    SHK_X[i] = -27 + i * 6.6; SHK_Y[i] = y;
+  }
+  for (let i = 0; i < 10; i++) { const a = Math.max(0, i - 1), b = Math.min(9, i + 1); SHK_A[i] = Math.atan2(SHK_Y[b] - SHK_Y[a], SHK_X[b] - SHK_X[a]); }
+  // a place on the spine (f = 0..9, between the points) and its angle: the frame the fins and the face are drawn in
+  const at = f => {
+    const i = Math.min(8, Math.floor(f)), u = f - i;
+    c.translate(lerp(SHK_X[i], SHK_X[i + 1], u), lerp(SHK_Y[i], SHK_Y[i + 1], u)); c.rotate(lerp(SHK_A[i], SHK_A[i + 1], u));
+  };
+  const tailA = dead ? 0.1 : deck ? Math.sin(T + 0.6) * 0.75 : air ? Math.sin(G.t * 15 + ph) * 0.3 : Math.sin(z.walkT * 1.1 - 2.6) * 0.38;
+  if (deck && !fl) { c.fillStyle = 'rgba(130,200,240,0.35)'; c.beginPath(); c.ellipse(0, 0.5, 38, 3.2, 0, 0, Math.PI * 2); c.fill(); }   // a puddle round it
+  // the tail fin (a long top lobe with a torn notch, a short bottom one), swishing
+  c.save(); at(0); c.rotate(tailA);
+  c.beginPath(); c.moveTo(3, -2.6); c.quadraticCurveTo(-5, -6, -15.5, -18); c.lineTo(-13, -11.5); c.lineTo(-15, -10); c.lineTo(-9.5, -4.5);
+  c.lineTo(-7.5, -0.5); c.lineTo(-13, 9); c.quadraticCurveTo(-6, 6, 3, 2.4); c.closePath(); c.fillStyle = hide; c.fill();
+  if (!fl) { c.strokeStyle = K.lite; c.globalAlpha = ga * 0.5; c.lineWidth = 1.2; c.beginPath(); c.moveTo(1, -3); c.quadraticCurveTo(-6, -7, -14.5, -16.5); c.stroke(); c.globalAlpha = ga; }
+  c.restore();
+  // the little second dorsal fin and the big torn one (drawn before the body, so their roots tuck under it)
+  c.save(); at(1.6); poly(c, [3, -SHARK_TOP[2] + 1, -4.5, -SHARK_TOP[2] - 4.5, -3.5, -SHARK_TOP[2] + 1], hide); c.restore();
+  c.save(); at(5.1);
+  const ft = -10.6;
+  c.beginPath(); c.moveTo(8, ft + 2); c.quadraticCurveTo(2.5, ft - 9, -7.5, ft - 15.5); c.lineTo(-5, ft - 10); c.lineTo(-2.4, ft - 10.2); c.lineTo(-3.8, ft - 6.6);
+  c.lineTo(-6.6, ft - 5); c.lineTo(-8.5, ft + 2); c.closePath(); c.fillStyle = hide; c.fill();
+  if (!fl) {
+    c.strokeStyle = K.lite; c.globalAlpha = ga * 0.6; c.lineWidth = 1.4; c.beginPath(); c.moveTo(7, ft + 0.5); c.quadraticCurveTo(2, ft - 8.5, -6.8, ft - 14.6); c.stroke(); c.globalAlpha = ga;   // a light leading edge (it shows at night)
+    if (swim) {   // foam where the fin cuts the water (in the sea it's drawn SHARK_SINK lower: the water is at y -SHARK_SINK)
+      c.restore(); c.save();
+      const wy = -SHARK_SINK, fx = SHK_X[5] + 7, sp = 0.6 + 0.4 * Math.sin(G.t * 9 + ph);
+      c.fillStyle = SEA_FOAM; c.beginPath(); c.moveTo(fx - 4, wy); c.quadraticCurveTo(fx + 4, wy - 4 * sp, fx + 10, wy - 0.5); c.quadraticCurveTo(fx + 3, wy + 1.5, fx - 4, wy); c.fill();
+      c.beginPath(); c.ellipse(fx - 14, wy + 0.3, 12, 1.3, 0, 0, Math.PI * 2); c.fill();
+    }
+  }
+  c.restore();
+  // the body: one smooth outline round the spine (top side, round the snout, belly side)
+  for (let i = 0; i < 10; i++) {
+    const s = Math.sin(SHK_A[i]), co = Math.cos(SHK_A[i]);
+    SHK_O[2 * i] = SHK_X[i] + s * SHARK_TOP[i]; SHK_O[2 * i + 1] = SHK_Y[i] - co * SHARK_TOP[i];
+    SHK_O[40 - 2 * i] = SHK_X[i] - s * SHARK_BOT[i]; SHK_O[41 - 2 * i] = SHK_Y[i] + co * SHARK_BOT[i];
+  }
+  SHK_O[20] = SHK_X[9] + Math.cos(SHK_A[9]) * 8 - Math.sin(SHK_A[9]) * 0.5; SHK_O[21] = SHK_Y[9] + Math.sin(SHK_A[9]) * 8 + 0.5;   // the nose
+  seaLoop(c, SHK_O, 21); c.fillStyle = hide; c.fill();
+  // the pale belly (below a line a bit under the spine)
+  let n = 0;
+  for (let i = 1; i < 10; i++) { const m = i === 9 ? 1.2 : SHARK_BOT[i] * 0.2; SHK_B[n++] = SHK_X[i] - Math.sin(SHK_A[i]) * m; SHK_B[n++] = SHK_Y[i] + Math.cos(SHK_A[i]) * m; }
+  for (let i = 9; i >= 1; i--) { SHK_B[n++] = SHK_O[40 - 2 * i]; SHK_B[n++] = SHK_O[41 - 2 * i]; }
+  seaLoop(c, SHK_B, 18); c.fillStyle = belly; c.fill();
+  if (!fl) {
+    c.strokeStyle = K.lite; c.globalAlpha = ga * 0.45; c.lineWidth = 1.6; c.beginPath(); c.moveTo(SHK_O[6], SHK_O[7]);   // a light line along its back
+    for (let i = 4; i < 9; i++) c.lineTo(SHK_O[2 * i], SHK_O[2 * i + 1]);
+    c.stroke(); c.globalAlpha = ga;
+    // a hole in its side with the ribs showing (no clip: cheap, there can be a lot of sharks)
+    c.save(); at(3.6); c.translate(0, 2);
+    c.fillStyle = 'rgba(96,140,64,0.9)'; poly(c, [-7.4, -1, -5, -4.6, -1, -3.6, 2.4, -5, 6.8, -2.4, 7.2, 1.6, 3.6, 4.6, -1.4, 3.6, -5.4, 4.4]);   // a ragged hole...
+    c.fillStyle = '#2a0c10'; poly(c, [-6, -0.8, -4.2, -3.4, -0.8, -2.6, 2.2, -3.8, 5.6, -1.8, 5.8, 1.2, 3, 3.4, -1.2, 2.6, -4.6, 3.2]);
+    c.fillStyle = '#6a2228'; c.beginPath(); c.ellipse(0.5, -1.2, 4, 1.4, 0, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = '#ece2c8'; c.lineWidth = 1.1; c.beginPath();   // ...with the ribs across it
+    for (let i = 0; i < 4; i++) { const x = -4.2 + i * 2.8; c.moveTo(x, -2.8 + (i === 3 ? 0.6 : 0)); c.quadraticCurveTo(x + 1.6, 0, x + 0.2, 3); }
+    c.stroke(); c.restore();
+    c.save(); at(6.2);   // the gills
+    c.strokeStyle = deep; c.lineWidth = 1.1; c.beginPath();
+    for (let i = 0; i < 3; i++) { c.moveTo(-3 + i * 2.6, -5); c.quadraticCurveTo(-1.6 + i * 2.6, -1, -3 + i * 2.6, 3); }
+    c.stroke(); c.restore();
+    c.strokeStyle = 'rgba(230,220,200,0.75)'; c.lineWidth = 1.2; c.save(); at(2.4); c.beginPath(); c.moveTo(-3, -7.5); c.lineTo(4, -5); c.stroke();   // an old bite scar, stitched
+    c.strokeStyle = 'rgba(20,12,16,0.8)'; c.lineWidth = 0.8; c.beginPath(); for (let i = 0; i < 3; i++) { const x = -2 + i * 2.6, y = -7.2 + i * 0.85; c.moveTo(x - 0.6, y - 1.6); c.lineTo(x + 0.6, y + 1.6); } c.stroke(); c.restore();
+  }
+  // the near pectoral fin, flapping
+  c.save(); at(6.4); c.translate(-1, 6); c.rotate(dead ? 0.2 : deck ? Math.sin(T * 2) * 0.5 : Math.sin(G.t * 3 + ph) * 0.12);
+  poly(c, [4, -1, -5, -0.5, -12, 8, -9, 8.5, -2, 4], deep); c.restore();
+  // the face, in the head's frame: the mouth under the snout (the lower jaw drops), teeth, the eye and a brow
+  const gape = dead ? 0.3 : deck ? 0.25 + 0.35 * Math.max(0, Math.sin(T * 1.6)) : Math.max(atk, air ? 0.5 : 0);
+  c.save(); at(8.1);
+  const ja = gape * 0.75, cj = Math.cos(ja), sj = Math.sin(ja), hx = -6, hy = 3.2;   // the jaw's hinge
+  const jaw = (x, y) => [hx + (x - hx) * cj - (y - hy) * sj, hy + (x - hx) * sj + (y - hy) * cj];
+  if (gape > 0.04) {   // inside the mouth
+    const [ax, ay] = jaw(10, 3.4);
+    c.fillStyle = F('#4a0f1c'); c.beginPath(); c.moveTo(hx, hy); c.lineTo(11, 2.6); c.lineTo(ax, ay); c.closePath(); c.fill();
+  }
+  c.save(); c.translate(hx, hy); c.rotate(ja); c.translate(-hx, -hy);   // the lower jaw
+  c.fillStyle = belly; c.beginPath(); c.moveTo(hx - 1, 3); c.lineTo(10, 3.2); c.quadraticCurveTo(8, 6.6, 0, 7.4); c.quadraticCurveTo(-5, 7.2, hx - 1, 5); c.closePath(); c.fill();
+  if (!fl) { c.fillStyle = '#f6f2e4'; c.beginPath(); for (let i = 0; i < 5; i++) { const x = -3 + i * 2.5; c.moveTo(x - 1, 3.3); c.lineTo(x + 1, 3.3); c.lineTo(x, 0.6 - (i % 2) * 0.6); } c.fill(); }   // bottom teeth
+  c.restore();
+  if (!fl) {
+    c.strokeStyle = '#2a0f14'; c.lineWidth = 1; c.beginPath(); c.moveTo(hx, hy); c.lineTo(11, 2.6); c.stroke();   // the upper lip line
+    c.fillStyle = '#f6f2e4'; c.beginPath();   // top teeth: lots of them
+    for (let i = 0; i < 7; i++) { const x = -4.5 + i * 2.25, l = 2.4 + (i % 2) * 0.9 + gape * 1.2; c.moveTo(x - 1.1, 2.9 - i * 0.05); c.lineTo(x + 1.1, 2.8 - i * 0.05); c.lineTo(x, 2.9 + l); }
+    c.fill();
+    c.fillStyle = deep; c.beginPath(); c.ellipse(9.5, -1.2, 1, 0.6, 0.3, 0, Math.PI * 2); c.fill();   // a nostril
+  }
+  const ex = 1.5, ey = -4.2;
+  if (deck && !fl) {   // googly: a big pale eye with its glowing pupil rolling round, and a worried brow
+    circle(c, ex, ey, 3.3, '#f4f0e0');
+    c.globalAlpha = ga * 0.45; circle(c, ex + Math.cos(G.t * 13 + ph) * 1.3, ey + Math.sin(G.t * 13 + ph) * 1.3, 2.6, z.eye); c.globalAlpha = ga;
+    circle(c, ex + Math.cos(G.t * 13 + ph) * 1.3, ey + Math.sin(G.t * 13 + ph) * 1.3, 1.4, z.eye);
+    c.strokeStyle = '#1a1a20'; c.lineWidth = 1.2; c.beginPath(); c.moveTo(ex - 3.5, ey - 4.6); c.lineTo(ex + 3, ey - 6); c.stroke();
+  } else {
+    zEye(c, ex, ey, 1.9, z.eye, dead);
+    if (!dead) poly(c, [ex - 3.5, ey - 4.2, ex + 4.5, ey - 2.2, ex + 4, ey - 1, ex - 3, ey - 2.6], deep);   // an angry brow
+  }
+  c.restore();
+  // water: drops trailing off it as it leaps, or flying off it as it flops
+  if ((air || deck) && !fl) {
+    c.fillStyle = SEA_DROP;
+    for (let i = 0; i < 3; i++) {
+      const u = (G.t * (air ? 2.6 : 1.8) + i / 3 + ph) % 1;
+      if (air) circle(c, SHK_X[0] - 6 - u * 10 + i * 3, SHK_Y[0] + 4 + u * u * 22, 1.6 * (1 - u * 0.5));
+      else circle(c, (i - 1) * 22 + u * (i - 1) * 8, -14 - u * 16 + u * u * 20, 1.3 * (1 - u * 0.4));
+    }
+  }
+  c.restore();
+  c.lineCap = 'butt'; c.lineJoin = 'miter';
+}
+
+// ---- Zombie Boat ----
+// About 170 wide (the outboard motor at x -92, the bow at x +82; the ramp reaches x +114 when it's down) and 60 tall, with
+// (0, 0) on the WATERLINE: the hull goes about 10 below it (cut off at the water, with a dark shape under it) and the
+// wheelhouse roof is at y -60, the flag on its mast up to y -84. A rusty old fishing motorboat in faded teal with a
+// wooden rail (k.fur, k.dark), old tyres hung on its side as bumpers, a little wheelhouse (k.two) with a zombie captain at
+// the wheel, a tattered black rag of a flag with a crude skull painted on it (no real flag), and an outboard motor at the
+// back. Zombies crammed in front of the wheelhouse (and one at the back) wave their arms: one fewer for every zombie it
+// has let out (z.carried of z.T.carry). Moving (z.vx): bow up, a bow wave, the motor churning foam and puffing smoke.
+// pose 1 = stopped at the ladder, unloading: the bow ramp is down in the water and a zombie walks down it.
+// Dead = SINKING (drawAnimal should NOT tip it over): it goes down stern first with its bow up, burning and smoking,
+// with bubbles round it.
+const BOAT_RIDERS = [[62, -41, 0], [45, -40, 1], [28, -41, 2], [10, -39, 3], [-63, -37, 0]];   // [x, head y, hat]: the first ones get off first
+const BOAT_SKINS = ['#8fb573', '#7fa865', '#9cbf7a', '#86ad6e', '#94b878'], BOAT_SHIRTS = ['#4a6a8a', '#8a4a3a', '#5a5a4a', '#3e5a4a', '#6a4a6a'];
+const BOAT_HULL = [-72, -24, -40, -25, 0, -26.5, 40, -28.5, 66, -32.5, 82, -38, 79, -21, 67, -5, 48, 6, 0, 10, -50, 10, -68, 6, -71.5, -2];
+const BOAT_RED = [-71.8, -5, 66.2, -5, 67, -5, 48, 6, 0, 10, -50, 10, -68, 6, -71.5, -2];   // the red bottom paint just above the water
+function drawZombieBoat(c, z, k, atk) {
+  const fl = k.fl, dead = z.dead, F = col => (fl ? '#ffffff' : col), ph = z.phase || 0, ga = c.globalAlpha;
+  const moving = !dead && Math.abs(z.vx || 0) > 3, unload = z.pose === 1 && !dead, carry = z.T.carry || 6;
+  const left = dead ? 0 : clamp(carry - (z.carried || 0), 0, carry), riders = Math.ceil(left * BOAT_RIDERS.length / carry);
+  const hull = F(dead ? '#28302e' : '#3e6a72'), hullDk = F(dead ? '#1c2220' : '#2c4e56'), wood = dead ? F('#2a2420') : k.fur, woodDk = dead ? F('#1c1816') : k.dark;
+  const house = dead ? F('#3a3630') : k.two, houseDk = F(dead ? '#2a2622' : shade(z.shirt || '#c8b890', -0.3)), glass = F(dead ? '#0c0c0c' : '#1e3440');
+  const rust = dead ? 'rgba(20,16,12,0.6)' : 'rgba(150,88,40,0.6)', sink = dead ? Math.min(1, z.deadT / 1.5) : 0;
+  c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
+  if (!fl) {   // the hull's dark shape under the water
+    c.fillStyle = 'rgba(10,24,34,0.3)'; c.beginPath(); c.moveTo(-70, 2); c.lineTo(70, 2); c.quadraticCurveTo(50, 16, 0, 17); c.quadraticCurveTo(-55, 16, -70, 2); c.fill();
+  }
+  c.beginPath(); c.rect(-200, -220, 400, 223); c.clip();   // nothing below the water (the sinking wreck goes under)
+  // bobbing on the waves (bow up while it speeds along); sinking: stern first, bow up
+  if (dead) { c.translate(0, sink * 30); c.translate(-62, 4); c.rotate(-sink * 0.5); c.translate(62, -4); }
+  else {
+    c.translate(0, Math.sin(G.t * 2.3 + ph) * (moving ? 1 : 1.6) + (moving ? Math.sin(G.t * 13 + ph) * 0.7 : 0));
+    c.translate(-60, 0); c.rotate(Math.sin(G.t * 1.7 + ph) * 0.025 - (moving ? 0.05 : 0)); c.translate(60, 0);
+  }
+  // the mast and its tattered flag (blowing back), on the wheelhouse roof
+  c.strokeStyle = F('#4a4a4e'); c.lineWidth = 2; c.beginPath(); c.moveTo(-36, -60); c.lineTo(-36, -85); c.stroke();
+  if (!dead) {
+    const fw = (i, a) => Math.sin(G.t * (moving ? 11 : 5) + ph - i * 1.1) * a;
+    c.beginPath(); c.moveTo(-36, -84);
+    for (let i = 1; i <= 4; i++) c.lineTo(-36 - i * 6, -84 + fw(i, 1.6 + i * 0.4) + i * 0.6);
+    for (const [i, d] of [[4, 10], [3.4, 7.5], [3, 11], [2.2, 8], [1.5, 12], [0.8, 9.5], [0, 12]]) c.lineTo(-36 - i * 6, -84 + d + fw(i, 1.6 + i * 0.4) + i * 0.6);   // the torn bottom edge
+    c.closePath(); c.fillStyle = F('#22222a'); c.fill();
+    if (!fl) {   // a crude skull painted on it
+      const sx = -48, sy = -79 + fw(2, 2.4) + 1.2;
+      circle(c, sx, sy, 2.6, '#e8e4d8'); c.fillRect(sx - 1.5, sy + 1.6, 3, 2);
+      c.fillStyle = '#22222a'; c.fillRect(sx - 1.6, sy - 0.8, 1.2, 1.2); c.fillRect(sx + 0.4, sy - 0.8, 1.2, 1.2);
+    }
+  }
+  // the wheelhouse: a slanted front, two windows, a roof with a lamp
+  poly(c, [-50, -25, -50, -57, -18, -57, -12, -25], house);
+  if (!fl) { c.fillStyle = 'rgba(0,0,0,0.18)'; c.fillRect(-50, -57, 5, 32); vehRust(c, -40, -33, 3, 2, rust, fl); vehRust(c, -22, -30, 2.5, 1.8, rust, fl); }
+  fillRR(c, -54, -61, 46, 5, 2, houseDk);
+  fillRR(c, -47, -52, 12, 11, 2, glass);   // the back window
+  fillRR(c, -32, -52, 15, 11, 2, glass);   // the front window, with the captain behind it
+  if (!dead) {
+    vehHead(c, -23, -45, 5.5, F('#86ad6e'), z.eye, 0, fl, 0.3);
+    fillRR(c, -29, -52.5, 12, 3, 1.2, F('#f0ece0')); fillRR(c, -20, -50.5, 6, 1.6, 0.8, F('#1a1a1e'));   // his captain's cap
+  }
+  if (!fl) {
+    c.strokeStyle = 'rgba(200,230,255,0.5)'; c.lineWidth = 1; c.beginPath(); c.moveTo(-45, -43); c.lineTo(-39, -50); c.moveTo(-31, -43); c.lineTo(-26, -50); c.stroke();   // shine
+    c.strokeStyle = 'rgba(220,240,255,0.7)'; c.lineWidth = 0.7; c.beginPath(); c.moveTo(-42, -52); c.lineTo(-40, -48); c.lineTo(-43, -45); c.moveTo(-40, -48); c.lineTo(-37, -47); c.stroke();   // a cracked pane
+    const on = !dead && (G.t * 1.5 + ph) % 1 < 0.5;
+    circle(c, -14, -63, 2.2, on ? '#ffb43a' : '#6a4a20');   // a lamp on the roof
+    if (on) { c.globalAlpha = ga * 0.3; circle(c, -14, -63, 6, '#ffb43a'); c.globalAlpha = ga; }
+  }
+  // the zombies crammed on board: bodies, waving arms and heads (the hull covers their legs)
+  for (let i = BOAT_RIDERS.length - riders; i < BOAT_RIDERS.length; i++) {
+    const [x, y, hat] = BOAT_RIDERS[i], sk = F(BOAT_SKINS[i]), bob = Math.sin(G.t * 4 + i * 2.1 + ph) * 1.2, hy = y + bob;
+    fillRR(c, x - 6, hy + 4, 12, 16, 4, F(BOAT_SHIRTS[i]));
+    c.strokeStyle = sk; c.lineWidth = 3;
+    for (const s of [-1, 1]) {   // both arms up, waving
+      const a = -Math.PI / 2 + s * 0.55 + Math.sin(G.t * 6 + i * 1.7 + s + ph) * 0.45, ax = x + s * 4.5, ay = hy + 7;
+      c.beginPath(); c.moveTo(ax, ay); c.lineTo(ax + Math.cos(a) * 12, ay + Math.sin(a) * 12); c.stroke();
+      circle(c, ax + Math.cos(a) * 13, ay + Math.sin(a) * 13, 2.3, sk);
+    }
+    vehHead(c, x, hy, 7, sk, z.eye, 0, fl, 0.4 + 0.4 * Math.max(0, Math.sin(G.t * 5 + i)));
+    if (hat === 1) { c.fillStyle = F('#c84a3a'); c.beginPath(); c.ellipse(x, hy - 3.5, 7.7, 6, 0, Math.PI, 0); c.fill(); circle(c, x - 1, hy - 10, 2.1, F('#e8e0d0')); }   // a woolly hat
+    else if (hat === 2) { c.fillStyle = F('#f2c21b'); c.beginPath(); c.ellipse(x, hy - 4, 7.5, 5.8, 0, Math.PI, 0); c.fill(); poly(c, [x - 7.5, hy - 4.6, x - 11.5, hy + 1.2, x + 8, hy - 4.2], F('#d8a810')); }   // a sou'wester
+    else if (hat === 3) fillRR(c, x - 7, hy - 7.5, 14, 3.4, 1.7, F('#3a4a5a'));   // a headband
+  }
+  // the hull
+  poly(c, BOAT_HULL, hull);
+  poly(c, BOAT_RED, F(dead ? '#2a1a16' : '#7a3026'));
+  if (!fl) {
+    c.fillStyle = 'rgba(240,236,220,0.75)'; c.beginPath(); c.moveTo(-71.8, -6.2); c.lineTo(66.2, -6.2); c.lineTo(66.8, -4.6); c.lineTo(-71.8, -4.6); c.fill();   // the boot stripe
+    c.fillStyle = 'rgba(0,0,0,0.2)'; c.beginPath(); c.moveTo(-71, -12); c.lineTo(76, -12); c.lineTo(67, -5); c.lineTo(-71.5, -5); c.fill();   // shade low on the hull
+    vehRust(c, -28, -18, 4, 2.4, rust, fl); vehRust(c, 22, -20, 5, 2.6, rust, fl); vehRust(c, 58, -24, 3, 2, rust, fl);
+    vehPatch(c, -8, -20, 11, 8, hullDk, fl);
+    vehHoles(c, [[38, -15, 1.8], [-52, -14, 1.5], [6, -9, 1.3]], fl);
+  }
+  c.strokeStyle = woodDk; c.lineWidth = 2; c.beginPath(); c.moveTo(-72, -18.5); c.lineTo(0, -20.5); c.lineTo(40, -22.5); c.lineTo(66, -26.5); c.lineTo(79.5, -31); c.stroke();   // the rub rail
+  c.strokeStyle = wood; c.lineWidth = 4; c.beginPath(); c.moveTo(-72.5, -25.5); c.lineTo(-40, -26.5); c.lineTo(0, -28); c.lineTo(40, -30); c.lineTo(66, -34); c.lineTo(83, -39.5); c.stroke();   // the wooden rail
+  // old tyres hung over the side on ropes, as bumpers
+  for (const [x, y] of [[-22, -13], [30, -16]]) {
+    if (!fl) { c.strokeStyle = '#8a7a5a'; c.lineWidth = 1; c.beginPath(); c.moveTo(x, y - 6); c.lineTo(x + 1, y - 13); c.stroke(); }
+    circle(c, x, y, 5.5, F('#1c1c1e')); circle(c, x, y, 2.4, hullDk);
+  }
+  // the outboard motor at the back (it shakes while it runs)
+  c.save(); c.translate(-71, -20);
+  if (dead) c.rotate(0.5); else if (moving) c.translate(Math.sin(G.t * 47) * 0.5, Math.cos(G.t * 41) * 0.4);
+  fillRR(c, -5, -3, 6, 9, 1.5, F('#3a3a3e'));   // the bracket
+  fillRR(c, -10, 2, 4.5, 26, 2, F('#2e3034'));  // the leg, down into the water
+  fillRR(c, -15, 18, 14, 3, 1.5, F('#2e3034'));
+  fillRR(c, -19, -16, 16, 15, 5, F(dead ? '#1e1e20' : '#d8d4c8'));   // the cowling
+  if (!fl) {
+    c.fillStyle = dead ? '#141414' : '#c83a2a'; c.fillRect(-19, -8, 16, 2.4);
+    c.fillStyle = 'rgba(0,0,0,0.25)'; c.fillRect(-19, -4, 16, 3);
+    c.strokeStyle = '#5a5a60'; c.lineWidth = 2; c.beginPath(); c.moveTo(-4, -6); c.lineTo(7, -10); c.stroke();   // the tiller
+  }
+  c.restore();
+  // unloading: the bow ramp down into the water, and a zombie walking down it
+  if (unload) {
+    c.save(); c.translate(78, -33); c.rotate(0.76 + Math.sin(G.t * 2.3 + ph) * 0.03);
+    fillRR(c, 0, -3, 46, 6, 1.5, wood);
+    if (!fl) { c.fillStyle = woodDk; for (let x = 6; x < 44; x += 7) c.fillRect(x, -3, 1.6, 6); c.strokeStyle = '#7a7a70'; c.lineWidth = 1; c.beginPath(); c.moveTo(-6, -12); c.lineTo(20, -3); c.stroke(); }
+    if (left > 0) {   // (pose 1 ends when they're all out)
+      const u = (G.t * 0.9 + ph) % 1, px = 6 + u * 30, sk = F(BOAT_SKINS[0]), sw = Math.sin(u * Math.PI * 6);
+      c.save(); c.translate(px, -3); c.rotate(-0.76);
+      c.strokeStyle = F('#3a3f5a'); c.lineWidth = 3.4; c.beginPath(); c.moveTo(0, -12); c.lineTo(sw * 3, 0); c.moveTo(0, -12); c.lineTo(-sw * 3, 0); c.stroke();
+      fillRR(c, -5, -26, 10, 15, 3.5, F(BOAT_SHIRTS[0]));
+      c.strokeStyle = sk; c.lineWidth = 3; c.beginPath(); c.moveTo(2, -22); c.lineTo(13, -21 + sw); c.stroke(); circle(c, 14, -21 + sw, 2.2, sk);   // arms out in front
+      vehHead(c, 1.5, -31, 5.5, sk, z.eye, 0, fl, 0.5);
+      c.restore();
+    }
+    c.restore();
+  }
+  if (!fl) {
+    if (moving) {   // the bow wave, and foam churned up behind the motor, with smoke from it
+      const s = 0.7 + 0.3 * Math.sin(G.t * 9 + ph);
+      c.fillStyle = SEA_FOAM; c.beginPath(); c.moveTo(58, 2); c.quadraticCurveTo(76, -6 - 6 * s, 92, -10 * s); c.quadraticCurveTo(84, -1, 96, 3); c.lineTo(58, 3); c.fill();
+      vehPuffs(c, 86, -6, 4, 3, 16, -10, 1.4, 2.6, '236,246,252', 0.9, ph);
+      vehPuffs(c, -88, 0, 7, 2.6, -46, -6, 3, 7, '236,246,252', 0.9, ph);   // the propeller's churn
+      vehPuffs(c, -90, -4, 4, 3.2, -30, -20, 1.2, 2.4, '236,246,252', 0.8, ph + 0.5);   // spray
+      vehPuffs(c, -84, -38, 3, 1.2, -26, -20, 2, 6, '110,110,116', 0.5, ph);   // exhaust
+      c.fillStyle = 'rgba(236,246,252,0.6)'; c.fillRect(-150, 1, 64, 2);
+    } else if (!dead) {   // ripples round it while it bobs there
+      c.strokeStyle = 'rgba(236,246,252,0.6)'; c.lineWidth = 1.2;
+      for (let i = 0; i < 2; i++) { const u = (G.t * 0.5 + i * 0.5 + ph) % 1; c.globalAlpha = ga * (1 - u); c.beginPath(); c.ellipse(0, 2, 82 + u * 30, 3 + u * 2, 0, Math.PI * 0.05, Math.PI * 0.95); c.stroke(); }
+      c.globalAlpha = ga;
+    }
+  }
+  if (dead) {   // burning and smoking as it goes down
+    vehFlames(c, -30, -27, 34, 22, 4, ph);
+    vehFlames(c, 30, -28, 22, 16, 3, ph + 2);
+    vehPuffs(c, -26, -50, 5, 0.9, 24, -70, 6, 16, '40,38,40', 0.6, ph);
+  }
+  c.restore();
+  if (dead && !fl) {   // bubbles where it sinks
+    c.fillStyle = SEA_FOAM;
+    for (let i = 0; i < 5; i++) { const u = (G.t * 1.7 + i / 5 + ph) % 1; circle(c, -60 + i * 26 + Math.sin(i * 3 + G.t * 3) * 4, 1 - u * 6, 1.2 + u * 2.4); }
+  }
+  c.lineCap = 'butt'; c.lineJoin = 'miter';
+}
+
+// ---- The Kraken ----
+// Tentacles (the Kraken's own, and its slam): a thick arm along n points (flat P), w0 wide at the root tapering to w1
+// at the rounded tip. tentPath makes the path; tentSuckers adds the pale suckers down one side (side 1 = the right-hand
+// side going from root to tip, -1 = the left).
+const TENT_S = new Float64Array(160);
+function tentPath(c, P, n, w0, w1) {
+  const S = TENT_S, m = 2 * n;
+  let a = 0;
+  for (let i = 0; i < n; i++) {
+    const i0 = Math.max(0, i - 1), i1 = Math.min(n - 1, i + 1);
+    a = Math.atan2(P[2 * i1 + 1] - P[2 * i0 + 1], P[2 * i1] - P[2 * i0]);
+    const hw = lerp(w0, w1, i / (n - 1)) / 2, sx = Math.sin(a) * hw, sy = Math.cos(a) * hw;
+    S[2 * i] = P[2 * i] + sx; S[2 * i + 1] = P[2 * i + 1] - sy; S[m + 2 * i] = P[2 * i] - sx; S[m + 2 * i + 1] = P[2 * i + 1] + sy;
+  }
+  c.beginPath(); c.moveTo(S[0], S[1]);
+  for (let i = 1; i < n - 1; i++) c.quadraticCurveTo(S[2 * i], S[2 * i + 1], (S[2 * i] + S[2 * i + 2]) / 2, (S[2 * i + 1] + S[2 * i + 3]) / 2);
+  c.lineTo(S[m - 2], S[m - 1]);
+  c.arc(P[m - 2], P[m - 1], w1 / 2, a - Math.PI / 2, a + Math.PI / 2);   // round the tip
+  for (let i = n - 2; i > 0; i--) c.quadraticCurveTo(S[m + 2 * i], S[m + 2 * i + 1], (S[m + 2 * i] + S[m + 2 * i - 2]) / 2, (S[m + 2 * i + 1] + S[m + 2 * i - 1]) / 2);
+  c.lineTo(S[m], S[m + 1]); c.closePath();
+}
+function tentSuckers(c, P, n, w0, w1, side, col, dk, from = 1) {
+  for (let pass = 0; pass < 2; pass++) {
+    c.fillStyle = pass ? dk : col; c.beginPath();
+    for (let i = from; i < n - 1; i++) {
+      const a = Math.atan2(P[2 * i + 3] - P[2 * i - 1], P[2 * i + 2] - P[2 * i - 2]), hw = lerp(w0, w1, i / (n - 1)) / 2;
+      const x = P[2 * i] - Math.sin(a) * hw * 0.5 * side, y = P[2 * i + 1] + Math.cos(a) * hw * 0.5 * side, r = hw * (pass ? 0.14 : 0.36);
+      c.moveTo(x + r, y); c.arc(x, y, r, 0, Math.PI * 2);
+    }
+    c.fill();
+  }
+}
+// The Kraken: about 270 wide with its arms out (its mantle about 130) and 160 tall, with (0, 0) on the SEA'S SURFACE:
+// everything is cut off at the water, and a dark shape of its bulk shows under it. Facing right (the way it looks at the
+// rig once drawAnimal turns it round). A giant rotten zombie squid (k.fur, k.dark; suckers k.two): a huge bulbous mantle
+// leaning back, with dark spots, barnacles, green rot, an old stitched scar and a broken harpoon still stuck in it; two
+// big glowing eyes (z.eye) with sideways slit pupils under heavy lids; a jagged mouth full of teeth with feelers hanging
+// from it into the water; and five thick tentacles rising out of the sea round it, curling and swaying (two behind it).
+// atk / pose 1 = roaring. pose 1 = SLAMMING: one tentacle is busy (drawKrakenTentacle draws it, out of the water at its
+// front: KRAKEN_ARM_X), so only four show, it leans in and its eyes go angry. Dead: it sinks under the water (cut off at
+// the surface), eyes X'd, tentacles limp, bubbles (drawAnimal should NOT tip it over).
+const KRAKEN_ARMS = [   // [root x, lean (radians from straight up, + = forwards), length, curl (+ = clockwise), width, behind it?, phase]
+  [-96, -0.55, 124, -1, 26, 1, 0], [66, 0.18, 146, 1, 26, 1, 1.7],
+  [-62, -0.22, 100, -1, 32, 0, 3.1], [122, 1.05, 82, 1, 26, 0, 4.4], [88, 0.3, 124, 1, 32, 0, 2.2]];   // (the last one slams)
+const KRAKEN_ARM_X = 88;   // where the slamming tentacle comes out of the water, in front of it (x 88 in its own frame)
+const KRAKEN_COLS = {};
+const krakenCols = (skin, pink) => KRAKEN_COLS[skin + pink] || (KRAKEN_COLS[skin + pink] = { deep: shade(skin, -0.45), lite: shade(skin, 0.45), pinkDk: shade(pink, -0.45) });
+const KRAKEN_SPOTS = [[-40, -128, 6], [-20, -138, 4], [-58, -100, 5], [-30, -100, 3.6], [-6, -114, 4.4], [12, -124, 3.4], [-48, -76, 4], [8, -96, 3]];
+const KRAK_P = new Float64Array(24);
+function krakenArm(P, bx, lean, len, curl, ph, limp) {
+  let x = bx, y = 6, a = -Math.PI / 2 + lean * (1 + limp * 1.4) + (limp ? 0 : Math.sin(G.t * 1.1 + ph) * 0.14);
+  const step = len / 11, cv = curl * (1 - limp * 0.75) * (1 + 0.25 * Math.sin(G.t * 1.5 + ph));
+  P[0] = x; P[1] = y;
+  for (let j = 1; j < 12; j++) {
+    const u = j / 11;
+    a += cv * (0.05 + 0.55 * u * u) + (limp ? 0 : Math.sin(G.t * 2.2 + ph + u * 3) * 0.05 * u);
+    x += Math.cos(a) * step; y += Math.sin(a) * step;
+    P[2 * j] = x; P[2 * j + 1] = y;
+  }
+}
+function drawKraken(c, z, k, atk) {
+  const dead = z.dead, fl = k.fl, F = col => (fl ? '#ffffff' : col), ph = z.phase || 0, ga = c.globalAlpha, K = krakenCols(z.skin, z.shirt);
+  const slam = z.pose === 1 && !dead, hide = k.fur, far = k.dark, pink = k.two, deep = F(K.deep), lite = K.lite, pinkDk = F(K.pinkDk);
+  const limp = dead ? Math.min(1, z.deadT * 1.5) : 0, sink = dead ? Math.min(1, z.deadT / 1.5) * 110 : 0;
+  const roar = dead ? 0.35 : Math.max(atk, slam ? 0.75 + 0.2 * Math.sin(G.t * 9) : 0.2 + 0.1 * Math.sin(G.t * 2 + ph));
+  c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
+  if (!fl) {   // its bulk, dark under the water
+    c.fillStyle = 'rgba(30,8,28,0.32)'; c.beginPath(); c.ellipse(10, 12, 128, 16, 0, 0, Math.PI * 2); c.fill();
+    c.beginPath(); c.ellipse(4, 22, 84, 11, 0, 0, Math.PI * 2); c.fill();
+  }
+  c.save(); c.beginPath(); c.rect(-400, -400, 800, 402); c.clip();   // nothing below the surface
+  c.translate(0, sink + (dead ? 0 : Math.sin(G.t * 1.3 + ph) * 3));
+  c.rotate((dead ? 0 : Math.sin(G.t * 0.9 + ph) * 0.02) + (slam ? 0.06 : 0));
+  const arm = (i, col) => {
+    const [bx, lean, len, curl, w] = KRAKEN_ARMS[i];
+    krakenArm(KRAK_P, bx, lean, len, curl, KRAKEN_ARMS[i][6] + ph, limp);
+    tentPath(c, KRAK_P, 12, w, w * 0.2); c.fillStyle = col; c.fill();
+    if (fl) return;
+    c.strokeStyle = deep; c.lineWidth = 1.6; c.stroke();
+    tentSuckers(c, KRAK_P, 12, w, w * 0.2, curl, pink, pinkDk, 2);
+  };
+  arm(0, far); arm(1, far);   // the two behind it
+  // the mantle: a huge head leaning back, the face under it, and the skirt where its arms join, at the water
+  const body = () => { c.beginPath(); c.ellipse(-14, -100, 56, 62, -0.28, 0, Math.PI * 2); c.moveTo(68, -60); c.ellipse(22, -60, 46, 38, 0.1, 0, Math.PI * 2); c.moveTo(78, -12); c.ellipse(4, -12, 74, 22, 0, 0, Math.PI * 2); };
+  body(); c.fillStyle = hide; c.fill();
+  if (!fl) {
+    c.save(); body(); c.clip();
+    c.fillStyle = 'rgba(20,0,20,0.3)'; c.beginPath(); c.ellipse(14, -8, 96, 30, 0, 0, Math.PI * 2); c.fill();   // darker low down
+    c.fillStyle = 'rgba(30,6,26,0.28)'; c.beginPath();
+    for (const [x, y, r] of KRAKEN_SPOTS) { c.moveTo(x + r, y); c.arc(x, y, r, 0, Math.PI * 2); }
+    c.fill();
+    c.restore();
+    c.strokeStyle = lite; c.globalAlpha = ga * 0.55; c.lineWidth = 4; c.beginPath(); c.ellipse(-14, -100, 52, 58, -0.28, Math.PI * 1.02, Math.PI * 1.6); c.stroke(); c.globalAlpha = ga;   // a light rim (it shows at night)
+    rotPatch(c, -6, -132, 10, 6, 0.3, 'rgba(120,170,70,0.85)', fl);
+    rotPatch(c, -62, -46, 8, 5.5, -0.4, 'rgba(120,170,70,0.85)', fl);
+    c.strokeStyle = '#d8a8b8'; c.lineWidth = 2.6; c.beginPath(); c.moveTo(-52, -122); c.quadraticCurveTo(-30, -112, -20, -84); c.stroke();   // an old scar...
+    c.strokeStyle = 'rgba(20,8,16,0.85)'; c.lineWidth = 1.2; c.beginPath();   // ...stitched up
+    for (let i = 0; i < 5; i++) { const u = (i + 0.5) / 5, x = lerp(lerp(-52, -30, u), lerp(-30, -20, u), u), y = lerp(lerp(-122, -112, u), lerp(-112, -84, u), u); c.moveTo(x - 3, y + 1.5); c.lineTo(x + 3, y - 1.5); }
+    c.stroke();
+    c.fillStyle = '#d8d0c0'; c.beginPath();   // barnacles
+    for (const [x, y, r] of [[-40, -64, 4], [-33, -58, 3], [-46, -56, 3.4], [-36, -50, 2.4], [-28, -66, 2.2]]) { c.moveTo(x + r, y); c.arc(x, y, r, 0, Math.PI * 2); }
+    c.fill();
+    c.fillStyle = '#5a5248'; c.beginPath();
+    for (const [x, y, r] of [[-40, -64, 1.6], [-33, -58, 1.2], [-46, -56, 1.3], [-36, -50, 1], [-28, -66, 0.9]]) { c.moveTo(x + r, y); c.arc(x, y, r, 0, Math.PI * 2); }
+    c.fill();
+    // an old broken harpoon still stuck in its head, with a bit of rope
+    c.strokeStyle = '#6a5038'; c.lineWidth = 3.4; c.beginPath(); c.moveTo(-34, -146); c.lineTo(-58, -176); c.stroke();
+    c.fillStyle = '#8a8e94'; poly(c, [-31, -142, -39, -146, -36, -150]);
+    c.strokeStyle = '#c8b890'; c.lineWidth = 1.4; c.beginPath(); c.moveTo(-50, -166); c.quadraticCurveTo(-66, -160 + Math.sin(G.t * 2 + ph) * 3, -64, -142); c.stroke();
+  }
+  // the eyes: big and glowing, with sideways slit pupils and heavy lids (slanting down when it's angry)
+  const eye = (x, y, rx, ry, near) => {
+    c.fillStyle = deep; c.beginPath(); c.ellipse(x, y, rx + 4, ry + 4, 0, 0, Math.PI * 2); c.fill();   // the socket
+    if (fl) return;
+    if (dead) {
+      c.strokeStyle = '#1a0a10'; c.lineWidth = rx * 0.3; c.beginPath(); c.moveTo(x - rx * 0.6, y - ry * 0.6); c.lineTo(x + rx * 0.6, y + ry * 0.6); c.moveTo(x + rx * 0.6, y - ry * 0.6); c.lineTo(x - rx * 0.6, y + ry * 0.6); c.stroke();
+      return;
+    }
+    c.globalAlpha = ga * 0.3; c.fillStyle = z.eye; c.beginPath(); c.ellipse(x, y, rx * 1.7, ry * 1.7, 0, 0, Math.PI * 2); c.fill(); c.globalAlpha = ga;
+    c.fillStyle = z.eye; c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); c.fill();
+    c.fillStyle = slam ? 'rgba(255,60,30,0.45)' : 'rgba(255,255,255,0.25)'; c.beginPath(); c.ellipse(x, y + ry * 0.35, rx * 0.8, ry * 0.5, 0, 0, Math.PI * 2); c.fill();
+    fillRR(c, x - rx * 0.6 + (near ? 2 : 1), y - ry * 0.2, rx * 1.2, ry * 0.42, ry * 0.2, '#1a0a10');   // the slit pupil
+    circle(c, x + rx * 0.35, y - ry * 0.45, rx * 0.16, 'rgba(255,255,255,0.8)');
+    const d = slam || atk > 0.3 ? 1 : 0, lx = x - rx - 4, rx2 = x + rx + 4;   // a heavy brow (angry: down at the inside corner)
+    const yl = y - ry * (0.78 - (near ? d * 0.62 : -d * 0.1)), yr = y - ry * (0.78 - (near ? -d * 0.1 : d * 0.62));
+    poly(c, [lx - 1, yl, rx2 + 1, yr, rx2 + 1, y - ry - 8, lx - 1, y - ry - 8], hide);
+    c.strokeStyle = deep; c.lineWidth = 3.2; c.beginPath(); c.moveTo(lx, yl); c.lineTo(rx2, yr); c.stroke();
+  };
+  eye(4, -72, 10, 9, false); eye(40, -68, 14, 12, true);
+  // the mouth: a jagged maw full of teeth, with feelers hanging from it down into the water
+  const mx = 48, my = -38, mh = 2.5 + roar * 10;
+  c.fillStyle = F('#3a0a18'); c.beginPath(); c.ellipse(mx, my, 18, mh, 0, 0, Math.PI * 2); c.fill();
+  if (!fl) {
+    c.fillStyle = '#f4ecd8'; c.beginPath();
+    for (let i = 0; i < 7; i++) { const x = mx - 15 + i * 5, h = 3 + (i % 2) * 2 + roar * 2, e = Math.sqrt(Math.max(0, 1 - ((x - mx) / 18) ** 2)); c.moveTo(x - 2.2, my - mh * e); c.lineTo(x + 2.2, my - mh * e); c.lineTo(x, my - mh * e + h); }
+    for (let i = 0; i < 6; i++) { const x = mx - 12.5 + i * 5, h = 3 + ((i + 1) % 2) * 1.6 + roar * 2, e = Math.sqrt(Math.max(0, 1 - ((x - mx) / 18) ** 2)); c.moveTo(x - 2, my + mh * e); c.lineTo(x + 2, my + mh * e); c.lineTo(x, my + mh * e - h); }
+    c.fill();
+    c.strokeStyle = deep; c.lineWidth = 2; c.beginPath(); c.ellipse(mx, my, 18, mh, 0, 0, Math.PI * 2); c.stroke();
+  }
+  c.strokeStyle = far; c.lineWidth = 3.6; c.beginPath();
+  for (let i = 0; i < 5; i++) {
+    const x = mx - 14 + i * 7, w = dead ? 0 : Math.sin(G.t * 2.6 + i * 1.3 + ph) * 5, y0 = my + mh * 0.6;
+    c.moveTo(x, y0); c.quadraticCurveTo(x + w, y0 + 14, x - w * 0.6 + 2, y0 + 30 + (i % 2) * 6);
+  }
+  c.stroke();
+  for (let i = 2; i < 5; i++) if (i !== 4 || !slam) arm(i, hide);   // the arms in front (the slamming one is out at the rig)
+  c.restore();
+  // foam and ripples at the water round it (and bubbles as it goes down)
+  if (!fl) {
+    c.fillStyle = SEA_FOAM; c.beginPath();   // lumps of foam where it comes out of the water
+    for (let i = 0; i < 9; i++) { const x = -72 + i * 18 + Math.sin(G.t * 2 + i * 1.9) * 3, r = 4 + 3 * hash(i * 3.1) + Math.sin(G.t * 3 + i) * 1.2; c.moveTo(x + r * 1.6, 0); c.ellipse(x, 0, r * 1.6, r * 0.55, 0, 0, Math.PI * 2); }
+    for (let i = 0; i < KRAKEN_ARMS.length; i++) { if (i === 4 && slam) continue; const x = KRAKEN_ARMS[i][0], r = KRAKEN_ARMS[i][4] * 0.6; c.moveTo(x + r, 0); c.ellipse(x, 0, r, 2.6, 0, 0, Math.PI * 2); }
+    c.fill();
+    c.strokeStyle = 'rgba(236,246,252,0.7)'; c.lineWidth = 1.6;   // ripples spreading out in front of it
+    for (let i = 0; i < 3; i++) { const u = (G.t * 0.6 + i / 3 + ph) % 1; c.globalAlpha = ga * (1 - u); c.beginPath(); c.ellipse(6, 1, 96 + u * 70, 4 + u * 5, 0, Math.PI * 0.15, Math.PI * 0.85); c.stroke(); }
+    c.globalAlpha = ga;
+    if (dead) { c.fillStyle = SEA_FOAM; for (let i = 0; i < 7; i++) { const u = (G.t * 1.4 + i / 7 + ph) % 1; circle(c, -70 + i * 24 + Math.sin(i * 2.3 + G.t * 3) * 6, 1 - u * 8, 1.6 + u * 3.4); } }
+  }
+  c.restore();
+  c.lineCap = 'butt'; c.lineJoin = 'miter';
+}
+
+// THE KRAKEN'S SLAM (G.krak; krakenAI in js/bosses.js), drawn in the WORLD (not in the Kraken's frame), over the fort.
+// (kx, ky) = where the tentacle comes out of the sea, near the Kraken (on the surface: the Kraken's x + facing x
+// KRAKEN_ARM_X); (tx, ty) = the spot on the deck it slams (ty = GROUND, the deck floor). t = the time (G.t, for the
+// wiggles). phase 0..1 (= G.krak.t / KRAKEN.total), with P1 = KRAKEN.warn / total and P2 = (warn + slam) / total (0.6 and
+// 0.75 if there's no KRAKEN):
+//   0 .. P1     WARNING: a tentacle tip rises out of the churning water, swaying, and a marker grows on the deck at tx: a
+//               dark shadow, ripples, a red/yellow ring blinking faster and faster, and a big "!" bouncing over it.
+//   P1 .. P2    SLAM: the tentacle shoots up out of the sea, rears back and comes down over the walls; it LANDS on (tx, ty)
+//               at P2 (the hit should happen then: K.t >= warn + slam).
+//   P2 .. 1     it lies across the deck (with a burst where it hit), then lifts away and slides back into the sea.
+// The marker's ring is KRAKEN.radius wide each side (80 if there's no KRAKEN), the same as the slam's reach.
+const KT_A = new Float64Array(36), KT_B = new Float64Array(36), KT_P = new Float64Array(36), KT_G = new Float64Array(36);
+const KT_COL = { skin: '#7a3a5a', deep: '#42182e', lite: '#b06a8c', pink: '#e8a0b0', pinkDk: '#80586a' };
+function ktCubic(P, off, n, x0, y0, x1, y1, x2, y2, x3, y3) {
+  for (let i = 0; i < n; i++) {
+    const u = i / (n - 1), v = 1 - u, a = v * v * v, b = 3 * v * v * u, d = 3 * v * u * u, e = u * u * u;
+    P[2 * (off + i)] = a * x0 + b * x1 + d * x2 + e * x3; P[2 * (off + i) + 1] = a * y0 + b * y1 + d * y2 + e * y3;
+  }
+}
+function ktCut(P, n, frac) {   // keeps only the first frac of the arm's length; returns how many points are left
+  let L = 0;
+  for (let i = 1; i < n; i++) L += Math.hypot(P[2 * i] - P[2 * i - 2], P[2 * i + 1] - P[2 * i - 1]);
+  let want = L * frac;
+  for (let i = 1; i < n; i++) {
+    const s = Math.hypot(P[2 * i] - P[2 * i - 2], P[2 * i + 1] - P[2 * i - 1]);
+    if (s >= want) { const u = s > 0 ? want / s : 0; P[2 * i] = lerp(P[2 * i - 2], P[2 * i], u); P[2 * i + 1] = lerp(P[2 * i - 1], P[2 * i + 1], u); return Math.max(2, i + 1); }
+    want -= s;
+  }
+  return n;
+}
+function krakenMark(c, x, y, R, u, up, t) {   // u = 0..1 through the warning, up = the tentacle is up (the slam)
+  const rx = R * (0.4 + 0.6 * u), ga = c.globalAlpha;
+  c.fillStyle = up ? 'rgba(40,0,30,0.55)' : `rgba(40,0,30,${(0.16 + 0.26 * u).toFixed(2)})`;   // the shadow, darkest once it's up
+  c.beginPath(); c.ellipse(x, y - 1, rx, rx * 0.17, 0, 0, Math.PI * 2); c.fill();
+  c.lineWidth = 2;   // ripples spreading out
+  for (let i = 0; i < 2; i++) { const v = (t * 1.8 + i * 0.5) % 1; c.strokeStyle = `rgba(255,220,235,${(0.8 * (1 - v)).toFixed(2)})`; c.beginPath(); c.ellipse(x, y - 1, R * v, R * v * 0.17, 0, 0, Math.PI * 2); c.stroke(); }
+  c.strokeStyle = Math.sin(t * (9 + 18 * u)) > 0 ? '#ff3a3a' : '#ffd23f'; c.lineWidth = 3.4;   // the edge, blinking faster as it comes
+  c.beginPath(); c.ellipse(x, y - 1, R, R * 0.17, 0, 0, Math.PI * 2); c.stroke();
+  if (!up) {   // a big "!" bouncing over it
+    const s = 0.85 + 0.25 * u, by = y - 62 - Math.abs(Math.sin(t * 7)) * 10;
+    c.globalAlpha = ga * Math.min(1, u * 4);
+    circle(c, x, by, 15 * s, '#ffd23f'); c.strokeStyle = '#5a1010'; c.lineWidth = 2.4; c.beginPath(); c.arc(x, by, 15 * s, 0, Math.PI * 2); c.stroke();
+    fillRR(c, x - 2.8 * s, by - 10 * s, 5.6 * s, 12.5 * s, 2.4 * s, '#c81e1e'); circle(c, x, by + 7 * s, 3 * s, '#c81e1e');
+    c.globalAlpha = ga;
+  }
+}
+function drawKrakenTentacle(c, kx, ky, tx, ty, phase, t) {
+  const KK = typeof KRAKEN !== 'undefined' && KRAKEN.total > 0 ? KRAKEN : null, R = (KK && KK.radius) || 80;
+  const P1 = KK ? clamp(KK.warn / KK.total, 0.05, 0.9) : 0.6, P2 = KK ? clamp((KK.warn + KK.slam) / KK.total, P1 + 0.02, 0.95) : 0.75;
+  const P3 = P2 + (1 - P2) * 0.52, dir = tx < kx ? -1 : 1, d = tx - kx, H = clamp(Math.abs(d) * 0.32, 110, 220);   // (P3: it lifts off)
+  const ga = c.globalAlpha, C = KT_COL, w0 = 38, w1 = 10;
+  c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
+  if (phase < P2 + 0.01) krakenMark(c, tx, ty, R, clamp(phase / P1, 0, 1), phase >= P1, t);
+  // the water churning where it comes up
+  c.strokeStyle = 'rgba(236,246,252,0.85)'; c.lineWidth = 2;
+  for (let i = 0; i < 3; i++) { const v = (t * 1.5 + i / 3) % 1; c.globalAlpha = ga * (1 - v); c.beginPath(); c.ellipse(kx, ky + 1, 14 + v * 50, 2 + v * 6, 0, 0, Math.PI * 2); c.stroke(); }
+  c.globalAlpha = ga;
+  // the arm itself (nothing below the sea's surface)
+  c.save(); c.beginPath(); c.rect(kx - 4000, ky - 4000, 8000, 4002); c.clip();
+  let n = 18, P = KT_P, ww0 = w0, ww1 = w1;
+  // the raised pose (reared back, high over the sea) and the slammed one (over the walls and flat along the deck)
+  ktCubic(KT_A, 0, 18, kx, ky + 10, kx + d * 0.03, ky - H * 1.15, kx - dir * 50, ky - H * 1.85, kx + d * 0.18, ky - H * 1.6);
+  ktCubic(KT_B, 0, 14, kx, ky + 10, kx + d * 0.06, ky - H * 1.2, tx - dir * R * 1.3, ty - H * 0.8, tx - dir * R * 0.7, ty - 11);
+  KT_B[28] = tx - dir * R * 0.2; KT_B[29] = ty - 9.5; KT_B[30] = tx + dir * R * 0.25; KT_B[31] = ty - 8.5;
+  KT_B[32] = tx + dir * R * 0.62; KT_B[33] = ty - 8; KT_B[34] = tx + dir * (R * 0.62 + 12); KT_B[35] = ty - 16;
+  if (phase < P1) {   // warning: just a tip, rising out of the water and swaying (shaking at the end)
+    const u = phase / P1, rise = 1 - (1 - u) * (1 - u), len = 24 + 90 * rise, shake = u > 0.75 ? Math.sin(t * 60) * 0.07 : 0;
+    n = 9; ww0 = 32; ww1 = 9;
+    let x = kx, y = ky + 8, a = -Math.PI / 2 + dir * 0.25 + Math.sin(t * 5) * 0.2 + shake;
+    P[0] = x; P[1] = y;
+    for (let j = 1; j < n; j++) { const v = j / (n - 1); a -= dir * (0.05 + 0.45 * v * v); x += Math.cos(a) * len / (n - 1); y += Math.sin(a) * len / (n - 1); P[2 * j] = x; P[2 * j + 1] = y; }
+  } else if (phase < P2) {   // the slam: up out of the sea, then over and DOWN
+    const v = (phase - P1) / (P2 - P1);
+    if (v < 0.3) {
+      const g = lerp(0.35, 1, 1 - (1 - v / 0.3) ** 2);
+      for (let i = 0; i < 36; i += 2) { P[i] = kx + (KT_A[i] - kx) * g; P[i + 1] = ky + 10 + (KT_A[i + 1] - ky - 10) * g; }
+    } else {
+      const w = ((v - 0.3) / 0.7) ** 2;
+      for (const [lag, al] of [[0.36, 0.14], [0.18, 0.26]]) {   // a blur of where it just was
+        const q = w - lag; if (q < 0) continue;
+        for (let i = 0; i < 36; i++) KT_G[i] = lerp(KT_A[i], KT_B[i], q);
+        c.globalAlpha = ga * al; tentPath(c, KT_G, 18, w0, w1); c.fillStyle = C.lite; c.fill();
+      }
+      c.globalAlpha = ga;
+      for (let i = 0; i < 36; i++) P[i] = lerp(KT_A[i], KT_B[i], w);
+    }
+  } else {   // lying there (squirming a little), then lifting off and sliding back into the sea
+    for (let i = 0; i < 36; i++) P[i] = KT_B[i];
+    for (let i = 14; i < 18; i++) P[2 * i + 1] += Math.sin(t * 14 + i) * 0.8;
+    if (phase > P3) {
+      const r = Math.min(1, (phase - P3) / (1 - P3));
+      for (let i = 0; i < 18; i++) P[2 * i + 1] -= r * 70 * Math.sin(Math.PI * i / 17);
+      n = ktCut(P, 18, 1 - r * 0.9);
+    }
+  }
+  tentPath(c, P, n, ww0, ww1); c.fillStyle = C.skin; c.fill();
+  c.strokeStyle = phase < P1 ? '#f0c8dc' : C.deep; c.lineWidth = phase < P1 ? 3 : 2.4; c.stroke();   // (a pale edge while it rises, so it stands out from the Kraken)
+  c.save(); c.translate(-dir * 2, -3); tentPath(c, P, n, ww0 * 0.45, ww1 * 0.4); c.restore();   // a light stripe along its top (it shows at night)
+  c.fillStyle = 'rgba(200,120,160,0.35)'; c.fill();
+  tentSuckers(c, P, n, ww0, ww1, dir, C.pink, C.pinkDk, 2);
+  c.restore();
+  if (!(phase < P1)) { c.fillStyle = 'rgba(236,246,252,0.85)'; c.beginPath(); c.ellipse(kx, ky, w0 * 0.75, 4, 0, 0, Math.PI * 2); c.fill(); }   // foam round it at the water
+  if (phase >= P2 && phase < P2 + (1 - P2) * 0.44) {   // the hit: a burst of lines round the spot
+    const v = (phase - P2) / ((1 - P2) * 0.44);
+    c.strokeStyle = `rgba(255,244,192,${(1 - v).toFixed(2)})`; c.lineWidth = 3.4; c.beginPath();
+    for (let i = 0; i <= 8; i++) { const a = -Math.PI + i * Math.PI / 8, r0 = R * (0.55 + v * 0.45), r1 = r0 + 26 * (1 - v); c.moveTo(tx + Math.cos(a) * r0, ty - 8 + Math.sin(a) * r0 * 0.6); c.lineTo(tx + Math.cos(a) * r1, ty - 8 + Math.sin(a) * r1 * 0.6); }
+    c.stroke();
+  }
+  c.restore();
+}

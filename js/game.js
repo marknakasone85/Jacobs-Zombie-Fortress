@@ -51,6 +51,7 @@ function clearWorld() {
   G.aval = null; G.snow = 0;   // (Mountain Peak, js/fort.js)
   G.erupt = null; G.eruptCd = null;   // (the Volcano, js/fort.js)
   G.flood = null;   // (the Dam, js/fort.js)
+  G.oil = null; G.krak = null;   // (the Oil Rig, js/fort.js)
   G.boss = null; G.banner = null; G.shake = 0; G.hurtFlash = 0; G.hitStop = 0; G.hitStopCd = 0; G.buildFocus = null; G.hoverPad = -1;
   G.waves = []; G.subWave = 0; G.subWaves = 1; G.waveBreak = 0;   // the waves of tonight (startWave)
   G.air = null; G.airCd = null;   // (js/air.js)
@@ -252,7 +253,8 @@ function updateBullets(dt) {
         }
       }
       const gy = groundAt(b.x);   // (lower down a mountain slope, v0.16)
-      if (!dead && b.kind === 'saw' && b.roll && G.level.moat && b.x > G.level.moat[0] && b.x < G.level.moat[1]) { smoke(b.x, gy - 6, 4, 8, '#5a4a4a'); sparks(b.x, gy - 4, 8, -Math.PI / 2, 1, '#ffb02e', 220); dead = true; }   // a saw blade rolling into lava melts (v0.17)
+      if (!dead && G.level.sea && b.x > G.level.sea && b.y >= gy - 4 && (b.kind === 'saw' || isFlame(b.kind))) { if (isFlame(b.kind)) igniteOil(b.x, gy); smoke(b.x, gy - 6, 2, 6, '#e8f0f8'); dead = true; }   // the Oil Rig's sea: a saw blade sinks, fire lights the oil (v0.19)
+      else if (!dead && b.kind === 'saw' && b.roll && G.level.moat && b.x > G.level.moat[0] && b.x < G.level.moat[1]) { smoke(b.x, gy - 6, 4, 8, '#5a4a4a'); sparks(b.x, gy - 4, 8, -Math.PI / 2, 1, '#ffb02e', 220); dead = true; }   // a saw blade rolling into lava melts (v0.17)
       else if (!dead && b.kind === 'saw' && b.y >= gy - SAW_R) {   // the blade hits the ground and rolls on along it (down a slope too)
         if (!b.roll) { b.roll = true; b.vx = (Math.sign(b.vx) || 1) * b.wp.roll; b.vy = 0; dust(b.x, gy, 4); Sound.play('clink', b.x); }
         b.y = gy - SAW_R;
@@ -308,6 +310,7 @@ function blastDiggers(x, y, radius) {
 function explode(x, y, wp) {
   blastZombies(x, y, wp.radius, wp.blast || wp.dmg, wp.knock);
   snowLoad(x, wp.blast || wp.dmg || 0);   // Mountain Peak: a blast on the slope shakes the snow loose (js/fort.js)
+  igniteOil(x, y);   // the Oil Rig: a blast on the oil slick sets the sea on fire (js/fort.js)
   blastBarrels(x, y, wp.radius);
   const s = wp.radius / 130;   // crossbow bolts make a smaller boom than rockets
   flashAt(x, y, 150 * s); fireBurst(x, y, Math.round(34 * s), 1.2 * s); smoke(x, y, Math.round(14 * s), 18 * s, '#3e3846'); ring(x, y, wp.radius, '#ffd27a', 0.4);
@@ -674,7 +677,7 @@ const wavesIn = (k, wv) => Math.min(4, (k === 0 ? 2 : 3) + (wv.boss ? 1 : 0));
 //    host at the start of every night (G.fp; the HUD shows it), the day shows what it would be now.
 //  * DIFFICULTY: NORMAL / HARD / INSANE on the title screen (save.diff; the host's counts in a Wi-Fi game, G.diff).
 // HORDE_MAX = the most the night's ramp, firepower and difficulty may multiply a night by together.
-const FP_GUN = [50, 120, 300, 380, 450, 480, 520, 600, 700], FP_TOWER = [90, 150, 250, 320, 400, 450, 500, 600, 700], FP_MAX = 2.2, HORDE_MAX = 34;   // v0.13: 34 (the forts' own horde, L.horde, and INSANE go further)
+const FP_GUN = [50, 120, 300, 380, 450, 480, 520, 600, 700, 750], FP_TOWER = [90, 150, 250, 320, 400, 450, 500, 600, 700, 750], FP_MAX = 2.2, HORDE_MAX = 34;   // v0.13: 34 (the forts' own horde, L.horde, and INSANE go further)
 const DIFFS = [
   { name: 'NORMAL', horde: 1, hp: 1, speed: 1, alive: 100, every: 1, desc: 'The game as it was made.' },
   { name: 'HARD', horde: 1.6, hp: 1.2, speed: 1.05, alive: 130, every: 0.9, desc: 'About 1.6x the zombies, tougher and a bit faster.' },
@@ -728,6 +731,7 @@ function startWave(k) {
   G.air = null; G.airCd = null;   // the first air strike comes a few seconds in (js/air.js)
   G.boulders.length = 0; G.aval = null; G.snow = AVAL.start; G.snowSaid = false;   // Mountain Peak: the snow starts building up again (js/fort.js)
   G.erupt = null; G.eruptCd = null;   // the Volcano: the first eruption comes a little way into the night (js/fort.js)
+  if (L.oil) { G.oil = { thick: 0.8, burnT: 0, burnMax: 0 }; G.krak = null; }   // the Oil Rig: the slick leaked back in the day
   if (L.flood) { G.flood = { t: -1, ready: true, hold: 0, id: (G.flood && G.flood.id) || 0 }; if (!G.leverTip) { G.leverTip = true; setTimeout(() => toast('The FLOODGATES are ready! Stand at the red lever inside the fort to open them.'), 3200); } }   // the Dam: one flood a night
   G.bigSeen = Object.create(null);   // which BIG zombies have come tonight (their name pops up the first time: spawnZombie)
   G.stormNight = !!wv.storm;   // a sandstorm night (Desert Fort): the guns on their own can't see far (STORM_SIGHT in js/fort.js)
@@ -869,7 +873,7 @@ function update(dt) {
   updateDiggers(dt);   // js/fort.js
   updateFort(dt);      // fixed weapons and traps (js/fort.js)
   updateAir(dt);       // the Super Fortress's jets, bombers and gunships (js/air.js)
-  if (!Net.isGuest) { updateMountain(dt); updateMoat(dt); updateEruption(dt); updateFlood(dt); }   // (and the Dam's floodgates, v0.18)   // Mountain Peak's boulders and avalanches, the Volcano's lava moat and eruptions (js/fort.js)
+  if (!Net.isGuest) { updateMountain(dt); updateMoat(dt); updateEruption(dt); updateFlood(dt); updateSea(dt); }   // Mountain Peak's boulders and avalanches, the Volcano's lava moat and eruptions, the Dam's floodgates, the Oil Rig's sea (js/fort.js)
   updateBullets(dt);
   updateShots(dt);   // snowballs and goo thrown by bosses (js/bosses.js)
   updateNades(dt);
@@ -913,7 +917,7 @@ function render() {
   if (inGame) {
     drawPools(c);
     drawBarrels(c, false);
-    for (const z of G.zombies) if (!z.dead && !(L.moat && inMoat(z))) drawShadow(c, z.x, z.y, z.w);   // (no shadow on the Volcano's lava)
+    for (const z of G.zombies) if (!z.dead && !(L.moat && inMoat(z)) && !(L.sea && inSea(z))) drawShadow(c, z.x, z.y, z.w);   // (no shadow on the Volcano's lava or the sea)
     for (const p of G.players) if (!p.dead) drawShadow(c, p.x, p.y, 26);
     for (const z of G.zombies) if (z.dead) drawSunk(c, z);
     for (const z of G.zombies) if (!z.dead) drawSunk(c, z);
@@ -1044,6 +1048,13 @@ function drawFloodMeter(c, x, y) {
   if (k > 0) fillRR(c, x, y, Math.max(10, w * k), 10, 5, on ? '#5ab8ff' : ready && Math.sin(G.t * 6) > 0 ? '#7CFC4A' : '#4fb83a');
   text(c, on ? 'FLOOD!' : ready ? (F.hold > 0 ? 'HOLD ON...' : 'FLOODGATES READY') : 'FLOODGATES USED', x + w / 2, y + 5.5, { size: 7, stroke: 'rgba(0,0,0,.7)', lw: 2.5 });
 }
+// The Oil Rig (v0.19): how thick the oil slick is (ready to burn?), or how long the sea burns. (js/fort.js)
+function drawOilMeter(c, x, y) {
+  const O = G.oil, w = 110, burning = !!(O && O.burnT > 0), k = O ? (burning ? O.burnT / Math.max(1, O.burnMax) : O.thick) : 0, ready = !burning && k >= OIL.min;
+  fillRR(c, x - 3, y - 3, w + 6, 16, 7, 'rgba(10,6,24,.7)');
+  if (k > 0) fillRR(c, x, y, Math.max(10, w * k), 10, 5, burning ? (Math.sin(G.t * 12) > 0 ? '#ffb02e' : '#ff6a2a') : ready ? '#8a7aa8' : '#4a4660');
+  text(c, burning ? 'THE SEA IS ON FIRE!' : ready ? 'OIL SLICK: BLOW IT UP!' : 'OIL SLICK', x + w / 2, y + 5.5, { size: 6.5, stroke: 'rgba(0,0,0,.7)', lw: 2.5 });
+}
 function drawHUD(c) {
   const L = G.level, crowded = G.players.length > 2, ty = crowded ? 110 : 30;
   drawPlayerPanels(c);
@@ -1060,6 +1071,7 @@ function drawHUD(c) {
     text(c, 'GENERATOR', W / 2, gy + 5.5, { size: 8, stroke: 'rgba(0,0,0,.7)', lw: 2.5 });
     if (L.avalanche && !day) drawSnowMeter(c, gx + gw + 18, gy);   // Mountain Peak
     if (L.flood && !day) drawFloodMeter(c, gx + gw + 18, gy);     // the Dam
+    if (L.oil && !day) drawOilMeter(c, gx + gw + 18, gy);         // the Oil Rig
   }
   if (Net.active) {   // the join code is always on screen so late friends can join
     const where = Net.isHost && Net.address ? `  ·  ${Net.address.replace(/^https?:\/\//, '')}` : '';

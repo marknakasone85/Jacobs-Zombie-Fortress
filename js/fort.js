@@ -78,6 +78,7 @@ const trapWorn = p => p.type === 'trap' && !!TRAP_WEAR[p.kind] && p.kind !== 'mi
 function sinkOf(z) {
   if (G.level && G.level.moat && inMoat(z)) return MOAT.sink;   // wading through the Volcano's lava moat (v0.17)
   if (G.level && G.level.flood && isWet(z)) return 14 * floodLevel();   // wading through the Dam's flood (v0.18)
+  if (G.level && G.level.sea && inSea(z)) return z.T.vehicle || z.T.sea ? 0 : z.T.fish ? SEA.fishSink : z.type === 'deepdiver' ? SEA.deepSink : SEA.sink;   // swimming in the Oil Rig's sea (v0.19)
   if (!G.fort || !G.level || G.level.theme !== 'desert' || z.T.fly || z.y < GROUND - 3) return 0;
   for (const p of G.fort.pads) {
     if (p.type !== 'trap' || p.kind !== 'quick') continue;
@@ -848,7 +849,7 @@ function floodLevel() {   // 0..1: how deep the water stands on the riverbed now
   return t < FLOOD.rise ? t / FLOOD.rise : t < FLOOD.wet ? 1 : clamp(1 - (t - FLOOD.wet) / FLOOD.drain, 0, 1);
 }
 // In the water: on the riverbed (from a little behind the spillway), behind the wave's front, on the ground, not flying.
-const isWet = z => floodLevel() > 0.15 && !z.T.fly && z.x > G.level.flood.at - FLOOD.back && z.x < floodFront(G.flood.t) && z.y >= GROUND - 3;
+const isWet = z => (G.level.sea ? inSea(z) : !!G.level.flood && floodLevel() > 0.15 && !z.T.fly && z.x > G.level.flood.at - FLOOD.back && z.x < floodFront(G.flood.t) && z.y >= GROUND - 3);   // (or in the Oil Rig's sea, v0.19)
 function updateFlood(dt) {   // host
   const L = G.level;
   if (!L || !L.flood || !G.fort) { G.flood = null; return; }
@@ -892,7 +893,7 @@ function floodHit(z, id) {   // the wave reaches a zombie
 }
 // Lightning in the water (zapChain, js/barrels.js): a wet zombie zapped passes it on to every wet zombie within FLOOD.zapR.
 function waterZap(from, T, done) {
-  if (!floodOn() || !isWet(from)) return;
+  if (!isWet(from)) return;
   let n = 0;
   for (const z of G.zombies) {
     if (n >= FLOOD.zapN || z.dead || done.has(z) || !isWet(z) || Math.abs(z.x - from.x) > FLOOD.zapR) continue;
@@ -908,6 +909,56 @@ function applyFloodSnap(a) {
   if (!G.level || !G.level.flood || !Array.isArray(a)) { G.flood = null; return; }
   const t = +a[0];
   G.flood = { t: Number.isFinite(t) && t >= 0 ? clamp(t, 0, FLOOD.wet + FLOOD.drain) : -1, ready: a[1] === 1, hold: clamp(+a[2] || 0, 0, FLOOD.hold), id: 0 };
+}
+
+// ---- v0.19 OIL RIG AT SEA: the sea, the oil slick and the burning sea ------------------------------------------------
+// The field is the SEA (L.sea = where the water starts; groundAt gives the sea surface there). Everyone in it swims: slowly
+// (z.wet, like the Dam's flood; swimmers T.swim fast), drawn low in the water (sinkOf), and lightning jumps through it
+// (isWet / waterZap). Zombies climb the ladder (L.slope) onto the deck. Sharks (T.fish) LEAP from near the ladder onto the
+// deck, and flop about slowly up there. Boats and the Kraken (T.sea) never leave the water (boatAI, krakenAI in js/bosses.js).
+// THE OIL SLICK (L.oil = [x0, x1]): G.oil.thick 0..1 leaks back over OIL.regrow seconds. An explosion (or fire) on it while
+// it's thick enough sets the SEA ON FIRE (igniteOil): it burns for a while (longer the thicker it was), hurting every
+// swimmer in it (burnK: fireproof ones don't mind), then the slick is gone and starts leaking back.
+// Wi-Fi: fortSnap oi = [thick, burnT, burnMax], kr = the Kraken's tentacle [x, t].
+const SEA = { sink: 26, fishSink: 20, deepSink: 40, dock: 40, leap: 70 };
+const inSea = z => !!(G.level && G.level.sea) && !z.T.fly && z.x > G.level.sea && z.y >= groundAt(z.x) - 3;
+const OIL = { regrow: 45, start: 0.6, burn: [5, 12], dps: 45, min: 0.25 };
+function updateSea(dt) {   // host
+  const L = G.level;
+  if (!L || !L.sea || !G.fort) return;
+  if (!G.oil) G.oil = { thick: OIL.start, burnT: 0, burnMax: 0 };
+  const O = G.oil, tick = (G.oilT = (G.oilT || 0) - dt) <= 0;
+  if (tick) G.oilT = 0.25;
+  if (O.burnT > 0) {   // THE SEA IS ON FIRE
+    O.burnT -= dt;
+    for (const z of G.zombies) {
+      if (z.dead || !inSea(z) || z.x < L.oil[0] - 10 || z.x > L.oil[1] + 10) continue;
+      const k = burnK(z);
+      if (tick && k > 0) { hurtZombie(z, OIL.dps * 0.25 * k, 0, 0, true, false); z.burnT = 1.5; }
+      if (k > 0 && Math.random() < dt * 6) addPart({ type: 'fire', x: z.x + rand(-z.w / 2, z.w / 2), y: z.y - rand(SEA.sink, z.h), vx: rand(-20, 20), vy: rand(-140, -60), g: 0, life: rand(0.25, 0.5), size: rand(4, 8) });
+    }
+    if (O.burnT <= 0) { O.burnT = 0; O.thick = 0; }   // burned away: it starts leaking back
+  } else O.thick = Math.min(1, O.thick + dt / OIL.regrow);
+  for (const z of G.zombies) {
+    if (z.dead || !inSea(z)) continue;
+    z.wet = 0.25;   // swimming (the slow is in js/zombies.js)
+    if (z.T.fish && z.onGround && z.jumpCd <= 0 && z.x < L.sea + SEA.leap) {   // a shark LEAPS onto the deck
+      z.vy = -Math.sqrt(2 * GRAV * (groundAt(z.x) - GROUND + 70)); z.kbx -= 1000; z.onGround = false; z.jumpCd = 2; z.facing = -1;   // (about 140 px across: onto the deck)
+      Sound.zombie(z, 'screech'); Sound.play('splash', z.x);
+    }
+  }
+}
+function igniteOil(x, y) {   // an explosion (or fire) at x, y: does it set the slick on fire?
+  const L = G.level, O = G.oil;
+  if (!L || !L.oil || !O || O.burnT > 0 || O.thick < OIL.min || G.state !== 'playing' || x < L.oil[0] - 20 || x > L.oil[1] + 20 || y < GROUND - 60) return;
+  O.burnMax = O.burnT = lerp(OIL.burn[0], OIL.burn[1], O.thick);
+  banner('THE SEA IS ON FIRE!', 'The oil slick burns everything swimming in it!', 2.2, '#ff9a2a');
+  G.shake = Math.max(G.shake, 12); Sound.play('fireball', x); Sound.play('bigboom', (L.oil[0] + L.oil[1]) / 2);
+}
+const oilSnap = () => (G.oil ? [Math.round(G.oil.thick * 100) / 100, Math.round(G.oil.burnT * 100) / 100, Math.round(G.oil.burnMax * 100) / 100] : 0);
+function applyOilSnap(a) {
+  if (!G.level || !G.level.oil || !Array.isArray(a)) { G.oil = null; return; }
+  G.oil = { thick: clamp(+a[0] || 0, 0, 1), burnT: clamp(+a[1] || 0, 0, 20), burnMax: clamp(+a[2] || 0, 0, 20) };
 }
 
 // ---- Paratroopers (Military Base) ----------------------------------------------------------------------
@@ -1110,6 +1161,7 @@ function drawFortBack(c) {
   const n = G.night || 0;
   drawKeep(c, F.gen.x, n);
   if (G.level.moat && typeof drawLavaMoat === 'function') drawLavaMoat(c, G.level.moat[0], G.level.moat[1], G.t, eruptSurge(), 'back');   // the Volcano (js/fortart.js)
+  if (G.level.oil && G.oil && typeof drawOilSlick === 'function') drawOilSlick(c, G.level.oil[0], G.level.oil[1], G.oil.burnT > 0 ? 0 : G.oil.thick, G.t);   // the Oil Rig's slick (v0.19)
   if (G.level.flood) {   // the Dam: the floodgate lever, the water and the spillway (js/fortart.js)
     const FL = G.level.flood, fd = G.flood, on = floodOn();
     if (typeof drawFloodLever === 'function') drawFloodLever(c, FL.lever, !!(fd && fd.ready), fd ? fd.hold / FLOOD.hold : 0, on, G.t);
@@ -1148,6 +1200,12 @@ function drawFortFront(c) {
   if (!F) return;
   for (const z of G.diggers) drawDirtMound(c, z.x, G.t + z.phase);
   if (G.level.moat && typeof drawLavaMoat === 'function') drawLavaMoat(c, G.level.moat[0], G.level.moat[1], G.t, eruptSurge(), 'front');   // over the legs of zombies wading through it (v0.17)
+  if (G.level.sea) {   // the Oil Rig (v0.19): the water over the swimmers, the sea on fire, the Kraken's tentacle (js/fortart.js, js/creatures.js)
+    if (typeof drawSeaFront === 'function') drawSeaFront(c, G.level.sea, G.level.worldW, G.t);
+    if (G.oil && G.oil.burnT > 0 && typeof drawSeaFire === 'function') drawSeaFire(c, G.level.oil[0], G.level.oil[1], clamp(G.oil.burnT / Math.max(1, Math.min(3, G.oil.burnMax)), 0, 1), G.t);
+    const kz = G.krak && G.zombies.find(z => z.T.body === 'kraken' && !z.dead);
+    if (kz && typeof drawKrakenTentacle === 'function') drawKrakenTentacle(c, kz.x + kz.facing * KRAKEN_ARM_X * kz.h / 160, groundAt(kz.x), G.krak.x, GROUND, clamp(G.krak.t / KRAKEN.total, 0, 1), G.t);
+  }
   if (floodOn() && typeof drawFlood === 'function') drawFlood(c, G.level.flood.at, G.level.worldW, floodFront(G.flood.t), floodLevel(), G.t, 'front');   // the Dam's wave and water (v0.18)
   if (typeof drawWallFire === 'function') for (const p of F.pads) if (p.fire > 0 && wallStanding(p) && p.x > G.camX - 100 && p.x < G.camX + VW + 100) drawWallFire(c, p.x, WALLS[p.kind].w, WALLS[p.kind].h, G.t);   // burning wooden walls
   F.pads.forEach((p, i) => {
@@ -1256,6 +1314,7 @@ function fortSnap() {
     g: [r2(clamp(F.gen.hp / F.gen.maxHp, 0, 1)), r2(F.gen.hurt)], d: G.diggers.map(z => Math.round(z.x)), n: r2(G.night || 0), st: r2(G.storm || 0),
     er: G.erupt ? r2(G.erupt.t) : -1,   // the Volcano erupting (v0.17)
     fl: floodSnap(),   // the Dam's floodgates (v0.18)
+    oi: oilSnap(), kr: G.krak ? [Math.round(G.krak.x), Math.round(G.krak.t * 100) / 100] : 0,   // the Oil Rig's slick and the Kraken's tentacle (v0.19)
     bo: G.boulders.map(b => [Math.round(b.x), Math.round(b.y), b.r, r2(b.rot)]), av: G.level && G.level.avalanche ? [r2(clamp(G.snow || 0, 0, 1)), G.aval ? r2(G.aval.t) : -1] : 0,   // Mountain Peak (v0.16)
   };
 }
@@ -1281,6 +1340,8 @@ function applyFortSnap(s) {
   G.boulders = (Array.isArray(s.bo) ? s.bo.slice(0, ROLL.cap) : []).filter(b => Array.isArray(b) && b.length >= 4 && b.slice(0, 4).every(v => Number.isFinite(+v)))
     .map(b => ({ x: clamp(+b[0], -100, G.level.worldW + 100), y: clamp(+b[1], 0, GROUND + 600), r: clamp(+b[2], 4, 40), rot: +b[3] % 1000 }));
   applyFloodSnap(s.fl);   // the Dam (v0.18)
+  applyOilSnap(s.oi);     // the Oil Rig (v0.19)
+  G.krak = Array.isArray(s.kr) && Number.isFinite(+s.kr[0]) && Number.isFinite(+s.kr[1]) ? { x: clamp(+s.kr[0], 0, G.level.worldW), t: clamp(+s.kr[1], 0, 5) } : null;
   G.erupt = G.level.volcano && Number.isFinite(+s.er) && +s.er >= 0 ? { t: clamp(+s.er, 0, eruptLen), next: 0, bombs: [] } : null;   // the Volcano (v0.17)
   const av = Array.isArray(s.av) && G.level.avalanche && G.level.slope ? s.av : null;
   G.snow = av ? clamp(+av[0] || 0, 0, 1) : 0;

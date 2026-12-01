@@ -2311,3 +2311,270 @@ function drawFlood(c, at, x1, front, level, t, part) {
   }
   c.restore();
 }
+
+// ---- v0.19 OIL RIG AT SEA: the sea's surface over the swimmers, the oil slick and the sea on fire --------------------
+// The sea (past the ladder, L.sea) has its surface at ocSea() = GROUND + 46 (L.slope[2]). Swimmers are drawn lower in it
+// (SEA.sink in js/fort.js), so the near half of the water is painted again OVER them (drawSeaFront). ocWave = the gentle
+// waves on it, ocLine = that surface as a path, ocCache = the water's colours by depth (gradients made once per canvas:
+// js/sea.js paints the same water behind everything, so the two meet without a seam).
+//   drawSeaFront(c, x0, x1, t)               the water from the waterline down OC_DEEP px (solid for OC_SOLID, then fading
+//                                            into the water behind): a lighter band under the surface, the waterline, foam,
+//                                            ripples round every swimmer, and the oil slick's near half (G.oil, if it isn't
+//                                            burning) and foam where the ladder goes into the water (x0).
+//   drawOilSlick(c, x0, x1, thick, t, part)  the slick floating on the sea between x0 and x1. thick 0..1 (0 = nothing): as it
+//                                            grows it spreads out from the middle and gets darker and thicker. A rainbow
+//                                            sheen, ragged ends with blobs drifting off them, the whole slick drifting
+//                                            slowly. part 'front' = only its near half (drawSeaFront calls that), otherwise
+//                                            all of it (the far half lies on the surface band behind the swimmers).
+//   drawSeaFire(c, x0, x1, k, t)             the slick on fire, in front of the swimmers. k 0..1 = how hard it burns (1 = a
+//                                            roaring wall of flames, 0.3 = dying flames): charred, glowing oil on the water,
+//                                            two rows of flames dancing, big tongues flaring up, smoke rising, embers, and
+//                                            the fire's light on the water and on everything near it ('lighter').
+// Worked out from the clock and hashes: nothing to keep or send, no allocations per frame (the flames go through FA_FL).
+const OC_DEEP = 48, OC_SOLID = 28;   // the front strip: solid down to OC_SOLID below the waterline, faded out by OC_DEEP
+const OC_COLS = [[0, [74, 156, 200]], [7, [54, 128, 180]], [40, [38, 98, 150]], [100, [28, 74, 124]], [200, [20, 54, 98]]];   // the water by depth
+const OC_SHEEN = ['#b06bff', '#4fb8ff', '#58f0a0', '#ffd84a', '#ff6ac8'];   // the oil's rainbow sheen
+const OC_DASH = [[10, 18], [14, 24], [8, 20], [12, 16], [6, 22]], OC_NODASH = [], OC_FOAM = [3, 7, 9, 5];
+const OC_NIGHT = [12, 30, 64], OC_NK = 0.4;   // the water at night: this much closer to a deep navy
+let OC_C = null, OC_Y = 0, OC_N = -1, OC_BODY = null, OC_FRONT = null, OC_BAND = null, OC_SC = null, OC_SOFT = null;
+const ocSea = () => GROUND + (G.level && G.level.slope ? G.level.slope[2] : 46);
+const ocWave = (x, t) => Math.sin(x * 0.045 + t * 1.7) * 1.4 + Math.sin(x * 0.012 - t * 0.8) * 1.3;
+function ocCol(d, a, nk) {   // the water's colour d px below the surface (nk = how far towards night)
+  let i = 1; while (i < OC_COLS.length - 1 && OC_COLS[i][0] < d) i++;
+  const [da, ca] = OC_COLS[i - 1], [db, cb] = OC_COLS[i], u = clamp((d - da) / (db - da), 0, 1), m = j => Math.round(lerp(lerp(ca[j], cb[j], u), OC_NIGHT[j], nk));
+  return `rgba(${m(0)},${m(1)},${m(2)},${a})`;
+}
+function ocCache(c, yS) {   // the water's gradients (world y): made again only when the canvas or the dusk changes
+  const nq = Math.round(clamp(G.night || 0, 0, 1) * 10);
+  if (OC_C === c && OC_Y === yS && OC_N === nq) return;
+  OC_C = c; OC_Y = yS; OC_N = nq;
+  const nk = nq / 10 * OC_NK;
+  OC_BODY = c.createLinearGradient(0, yS - 3, 0, yS + 200);   // the water itself, down to the bottom of the screen
+  for (const [d] of OC_COLS) OC_BODY.addColorStop(clamp((d + 3) / 203, 0, 1), ocCol(d, 1, nk));
+  OC_FRONT = c.createLinearGradient(0, yS - 3, 0, yS + OC_DEEP);   // the same water over the swimmers, fading out at the bottom
+  for (const [d, a] of [[0, 1], [7, 1], [OC_SOLID, 1], [OC_SOLID + 8, 0.75], [OC_DEEP, 0]]) OC_FRONT.addColorStop((d + 3) / (OC_DEEP + 3), ocCol(d, a, nk));
+  OC_BAND = c.createLinearGradient(0, yS - 20, 0, yS + 1);   // the near surface just above the waterline: the sky in it
+  OC_BAND.addColorStop(0, 'rgba(122,170,214,0)'); OC_BAND.addColorStop(0.5, 'rgba(122,176,218,0.5)'); OC_BAND.addColorStop(1, 'rgba(128,190,226,0.95)');
+}
+function ocSoft(c, x, y, rx, ry, a, kind) {   // a soft round blob, kind 0 = the fire's light, 1 = smoke, 2 = mist (cached per canvas)
+  if (!(rx > 0.5) || !(ry > 0.5) || !(a > 0.004)) return;
+  if (OC_SC !== c) {
+    OC_SOFT = [['255,140,40', 0.45], ['34,28,34', 0.55], ['226,240,250', 0.5]].map(([rgb, m]) => {
+      const gr = c.createRadialGradient(0, 0, 0, 0, 0, 1);
+      gr.addColorStop(0, `rgba(${rgb},1)`); gr.addColorStop(m, `rgba(${rgb},0.5)`); gr.addColorStop(1, `rgba(${rgb},0)`);
+      return gr;
+    });
+    OC_SC = c;
+  }
+  const ga = c.globalAlpha;
+  c.save(); c.translate(x, y); c.scale(rx, ry); c.globalAlpha = ga * Math.min(1, a); c.fillStyle = OC_SOFT[kind]; c.fillRect(-1, -1, 2, 2); c.restore();
+}
+// The wavy surface from xa to xb (either way), y = its level, ph = a phase (lineTo, so it can continue a path).
+function ocLine(c, xa, xb, y, t, ph = 0, k = 1) {
+  c.lineTo(xa, y + ocWave(xa + ph, t) * k);
+  if (xb > xa) for (let x = Math.floor(xa / 12) * 12 + 12; x < xb; x += 12) c.lineTo(x, y + ocWave(x + ph, t) * k);
+  else for (let x = Math.ceil(xa / 12) * 12 - 12; x > xb; x -= 12) c.lineTo(x, y + ocWave(x + ph, t) * k);
+  c.lineTo(xb, y + ocWave(xb + ph, t) * k);
+}
+function drawSeaFront(c, x0, x1, t) {
+  const lo = Math.max(x0, G.camX - 30), hi = Math.min(x1, G.camX + VW + 30);
+  if (!(hi > lo)) return;
+  const yS = ocSea(), few = typeof IS_TOUCH !== 'undefined' && IS_TOUCH;
+  ocCache(c, yS);
+  c.beginPath(); c.moveTo(lo, yS + OC_DEEP); ocLine(c, lo, hi, yS, t); c.lineTo(hi, yS + OC_DEEP); c.closePath();   // the water over the swimmers
+  c.fillStyle = OC_FRONT; c.fill();
+  c.beginPath(); c.moveTo(lo, yS + 6); ocLine(c, lo, hi, yS, t); ocLine(c, hi, lo, yS + 7, t + 0.7, 40, 0.8); c.closePath();   // the lighter band just under the surface
+  c.fillStyle = 'rgba(160,220,244,0.32)'; c.fill();
+  c.lineJoin = 'round';
+  c.strokeStyle = 'rgba(196,236,250,0.18)'; c.lineWidth = 1.4; c.beginPath();   // ripples of light under it
+  c.moveTo(lo, yS + 15 + ocWave(lo + 90, t * 1.3) * 1.6); ocLine(c, lo, hi, yS + 15, t * 1.3, 90, 1.6); c.stroke();
+  c.beginPath(); c.moveTo(lo, yS); ocLine(c, lo, hi, yS, t); c.strokeStyle = 'rgba(214,244,255,0.4)'; c.lineWidth = 4.5; c.stroke();   // the waterline
+  c.strokeStyle = '#effbff'; c.lineWidth = 1.7; c.stroke();
+  c.setLineDash(OC_FOAM); c.lineDashOffset = -t * 14; c.strokeStyle = 'rgba(240,252,255,0.75)'; c.lineWidth = 1.5; c.beginPath();   // foam lines drifting along
+  c.moveTo(lo, yS + 4 + ocWave(lo + 30, t + 1.1) * 0.6); ocLine(c, lo, hi, yS + 4, t + 1.1, 30, 0.6); c.stroke();
+  c.setLineDash(OC_NODASH); c.lineDashOffset = 0;
+  // Ripples round every swimmer (the near half of the ring), and a splash now and then as they paddle.
+  if (G.zombies && G.zombies.length) {
+    c.beginPath(); let k = 0;
+    for (const z of G.zombies) {
+      if (z.dead || (z.T && z.T.fly) || z.x < lo - 30 || z.x > hi + 30 || z.x < x0 || z.y < yS - 6) continue;
+      if (++k > (few ? 50 : 90)) break;
+      const wy = yS + ocWave(z.x, t), rx = (z.w || 30) * 0.55 + 6 + Math.sin(t * 6 + z.x) * 1.4, ry = 3.4 + Math.sin(t * 5 + z.x * 0.3) * 0.7;
+      c.moveTo(z.x + rx, wy); c.ellipse(z.x, wy, rx, ry, 0, 0, Math.PI);
+      c.moveTo(z.x + rx + 9, wy + 1); c.ellipse(z.x, wy + 1, rx + 9, ry + 2, 0, 0.35, Math.PI - 0.35);
+    }
+    if (k) {
+      c.strokeStyle = 'rgba(214,244,255,0.5)'; c.lineWidth = 3.5; c.stroke(); c.strokeStyle = '#f4fdff'; c.lineWidth = 1.5; c.stroke();
+      c.fillStyle = '#f4fdff'; c.beginPath(); k = 0;
+      for (const z of G.zombies) {
+        if (z.dead || (z.T && z.T.fly) || z.x < lo || z.x > hi || z.x < x0 || z.y < yS - 6) continue;
+        if (++k > (few ? 30 : 60)) break;
+        const ph = faFrac(t * 1.9 + hash(z.x * 0.013)), wy = yS + ocWave(z.x, t), f = z.facing || -1;
+        for (let j = 0; j < 3; j++) {   // droplets kicked up in front of it
+          const s = ph - j * 0.07; if (s < 0 || s > 0.5) continue;
+          const u = s * 2, px = z.x + f * ((z.w || 30) * 0.4 + 4 + u * (8 + 5 * j)), py = wy - 4 - Math.sin(u * Math.PI) * (7 + 3 * j), r = 1.7 - j * 0.35;
+          c.moveTo(px + r, py); c.arc(px, py, r, 0, Math.PI * 2);
+        }
+      }
+      c.fill();
+    }
+  }
+  if (G.oil && G.level && G.level.oil && !(G.oil.burnT > 0)) drawOilSlick(c, G.level.oil[0], G.level.oil[1], G.oil.thick, t, 'front');   // the slick's near half
+  if (x0 > lo - 30 && x0 < hi + 30) {   // foam where the ladder goes into the water
+    c.fillStyle = 'rgba(244,252,255,0.85)'; c.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const px = x0 - 6 + i * 4 + Math.sin(t * 3 + i) * 1.5, py = yS + 1 + Math.sin(t * 4.2 + i * 1.7) * 1.2, r = 2.2 + 1.6 * hash(i * 2.3) + Math.sin(t * 5 + i) * 0.6;
+      c.moveTo(px + r, py); c.arc(px, py, r, 0, Math.PI * 2);
+    }
+    c.fill();
+  }
+  c.lineJoin = 'miter';
+}
+// How thick the slick is at x (0 outside it): full in the middle, thinning raggedly towards its ends (xa, xb).
+function ocOilAt(x, xa, xb, t) {
+  const e = Math.min(x - xa, xb - x);
+  if (e <= 0) return 0;
+  const r = Math.min(1, e / 80), jag = 0.78 + 0.22 * Math.sin(x * 0.083 + t * 0.35) * Math.sin(x * 0.031 - t * 0.2 + 1.3);
+  return Math.sqrt(r) * jag * (r < 1 ? 0.55 + 0.45 * hash(Math.floor(x / 14) * 0.37) : 1);
+}
+function drawOilSlick(c, x0, x1, thick, t, part) {
+  const A = clamp(+thick || 0, 0, 1);
+  if (A < 0.02 || !(x1 > x0)) return;
+  const yS = ocSea(), mid = (x0 + x1) / 2 + Math.sin(t * 0.11) * 16, hw = (x1 - x0) / 2 * (0.5 + 0.5 * A) + Math.sin(t * 0.17 + 1) * 6;
+  const xa = mid - hw, xb = mid + hw, lo = Math.max(xa - 60, G.camX - 30), hi = Math.min(xb + 60, G.camX + VW + 30);
+  if (!(hi > lo)) return;
+  const D = 3 + 9 * A, HB = 6 + 15 * A, sa = Math.max(xa, lo), sb = Math.min(xb, hi), front = part === 'front';
+  const top = x => yS + ocWave(x, t) - 1 - HB * ocOilAt(x, xa, xb, t) * (0.82 + 0.18 * Math.sin(x * 0.05 + t));   // the far edge of the slick
+  c.lineJoin = 'round';
+  if (sb > sa) {
+    if (!front) {   // the far half: the slick lying on the surface above the waterline (seen from a little above)
+      c.beginPath(); c.moveTo(sa, yS + ocWave(sa, t));
+      for (let x = Math.floor(sa / 10) * 10 + 10; x < sb; x += 10) c.lineTo(x, top(x));
+      c.lineTo(sb, yS + ocWave(sb, t)); c.closePath();
+      c.fillStyle = `rgba(24,17,28,${(0.55 + 0.4 * A).toFixed(3)})`; c.fill();
+      c.strokeStyle = `rgba(150,120,190,${(0.45 * A).toFixed(3)})`; c.lineWidth = 1.2; c.beginPath();   // its far edge catching the light
+      for (let x = Math.floor(sa / 10) * 10 + 10, s = 0; x < sb; x += 10, s++) { if (s) c.lineTo(x, top(x)); else c.moveTo(x, top(x)); }
+      c.stroke();
+      c.lineWidth = 1.6;   // the rainbow sheen: flat swirls of colour drifting on it (one path per colour)
+      for (let k = 0; k < OC_SHEEN.length; k++) {
+        c.strokeStyle = OC_SHEEN[k]; c.globalAlpha = 0.6 * A; c.beginPath();
+        for (let sx = Math.floor((sa - t * 4) / 26) * 26; sx < sb; sx += 26) {
+          const i = Math.round(sx / 26); if (((i % 5) + 5) % 5 !== k) continue;
+          const x = sx + t * 4 + hash(i * 1.3) * 10, th = ocOilAt(x, xa, xb, t);
+          if (th < 0.35) continue;
+          const y = yS + ocWave(x, t) - 1 - HB * th * (0.3 + 0.4 * hash(i * 2.1)), rx = (6 + 9 * hash(i * 3.3)) * th, ry = 1.6 + 2.2 * th * hash(i * 4.7);
+          const a0 = t * 0.3 + hash(i) * 6;
+          c.moveTo(x + Math.cos(a0) * rx, y + Math.sin(a0) * ry); c.ellipse(x, y, rx, ry, 0, a0, a0 + 4.2);
+        }
+        c.stroke();
+      }
+      c.globalAlpha = 1;
+    }
+    // the near half: a dark layer floating on the water, from the waterline down (over the swimmers when part is 'front')
+    c.beginPath(); c.moveTo(sa, yS + ocWave(sa, t)); ocLine(c, sa, sb, yS, t);
+    for (let x = Math.ceil(sb / 10) * 10 - 10; x > sa; x -= 10) c.lineTo(x, yS + ocWave(x, t) + 1 + D * ocOilAt(x, xa, xb, t) * (0.85 + 0.15 * Math.sin(x * 0.09 - t)));
+    c.closePath(); c.fillStyle = `rgba(18,13,22,${(0.65 + 0.32 * A).toFixed(3)})`; c.fill();
+    for (let i = 0; i < 3; i++) {   // the sheen along its top edge, sliding along
+      c.setLineDash(OC_DASH[i + 1]); c.lineDashOffset = (i % 2 ? -1 : 1) * t * (7 + i * 3) + i * 9;
+      c.strokeStyle = OC_SHEEN[(i * 2 + 1) % OC_SHEEN.length]; c.globalAlpha = 0.7 * A; c.lineWidth = 1.5; c.beginPath();
+      c.moveTo(sa + 6, yS + ocWave(sa + 6, t) + 1 + i * 1.3); ocLine(c, sa + 6, sb - 6, yS + 1 + i * 1.3, t); c.stroke();
+    }
+    c.setLineDash(OC_NODASH); c.globalAlpha = 1;
+  }
+  c.fillStyle = '#fbf2ff';   // glossy glints on it
+  for (let gx = Math.floor(sa / 47) * 47; gx < sb; gx += 47) {
+    const h = hash(gx * 0.29), a = Math.sin(t * (1.3 + h) + gx);
+    if (a < 0.45 || ocOilAt(gx + 20, xa, xb, t) < 0.5) continue;
+    c.globalAlpha = Math.min(1, (a - 0.45) * 1.8) * A; c.fillRect(gx + 20 + h * 20, yS + ocWave(gx + 20, t) + (front ? 2 : -3 - h * HB * 0.6), 5 + h * 7, 1.3);
+  }
+  c.globalAlpha = 1;
+  c.fillStyle = `rgba(20,14,24,${(0.55 + 0.35 * A).toFixed(3)})`; c.beginPath();   // blobs of oil drifting off its ragged ends
+  for (let i = 0; i < 12; i++) {
+    const end = i % 2 ? 1 : -1, d = 6 + 50 * hash(i * 3.7) + Math.sin(t * 0.3 + i) * 5, x = (end > 0 ? xb : xa) + end * d;
+    if (x < lo || x > hi) continue;
+    const rx = (4 + 10 * hash(i * 1.9)) * (0.4 + 0.6 * A) * (1 - d / 72), ry = rx * (front ? 0.3 : 0.35);
+    if (rx < 1) continue;
+    const y = yS + ocWave(x, t) + (front ? ry * 0.7 : -ry * 0.6);
+    c.moveTo(x + rx, y); c.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+  }
+  c.fill();
+  c.lineJoin = 'miter';
+}
+function drawSeaFire(c, x0, x1, k, t) {
+  k = clamp(+k || 0, 0, 1);
+  if (k < 0.01 || !(x1 > x0)) return;
+  const yS = ocSea(), lo = Math.max(x0 - 30, G.camX - 60), hi = Math.min(x1 + 30, G.camX + VW + 60);
+  if (!(hi > lo)) return;
+  const few = typeof IS_TOUCH !== 'undefined' && IS_TOUCH, mid = (x0 + x1) / 2, hw = (x1 - x0) / 2, vlo = G.camX - 200, vhi = G.camX + VW + 200;
+  const cx = clamp(mid, vlo, vhi), sa = Math.max(x0, lo), sb = Math.min(x1, hi);
+  // The fire's light: a warm glow in the air over it ('lighter'), and the water round it tinted orange.
+  c.save(); c.globalCompositeOperation = 'lighter';
+  ocSoft(c, cx, yS - 40 - 25 * k, Math.min(hw + 110, VW), 55 + 70 * k, 0.32 + 0.38 * k, 0);
+  c.restore();
+  ocSoft(c, cx, yS + 16, Math.min(hw + 90, VW), 34, 0.3 + 0.35 * k, 0);
+  // Smoke rolling up from it and drifting off with the wind (behind the flames).
+  const ns = few ? 7 : 12;
+  for (let i = 0; i < ns; i++) {
+    const P = 3.4 + 2.4 * hash(i * 2.9), u = t / P + hash(i * 6.1), cyc = Math.floor(u), ph = u - cyc;
+    const sx = x0 + 20 + hash(i * 4.3 + cyc * 0.71) * (x1 - x0 - 40) + ph * (50 + 50 * hash(i)), sy = yS - 40 - 50 * k - ph * (160 + 140 * hash(i * 1.7));
+    if (sx < vlo || sx > vhi) continue;
+    const r = (18 + 38 * ph) * (0.55 + 0.45 * k);
+    ocSoft(c, sx, sy, r * 1.25, r, (0.55 + 0.25 * k) * Math.sin(ph * Math.PI) ** 0.6, 1);
+  }
+  if (sb > sa) {
+    // The burning oil on the water (charred, glowing), its ends ragged like the slick's.
+    c.beginPath(); c.moveTo(sa, yS + ocWave(sa, t)); ocLine(c, sa, sb, yS - 1, t);
+    for (let x = Math.ceil(sb / 10) * 10 - 10; x > sa; x -= 10) c.lineTo(x, yS + ocWave(x, t) + 1 + 9 * ocOilAt(x, x0, x1, t));
+    c.closePath(); c.fillStyle = '#2c1410'; c.fill();
+    c.save(); c.globalCompositeOperation = 'lighter';
+    c.fillStyle = `rgba(255,96,24,${(0.3 + 0.35 * k).toFixed(3)})`; c.fill();
+    c.restore();
+    // Its reflection flickering in the water under it.
+    c.fillStyle = '#ffb040';
+    for (let rx = Math.floor(sa / 19) * 19; rx < sb; rx += 19) {
+      const h = hash(rx * 0.41), f = Math.sin(t * (6 + 5 * h) + rx), th = ocOilAt(rx, x0, x1, t);
+      if (f < -0.2 || th < 0.2) continue;
+      const ry = yS + 9 + h * 26 + Math.sin(t * 2 + rx) * 1.5, w = (5 + 14 * hash(rx * 1.3)) * th * (1 - (ry - yS) / 50);
+      c.globalAlpha = (0.25 + 0.4 * k) * (f + 0.2) * (1 - (ry - yS - 9) / 40); c.fillRect(rx + h * 10 - w / 2, ry, w, 1.6);
+    }
+    c.globalAlpha = 1;
+  }
+  // Flames: tall ones at the back (a little see-through, with gaps, so the burning swimmers show), low ones licking the
+  // water in front, and every so often a big tongue roaring up. Fewer and smaller as it dies down.
+  for (let row = 0; row < 2; row++) {
+    const sp = row ? 13 : 17, i0 = Math.max(0, Math.floor((lo - x0) / sp) - 1), i1 = Math.min(Math.ceil((x1 - x0) / sp), Math.ceil((hi - x0) / sp) + 1);
+    let n = 0;
+    for (let i = i0; i <= i1 && n < 42; i++) {
+      const hs = hash(i * 3.7 + row * 11);
+      if (hs > 0.25 + 0.75 * k || (!row && hash(i * 9.3 + Math.floor(t * 0.7 + hash(i) * 3)) < 0.18)) continue;   // (gaps that come and go)
+      const x = x0 + (i + (row ? (hash(i * 4.1) - 0.5) * 0.7 : 0.5)) * sp + Math.sin(t * 0.9 + i) * 3, e = clamp(Math.min(x - x0, x1 - x) / 70, 0, 1);
+      if (e <= 0) continue;
+      const dance = 0.68 + 0.22 * Math.sin(t * (7 + 4 * hash(i * 1.1 + row)) + i * 1.3) + 0.12 * Math.sin(t * 17.3 + i * 2.1);
+      const tall = !row && hash(i * 5.3) < 0.28;
+      const h = (row ? 5 + 20 * hash(i * 1.7 + 5) ** 1.5 : tall ? 58 + 40 * hash(i * 1.7) : 22 + 30 * hash(i * 1.7)) * (0.35 + 0.65 * k) * dance * (0.3 + 0.7 * e);
+      const w = (row ? 10 + 7 * hash(i * 2.9) : 15 + 12 * hash(i * 2.9)) * (0.6 + 0.4 * k) * (0.5 + 0.5 * e);
+      n = faFlame(n, x, yS + (row ? 4 : -1) + hash(i * 2.2) * 2, w, h, Math.sin(t * 5 + i * 1.9) * 5 * k + (tall ? 5 : 2.5));
+    }
+    if (!row) for (let j = 0; j < 5 && n < 48; j++) {   // big tongues roaring up
+      const P = 1.2 + 0.9 * hash(j * 5.1), u = t / P + hash(j * 2.3), cyc = Math.floor(u), ph = u - cyc;
+      const x = x0 + 40 + hash(j * 7.7 + cyc * 0.53) * (x1 - x0 - 80);
+      if (x < lo || x > hi || hash(j * 1.3 + cyc) > 0.3 + 0.7 * k) continue;
+      n = faFlame(n, x, yS - 1, 22 + 12 * k, Math.sin(ph * Math.PI) ** 2 * (60 + 70 * hash(j + cyc)) * k + 8, Math.sin(t * 4 + j) * 7 + 6);
+    }
+    if (!n) continue;
+    if (!row) c.globalAlpha = 0.82;
+    faFlames(c, n);
+    c.globalAlpha = 1;
+  }
+  // Embers flying up out of it.
+  c.save(); c.globalCompositeOperation = 'lighter'; c.fillStyle = '#ffd36a'; c.beginPath();
+  const ne = (few ? 14 : 28) * (0.4 + 0.6 * k);
+  for (let i = 0; i < ne; i++) {
+    const P = 1.4 + 1.2 * hash(i * 1.9), u = t / P + hash(i * 3.1), cyc = Math.floor(u), ph = u - cyc;
+    const ex = x0 + 10 + hash(i * 5.3 + cyc * 0.9) * (x1 - x0 - 20) + Math.sin(t * 3 + i) * 8 + ph * 30, ey = yS - 14 - ph * (80 + 110 * hash(i * 2.7)) * (0.5 + 0.5 * k);
+    if (ex < lo || ex > hi) continue;
+    const r = (1.1 + 1.4 * hash(i * 7.1)) * (1 - ph * 0.6);
+    c.moveTo(ex + r, ey); c.arc(ex, ey, r, 0, Math.PI * 2);
+  }
+  c.fill(); c.restore();
+}

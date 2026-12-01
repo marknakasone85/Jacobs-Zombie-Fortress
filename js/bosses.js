@@ -290,6 +290,57 @@ function dragonFire(z) {
   a += rand(-0.05, 0.05);
   G.shots.push({ kind: 'fire', x: mx, y: my, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, rot: 0, life: 2.2 });
 }
+// v0.19 THE ZOMBIE BOAT (ZTYPES.zboat, Oil Rig at Sea): it speeds across the sea to the ladder (L.sea + SEA.dock), stops
+// with its bow ramp down (pose 1) and lets its zombies out into the water BOAT.group at a time, then bobs there, empty.
+const BOAT = { every: 0.6, group: 2 };
+function boatAI(z, dt) {
+  const L = G.level, dock = (L.sea || (G.fort ? G.fort.outer : z.x)) + SEA.dock + z.w * 0.45;
+  if (z.carried === undefined) z.carried = 0;
+  if (z.x > dock + 4 && z.carried < z.T.carry) { z.vx = -z.speed; z.pose = 0; z.facing = -1; if (Math.random() < dt * 14) addPart({ type: 'smoke', x: z.x + z.w * 0.5, y: z.y - 4, vx: rand(20, 80), vy: rand(-40, -10), g: 0, life: 0.5, size: rand(4, 8), col: '#e8f0f8' }); }
+  else if (z.carried < z.T.carry) { z.vx = 0; z.pose = 1; if ((z.unloadCd = (z.unloadCd || 0) - dt) <= 0) { z.unloadCd = BOAT.every; for (let i = 0; i < BOAT.group && z.carried < z.T.carry; i++) boatTroop(z); } }
+  else { z.vx = 0; z.pose = 0; }   // empty: it bobs there
+}
+function boatTroop(z) {   // one zombie over the side, into the water towards the ladder
+  z.carried = (z.carried || 0) + 1;
+  const tr = z.T.troop, m = spawnZombie(tr[randi(0, tr.length - 1)]), x = clamp(z.x - z.w * 0.4 - rand(0, 20), 20, G.level.worldW - 20);
+  Object.assign(m, { x, y: groundAt(x) - 24, prevY: groundAt(x) - 24, vy: -240, onGround: false, kbx: -rand(60, 140), facing: -1 });
+  if (Math.random() < 0.5) Sound.play('splash', x);
+}
+// v0.19 THE KRAKEN (ZTYPES.kraken, Oil Rig at Sea's boss): it comes in through the sea to KRAKEN.stop past the ladder and
+// stays there, and every few seconds slams a tentacle down: first the water ripples / a marker shows where (KRAKEN.warn s),
+// then SLAM (krakenSlam) on that spot of the deck: walls, players and zombies there all get it. Its target: a player on the
+// deck in reach, else the outermost wall still standing in reach, else the generator if it's in reach. G.krak = { x, t } (drawKrakenTentacle).
+const KRAKEN = { stop: 180, every: [2.6, 3.8], warn: 0.9, slam: 0.3, lie: 0.6, total: 1.8, reach: 700, radius: 80, wall: 260, hurt: 26, crush: 140 };
+function krakenAI(z, dt) {
+  const L = G.level, spot = (L.sea || 1300) + KRAKEN.stop;
+  z.vx = z.x > spot ? -z.speed : 0; z.facing = -1;
+  z.x = Math.max(spot, z.x + (z.vx + z.kbx) * dt); z.kbx *= Math.exp(-3 * dt);
+  z.prevY = z.y; z.y = groundAt(z.x); z.vy = 0; z.onGround = true; z.walkT += dt;
+  const K = G.krak, stun = z.frozen > 0 || z.shocked > 0;
+  if (K && K.by === z.uid && stun && !K.hit) { G.krak = null; K.by = -1; z.krakCd = 1; }   // frozen or zapped: the tentacle sinks back
+  if (K && K.by === z.uid) {
+    K.t += dt; z.pose = 1;
+    if (!K.hit && K.t >= KRAKEN.warn + KRAKEN.slam) { K.hit = true; krakenSlam(K.x); }   // (when the drawn tentacle lands)
+    if (K.t >= KRAKEN.total) { G.krak = null; z.pose = 0; z.krakCd = rand(KRAKEN.every[0], KRAKEN.every[1]); }
+    return;
+  }
+  z.pose = 0;
+  if (stun) return;
+  if ((z.krakCd = (z.krakCd === undefined ? 2 : z.krakCd) - dt) > 0 || z.x > spot + 320) return;
+  const F = G.fort, ps = G.players.filter(p => !p.dead && p.onGround && Math.abs(p.x - z.x) < KRAKEN.reach && p.x < (L.sea || 1e9));
+  const w = F && F.pads.filter(p => p.type === 'wall' && wallStanding(p) && z.x - p.x < KRAKEN.reach).sort((a, b) => b.x - a.x)[0];
+  const tx = ps.length ? pick(ps).x : w ? w.x : F && z.x - F.gen.x < KRAKEN.reach ? F.gen.x : null;
+  if (tx === null) { z.krakCd = 1; return; }   // nothing its tentacles can reach (the generator is too far in)
+  G.krak = { x: tx, t: 0, by: z.uid };
+  Sound.zombie(z, 'roar');
+}
+function krakenSlam(x) {
+  fortBlast(x, GROUND - 20, KRAKEN.radius, KRAKEN.wall);
+  for (const p of G.players) if (!p.dead && Math.abs(p.x - x) < KRAKEN.radius && p.y > GROUND - 200) hurtPlayer(p, KRAKEN.hurt, Math.sign(p.x - x) || 1, 2);
+  blastZombies(x, GROUND - 20, KRAKEN.radius, KRAKEN.crush, 300);   // (it squashes its own zombies too)
+  dust(x, GROUND, 18); ring(x, GROUND - 10, KRAKEN.radius + 20, '#c890b0', 0.4); G.shake = Math.max(G.shake, 14);
+  addText(x, GROUND - 120, 'SLAM!', '#e8a0c8', 18); Sound.play('thud', x); Sound.play('stomp', x);
+}
 // One paratrooper out of the door: a normal Paratrooper (its parachute opens at once, paraDrop in js/fort.js).
 function dropTrooper(z, i) {
   z.carried = (z.carried || 0) + 1;
@@ -332,7 +383,7 @@ function unloadTroop(z) {
 // Wrecked with zombies still inside: they all jump out at once (so the kill counter stays exact).
 function bailOut(z) {
   const left = z.T.carry - (z.carried || 0);
-  for (let i = 0; i < left; i++) z.T.body === 'heli' ? dropTrooper(z, i % 3) : unloadTroop(z);
+  for (let i = 0; i < left; i++) z.T.body === 'heli' ? dropTrooper(z, i % 3) : z.T.body === 'boat' ? boatTroop(z) : unloadTroop(z);
 }
 // A shot-down helicopter hits the ground: a huge blast (zombies under it get it; your walls don't).
 // v0.18 (the owner: "shouldn't a falling helicopter make a big explosion and kill zombies also"): a bigger blast, the fuel

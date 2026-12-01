@@ -6,11 +6,11 @@
   window.onerror = (m, src, l) => { document.title = 'ERR ' + m + ' @' + l; };
   setTimeout(() => {
     try {
-      save.unlocked = LEVELS.length; save.numPlayers = 1; save.help = true; save.fort = null; save.gifts = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
-      save.view = sc === 'super' || sc === 'mountain' || sc === 'dam' ? 2 : 0; applyView();   // (the pictures were set up for the CLOSE view; the Super Fortress, Mountain Peak and the Dam are HUGE)
+      save.unlocked = LEVELS.length; save.numPlayers = 1; save.help = true; save.fort = null; save.gifts = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+      save.view = sc === 'super' || sc === 'mountain' || sc === 'dam' || sc === 'rig' ? 2 : 0; applyView();   // (the pictures were set up for the CLOSE view; the Super Fortress, Mountain Peak, the Dam and the Oil Rig are HUGE)
       const suits = ['military', 'space'];
       save.players.forEach((pr, i) => { pr.owned = ['pistol', 'rifle', 'harpoon', 'saw', 'cryo', 'tesla', 'minigun', 'rocket', 'quad']; pr.coins = 9000; pr.armors = ARMORS.map(a => a.id); pr.armor = suits[i % 2]; });
-      const lvl = { night: 0, build: 0, wifi: 0, forest: 1, desert: 2, dam: 3, arctic: 4, volcano: 5, mountain: 6, city: 7, base: 8, big: 4, vehicles: 8, guns: 2, super: 9, journey: 3 }[sc];
+      const lvl = { night: 0, build: 0, wifi: 0, forest: 1, desert: 2, dam: 3, arctic: 4, volcano: 5, mountain: 6, city: 7, base: 8, rig: 9, big: 4, vehicles: 8, guns: 2, super: 10, journey: 3 }[sc];
       startLevel(lvl, true);
       const p = G.players[0];
       const pad = (type, x) => G.fort.pads.findIndex(q => q.type === type && q.x === x);
@@ -220,6 +220,29 @@
         fireTesla(p, p.x + 10, p.y - 44, p.x + 30, p.y - 44, Math.atan2(GROUND - 40 - (p.y - 44), 1480 - p.x), WMAP.tesla);   // lightning through the water
         calm(); run(0.03, hold);
         cam = 470;
+      } else if (sc === 'rig') {   // v0.19: the Oil Rig (HUGE view): the sea on fire, zombies swimming and climbing the ladder, a shark leaping onto the deck, a Zombie Boat, the Deep-Sea Diver, The Kraken slamming the outer wall
+        build('tower', 660, 'nest', 1); build('tower', 770, 'flame'); build('wall', 1100, 'wood'); build('wall', 1100, 'stone'); build('trap', 1180, 'spike');
+        night();
+        onTower(p, 660); p.weapon = 'rocket';
+        const tough = { hp: 1e5, maxHp: 1e5 };
+        for (let i = 0; i < 4; i++) place(pick(['walker', 'runner', 'walker']), 1128 + i * 20, Object.assign({ facing: -1, atkCd: rand(0, 0.9) }, tough));   // at the outer wall
+        for (let i = 0; i < 3; i++) place(pick(['walker', 'diver']), 1268 + i * 14, Object.assign({ facing: -1 }, tough));   // up the ladder
+        place('deepdiver', 1345, Object.assign({ facing: -1 }, tough));
+        for (let i = 0; i < 12; i++) place(pick(['walker', 'runner', 'diver', 'walker', 'shark']), 1400 + i * 40 + Math.random() * 10, Object.assign({ facing: -1 }, tough));   // swimming through the slick
+        const kr = place('kraken', 1640, Object.assign({ facing: -1, krakCd: 99 }, tough));
+        const boat = place('zboat', 1790, Object.assign({ facing: -1, carried: 0 }, tough));
+        const hold = () => { p.facing = 1; kr.krakCd = 99; kr.x = 1640; kr.burnT = 0; boat.x = 1790; };
+        keys[' '] = true;
+        run(+extra || 0.3, hold);
+        keys[' '] = false;
+        G.oil.thick = 1; igniteOil(1600, groundAt(1600));   // THE SEA IS ON FIRE
+        run(0.45, hold);
+        const slam = KRAKEN.warn + KRAKEN.slam + 0.12;
+        G.krak = { x: 1100, t: slam, by: kr.uid, hit: true };   // SLAM on the outer wall
+        place('shark', 1215, { facing: -1, y: GROUND - 84, prevY: GROUND - 86, vy: -40, onGround: false });   // leaping out of the sea onto the deck
+        calm(); run(0.03, () => { hold(); G.krak.t = slam; });
+        for (const z of G.zombies) if (!z.dead) z.hp = z.maxHp;   // (no health bars over the swimmers)
+        cam = 500;
       } else if (sc === 'volcano') {   // v0.17: the Volcano erupting: lava bombs, zombies wading through the lava moat, Magma Zombies at a burning wooden wall, a Lava Golem, The Zombie Dragon breathing fire
         build('tower', 660, 'nest', 1); build('tower', 550, 'mg', 1); build('trap', 985, 'spike'); build('barrel', 920, 'oil');
         night();

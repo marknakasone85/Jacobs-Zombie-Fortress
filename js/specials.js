@@ -53,9 +53,9 @@ function shieldHit(z, dmg, kx) {
   Sound.play('clang', sx);
   if (z.shield > 0) return;
   z.shield = 0; z.speed *= 1.35;   // no shield: now it's angry, and faster
-  const shell = z.T.body === 'beetle', armor = z.type === 'juggernaut', rock = z.T.body === 'bgiant';   // a Giant Beetle's shell (v0.8), the Juggernaut's armor (v0.13) and the Boulder Giant's boulder (v0.16) break the same way
-  for (let i = 0; i < 12; i++) addPart({ type: 'goo', x: sx, y: z.y - z.h * rand(0.15, 0.85), vx: z.facing * rand(60, 260), vy: rand(-320, -80), g: 1400, life: rand(0.5, 0.9), size: rand(2, 4), col: pick(shell ? [z.skin, z.dark, '#7CFC4A'] : armor ? ['#5a6a3a', '#3e4a30', '#e8c838'] : rock ? ['#8e8b88', '#58565c', '#aba8a4'] : ['#a8c4dc', '#d8e8f4', '#6a8aa8']), floor: true });
-  if (!rock) addText(z.x, z.y - z.h - 18, shell ? 'SHELL CRACKED!' : armor ? 'ARMOR BROKEN!' : 'SHIELD BROKEN!', shell ? '#7CFC4A' : armor ? '#ffd23f' : '#bfe0ff', 13);   // (the boulder's CRUNCH! is smashBoulder in js/fort.js)
+  const shell = z.T.body === 'beetle', armor = z.type === 'juggernaut', rock = z.T.body === 'bgiant', helmet = z.type === 'deepdiver';   // a Giant Beetle's shell (v0.8), the Juggernaut's armor (v0.13), the Boulder Giant's boulder (v0.16) and the Deep-Sea Diver's brass helmet (v0.19) break the same way
+  for (let i = 0; i < 12; i++) addPart({ type: 'goo', x: sx, y: z.y - z.h * rand(helmet ? 0.7 : 0.15, 0.85), vx: z.facing * rand(60, 260), vy: rand(-320, -80), g: 1400, life: rand(0.5, 0.9), size: rand(2, 4), col: pick(shell ? [z.skin, z.dark, '#7CFC4A'] : armor ? ['#5a6a3a', '#3e4a30', '#e8c838'] : rock ? ['#8e8b88', '#58565c', '#aba8a4'] : helmet ? ['#c8962e', '#f2d27a', '#8a6418', '#bfe8ff'] : ['#a8c4dc', '#d8e8f4', '#6a8aa8']), floor: true });
+  if (!rock) addText(z.x, z.y - z.h - 18, shell ? 'SHELL CRACKED!' : armor ? 'ARMOR BROKEN!' : helmet ? 'HELMET CRACKED!' : 'SHIELD BROKEN!', shell ? '#7CFC4A' : armor ? '#ffd23f' : helmet ? '#ffc84a' : '#bfe0ff', 13);   // (the boulder's CRUNCH! is smashBoulder in js/fort.js)
   Sound.play('crack', sx);
 }
 
@@ -114,6 +114,7 @@ function slimeLand(z) {
 function gearBody(c, z, tw, fl) {
   if (z.type === 'juggernaut') { juggerSuit(c, z, tw, fl); return; }   // (drawn white while it flashes: the suit is bigger than the body)
   if (z.type === 'diver') { diverBody(c, z, tw, fl); return; }   // an air tank, a hose and a weight belt (the tank flashes white too)
+  if (z.type === 'deepdiver') { deepSuit(c, z, tw, fl); return; }   // a brass collar, lead weights and boots, and the air hose (flashes white too)
   if (fl) return;
   if (z.type === 'riot') {   // a police uniform: belt, badge and shoulder patch
     c.fillStyle = '#16192a'; c.fillRect(-tw, -6, tw * 2, 3);
@@ -169,6 +170,7 @@ function gearHead(c, z, fl) {
   const W1 = fl ? '#ffffff' : null;
   if (z.type === 'juggernaut') juggerHelmet(c, z, fl);   // a heavy round bomb-suit helmet with a visor slit
   else if (z.type === 'diver') diverHead(c, z, fl);      // a neoprene hood, a diving mask (eyes glowing behind the glass) and a snorkel
+  else if (z.type === 'deepdiver') deepHelmet(c, z, fl);   // a big round brass diving helmet with portholes (its glass cracks as the shield goes)
   else if (z.type === 'riot') {   // a riot helmet with a see-through visor
     c.fillStyle = W1 || '#1e2438'; c.beginPath(); c.ellipse(0.5, -6, 10, 7.5, 0, Math.PI, 0); c.fill();
     c.fillRect(-9.5, -6.5, 19.5, 3);
@@ -239,12 +241,14 @@ function gearArm(z, atk) {
   if (z.type === 'para' && z.pose === 3) return -2.05 + Math.sin(G.t * 1.6 + z.phase) * 0.06;   // holding on to the parachute lines
   if (z.type === 'mummy') return -0.24 + Math.sin(z.walkT * 0.5) * 0.04 - atk * 1.0;   // stiff and straight out in front, then a clubbing swipe
   if (z.type === 'diver') return -0.3 + Math.sin(z.walkT * 2) * 0.16 - atk * 1.1;   // waddling: arms up a little, flapping for balance
+  if (z.type === 'deepdiver') return 0.32 + Math.sin(z.walkT) * 0.1 - atk * 1.6;   // a heavy arm hanging forward with the wrench, then a big clubbing swing
   if (z.type === 'mummyking') return z.pose === 1 ? -2.5 + Math.sin(G.t * 3) * 0.06 : 0.45 + Math.sin(z.walkT) * 0.05 - atk * 1.6;   // the staff held high while he raises mummies
   return walk;
 }
 function gearHand(c, z, bw, a, fl) {
   if (z.type === 'juggernaut') { juggerArm(c, z, bw, a, fl); return; }   // a padded sleeve and a shoulder plate (dead ones too)
   if (z.type === 'magma') { magmaArm(c, z, bw, a, fl); return; }   // a bare charred arm, dripping lava, and smoke and embers rising off it
+  if (z.type === 'deepdiver') { deepArm(c, z, bw, a, fl); return; }   // a canvas sleeve with a rubber cuff, and a big rusty wrench (dead ones too)
   if (z.dead) return;
   const hx = 2 * bw + Math.cos(a) * 24, hy = -21 + Math.sin(a) * 24;
   if (z.type === 'bombie') drawBombieBomb(c, hx + 2, hy + 4, z.pose === 1, fl);
@@ -303,7 +307,7 @@ function drawJunk(c, kind) {
 }
 // The riot shield, in front of the zombie (in its facing frame, feet at 0). It cracks as it takes hits.
 function drawRiotShield(c, z) {
-  if (z.type === 'juggernaut') return;   // a Juggernaut's shield is its armored suit (juggerSuit)
+  if (z.type === 'juggernaut' || z.type === 'deepdiver') return;   // a Juggernaut's shield is its armored suit (juggerSuit), a Deep-Sea Diver's is his brass helmet (deepHelmet)
   const k = clamp(z.shield / (z.maxShield || 1), 0, 1), fl = z.shieldFlash > 0;
   const x = 12, top = -60, h = 56, w = 9;
   fillRR(c, x, top, w, h, 3, fl ? 'rgba(255,255,255,0.9)' : 'rgba(150,190,225,0.55)');
@@ -1015,4 +1019,146 @@ function diverHead(c, z, fl) {
     c.globalAlpha = ga; c.beginPath(); c.arc(2.8, -3.8, 1.2, 0, Math.PI * 2); c.moveTo(9, -3.8); c.arc(7.8, -3.8, 1.2, 0, Math.PI * 2); c.fill();
   }
   poly(c, [4.6, -7.4, 7.4, -7.4, 4.4, -0.2, 1.6, -0.2], 'rgba(200,240,255,0.45)');   // a shine across the glass
+}
+
+// ---- The Deep-Sea Diver (v0.19, Oil Rig at Sea) -------------------------------------------------------------------------
+// A big zombie in an old-fashioned diving suit, drawn by drawZombie (js/zombies.js) with gear: a heavy canvas suit (z.shirt,
+// z.pants) with stitched seams and a patch, a brass collar (corselet) on its shoulders with wing nuts, lead weights on its
+// chest and back, a belt, heavy lead boots with brass toe caps, an air hose from the back of its helmet trailing up and back
+// (torn off at the end: bubbles come out of it in the sea), and a BIG round brass helmet bolted to the collar: a small side
+// porthole and a big front one with its eyes glowing behind the glass. In its fist, a big rusty wrench. The helmet is its
+// shield (z.shield, shieldHit above, like the Juggernaut's armor): the front glass cracks as the shield goes down (a crack
+// under 2/3, a star of cracks under 1/3), and once it's broken the glass is smashed out (its rotten face shows, with shards
+// round the rim) and the brass is dented. It flashes white on a hit like the Juggernaut (the whole suit).
+const DEEP = { brass: '#c8962e', brassDk: '#8a6418', brassLt: '#f2d27a', lead: '#62666c', leadDk: '#44484e', rubber: '#2a2620', glass: '#123444', steel: '#7a7e84' };
+const DEEP_COLS = {};
+const deepCols = shirt => DEEP_COLS[shirt] || (DEEP_COLS[shirt] = { dk: shade(shirt, -0.3), lt: shade(shirt, 0.25) });
+// How much of the helmet's glass is left: 1 = whole, 0 = smashed (a Wi-Fi guest gets the fraction with maxShield 1).
+const deepGlass = z => (!z.T.shield ? 1 : !(z.shield > 0) ? 0 : clamp(z.shield / (z.maxShield || 1), 0, 1));
+// In the body's frame (gearBody): the air hose, the far sleeve, the lead boots, the suit's seams, weights and belt, the collar.
+function deepSuit(c, z, tw, fl) {
+  const W = col => (fl ? '#ffffff' : col), K = deepCols(z.shirt), bw = tw / 9, dead = z.dead;
+  const atk = z.atkAnim > 0 ? Math.sin((1 - z.atkAnim / 0.35) * Math.PI) : 0;
+  const walk = dead ? 0 : Math.sin(z.walkT), bodyA = 0.08 + Math.sin(G.t * 2 + z.phase) * 0.03;
+  if (!fl) {   // the air hose, from the back of the helmet up and back, torn off at the end
+    const sw = dead ? 0 : Math.sin(G.t * 1.6 + z.phase) * 5, ex = -40 + sw, ey = -80 + Math.abs(sw) * 0.4;
+    c.lineCap = 'round'; c.strokeStyle = DEEP.rubber; c.lineWidth = 3.6;
+    c.beginPath(); c.moveTo(-12.5, -41); c.bezierCurveTo(-24, -45, -22 + sw * 0.3, -66, ex, ey); c.stroke();
+    c.strokeStyle = '#6a5a44'; c.lineWidth = 1.2; c.beginPath();   // the canvas wrapping round it
+    for (const u of [0.2, 0.45, 0.7, 0.92]) {
+      const v = 1 - u, x = v * v * v * -12.5 + 3 * v * v * u * -24 + 3 * v * u * u * (-22 + sw * 0.3) + u * u * u * ex, y = v * v * v * -41 + 3 * v * v * u * -45 + 3 * v * u * u * -66 + u * u * u * ey;
+      c.moveTo(x - 2, y - 1); c.lineTo(x + 2, y + 1);
+    }
+    c.stroke();
+    c.strokeStyle = '#8a7a5a'; c.lineWidth = 1; c.beginPath(); c.moveTo(ex, ey); c.lineTo(ex - 3, ey - 3); c.moveTo(ex, ey); c.lineTo(ex + 1, ey - 4); c.moveTo(ex, ey); c.lineTo(ex - 4, ey); c.stroke();   // frayed
+    circle(c, ex, ey, 1.9, '#141210');
+    if (!dead && G.level && G.level.sea && z.x > G.level.sea) {   // bubbles out of it in the sea
+      c.fillStyle = 'rgba(220,240,255,0.75)';
+      for (let i = 0; i < 3; i++) { const u = (G.t * 1.2 + i / 3 + z.phase) % 1; circle(c, ex + Math.sin(u * 9 + i) * 2.5, ey - 4 - u * 26, 1.2 + u * 1.6); }
+    }
+    c.lineCap = 'butt';
+  }
+  if (tw < 17) {   // the far arm's canvas sleeve and cuff (only the part in front of the body shows)
+    c.save(); c.translate(-bw, -21); c.rotate(-0.04 + Math.sin(z.walkT + 1) * 0.08 - atk * 0.9);
+    fillRR(c, tw + 1, -5.2 * bw, 17 - tw, 10.4 * bw, 4, W(K.dk)); fillRR(c, 15, -4.9 * bw, 4.2, 9.8 * bw, 1.6, W(DEEP.rubber));
+    c.restore();
+  }
+  [[-3 * bw, walk * 0.45, 0], [3 * bw, -walk * 0.45, 1]].forEach(([hx, la, near]) => {   // heavy lead boots (they swing with the legs)
+    c.save(); c.translate(hx, -1); c.rotate(la - bodyA);
+    const bx = -3.5 * bw - 1.5, w = 7 * bw + 8;
+    fillRR(c, bx, 13.5, w, 11.5, 3, W(near ? DEEP.lead : DEEP.leadDk));
+    if (!fl) {
+      c.fillStyle = '#1e2024'; c.fillRect(bx + 0.5, 22.4, w - 1, 2.6);   // the thick sole
+      fillRR(c, bx + w - 6.5, 14.5, 6.5, 8.2, 2.6, near ? DEEP.brass : DEEP.brassDk);   // a brass toe cap
+      c.fillStyle = '#5a3e24'; c.fillRect(bx + 2.5, 14.5, 2.4, 8); c.fillRect(bx + 2.5, 15.5, w - 9, 1.8);   // straps
+      if (near) { c.fillStyle = 'rgba(255,255,255,0.22)'; c.fillRect(bx + 1, 14.5, w - 8, 1.2); }
+    }
+    c.restore();
+  });
+  if (!fl) {   // the canvas suit: seams and a patch, a dark wet patch
+    c.strokeStyle = 'rgba(40,24,8,0.4)'; c.lineWidth = 1; c.beginPath(); c.moveTo(tw * 0.15, -24); c.lineTo(tw * 0.05, -2); c.stroke();
+    c.fillStyle = 'rgba(40,24,8,0.35)'; for (let y = -21; y < -4; y += 3.5) c.fillRect(tw * 0.1 - 1.2, y, 2.4, 0.9);
+    fillRR(c, -tw * 0.85, -16, 6.5, 6, 1.2, K.dk); c.strokeStyle = 'rgba(40,24,8,0.5)'; c.lineWidth = 0.7; rr(c, -tw * 0.85, -16, 6.5, 6, 1.2); c.stroke();
+    c.fillStyle = 'rgba(30,20,10,0.18)'; c.beginPath(); c.ellipse(-tw * 0.3, -4, tw * 0.5, 3, 0, 0, Math.PI * 2); c.fill();
+  }
+  fillRR(c, -tw - 4, -22, 5, 13, 2, W(DEEP.leadDk));   // the back weight
+  c.fillStyle = W('#4a3420'); c.fillRect(-tw, -7.2, tw * 2, 3.4); fillRR(c, tw * 0.45, -7.8, 4.4, 4.6, 1, W(DEEP.brass));   // the belt and its buckle
+  fillRR(c, tw * 0.05, -20.5, tw * 0.95 + 2, 11, 2.6, W(DEEP.lead));   // the chest weight, hanging from the collar
+  if (!fl) {
+    c.fillStyle = 'rgba(255,255,255,0.22)'; c.fillRect(tw * 0.05 + 1.5, -19.5, tw * 0.95 - 1, 1.3);
+    c.fillStyle = 'rgba(0,0,0,0.25)'; c.fillRect(tw * 0.05 + 1, -13, tw * 0.95, 1);
+    circle(c, tw * 0.5 + 1, -17, 1.2, DEEP.leadDk);
+  }
+  // the brass collar on its shoulders (the helmet bolts onto it), on a strip of rubber
+  fillRR(c, -tw - 6, -25.5, tw * 2 + 14, 3.2, 1.4, W(DEEP.rubber));
+  c.fillStyle = W(DEEP.brassDk); c.beginPath(); c.ellipse(1, -24, tw + 7, 10, 0, Math.PI, 0); c.fill();
+  c.fillStyle = W(DEEP.brass); c.beginPath(); c.ellipse(0.4, -24.8, tw + 5.4, 8.4, 0, Math.PI, 0); c.fill();
+  if (!fl) {
+    c.fillStyle = 'rgba(255,240,190,0.5)'; c.beginPath(); c.ellipse(-tw * 0.55, -30, 4.5, 1.6, -0.3, 0, Math.PI * 2); c.fill();
+    for (const x of [-tw - 3, -tw * 0.4, tw * 0.55, tw + 4.5]) { circle(c, x, -25.6, 1.7, DEEP.brassDk); c.fillStyle = DEEP.brassLt; c.fillRect(x - 2.4, -26.2, 4.8, 1.1); }   // wing nuts
+  }
+}
+// In the head's frame (gearHead): the big round brass helmet (it covers the whole head).
+function deepHelmet(c, z, fl) {
+  const W = col => (fl ? '#ffffff' : col), ga = c.globalAlpha, st = deepGlass(z), hit = !fl && z.shieldFlash > 0 && st > 0;
+  fillRR(c, -20, -9, 8, 7, 2, W(DEEP.brassDk));   // the fitting the air hose plugs into
+  circle(c, 1, -3, 15.6, W(DEEP.brassDk));         // the dome (a dark rim low down on the right: the light comes from the top left)...
+  circle(c, 0, -4, 14.3, W(DEEP.brass));
+  if (!fl) {
+    c.fillStyle = 'rgba(255,240,190,0.6)'; c.beginPath(); c.ellipse(-5.5, -12, 5.6, 2.4, -0.65, 0, Math.PI * 2); c.fill();   // shine
+    c.fillStyle = 'rgba(70,150,130,0.45)'; c.beginPath(); c.ellipse(-9, 3, 2.6, 1.8, 0.4, 0, Math.PI * 2); c.moveTo(4, -14); c.ellipse(2.5, -14, 1.6, 1.1, 0, 0, Math.PI * 2); c.fill();   // green patina
+    if (st === 0) { c.fillStyle = 'rgba(60,36,6,0.45)'; c.beginPath(); c.ellipse(-1, -11, 4.5, 3, -0.4, 0, Math.PI * 2); c.fill(); }   // a big dent
+  }
+  fillRR(c, -3.5, -21.5, 6.5, 4, 1.4, W(DEEP.brassDk));   // the valve on top
+  circle(c, -5.5, -3.5, 5.6, W(DEEP.brassDk)); circle(c, -5.5, -3.5, 4, W(DEEP.glass));   // the side porthole, with a grille
+  if (!fl) { c.strokeStyle = DEEP.brassDk; c.lineWidth = 1.2; c.beginPath(); c.moveTo(-8.5, -3.5); c.lineTo(-2.5, -3.5); c.moveTo(-5.5, -6.5); c.lineTo(-5.5, -0.5); c.stroke(); }
+  fillRR(c, -13.5, 8.5, 28.5, 5, 2.2, W(DEEP.brassDk));   // the ring that bolts it to the collar
+  if (!fl) { c.fillStyle = DEEP.brassLt; for (const x of [-10, -3, 4, 11]) circle(c, x, 11, 1.1); }
+  // the big front porthole: a thick ring sticking out of the front, the eyes glowing behind the glass
+  const px = 10.5, py = -2;
+  circle(c, px, py, 9.2, W(DEEP.brassDk)); circle(c, px - 0.4, py - 0.4, 7.9, W(DEEP.brass));
+  circle(c, px, py, 6.2, W(st === 0 ? z.skin : DEEP.glass));
+  if (!fl) {
+    if (z.dead) { zEye(c, px - 2.2, py - 1, 1.3, z.eye, true); zEye(c, px + 2.4, py - 1.2, 1.1, z.eye, true); }
+    else {
+      const b = st === 0 ? 1.25 : 1;   // (no glass: they glow even brighter)
+      c.fillStyle = z.eye; c.globalAlpha = ga * 0.5; c.beginPath(); c.arc(px - 2.2, py - 1, 3.4 * b, 0, Math.PI * 2); c.moveTo(px + 5.4, py - 1.2); c.arc(px + 2.4, py - 1.2, 3 * b, 0, Math.PI * 2); c.fill();
+      c.globalAlpha = ga; c.beginPath(); c.arc(px - 2.2, py - 1, 1.6 * b, 0, Math.PI * 2); c.moveTo(px + 3.8, py - 1.2); c.arc(px + 2.4, py - 1.2, 1.4 * b, 0, Math.PI * 2); c.fill();
+    }
+    if (st === 0) {   // smashed out: its rotten mouth, and shards of glass round the rim
+      c.fillStyle = '#2a0f12'; c.fillRect(px - 2.5, py + 2.2, 5.5, 1.8);
+      c.fillStyle = '#bfe8ff'; poly(c, [px - 6, py - 2, px - 3.5, py - 3, px - 6.1, py + 1]); poly(c, [px + 1, py - 6.1, px + 3.5, py - 3.5, px + 4.2, py - 5.6]); poly(c, [px + 6.1, py + 1, px + 3.6, py + 3, px + 5.2, py + 3.6]);
+    } else {
+      poly(c, [px - 3.5, py - 5, px - 1.6, py - 5.6, px - 4.6, py + 1.5, px - 5.6, py - 0.5], 'rgba(200,240,255,0.4)');   // a shine across the glass
+      c.strokeStyle = 'rgba(225,245,255,0.95)'; c.lineWidth = 1.1; c.beginPath();
+      if (st < 0.67) { c.moveTo(px + 1.5, py - 5.8); c.lineTo(px + 2.6, py - 3); c.lineTo(px + 1.6, py - 1); c.lineTo(px + 3, py + 1.4); }   // a crack
+      if (st < 0.34) {   // a star of cracks from where it was hit
+        const cx = px + 2.2, cy = py + 1.6;
+        for (const [dx, dy] of [[3.6, -2.4], [3.8, 1.8], [0.6, 4.2], [-3.4, 2.6], [-4.4, -1.2], [-1, -3.6]]) { c.moveTo(cx, cy); c.lineTo(cx + dx, cy + dy); }
+        c.moveTo(cx + 1.8, cy - 1.2); c.lineTo(cx + 1.9, cy + 0.9); c.lineTo(cx + 0.3, cy + 2.1); c.lineTo(cx - 1.7, cy + 1.3); c.lineTo(cx - 2.2, cy - 0.6);
+      }
+      c.stroke();
+    }
+    c.fillStyle = DEEP.brassDk; for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3 + 0.3; circle(c, px + Math.cos(a) * 7.6, py + Math.sin(a) * 7.6, 0.9); }   // bolts round the ring
+  }
+  if (hit) { c.fillStyle = 'rgba(255,255,255,0.55)'; c.beginPath(); c.arc(0, -4, 14.3, 0, Math.PI * 2); c.moveTo(px + 9.2, py); c.arc(px, py, 9.2, 0, Math.PI * 2); c.fill(); }   // CLANG
+}
+// After the near arm (gearHand): a canvas sleeve with a rubber cuff over it, and a big rusty wrench in its fist.
+function deepArm(c, z, bw, a, fl) {
+  const W = col => (fl ? '#ffffff' : col);
+  c.save(); c.translate(2 * bw, -21); c.rotate(a);
+  fillRR(c, -4, -5.4 * bw, 21, 10.8 * bw, 4.5, W(z.shirt));
+  if (!fl) { c.strokeStyle = 'rgba(40,24,8,0.3)'; c.lineWidth = 1; c.beginPath(); c.moveTo(5, -5 * bw); c.lineTo(5, 5 * bw); c.moveTo(11, -5 * bw); c.lineTo(11, 5 * bw); c.stroke(); }
+  fillRR(c, 15, -5 * bw, 4.6, 10 * bw, 1.8, W(DEEP.rubber));   // the cuff (the zombie hand sticks out of it)
+  c.restore();
+  const hx = 2 * bw + Math.cos(a) * 24, hy = -21 + Math.sin(a) * 24;
+  c.save(); c.translate(hx, hy); c.rotate(a - Math.PI / 2 - 0.25);
+  fillRR(c, -7, -2.6, 29, 5.2, 2.2, W(DEEP.steel));   // the handle
+  c.strokeStyle = W('#8a8e94'); c.lineWidth = 5.4; c.beginPath(); c.arc(26.5, 0, 5.2, 0.9, Math.PI * 2 - 0.9); c.stroke();   // the open jaw
+  if (!fl) {
+    c.fillStyle = 'rgba(150,88,40,0.7)'; circle(c, 4, 0.6, 1.5); circle(c, 14, -0.8, 1.2); circle(c, 24, 4.2, 1.3);   // rust
+    c.fillStyle = 'rgba(255,255,255,0.3)'; c.fillRect(-5, -2, 24, 1.1);
+  }
+  c.restore();
+  circle(c, hx, hy, 3.4 * bw, fl ? '#ffffff' : z.skin);   // the fist round it
 }

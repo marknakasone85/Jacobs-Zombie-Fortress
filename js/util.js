@@ -1,7 +1,7 @@
 'use strict';
 // Shared constants, helpers, input, save data and world state for JACOB'S ZOMBIE FORTRESS (Part 2 of Jacob's Zombie Survival).
 
-const VERSION = '0.18';            // shown on the title screen; tools/make_release.py names the download after it
+const VERSION = '0.19';            // shown on the title screen; tools/make_release.py names the download after it
 const W = 960, H = 540;            // the game is always drawn at 960x540 (16:9), then scaled to fit
 // v0.15 VIEW (the owner: "show even more"): the world can be drawn zoomed out (save.view, VIEWS in js/game.js).
 // ZOOM = how big the world is drawn (1 = as before), VW = how much of the world fits across the screen, VY0 = the
@@ -179,7 +179,7 @@ const MAX_PLAYERS = 2;
 const newProfile = () => ({ coins: 0, owned: ['pistol'], equipped: 'pistol', armors: [], armor: '', boost: 0, nades: { frag: 3, he: 0, acid: 0, cryo: 0 }, nade: 'frag' });
 // fort = the fort you are building and the next night (js/fort.js, saveFort). gifts = forts where you already found the supply crate.
 // v = which order the forts are in (SAVE_V; see loadSave).
-const SAVE_V = 7;
+const SAVE_V = 8;
 const save = { players: [newProfile(), newProfile()], unlocked: 1, beaten: [], muted: false, numPlayers: 1, fort: null, gifts: [], v: SAVE_V };
 // from = a save someone pasted as a save code (js/game.js, useSaveCode): it gets exactly the same checks as a saved one.
 function loadSave(from) {
@@ -209,8 +209,9 @@ function loadSave(from) {
         ? { lv: f.lv, night: f.night, pads: f.pads.map(cleanPadSave) } : null;
       // A fort put in between moves the later ones along one: v2 = the Forest Fort came in as fort 2 (v0.2),
       // v3 = the Desert Fort as fort 3 (v0.4), v5 = Mountain Peak as fort 5 (v0.16), v6 = the Volcano as fort 5 (v0.17),
-      // v7 = the Dam as fort 4 (v0.18). A fort you could already play stays open (and so does the new one before it).
-      for (const [v, at] of [[2, 1], [3, 2], [5, 4], [6, 4], [7, 3]]) {
+      // v7 = the Dam as fort 4 (v0.18), v8 = the Oil Rig as fort 10 (v0.19). A fort you could already play stays open (and so
+      // does the new one before it).
+      for (const [v, at] of [[2, 1], [3, 2], [5, 4], [6, 4], [7, 3], [8, 9]]) {
         if (s.v >= v) continue;
         const move = i => (i >= at ? i + 1 : i);
         save.beaten = save.beaten.map(move); save.gifts = save.gifts.map(move);

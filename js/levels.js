@@ -170,7 +170,7 @@ const LEVELS = [
     // Fort 6 since v0.5 (the owner: "add a military base fort level next"): the last and toughest fort. Its strong points:
     // stone walls and two machine guns from the start, and ELECTRIC FENCES (only here). Paratroopers drop in from the sky,
     // The Wall Breaker comes back on night 4, and The Zombie Tank shells your walls from far away.
-    name: 'Military Base', blurb: 'The army base, the last stop before the Super Fortress. Stone walls and two machine guns are ready, and only here can you build ELECTRIC FENCES. Paratrooper zombies drop in from the sky... and The Zombie Tank shells your walls from far away. 7 nights.', theme: 'military',
+    name: 'Military Base', blurb: 'The army base, almost at the Super Fortress. Stone walls and two machine guns are ready, and only here can you build ELECTRIC FENCES. Paratrooper zombies drop in from the sky... and The Zombie Tank shells your walls from far away. 7 nights.', theme: 'military',
     horde: 2.3, worldW: 2700, hp: 2.5, speed: 1.15, dark: 0.25, boss: 'The Zombie Tank', bossType: 'ztank', bossLine: 'It shells your walls from far away. Hit it with everything!',
     platforms: [], coins: [],
     fort: { gen: 300, walls: [[860, 'stone'], [1140, 'wood'], [1420]], towers: [[550, 'mg'], 660, [770, 'mg']],
@@ -186,7 +186,27 @@ const LEVELS = [
     ],
   },
   {
-    // Fort 7 since v0.15: THE SUPER FORTRESS, the end of the journey (the owner: "the whole point is to make it to some super
+    // Fort 10 since v0.19 (the owner's list: "Oil Rig at Sea (zombies climb out of the sea, boats, set the oil on fire, a kraken
+    // boss)"). The fort is the rig's deck; past sea (x) it's open SEA (js/fort.js, SEA): zombies swim (slowly, drawn in the
+    // water), then climb the ladder (slope = a short steep ramp up from the sea to the deck). lift = the view sits higher, so
+    // you see the sea. oil = [x0, x1], the OIL SLICK floating on the sea: an explosion or fire on it sets the sea on fire
+    // (ignite in js/fort.js), it burns the swimmers, then slowly leaks back. Lightning jumps through the sea like the Dam's flood.
+    name: 'Oil Rig at Sea', blurb: 'An oil rig far out at sea: the last fuel for the Super Fortress! The zombies SWIM to you and climb the ladder. Blow up the OIL SLICK while they swim through it and the sea catches FIRE. Zombie boats, sharks, deep-sea divers... and THE KRAKEN. 6 nights.', theme: 'sea',
+    horde: 2.4, worldW: 2800, hp: 2.6, speed: 1.15, dark: 0.25, boss: 'The Kraken', bossType: 'kraken', bossLine: 'Watch the water: its tentacles slam down where it ripples!',
+    slope: [1260, 1300, 46], lift: 60, sea: 1300, oil: [1380, 1950],
+    platforms: [], coins: [],
+    fort: { gen: 300, walls: [[860, 'stone'], [1100]], towers: [[550, 'mg'], 660, 770], traps: [980, 1180], barrels: [920, 1140] },
+    waves: [
+      { mix: { walker: 16, runner: 6, diver: 4, shark: 3, zboat: 1 }, every: 1.0, max: 16 },
+      { mix: { walker: 16, runner: 8, diver: 5, shark: 4, para: 3, croc: 3, deepdiver: 1, zboat: 1, heli: 1 }, every: 0.95, max: 18 },
+      { mix: { walker: 18, runner: 8, diver: 6, shark: 5, riot: 3, bombie: 3, para: 4, deepdiver: 1, zboat: 2, heli: 1 }, every: 0.9, max: 20 },
+      { mix: { walker: 18, runner: 8, diver: 6, shark: 6, brute: 2, screamer: 2, croc: 4, deepdiver: 2, zboat: 2, heli: 1 }, boss: 'kingcroc', every: 0.85, max: 22 },
+      { mix: { walker: 20, runner: 10, diver: 8, shark: 6, riot: 4, bombie: 4, para: 6, brute: 2, giant: 1, deepdiver: 2, zboat: 2, heli: 2 }, every: 0.8, max: 24 },
+      { mix: { walker: 22, runner: 12, diver: 8, shark: 8, brute: 4, giant: 2, bombie: 5, para: 8, croc: 4, deepdiver: 3, zboat: 3, heli: 2 }, boss: true, every: 0.75, max: 26 },
+    ],
+  },
+  {
+    // Fort 11 since v0.19 (fort 7 in v0.15): THE SUPER FORTRESS, the end of the journey (the owner: "the whole point is to make it to some super
     // fortress that has like a final wall but it has many power generators, maxed out turret guns but like 12-36 on screen in
     // clusters, cool flags, helicopters and jets that bomb hordes, but it is so strong tens of thousands attack the final base
     // and get destroyed"). finale = the story's last fort (credits after it). plant = the POWER PLANT drawn instead of the
@@ -234,6 +254,9 @@ const FORT_TIPS = {
     tips: ['Riot zombies block bullets from the front: explosions get them.', 'The Wall Breaker smashes walls six times harder: steel walls!'] },
   'Military Base': { tip: 'Two machine guns are ready. Only here: ELECTRIC FENCES that stun. Shoot the paratroopers before they land!',
     tips: ['Paratroopers can land INSIDE the fort, or on a wall or a tower. Shoot them on the way down!', 'The Zombie Tank shells your walls from far away: Missile Launchers and Cannons reach it.', 'Electric fences zap and stun every zombie that touches them.'] },
+  'Oil Rig at Sea': { tip: 'Wait until the horde swims through the OIL SLICK, then hit it with an explosion or fire: the sea catches FIRE!',
+    tips: ['Lightning jumps through the sea: one Tesla zap gets every swimmer close by.', 'Sink the Zombie Boats before they reach your ladder!',
+      'Zombie Sharks leap onto the deck, then flop around. Easy targets up there!', 'The Kraken slams its tentacles where the water ripples first: get out of the way!'] },
   'The Super Fortress': { tip: 'More than 20 maxed-out guns fire on their own here. Climb up on a bunker and fire one yourself, or up onto the TITAN WALL!',
     tips: ['Jets, bombers and gunships come to help: watch them bomb the horde!', 'The guns run on the power plant: if the zombies wreck it, the fortress falls.', 'Diggers and paratroopers still get inside. Hunt them down!', 'The last night: EVERY boss, all at once.'] },
 };
