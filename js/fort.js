@@ -344,6 +344,7 @@ function buildOptions(p) {
   if (p.type === 'wall') {
     const next = WALL_ORDER[p.kind ? WALL_ORDER.indexOf(p.kind) + 1 : 0];
     if (next) out.push({ act: 'build', kind: next, name: WALLS[next].name, price: WALLS[next].price, desc: `${WALLS[next].desc} (${WALLS[next].hp} health)`, icon: next });
+    const h = hireOption(p); if (h) out.push(h);   // soldiers for tonight (v0.26, js/soldiers.js)
   } else if (p.type === 'tower') {
     if (!p.kind) { for (const [k, T] of Object.entries(TURRETS)) if (hereOK(T, G.level)) out.push({ act: 'build', kind: k, name: T.name, price: T.price, desc: T.nest ? T.desc : `${T.desc} Level 1: you fire it yourself (jump up onto the tower). AUTO-FIRE comes later, as an upgrade.`, icon: k }); }
     else if (p.lv < 3) {
@@ -384,9 +385,11 @@ function fortAct(id, i, act, kind) {
   const opt = buildOptions(p).find(o => o.act === act && o.kind === (typeof kind === 'string' ? kind : ''));
   if (!opt || (act === 'sell' && !canTakeDown(p, id))) return nope();
   if (act === 'repair') { startRepair(p, opt, prof, id); renderBuild(); return; }
+  if (act === 'hire') { if (prof.coins < opt.price) return nope(); hireSoldier(p, prof, owner); renderBuild(); if (Net.isHost) renderShop(true); return; }   // (v0.26, js/soldiers.js)
   const giveBack = () => { for (const [k, n] of Object.entries(p.paid)) refund(k, n); p.paid = {}; };
   if (act === 'sell') {
     giveBack();
+    if (p.troops && p.troops.length) dismissSoldiers(p, true);   // (its soldiers go home, paid back: v0.26)
     p.kind = p.start; p.lv = p.kind ? 1 : 0;
     Sound.play('coin'); dust(p.x, GROUND, 10);
   } else {
@@ -465,7 +468,7 @@ function renderBuild(quiet = false) {
     const row = document.createElement('div'); row.className = 'buyrow';
     for (const m of me) {
       const tag = many ? m.tag + ' ' : '', short = m.coins < o.price;
-      const label = o.act === 'sell' ? `${tag}TAKE DOWN` : short ? `${tag}NEED ${o.price - m.coins} MORE` : `${tag}${o.act === 'up' ? 'UPGRADE' : o.act === 'repair' ? (p.broken ? 'REBUILD' : 'REPAIR') : 'BUILD'}`;
+      const label = o.act === 'sell' ? `${tag}TAKE DOWN` : short ? `${tag}NEED ${o.price - m.coins} MORE` : `${tag}${o.act === 'up' ? 'UPGRADE' : o.act === 'repair' ? (p.broken ? 'REBUILD' : 'REPAIR') : o.act === 'hire' ? 'HIRE' : 'BUILD'}`;
       const b = button(label, o.act === 'sell' ? 'small sell' : 'small gold', () => buildAct(m.id, o), o.act !== 'sell' && short);
       if (many) b.classList.add('p' + (m.id + 1));
       row.appendChild(b);
@@ -608,6 +611,7 @@ function hitWall(w, dmg, z) {
 function breakWall(w) {
   const T = WALLS[w.kind];
   w.hp = 0; w.broken = true; w.fixT = 0;   // (a repair going on fails)
+  soldiersRetreat(w);   // its soldiers jump down and run back inside (v0.26)
   for (let i = 0; i < 18; i++) addPart({ type: 'shell', x: w.x + rand(-T.w / 2, T.w / 2), y: GROUND - rand(10, T.h), vx: rand(-260, 260), vy: rand(-520, -160), g: 1500, life: 1.4, size: rand(3, 6), col: w.kind === 'wood' ? '#8a6236' : w.kind === 'stone' ? '#8a8a92' : '#6a7280', rot: rand(6), vr: rand(-14, 14), bounce: 0.3 });
   dust(w.x, GROUND, 16); smoke(w.x, GROUND - T.h / 2, 10, 16, '#7a7068');
   G.shake = Math.max(G.shake, 12);
@@ -639,6 +643,7 @@ function genDown() {
 function fortBlast(x, y, r, dmg) {
   if (!G.fort) return;
   for (const w of G.fort.pads) if (wallStanding(w) && Math.abs(w.x - x) < r + WALLS[w.kind].w / 2) hitWall(w, dmg, null);
+  blastSoldiers(x, r, dmg);   // (soldiers on the walls: v0.26)
   if (Math.abs(G.fort.gen.x - x) < r + 50 && y > GROUND - 140) hitGen(dmg * 0.5);
 }
 
@@ -1385,6 +1390,7 @@ function drawFortFront(c) {
   }
   if (floodOn() && typeof drawFlood === 'function') drawFlood(c, G.level.flood.at, G.level.worldW, floodFront(G.flood.t), floodLevel(), G.t, 'front');   // the Dam's wave and water (v0.18)
   if (G.genShield > 0 && !F.plant) drawGenShield(c, F.gen.x, G.genShield, G.t);   // the generator's SHIELD BUBBLE (v0.24)
+  drawSoldiers(c);   // hired soldiers on the walls (v0.26, js/soldiers.js)
   for (const p of F.pads) if (p.type === 'tower' && p.jamN > 0 && p.x > G.camX - 80 && p.x < G.camX + VW + 80) text(c, 'JAMMED!', p.x, turretBase(p) - 62 + Math.sin(G.t * 8) * 2, { size: 10, color: Math.sin(G.t * 10) > 0 ? '#ff7a59' : '#ffd23f', stroke: 'rgba(0,0,0,.75)', lw: 3 });   // a Zombie Monkey on the gun (v0.25)
   if (G.level.subway) drawSubwayFront(c);   // New York's express train, in front of the zombies it hits (v0.21, js/subway.js)
   if (G.signs) drawNeonSigns(c, true);   // Las Vegas: a sign falling onto the horde, or lying there (v0.22, js/neon.js)
@@ -1402,10 +1408,10 @@ function drawFortFront(c) {
     const me = myBuilders(), coins = me.length ? Math.max(...me.map(m => m.coins)) : 0;
     F.pads.forEach((p, i) => {
       if (p.fixed) return;   // (nothing to build there)
-      const [sx, sy] = signPos(p), opts = buildOptions(p).filter(o => o.act !== 'sell');
+      const [sx, sy] = signPos(p), all = buildOptions(p).filter(o => o.act !== 'sell'), opts = all.filter(o => o.act !== 'hire'), hire = all.find(o => o.act === 'hire');   // (a soldier isn't an upgrade: v0.26)
       if (sx < G.camX - 60 || sx > G.camX + VW + 60) return;
-      const price = opts.length ? Math.min(...opts.map(o => o.price)) : 0;
-      drawBuildSign(c, sx, sy, !opts.length ? 'MAX' : p.kind ? (p.type === 'barrel' ? 'SWAP' : 'UPGRADE') : SIGN_WORD[p.type], price, opts.length > 0 && coins >= price, i === buildPad || i === G.hoverPad, G.t + i);
+      const price = opts.length ? Math.min(...opts.map(o => o.price)) : hire ? hire.price : 0;
+      drawBuildSign(c, sx, sy, !opts.length ? (hire ? 'SOLDIER' : 'MAX') : p.kind ? (p.type === 'barrel' ? 'SWAP' : 'UPGRADE') : SIGN_WORD[p.type], price, (opts.length > 0 || !!hire) && coins >= price, i === buildPad || i === G.hoverPad, G.t + i);
     });
   } else if (G.state === 'playing') {   // repairs at night (v0.23)
     const me = myBuilders(), coins = me.length ? Math.max(...me.map(m => m.coins)) : 0;
@@ -1434,6 +1440,7 @@ function drawFortHints(c) {
   const F = G.fort;
   if (!F) return;
   for (const p of F.pads) if (p.type === 'tower' && p.kind && p.x > G.camX - 200 && p.x < G.camX + VW + 200) drawTurret(c, p.x, turretBase(p), p.kind, p.lv, p.aim, p.recoil, !!p.manned, G.t);
+  if (F.pads.some(p => p.jamN > 0)) for (const z of G.zombies) if (!z.dead && z.pose === 5 && z.T.towerJam) drawZombie(c, z);   // a Zombie Monkey sitting on a gun goes over it, so you see it yank the wires (v0.26)
   for (const p of F.pads) {
     if (p.type !== 'tower' || !p.kind || p.fixed || p.x < G.camX - 100 || p.x > G.camX + VW + 100) continue;
     const nest = TURRETS[p.kind].nest, [tag, col] = (nest ? NEST_TAG : TOWER_TAG)[clamp(p.lv, 1, 3)], night = G.state === 'playing';
@@ -1506,7 +1513,7 @@ function fortSnap() {
   const r2 = v => Math.round(v * 100) / 100;
   return {
     p: F.pads.map(p => [FORT_KINDS.indexOf(p.kind), p.lv, r2(p.maxHp ? clamp(p.hp / p.maxHp, 0, 1) : 1), (p.broken ? 1 : 0) | (p.manned ? 2 : 0) | (p.fire > 0 ? 4 : 0) | (p.jamN > 0 ? 8 : 0), r2(p.aim), r2(p.recoil), r2(p.flash),
-      p.mines.reduce((m, on, k) => m | (on ? 1 << k : 0), 0), Object.values(p.paid).reduce((a, b) => a + b, 0), paidMask(p), r2(p.battery === undefined ? 1 : p.battery), r2(trapWear(p)), p.fixes || 0, r2(Math.max(0, p.fixT || 0))]),   // (12, 13: night repairs used, and how long the one going on still takes, v0.23)
+      p.mines.reduce((m, on, k) => m | (on ? 1 << k : 0), 0), Object.values(p.paid).reduce((a, b) => a + b, 0), paidMask(p), r2(p.battery === undefined ? 1 : p.battery), r2(trapWear(p)), p.fixes || 0, r2(Math.max(0, p.fixT || 0)), troopSnap(p)]),   // (14: soldiers, v0.26)   // (12, 13: night repairs used, and how long the one going on still takes, v0.23)
     g: [r2(clamp(F.gen.hp / F.gen.maxHp, 0, 1)), r2(F.gen.hurt)], d: G.diggers.map(z => Math.round(z.x)), n: r2(G.night || 0), st: r2(G.storm || 0),
     er: G.erupt ? r2(G.erupt.t) : -1,   // the Volcano erupting (v0.17)
     fl: floodSnap(),   // the Dam's floodgates (v0.18)
@@ -1527,7 +1534,8 @@ function applyFortSnap(s) {
     const kind = FORT_KINDS[a[0]];
     p.kind = typeof kind === 'string' && (kind === '' || KIND_OK[p.type](kind)) ? kind : '';
     p.lv = clamp(Math.floor(+a[1]) || 0, 0, 4); p.maxHp = 1; p.hp = clamp(+a[2] || 0, 0, 1);   // (4: the generator's levels, v0.24)
-    p.broken = !!(a[3] & 1); p.manned = a[3] & 2 ? true : null; p.fire = a[3] & 4 ? 1 : 0; p.jamN = a[3] & 8 ? 1 : 0;   // (8: jammed by a Zombie Monkey, v0.25)   // (4: a wall on fire, v0.17) p.aim = +a[4] || 0; p.recoil = +a[5] || 0; p.flash = +a[6] || 0;
+    p.broken = !!(a[3] & 1); p.manned = a[3] & 2 ? true : null; p.fire = a[3] & 4 ? 1 : 0; p.jamN = a[3] & 8 ? 1 : 0;   // (4: a wall on fire, v0.17; 8: jammed by a Zombie Monkey, v0.25)
+    p.aim = clamp(+a[4] || 0, -3.2, 3.2); p.recoil = clamp(+a[5] || 0, 0, 1); p.flash = clamp(+a[6] || 0, 0, 0.2);   // the guns' aim, kick and muzzle flash (a comment swallowed this line from v0.17 to v0.25)
     p.mines = [0, 1, 2].map(k => !!(a[7] & (1 << k)));
     const total = Math.floor(+a[8]) || 0;
     p.paid = total > 0 ? { x: Math.min(total, 1e6) } : {};   // a guest only needs the total (for "take it down")...
@@ -1535,6 +1543,7 @@ function applyFortSnap(s) {
     p.battery = clamp(Number.isFinite(+a[10]) ? +a[10] : 1, 0, 1);   // the AUTO-FIRE battery
     p.wear = clamp(Number.isFinite(+a[11]) ? +a[11] : 1, 0, 1);         // how worn the trap is (TRAP_WEAR)
     p.fixes = clamp(Math.floor(+a[12]) || 0, 0, REPAIR.per); p.fixT = clamp(+a[13] || 0, 0, REPAIR.time);   // night repairs (v0.23)
+    applyTroopSnap(p, a[14]);   // soldiers (v0.26)
   });
   if (Array.isArray(s.g)) { F.gen.maxHp = 1; F.gen.hp = clamp(+s.g[0] || 0, 0, 1); F.gen.hurt = +s.g[1] || 0; }
   // Mountain Peak (v0.16): the boulders rolling down, and the snow and the avalanche (numbers only, every one checked)

@@ -3859,17 +3859,17 @@ function drawZombieBunny(c, z, k, atk) {
 
 // ---- The Zombie Monkey (v0.25; stats in ZTYPES in js/zombies.js, how it climbs a tower and jams the gun: towerClimb in js/fort.js) ----
 // About 28 wide and 40 tall (the curl of its tail is the top). A scruffy zombie monkey escaped from the zoo: patchy brown fur
-// (k.fur, k.dark) with a dark edge so it shows at night, a bald sore patch of bare skin (k.two) stitched up and a green rotten
-// one with the ribs showing, a long curly tail, big round ears, a bare face (k.two) with two glowing eyes under a heavy brow,
-// a grin stitched wide across its cheek full of sharp teeth, and long arms.
+// (k.fur, k.dark) with a dark edge so it shows at night, a bald patch of bare skin (k.two) with the ribs showing and a green
+// rotten one stitched up, a long curly tail, big round ears, a bare face (k.two) with two glowing eyes under a heavy brow, a
+// grin stitched wide across its cheek full of sharp teeth, and long arms.
 //   pose 0 (and any pose but 4 and 5) = knuckle-running on all fours, tail up in a curl; in the air (!z.onGround) = pouncing,
 //     arms out in front to grab, legs trailing (nose up going up, down coming down: z.vy). atk = a bite (the head lunges).
 //   pose 4 = CLIMBING a tower's leg (the game draws the leg upright at x +8, just in front of it): body upright, hand over hand
 //     (z.walkT), feet gripping. Hands on the leg at x 8 (fists x 5.5..10.5), y -44..-30; feet at x 8 (6..10), y -10..+1.
 //   pose 5 = SITTING ON THE GUN on top of the tower (the game draws the gun at x +14..+40, y -10..-20): crouched on its haunches
 //     (feet at x 4.5..9.5 on y 0), the far hand grips the gun at about (17, -15) and shakes it, the near hand yanks a bunch of
-//     red and yellow wires out of it (they come out at (17, -13)) and they spark, a bolt pops off now and then, angry and
-//     chewing; atk = it bites down on the gun (its teeth at about (15, -18)).
+//     red and yellow wires out of it (they come out at (17, -13)), a bolt pops off now and then, angry and chewing;
+//     atk = it bites down on the gun (its teeth at about x 13..17.5, y -19..-16).
 //   Dead (any pose): limp on all fours, X eyes, jaw hanging (drawAnimal tips it over).
 // It's drawn in batches to stay cheap (about 2x a Zombie Dog): all four limbs are worked out first (mkyIK into MKY_L), then
 // the far ones are one stroke, the near ones two (a dark edge, then the fur), and the paws one fill each side.
@@ -3887,22 +3887,13 @@ function mkyIK(i, sx, sy, tx, ty, l1, l2, bend) {
   const ex = sx + Math.cos(a + b) * l1, ey = sy + Math.sin(a + b) * l1, ha = Math.atan2(ty - ey, tx - ex), L = MKY_L, o = i * 6;
   L[o] = sx; L[o + 1] = sy; L[o + 2] = ex; L[o + 3] = ey; L[o + 4] = ex + Math.cos(ha) * l2; L[o + 5] = ey + Math.sin(ha) * l2;
 }
-// Adds limb i to the current path as a shape (two quads, round at the joints) hw0 thick on each side at the top and hw1 at the
-// hand or foot, plus g. Every part winds clockwise, so several limbs (and the tail) fill together without holes.
-const MKY_HW = [2.4, 1.75, 2.05, 1.6, 2.4, 1.75, 2.05, 1.6];   // [top, bottom] half widths of each limb (legs a bit thicker)
-function mkyLimbPath(c, i, g) {
-  const L = MKY_L, o = i * 6, h0 = MKY_HW[(i & 1) * 2] + g, h1 = MKY_HW[(i & 1) * 2 + 1] + g;
-  for (let k = 0; k < 2; k++) {
-    const px = L[o + k * 2], py = L[o + k * 2 + 1], qx = L[o + k * 2 + 2], qy = L[o + k * 2 + 3], hp = k ? h1 + 0.2 : h0, hq = k ? h1 : h1 + 0.2;
-    const dx = qx - px, dy = qy - py, d = Math.hypot(dx, dy) || 1, nx = -dy / d, ny = dx / d;
-    c.moveTo(px - nx * hp, py - ny * hp); c.lineTo(qx - nx * hq, qy - ny * hq); c.lineTo(qx + nx * hq, qy + ny * hq); c.lineTo(px + nx * hp, py + ny * hp); c.closePath();
-  }
-  for (let k = 0; k < 3; k++) { const x = L[o + k * 2], y = L[o + k * 2 + 1], r = k ? h1 + (k === 1 ? 0.2 : 0) : h0; c.moveTo(x + r, y); c.arc(x, y, r, 0, Math.PI * 2); }
-}
-// Fills limbs i and j (long thin arms and legs) in one go: with a dark edge first if edge is a colour.
+// Strokes limbs i and j (long thin arms and legs) in one go: with a dark edge first if edge is a colour.
 function mkyLimbs(c, i, j, col, edge) {
-  if (edge) { c.beginPath(); mkyLimbPath(c, i, 0.75); mkyLimbPath(c, j, 0.75); c.fillStyle = edge; c.fill(); }
-  c.beginPath(); mkyLimbPath(c, i, 0); mkyLimbPath(c, j, 0); c.fillStyle = col; c.fill();
+  const L = MKY_L;
+  c.beginPath();
+  for (let o = i * 6, n = 0; n < 2; n++, o = j * 6) { c.moveTo(L[o], L[o + 1]); c.lineTo(L[o + 2], L[o + 3]); c.lineTo(L[o + 4], L[o + 5]); }
+  if (edge) { c.strokeStyle = edge; c.lineWidth = 5.4; c.stroke(); }
+  c.strokeStyle = col; c.lineWidth = 3.9; c.stroke();
 }
 // Adds a hand or foot (a bare leathery oval: rx long, ry wide, turned a) at the end of limb i to the current path.
 function mkyPaw(c, i, dx, dy, rx, ry, a) {
@@ -3910,52 +3901,33 @@ function mkyPaw(c, i, dx, dy, rx, ry, a) {
   c.moveTo(x + rx * Math.cos(a), y + rx * Math.sin(a)); c.ellipse(x, y, rx, ry, a, 0, Math.PI * 2);
 }
 // The long tail from (x0, y0) along a curve (through (x1, y1) and (x2, y2) to (x3, y3)), ending in a curl of size r
-// (dir 1 = it curls clockwise, -1 = anticlockwise): two half turns, each smaller. Its centre line goes into MKY_T, then it's
-// filled as a tapering band: a dark edge now; mkyTailPath adds the fur to a path (with the far limbs: one fill for both).
-const MKY_T = new Float64Array(48);
-let mkyTn = 0;
+// (dir 1 = it curls clockwise, -1 = anticlockwise): two half turns, each smaller. A dark edge, then the fur.
 function mkyTail(c, x0, y0, x1, y1, x2, y2, x3, y3, r, dir, P) {
-  const T = MKY_T, ang = Math.atan2(y3 - y2, x3 - x2);
-  let n = 0;
-  for (let i = 0; i < 8; i++) {   // the curve...
-    const u = i / 8, v = 1 - u, a = v * v * v, b = 3 * v * v * u, d = 3 * v * u * u, e = u * u * u;
-    T[n++] = a * x0 + b * x1 + d * x2 + e * x3; T[n++] = a * y0 + b * y1 + d * y2 + e * y3;
-  }
-  let cx = x3 - Math.sin(ang) * dir * r, cy = y3 + Math.cos(ang) * dir * r;   // ...then a half turn round (cx, cy)...
+  const ang = Math.atan2(y3 - y2, x3 - x2), ccw = dir < 0;
+  let cx = x3 - Math.sin(ang) * dir * r, cy = y3 + Math.cos(ang) * dir * r;
   const a0 = ang - dir * Math.PI / 2, e = a0 + dir * Math.PI, r2 = r * 0.5;
-  for (let i = 0; i < 6; i++) { const a = a0 + dir * Math.PI * i / 6; T[n++] = cx + Math.cos(a) * r; T[n++] = cy + Math.sin(a) * r; }
-  cx += Math.cos(e) * (r - r2); cy += Math.sin(e) * (r - r2);   // ...and a smaller one
-  for (let i = 0; i <= 5; i++) { const a = e + dir * Math.PI * 0.85 * i / 5; T[n++] = cx + Math.cos(a) * r2; T[n++] = cy + Math.sin(a) * r2; }
-  mkyTn = n;
-  c.beginPath(); mkyTailPath(c, 0.75); c.fillStyle = P.deep; c.fill();
-}
-function mkyTailPath(c, g) {   // the band round MKY_T's centre line, 2.7 wide at the root to 1.5 at the tip (plus g each side), wound clockwise
-  const T = MKY_T, m = mkyTn / 2;
-  for (let side = -1; side <= 1; side += 2) {
-    for (let j = 0; j < m; j++) {
-      const i = side < 0 ? j : m - 1 - j, p = Math.max(0, i - 1) * 2, q = Math.min(m - 1, i + 1) * 2;
-      const dx = T[q] - T[p], dy = T[q + 1] - T[p + 1], d = Math.hypot(dx, dy) || 1, hw = (1.35 - 0.6 * i / (m - 1) + g) * side;
-      const x = T[i * 2] - dy / d * hw, y = T[i * 2 + 1] + dx / d * hw;
-      if (j || side > 0) c.lineTo(x, y); else c.moveTo(x, y);
-    }
-  }
-  c.closePath();
+  c.beginPath(); c.moveTo(x0, y0); c.bezierCurveTo(x1, y1, x2, y2, x3, y3);
+  c.arc(cx, cy, r, a0, e, ccw);
+  cx += Math.cos(e) * (r - r2); cy += Math.sin(e) * (r - r2);
+  c.arc(cx, cy, r2, e, e + dir * Math.PI * 0.85, ccw);
+  c.strokeStyle = P.deep; c.lineWidth = 3.7; c.stroke();
+  c.strokeStyle = P.dark; c.lineWidth = 2.3; c.stroke();
 }
 // The scruffy body centred on (x, y), turned a (its own +x = towards its head, -y = its back): a dark edge, shaggy fur, a paler
-// belly, a bald sore patch with a stitched cut, and a green rotten patch with the ribs showing. rx = half its length.
+// belly, a bald patch of bare skin with the ribs showing, and a green rotten patch stitched up. rx = half its length.
 function mkyTorso(c, x, y, rx, ry, a, P) {
   c.save(); c.translate(x, y); c.rotate(a);
   c.beginPath(); shagPath(c, 0, 0, rx + 1, ry + 1, 13, 0, 0.13); c.fillStyle = P.deep; c.fill();
   c.beginPath(); shagPath(c, 0, 0, rx, ry, 13, 0, 0.13); c.fillStyle = P.fur; c.fill();
   c.fillStyle = P.lite; c.beginPath(); c.ellipse(rx * 0.12, ry * 0.5, rx * 0.62, ry * 0.34, 0, 0, Math.PI * 2); c.fill();   // the paler belly
   if (!P.fl) {
-    c.fillStyle = P.bare; c.beginPath(); c.ellipse(-rx * 0.45, -ry * 0.22, rx * 0.34, ry * 0.42, 0.25, 0, Math.PI * 2); c.fill();   // a bald patch
-    c.fillStyle = MKY_ROT; c.beginPath(); c.ellipse(rx * 0.36, -ry * 0.12, rx * 0.24, ry * 0.4, -0.2, 0, Math.PI * 2); c.fill();   // a rotten one
+    c.fillStyle = P.bare; c.beginPath(); c.ellipse(-rx * 0.42, -ry * 0.2, rx * 0.34, ry * 0.44, 0.25, 0, Math.PI * 2); c.fill();   // a bald patch, ribs showing
+    c.fillStyle = MKY_ROT; c.beginPath(); c.ellipse(rx * 0.38, -ry * 0.1, rx * 0.22, ry * 0.38, -0.2, 0, Math.PI * 2); c.fill();   // a rotten one, stitched
     c.strokeStyle = MKY_STITCH; c.lineWidth = 0.75; c.beginPath();
-    const sx = -rx * 0.68, sy = -ry * 0.42, ex = -rx * 0.22, ey = -ry * 0.02;   // a stitched cut across the bald patch
-    c.moveTo(sx, sy); c.lineTo(ex, ey);
-    for (let i = 1; i <= 3; i++) { const u = i / 4, px = sx + (ex - sx) * u, py = sy + (ey - sy) * u; c.moveTo(px - 1, py + 1.1); c.lineTo(px + 1, py - 1.1); }
-    for (let i = 0; i < 3; i++) { const px = rx * (0.24 + i * 0.12); c.moveTo(px, -ry * 0.4); c.lineTo(px + 0.6, ry * 0.18); }   // and the ribs in the rotten one
+    for (let i = 0; i < 3; i++) { const px = -rx * (0.6 - i * 0.15); c.moveTo(px, -ry * 0.48); c.lineTo(px + 0.7, ry * 0.12); }
+    const sx = rx * 0.38, sy = -ry * 0.5, ey = ry * 0.3;   // the stitches go along the body's length, across the rot
+    c.moveTo(sx - 0.3, sy); c.lineTo(sx + 0.3, ey);
+    for (let i = 1; i <= 3; i++) { const py = sy + (ey - sy) * i / 4; c.moveTo(sx - 1.6, py - 0.5); c.lineTo(sx + 1.6, py + 0.5); }
     c.stroke();
   }
   c.restore();
@@ -4042,7 +4014,7 @@ function mkyRun(c, z, P, atk) {
   else if (dead) mkyTail(c, -12, -17, -18, -15, -24, -10, -26, -4, 2.8, -1, P);
   else mkyTail(c, -12, -18, -19, -18, -22 + sw, -29, -17.5 + sw, -34, 3.6, 1, P);
   const fa = air ? 0.6 : 0;
-  c.beginPath(); mkyTailPath(c, 0); mkyLimbPath(c, 0, 0); mkyLimbPath(c, 1, 0); c.fillStyle = P.dark; c.fill();   // the tail's fur and the far limbs
+  mkyLimbs(c, 0, 1, P.dark, null);
   c.beginPath(); mkyPaw(c, 0, 1.4, 0.2, 3.1, 1.4, fa); mkyPaw(c, 1, 0, 0, 2.2, 2, 0); c.fillStyle = P.palmDk; c.fill();
   mkyTorso(c, -1.5, -19.5, 12, 7.4, -0.24, P);
   mkyLimbs(c, 2, 3, P.fur, P.deep);
@@ -4058,7 +4030,7 @@ function mkyClimb(c, z, P, atk) {
   mkyIK(0, hpx + 1, hpy, 7.5, -4 - s * 3.5, 7.5, 7.5, -1); mkyIK(1, shx + 1, shy, 8, -37 + s * 7, 10, 10, 1);
   mkyIK(2, hpx, hpy, 7.5, -4 + s * 3.5, 7.5, 7.5, -1); mkyIK(3, shx, shy, 8, -37 - s * 7, 10, 10, 1);
   mkyTail(c, -5, -10 + bob, -9.5, -7, -13.5, -4 + s, -14.5, -10 + s * 1.5, 3, 1, P);
-  c.beginPath(); mkyTailPath(c, 0); mkyLimbPath(c, 0, 0); mkyLimbPath(c, 1, 0); c.fillStyle = P.dark; c.fill();   // the tail's fur and the far limbs
+  mkyLimbs(c, 0, 1, P.dark, null);
   c.beginPath(); mkyPaw(c, 0, 0.4, -1, 3, 1.8, Math.PI / 2); mkyPaw(c, 1, 0, 0, 2.5, 2.1, Math.PI / 2); c.fillStyle = P.palmDk; c.fill();
   mkyTorso(c, -1.5, -19.5 + bob, 11.5, 7.2, -Math.PI / 2 + 0.1, P);
   mkyLimbs(c, 2, 3, P.fur, P.deep);
@@ -4075,7 +4047,7 @@ function mkySit(c, z, P, atk) {
   mkyIK(0, pvx + 1, pvy, 4.5 + yank * 0.6, -1.2, 7, 7.5, -1); mkyIK(1, shx + 0.5, shy, gx, gy, 11, 11, 1);
   mkyIK(2, pvx, pvy, 7 + yank * 0.8, -1.2, 7, 7.5, -1); mkyIK(3, shx, shy, nx, ny, 11, 11, 1);
   mkyTail(c, -8, -8, -15, -9, -19, -20 + yank * 2, -14, -27 + yank * 2, 3.4, 1, P);   // flicking angrily
-  c.beginPath(); mkyTailPath(c, 0); mkyLimbPath(c, 0, 0); mkyLimbPath(c, 1, 0); c.fillStyle = P.dark; c.fill();   // the tail's fur and the far limbs
+  mkyLimbs(c, 0, 1, P.dark, null);
   c.beginPath(); mkyPaw(c, 0, 1.4, 0.2, 3, 1.4, 0); mkyPaw(c, 1, 0, 0, 2.4, 2.2, 0); c.fillStyle = P.palmDk; c.fill();
   c.save(); c.translate(pvx, pvy); c.rotate(rot);
   mkyTorso(c, 0.5, -9.5, 10, 7, -Math.PI / 2 - 0.1, P);
@@ -4091,8 +4063,7 @@ function mkySit(c, z, P, atk) {
   const hx = pvx + 5 * cr + 24 * sr, hy = pvy + 5 * sr - 24 * cr;
   mkyHead(c, z, P, hx + (13 - hx) * atk, hy + (-27 - hy) * atk, -0.12 + yank * 0.1 + atk * 0.8, 0.25 + chew * 0.35 * (1 - atk) + atk * 0.75, 1, false);
   c.beginPath(); mkyPaw(c, 2, 1.4, 0.2, 3.2, 1.5, 0); mkyPaw(c, 3, 0, 0, 2.4, 2.2, 0); c.fillStyle = P.palm; c.fill();
-  if (!fl) {   // the torn wires spark, and a bolt pops off the gun now and then
-    if (Math.sin(G.t * 31 + ph * 5) > -0.2) { circle(c, nx - 3.2, ny - 1.8, 1.1, '#fff2a0'); circle(c, nx - 3.5, ny + 1.8, 0.8, '#ffd23f'); }
+  if (!fl) {   // a bolt pops off the gun now and then (the game makes the sparks: towerClimb in js/fort.js)
     const u = (((G.t * 1.3 + ph) % 1) + 1) % 1;
     if (u < 0.6) { const bx = 19 + u * 16, by = -17 - u * 26 + u * u * 34; c.fillStyle = '#a8aeb6'; c.fillRect(bx - 1, by - 1, 2, 2); c.fillStyle = '#5a6068'; c.fillRect(bx - 0.4, by + 1, 0.8, 1.4); }
   }

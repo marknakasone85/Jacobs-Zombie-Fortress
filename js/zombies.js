@@ -464,6 +464,10 @@ function updateZombies(dt) {
     if (z.T.statue && statueStill(z, dt)) continue;    // a mannequin someone is looking at doesn't move
     const target = z.T.fly ? nearestPlayer(z.x, z.y) : fortTarget(z), body = z.T.body;   // the generator, or a player close by (js/fort.js)
     if (target && target.tower && z.onGround && Math.abs(target.x - z.x) < JAM.reach) { startTowerClimb(z, target.tower); continue; }   // a Zombie Monkey at a tower: up it goes (v0.25)
+    // Up on the castle roof or a tower with what it wants below (a paratrooper landed up there over the generator): it drops
+    // down, like you pressing DOWN. It used to stand on the roof over the generator all night, and the night never ended. (v0.26)
+    if (z.dropT > 0) z.dropT -= dt;
+    else if (z.onPlat && z.onGround && z.onPlat.kind !== 'fortwall' && target && target.y > z.y + 40 && Math.abs(target.x - z.x) < 260) { z.dropT = 0.3; z.onGround = false; z.onPlat = null; }
     if (z.T.fly) { updateFlyer(z, target, dt); zombieGroan(z, dt); continue; }
     let sp = z.speed * (0.8 + 0.25 * Math.sin(G.t * 3 + z.phase)) * (z.rage > 0 ? SCREAM.fast : z.march > 0 ? DRUM.fast : 1);   // (march: a Zombie Drummer's beat, js/mech.js)
     if (z.T.scuttle) sp *= Math.sin(G.t * 5 + z.phase * 3) > -0.2 ? 1.5 : 0.1;   // crabs: quick bursts, then a stop

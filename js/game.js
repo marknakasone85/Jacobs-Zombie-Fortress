@@ -620,6 +620,7 @@ function startDay(k) {
   G.waveIndex = k; G.queue = []; G.waves = []; G.subWave = 0; G.subWaves = 1; G.waveBreak = 0; G.bossPending = false; G.collectAll = false; G.levelDone = false;
   closeBuild();
   refreshFort(true);
+  for (const p of G.fort.pads) p.troops = [];   // last night's soldiers went home at dawn (v0.26, js/soldiers.js)
   for (const p of G.players) if (p.dead) revive(p, G.fort.gen.x + rand(-50, 50), Math.round(p.maxHp * 0.6));
   if (Net.isHost) for (const s of Object.values(NetGame.slots)) s.ready = false;
   G.fp = G.fpNight = firepower(k);
@@ -644,7 +645,7 @@ const HOWTO = [
 ];
 const TIPS = ['Tap a glowing sign to build, or press B. Arrow keys pick another spot.', 'A new tower gun only fires when you jump up onto its tower and shoot!',
   'Make a tower gun better: AUTO-FIRE (it shoots on its own, slower), then Power Up.', 'Outer walls stop the zombies further out, where your guns and traps can get them.',
-  'Shoot a barrel when the zombies crowd round it!', 'Spikes fill up with bodies in a big horde! Slime and quicksand keep slowing them all night.', 'Jump from Tower 1 onto the castle: HIGH GROUND, your gun shoots 40% further up there!', 'Big zombies come in every fort now: bulls, Bigfoot, mammoths, gorillas, Juggernauts... use the big guns!', 'Leapers and zombie dogs jump over WOODEN walls (and badly smashed ones). Stone and steel are too tall for them!', 'Changed your mind? Take it down and you get all your coins back.', 'Broken walls are rebuilt for free every morning.', 'Tap the sign over the GENERATOR to upgrade it: armor plates, a shield bubble, a zapper!', 'Zombie Monkeys climb your towers and JAM the guns. Shoot them off!', 'At night a badly smashed wall shows a REPAIR sign: tap it (or press B) to patch it up for coins. Twice a night per wall!',
+  'Shoot a barrel when the zombies crowd round it!', 'Spikes fill up with bodies in a big horde! Slime and quicksand keep slowing them all night.', 'Jump from Tower 1 onto the castle: HIGH GROUND, your gun shoots 40% further up there!', 'Big zombies come in every fort now: bulls, Bigfoot, mammoths, gorillas, Juggernauts... use the big guns!', 'Leapers and zombie dogs jump over WOODEN walls (and badly smashed ones). Stone and steel are too tall for them!', 'Changed your mind? Take it down and you get all your coins back.', 'Broken walls are rebuilt for free every morning.', 'Tap the sign over the GENERATOR to upgrade it: armor plates, a shield bubble, a zapper!', 'Zombie Monkeys climb your towers and JAM the guns. Shoot them off!', 'Hire SOLDIERS for your walls in the day: they shoot all night (tap a wall sign).', 'At night a badly smashed wall shows a REPAIR sign: tap it (or press B) to patch it up for coins. Twice a night per wall!',
   'The GUN SHOP has new guns: a Harpoon Gun that pins them down, a Ripsaw Launcher for the little ones, a Cryo Cannon, a Tesla Gun!', 'Zombie helicopters drop paratroopers: shoot them down and they CRASH on the zombies below!', 'A Zombie Troop Truck rams your wall and unloads zombies: hit it before it gets there!', "A Gunner's Nest on a tower: stand in it and YOUR gun hits harder and further.",
   "AUTO-FIRE runs on a battery: when it's empty, jump up onto the tower to recharge it!", 'Lots of different tower guns: try a Minigun, a Heavy Crossbow or a Missile Launcher!', (IS_TOUCH ? 'Pick a WIDE or HUGE VIEW on the title screen to see more of the horde!' : 'Press V to zoom out (WIDE, HUGE) and see more of the horde coming!'), 'Not sure what to do? Press HOW TO.'];
 function makeGenIcon() {
@@ -888,7 +889,7 @@ function update(dt) {
   updateDiggers(dt);   // js/fort.js
   updateFort(dt);      // fixed weapons and traps (js/fort.js)
   updateAir(dt);       // the Super Fortress's jets, bombers and gunships (js/air.js)
-  if (!Net.isGuest) { updateMountain(dt); updateMoat(dt); updateEruption(dt); updateFlood(dt); updateSea(dt); updateMech(dt); updateSubway(dt); updateNeon(dt); }   // Mountain Peak's boulders and avalanches, the Volcano's lava moat and eruptions, the Dam's floodgates, the Oil Rig's sea (js/fort.js)
+  if (!Net.isGuest) { updateMountain(dt); updateMoat(dt); updateEruption(dt); updateFlood(dt); updateSea(dt); updateMech(dt); updateSubway(dt); updateNeon(dt); updateSoldiers(dt); }   // Mountain Peak's boulders and avalanches, the Volcano's lava moat and eruptions, the Dam's floodgates, the Oil Rig's sea (js/fort.js)
   updateBullets(dt);
   updateShots(dt);   // snowballs and goo thrown by bosses (js/bosses.js)
   updateNades(dt);

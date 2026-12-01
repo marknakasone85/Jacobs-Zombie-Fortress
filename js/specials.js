@@ -2145,3 +2145,200 @@ function lvzBarbell(c, fl) {
   c.strokeStyle = 'rgba(255,255,255,0.16)'; c.lineWidth = 1; c.beginPath(); c.arc(-L, 0, R * 0.58, 0, Math.PI * 2); c.moveTo(L + R * 0.58, 0); c.arc(L, 0, R * 0.58, 0, Math.PI * 2); c.stroke();
   c.fillStyle = 'rgba(255,255,255,0.42)'; c.beginPath(); c.moveTo(-L - 1.2, -3.6); c.arc(-L - 3, -3.6, 1.8, 0, Math.PI * 2); c.moveTo(L - 1.2, -3.6); c.arc(L - 3, -3.6, 1.8, 0, Math.PI * 2); c.fill();
 }
+
+// ---- v0.26 HIRED SOLDIERS: drawSoldier (an ally on top of a wall; the rules are in js/soldiers.js) -----------------------
+// drawSoldier(c, x, y, o): (x, y) = the point between its feet (the top of its wall). It's drawn facing right and mirrored
+// by o.facing (1 = right, towards the zombies; -1 = left); o.aim is in that facing-right frame (0 = straight ahead, + = down).
+// o.firing = a muzzle flash at the rifle's tip; o.recoil 0..1 = the kick (best as a quick 1 -> 0 decay: the rifle slides
+// back, the shoulders rock back and the barrel lifts a little, the knees sink, he squints and grits his teeth);
+// o.hurt > 0 = flashing white/red; o.hpK < 0.4 = a bandage round his head and a dented helmet pushed back;
+// o.v 0..3 = which soldier (skin, a moustache or not, the helmet cover: olive, desert tan, woodland, grey); o.t = time
+// (breathing, the bandage flapping); o.walkT = the walk cycle (the legs swing with sin(walkT)): leave it at 0, or pass
+// o.moving = 0, to stand still.
+// Drawn in the players' units (drawCivilian in js/player.js) at SLD.s = 0.74: about 54 px from the soles to the top of
+// the helmet. The rifle turns about the shoulder (SLD.shX, SLD.hip + SLD.shY) and its muzzle is SLD.mx along the aim and
+// SLD.my across it, all times SLD.s: at rest that's 31.1 px up and 2.2 px forward of (x, y), the muzzle 29.9 px along the
+// aim. soldierMuzzle(x, y, o, out) gives the exact spot (with the kick), so bullets come out of it.
+// The blue scarf and armband say "on your side" (the Paratrooper zombies wear olive too). No badges, flags or brands.
+// Speed: the colours are made once per look (SLD_PALS: normal, white flash, red flash) and the fixed shapes once as
+// Path2D (sldPaths, on the first draw): about 20 us a call (drawing a player is about 18).
+const SLD = { s: 0.74, hip: -24, sink: 1.2, lean: 0.07, slide: 2.6, shX: 3, shY: -18, back: 1.2, mx: 40.4, my: -1.9 };
+const SLD_BASE = {
+  uni: '#7d8c52', uniD: '#5f6c3c', pants: '#6f7d48', pantsD: '#56623a', vest: '#b3a272', vestD: '#8c7d52', vestL: '#d2c290',
+  belt: '#3a3122', buckle: '#e0c878', boot: '#45331f', bootD: '#33261a', bootL: '#6e5438', sole: '#1c1612',
+  scarf: '#3fb4ff', scarfD: '#2384c8', strap: '#33291c', metal: '#2c2e35', metalD: '#1b1c21', metalL: '#535866',
+  wood: '#9a6a3c', woodD: '#6a4526', woodL: '#c08a54', band: '#f6f2e6', blood: '#d8402e', eye: '#1d1d24', mouth: '#9a4a3a', grit: '#5a2422',
+};
+const SLD_LOOKS = [   // tache = a moustache; blot/blot2 = patches on the helmet cover ('' = a plain cover)
+  { skin: '#f1c27d', skinD: '#d9a766', hair: '#5a3a1e', tache: 0, cover: '#74844a', coverD: '#56633a', coverL: '#a2b272', blot: '', blot2: '' },
+  { skin: '#c68d5a', skinD: '#a8743f', hair: '#1f1a17', tache: 1, cover: '#bca46a', coverD: '#94804e', coverL: '#e2cf9a', blot: '#8e7a4c', blot2: '#d6c28c' },
+  { skin: '#8d5a3a', skinD: '#70442a', hair: '#1a1412', tache: 0, cover: '#5e7842', coverD: '#42572e', coverL: '#8eaa66', blot: '#3b4226', blot2: '#8e8e56' },
+  { skin: '#f6d2a8', skinD: '#ddb084', hair: '#c9772f', tache: 1, cover: '#737c88', coverD: '#555d68', coverL: '#a4aebb', blot: '', blot2: '' },
+];
+function sldMix(hex, to, k) {   // '#rrggbb' k of the way to another colour
+  const a = parseInt(hex.slice(1), 16), b = parseInt(to.slice(1), 16);
+  let s = '#';
+  for (let sh = 16; sh >= 0; sh -= 8) { const v = Math.round(((a >> sh) & 255) * (1 - k) + ((b >> sh) & 255) * k); s += (v < 16 ? '0' : '') + v.toString(16); }
+  return s;
+}
+const SLD_PALS = SLD_LOOKS.map(look => {
+  const P = Object.assign({}, SLD_BASE, look);
+  const tint = (to, k) => { const Q = {}; for (const key in P) Q[key] = typeof P[key] === 'string' && P[key][0] === '#' ? sldMix(P[key], to, k) : P[key]; return Q; };
+  return [P, tint('#ffffff', 0.8), tint('#ff3a2e', 0.55)];
+});
+const SLD_STOCK = [-6.5, -4.6, 5, -3.4, 5, 1.6, 0, 1.6, -6.5, 4.8];   // (rifle frame: the shoulder at (0, 0), the bore along y = SLD.my)
+const SLD_MAG = [11.5, 1, 15.8, 1, 17.2, 9.2, 13, 9.8];
+const SLD_GRIP = [6, 1, 9.6, 1, 8.6, 7, 5.2, 6.6];
+const SLD_KNOT = [5, -24.6, 9.6, -20.4, 7.2, -18.6, 3.6, -22.6];   // (body frame: the hips at (0, 0)) the scarf's knot
+const sldKick = o => Math.max(clamp(o.recoil || 0, 0, 1), o.firing ? 0.8 : 0);
+const sldMove = o => (o.moving !== undefined ? clamp(+o.moving || 0, 0, 1) : o.walkT ? 1 : 0);
+const sldHipY = (o, k, mv) => SLD.hip + k * SLD.sink - Math.abs(Math.cos(o.walkT || 0)) * 1.6 * mv;
+// Where the rifle's muzzle is (world), for o as drawSoldier gets it: into out = [x, y].
+function soldierMuzzle(x, y, o, out) {
+  const S = SLD.s, f = o.facing < 0 ? -1 : 1, k = sldKick(o), hy = sldHipY(o, k, sldMove(o)), lean = -k * SLD.lean;
+  const cl = Math.cos(lean), sl = Math.sin(lean), sx = SLD.shX - k * SLD.back, sy = SLD.shY;
+  const ca = Math.cos((o.aim || 0) + lean), sa = Math.sin((o.aim || 0) + lean), mx = SLD.mx - k * SLD.slide, my = SLD.my;
+  out[0] = x + f * S * (sx * cl - sy * sl + mx * ca - my * sa);
+  out[1] = y + S * (hy + sx * sl + sy * cl + mx * sa + my * ca);
+  return out;
+}
+// ---- the fixed shapes (Path2D), made on the first draw. Every piece of one colour goes clockwise (rect, sldRRp, the lists),
+// so overlapping pieces in one path still fill solid.
+let SLD_P = null;
+function sldRRp(p, x, y, w, h, r) { r = Math.min(r, w / 2, h / 2); p.moveTo(x + r, y); p.arcTo(x + w, y, x + w, y + h, r); p.arcTo(x + w, y + h, x, y + h, r); p.arcTo(x, y + h, x, y, r); p.arcTo(x, y, x + w, y, r); p.closePath(); }
+function sldPolyP(p, pts) { p.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) p.lineTo(pts[i], pts[i + 1]); p.closePath(); }
+function sldDot(p, x, y, r) { p.moveTo(x + r, y); p.arc(x, y, r, 0, Math.PI * 2); }
+function sldPaths() {
+  if (SLD_P) return SLD_P;
+  const mk = f => { const p = new Path2D(); f(p); return p; }, PI = Math.PI, a0 = PI * 1.55, a1 = PI * 1.75, am = PI * 1.65;
+  SLD_P = {
+    // the legs (boot frame: the sole's middle-back at the ankle's x)
+    boot: mk(p => sldRRp(p, -4.6, -7.4, 12.8, 7.4, 2.6)), sole: mk(p => p.rect(-4.6, -1.7, 12.8, 1.7)), bootL: mk(p => p.rect(1.5, -6.4, 5, 1)),
+    // the body (the hips at (0, 0))
+    neck: mk(p => p.rect(-2, -29, 6, 5)),
+    uni: mk(p => sldRRp(p, -9, -25, 19, 28, 6)),
+    uniD: mk(p => p.rect(-9, -16, 4, 17)),
+    vest: mk(p => sldRRp(p, -8.4, -23.4, 17.8, 19.6, 4)),
+    vestD: mk(p => { p.rect(-8.4, -17, 3, 12); p.rect(-5.4, -19.6, 14.8, 1.3); sldRRp(p, -4.2, -12.4, 4.6, 6.4, 1.2); sldRRp(p, 1.6, -12.4, 4.6, 6.4, 1.2); }),   // the back in shade, a strap, pouches
+    vestL: mk(p => { p.rect(-4.2, -12.4, 4.6, 1.3); p.rect(1.6, -12.4, 4.6, 1.3); p.rect(7.4, -21, 1.4, 14); }),   // the pouches' flaps, the lit edge
+    belt: mk(p => sldRRp(p, -9.3, -1.6, 19.6, 3.6, 1)), buckle: mk(p => p.rect(4.4, -1.1, 3, 2.6)),
+    scarf: mk(p => sldRRp(p, -5, -27.6, 13, 4.8, 2.3)), knot: mk(p => sldPolyP(p, SLD_KNOT)),
+    // the head (its frame: the neck at (0, 0))
+    face: mk(p => p.arc(0, -7, 10, 0, PI * 2)), ear: mk(p => p.arc(-3.5, -6, 2.6, 0, PI * 2)), hair: mk(p => sldRRp(p, -10.4, -9.4, 5.6, 6, 2)),
+    eye: mk(p => p.arc(6, -7, 1.5, 0, PI * 2)), squint: mk(p => p.rect(4.6, -7.7, 3.6, 1.3)),
+    mouth: mk(p => p.rect(5, -2.6, 3.6, 1.4)), grit: mk(p => sldRRp(p, 4.4, -3.2, 4.4, 2.3, 0.8)), tache: mk(p => sldRRp(p, 3.6, -5.2, 6.8, 2.5, 1.2)),
+    strap: mk(p => { p.moveTo(-2.6, -10.5); p.quadraticCurveTo(-2.2, 1.8, 5, 2.7); }),   // the chin strap
+    band: mk(p => sldRRp(p, -10.8, -11.6, 21.2, 3.5, 1.7)), blood: mk(p => p.arc(5.4, -9.9, 1.1, 0, PI * 2)),
+    dome: mk(p => { p.arc(0, -9.5, 12, PI * 0.97, PI * 2.03); p.closePath(); }),
+    dent: mk(p => {   // the dome with a dent in it
+      p.arc(0, -9.5, 12, PI * 0.97, a0); p.quadraticCurveTo(Math.cos(am) * 6.8, -9.5 + Math.sin(am) * 6.8, Math.cos(a1) * 12, -9.5 + Math.sin(a1) * 12);
+      p.arc(0, -9.5, 12, a1, PI * 2.03); p.closePath();
+    }),
+    blot: mk(p => { sldDot(p, -5.2, -15, 2.6); sldDot(p, 7, -13.6, 2); }), blot2: mk(p => { sldDot(p, -1, -17.6, 2.1); sldDot(p, 1.2, -13.8, 1.2); }),
+    brim: mk(p => { p.rect(-11.6, -13.4, 23.2, 1.9); sldRRp(p, -13, -11.8, 27.6, 3.4, 1.6); }),   // the band round the dome, the brim
+    shine: mk(p => p.arc(0, -9.5, 9.2, PI * 1.13, PI * 1.42)),
+    crease: mk(p => { p.moveTo(2.4, -19.8); p.quadraticCurveTo(4.6, -16.6, 7.6, -16.4); }),
+    scratch: mk(p => { p.moveTo(-7.4, -16.4); p.lineTo(-4.6, -14.2); p.moveTo(-6.4, -18.2); p.lineTo(-4.8, -17); }),
+    // the rifle (a plain one, no real model: wooden stock and handguard, a dark receiver, a straight magazine, a sling)
+    sling: mk(p => { p.moveTo(-3, 3.4); p.quadraticCurveTo(9, 13.5, 21, 1.2); }),
+    metal: mk(p => { sldPolyP(p, SLD_MAG); sldRRp(p, 4, -5.2, 15.5, 6.6, 1.8); p.rect(29, -3.1, 8.5, 2.4); p.rect(31.6, -6.5, 1.5, 3.6); p.rect(6.8, -7.6, 3.6, 2.6); }),   // magazine, receiver, barrel, sights
+    wood: mk(p => { sldPolyP(p, SLD_STOCK); sldRRp(p, 18.5, -4.7, 11, 5.8, 2); }),
+    woodL: mk(p => { p.rect(-5.2, -4.1, 9.5, 1.1); p.rect(19.5, -4.2, 9, 0.9); }),
+    woodD: mk(p => { p.rect(20.6, -2.8, 1.3, 2.4); p.rect(23.4, -2.8, 1.3, 2.4); p.rect(26.2, -2.8, 1.3, 2.4); }),   // the handguard's slots
+    metalL: mk(p => p.rect(5, -4.6, 13, 1.1)),
+    metalD: mk(p => { p.rect(-7.2, -4.8, 1.6, 9.6); p.rect(37, -3.7, 3.4, 3.6); sldPolyP(p, SLD_GRIP); }),   // the butt plate, the muzzle (its tip at SLD.mx), the grip
+  };
+  return SLD_P;
+}
+// A leg from the hip (hx, hy) at angle a (+ = the foot goes back), long enough to reach the ground; the boot stays flat.
+function sldLeg(c, P, Q, hx, hy, a, near) {
+  const L = (-6 - hy) / Math.cos(a), sn = Math.sin(a), ax = hx - L * sn;
+  c.strokeStyle = near ? P.pants : P.pantsD; c.lineWidth = 8; c.beginPath(); c.moveTo(hx, hy); c.lineTo(ax, -6); c.stroke();
+  if (near) { c.strokeStyle = P.pantsD; c.lineWidth = 4.4; c.lineCap = 'butt'; c.beginPath(); c.moveTo(hx - L * 0.3 * sn, hy + L * 0.3); c.lineTo(hx - L * 0.55 * sn, hy + L * 0.55); c.stroke(); c.lineCap = 'round'; }   // a cargo pocket
+  c.translate(ax, 0);
+  c.fillStyle = near ? P.boot : P.bootD; c.fill(Q.boot);
+  c.fillStyle = P.sole; c.fill(Q.sole);
+  if (near) { c.fillStyle = P.bootL; c.fill(Q.bootL); }
+  c.translate(-ax, 0);
+}
+function sldBody(c, P, Q) {   // the shirt, the vest with its pouches, the belt and the blue scarf (body frame)
+  c.fillStyle = P.skin; c.fill(Q.neck);
+  c.fillStyle = P.uni; c.fill(Q.uni);
+  c.fillStyle = P.uniD; c.fill(Q.uniD);
+  c.fillStyle = P.vest; c.fill(Q.vest);
+  c.fillStyle = P.vestD; c.fill(Q.vestD);
+  c.fillStyle = P.vestL; c.fill(Q.vestL);
+  c.fillStyle = P.belt; c.fill(Q.belt);
+  c.fillStyle = P.buckle; c.fill(Q.buckle);
+  c.fillStyle = P.scarf; c.fill(Q.scarf);
+  c.fillStyle = P.scarfD; c.fill(Q.knot);
+}
+// The head, in the body frame: a face like the players', the chin strap, the bandage when he's badly hurt, the helmet
+// (a round dome with a band and a brim, a shine on top so it shows at night; dented and pushed back when he's hurt).
+function sldHead(c, P, Q, k, low, aim, t, v) {
+  c.save(); c.translate(1 - k * 0.8, -28 + Math.sin(t * 2.3 + v * 1.7) * 0.35); c.rotate(clamp(aim * 0.3, -0.22, 0.3));
+  c.fillStyle = P.skin; c.fill(Q.face);
+  c.fillStyle = P.skinD; c.fill(Q.ear);
+  c.fillStyle = P.hair; c.fill(Q.hair);
+  if (P.tache) c.fill(Q.tache);
+  c.fillStyle = P.eye; c.fill(k > 0.25 ? Q.squint : Q.eye);   // squinting down the sights as he fires, gritting his teeth
+  c.fillStyle = k > 0.25 ? P.grit : P.mouth; c.fill(k > 0.25 ? Q.grit : Q.mouth);
+  c.strokeStyle = P.strap; c.lineWidth = 1.3; c.stroke(Q.strap);
+  if (low) {   // a bandage round his forehead with a spot of red, its ends flapping behind
+    const fl = Math.sin(t * 7 + v) * 1.1;
+    c.fillStyle = P.band; c.fill(Q.band);
+    c.beginPath();
+    c.moveTo(-10, -11.2); c.lineTo(-16.4, -10.2 + fl); c.lineTo(-15.8, -7.8 + fl); c.lineTo(-10, -8.6);
+    c.moveTo(-10, -9.4); c.lineTo(-14.6, -6 - fl * 0.6); c.lineTo(-13.2, -4.6 - fl * 0.6); c.lineTo(-9.6, -7.6); c.fill();
+    c.fillStyle = P.blood; c.fill(Q.blood);
+    c.translate(-0.8, -0.6); c.rotate(-0.17);
+  }
+  c.fillStyle = P.cover; c.fill(low ? Q.dent : Q.dome);
+  if (P.blot) { c.fillStyle = P.blot; c.fill(Q.blot); c.fillStyle = P.blot2; c.fill(Q.blot2); }
+  c.fillStyle = P.coverD; c.fill(Q.brim);
+  c.strokeStyle = P.coverL; c.lineWidth = 1.8; c.stroke(Q.shine);
+  if (low) {   // the dent's crease and a couple of scratches
+    c.strokeStyle = P.coverD; c.lineWidth = 1; c.stroke(Q.crease);
+    c.strokeStyle = P.coverL; c.lineWidth = 0.8; c.stroke(Q.scratch);
+  }
+  c.restore();
+}
+function sldRifle(c, P, Q) {
+  c.strokeStyle = P.strap; c.lineWidth = 1; c.stroke(Q.sling);
+  c.fillStyle = P.metal; c.fill(Q.metal);
+  c.fillStyle = P.wood; c.fill(Q.wood);
+  c.fillStyle = P.woodL; c.fill(Q.woodL);
+  c.fillStyle = P.woodD; c.fill(Q.woodD);
+  c.fillStyle = P.metalL; c.fill(Q.metalL);
+  c.fillStyle = P.metalD; c.fill(Q.metalD);
+}
+function drawSoldier(c, x, y, o) {
+  const S = SLD.s, v = (o.v | 0) & 3, t = o.t || 0, aim = o.aim || 0, Q = sldPaths();
+  const P = SLD_PALS[v][o.hurt > 0 ? (((o.hurt * 22) | 0) % 2 ? 1 : 2) : 0];
+  const k = sldKick(o), mv = sldMove(o), sw = Math.sin(o.walkT || 0) * 0.5 * mv, hy = sldHipY(o, k, mv), g = k * SLD.slide;
+  const low = (o.hpK === undefined ? 1 : o.hpK) < 0.4;
+  c.save(); c.translate(x, y); c.scale(o.facing < 0 ? -S : S, S);
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  // A steady stance, feet apart (wider as he braces for the shot).
+  sldLeg(c, P, Q, -2, hy, 0.2 + k * 0.06 + sw, false);
+  sldLeg(c, P, Q, 3, hy, -0.15 - k * 0.05 - sw, true);
+  c.translate(0, hy); c.rotate(-k * SLD.lean);
+  const sx = SLD.shX - k * SLD.back;
+  // The far arm, behind the body, reaching for the handguard.
+  c.save(); c.translate(sx, SLD.shY); c.rotate(aim);
+  c.strokeStyle = P.uniD; c.lineWidth = 5.4; c.beginPath(); c.moveTo(-3.5, -1.5); c.lineTo(22 - g, 2); c.stroke();
+  c.restore();
+  sldBody(c, P, Q);
+  sldHead(c, P, Q, k, low, aim, t, v);
+  // The rifle at his shoulder, the hands on it, the near arm (with the blue armband) over its stock.
+  c.translate(sx, SLD.shY); c.rotate(aim);
+  c.fillStyle = P.skin; c.beginPath(); c.arc(22 - g, 2.4, 3, 0, Math.PI * 2); c.fill();   // the far hand, under the handguard
+  c.translate(-g, 0);
+  sldRifle(c, P, Q);
+  if (o.firing && typeof muzzleFlash === 'function') muzzleFlash(c, SLD.mx, SLD.my, 'bullet');
+  c.translate(g, 0);
+  c.strokeStyle = P.uni; c.lineWidth = 6.2; c.beginPath(); c.moveTo(-0.5, 0); c.lineTo(3.4 - g * 0.5, 8.2); c.lineTo(8.2 - g, 4); c.stroke();
+  c.strokeStyle = P.scarf; c.lineWidth = 6.6; c.lineCap = 'butt'; c.beginPath(); c.moveTo(0.7, 2.4); c.lineTo(1.5, 4.2); c.stroke();
+  c.fillStyle = P.skin; c.beginPath(); c.arc(8.2 - g, 4, 3.1, 0, Math.PI * 2); c.fill();   // the trigger hand
+  c.restore();
+}
