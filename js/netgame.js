@@ -254,7 +254,7 @@ const NetGame = {
       if (!z) { z = makeZombieBody(pickOf(ZTYPE_NAMES, a[1], 'walker'), [int(a[11], 0, 9), int(a[12], 0, 9), int(a[13], 0, 9)], num(a[15], 0.5, 2, 1)); z.uid = uid; }
       z.x = num(a[2], -XY, XY); z.y = num(a[3], -XY, XY); z.facing = a[4] === -1 ? -1 : 1;
       z.flash = a[5] ? 0.05 : 0; z.dead = !!a[6]; z.deadT = num(a[7], 0, 1e4); z.walkT = num(a[8], -1e6, 1e6); z.atkAnim = num(a[9], 0, 2); z.hp = num(a[10], 0, 1); z.maxHp = 1; z.phase = num(a[14], -1e4, 1e4);
-      z.pose = int(a[16], 0, 4); z.onGround = a[17] !== 0;   // a charging sheep, a hopping kangaroo...
+      z.pose = int(a[16], 0, 5); z.onGround = a[17] !== 0;   // (5: a Zombie Monkey sitting on a tower gun, v0.25)   // a charging sheep, a hopping kangaroo...
       z.frozen = a[18] ? 1 : 0;                          // stuck in a block of ice
       z.sticky = a[19] ? 1 : 0; z.shocked = a[20] ? 1 : 0;   // stuck in slime, zapped by lightning (js/barrels.js)
       z.shield = num(a[21], 0, 1); z.maxShield = 1; z.rage = a[22] ? 1 : 0;   // a riot shield (how much is left), gone wild after a scream (js/specials.js)

@@ -338,6 +338,12 @@ const ZTYPES = {
   zombini: { name: 'The Great Zombini', boss: true, gear: true, raise: 14, raiseType: 'bunny', raiseText: 'ABRACADABRA!', blink: { d: -320, at: [0.75, 0.5, 0.25] },
     w: 84, h: 150, hp: 3200, speed: [40, 46], dmg: 30, coins: [80, 90], jump: 0, mass: 13, atk: 1.2, eye: '#e8b8ff', heart: 1,
     skins: ['#7fae6a'], shirts: ['#2a1a3a'], pants: ['#1a1428'] },
+  // ---- v0.25 ZOMBIES THAT CLIMB TOWERS. The Zombie Monkey (escaped from the zoo): quick, climbs any wall (steel too:
+  // climbAll), then runs for the nearest tower gun, climbs it and sits on the gun: JAMMED until you shoot it off
+  // (towerJam: jamTarget / towerClimb in js/fort.js).
+  monkey: { name: 'Zombie Monkey', body: 'monkey', climb: true, climbAll: true, climbSpeed: 150, towerJam: true, news: true, pop: 'ZOMBIE MONKEYS!', popLine: 'They climb your towers and JAM your guns. Shoot them off!',
+    w: 28, h: 40, hp: 60, speed: [86, 104], dmg: 8, coins: [3, 5], jump: 560, mass: 0.7, atk: 0.8, eye: '#ffd23f', heart: 0.04,
+    skins: ['#6a5a48', '#7a6852', '#5a4c3e'], shirts: ['#c8a080'] },
   dragon: { name: 'The Zombie Dragon', body: 'dragon', boss: true, fly: true, fireproof: true, cold: 2, w: 200, h: 110, hp: 2600, speed: [120, 140], dmg: 20, coins: [90, 100], jump: 0, mass: 20, atk: 1, eye: '#ffd23f', heart: 1,
     skins: ['#4a5a3a', '#52603e'], shirts: ['#c8b890'] },
 };
@@ -440,6 +446,7 @@ function updateZombies(dt) {
     // ground by a harpoon, or buried by an avalanche: no walking, no biting (crows fall out of the sky, climbers off the wall).
     if (z.frozen > 0 || z.shocked > 0 || z.pinned > 0 || z.buried > 0) {
       if (z.climbW) { z.climbW = null; z.pose = 0; }
+      if (z.towerP) releaseJam(z);   // (a Zombie Monkey falls off the tower)
       if (z.frozen > 0) {
         z.frozen -= dt;
         if (z.frozen <= 0) { z.frozen = 0; sparks(z.x, z.y - z.h * 0.5, 12, -Math.PI / 2, Math.PI, '#dff8ff', 260); Sound.play('crack', z.x); }
@@ -450,11 +457,13 @@ function updateZombies(dt) {
       continue;
     }
     if (z.climbW) { climbWall(z, dt); zombieGroan(z, dt); continue; }   // a Zombie Climber going up a wall (js/fort.js)
+    if (z.towerP) { towerClimb(z, dt); zombieGroan(z, dt); continue; }   // a Zombie Monkey up a tower, jamming its gun (v0.25, js/fort.js)
     if (z.dropping) { spiderDrop(z, dt); continue; }   // still coming down on its thread (js/creatures.js)
     if (z.T.burrow && G.fort && z.onGround && (z.upT = (z.upT === undefined ? 4 : z.upT) - dt) <= 0) { z.dive = true; continue; }   // a mole dives back down (burrowDown in js/fort.js)
     if (z.chute) { paraDrop(z, dt); continue; }        // still floating down on its parachute (js/fort.js)
     if (z.T.statue && statueStill(z, dt)) continue;    // a mannequin someone is looking at doesn't move
     const target = z.T.fly ? nearestPlayer(z.x, z.y) : fortTarget(z), body = z.T.body;   // the generator, or a player close by (js/fort.js)
+    if (target && target.tower && z.onGround && Math.abs(target.x - z.x) < JAM.reach) { startTowerClimb(z, target.tower); continue; }   // a Zombie Monkey at a tower: up it goes (v0.25)
     if (z.T.fly) { updateFlyer(z, target, dt); zombieGroan(z, dt); continue; }
     let sp = z.speed * (0.8 + 0.25 * Math.sin(G.t * 3 + z.phase)) * (z.rage > 0 ? SCREAM.fast : z.march > 0 ? DRUM.fast : 1);   // (march: a Zombie Drummer's beat, js/mech.js)
     if (z.T.scuttle) sp *= Math.sin(G.t * 5 + z.phase * 3) > -0.2 ? 1.5 : 0.1;   // crabs: quick bursts, then a stop
@@ -653,6 +662,7 @@ function hurtZombie(z, dmg, kx, ky, showNum = true, flash = true) {
   if (flash) z.flash = 0.07;
   z.kbx += kx / z.mass;
   if (z.climbW && Math.abs(kx) / z.mass > 140) { z.climbW = null; z.pose = 0; }   // a big hit knocks a climber off the wall
+  if (z.towerP && Math.abs(kx) / z.mass > 140) releaseJam(z, true);   // ...and a Zombie Monkey off a tower (v0.25)
   if (ky && !z.T.boss) z.vy += ky / z.mass;
   if (showNum) hitNum(z.uid, z.x, z.y - z.h - 8, dmg);   // js/fx.js: hits close together add up
   if (dmg >= 200) hitStop(0.06);
@@ -661,6 +671,7 @@ function hurtZombie(z, dmg, kx, ky, showNum = true, flash = true) {
   return false;
 }
 function killZombie(z, kx) {
+  if (z.towerP) releaseJam(z);   // (a Zombie Monkey on a tower: the gun works again, v0.25)
   z.dead = true; z.deadT = 0;
   z.kbx += Math.sign(kx || 1) * 120; z.vy = -180;
   G.run.kills++;
@@ -805,7 +816,7 @@ function drawZombieBars(c) {
 // Each one is drawn facing right with its feet at (0, 0), at its normal size (BASE_H tall), then scaled.
 const BASE_H = { dog: 30, sheep: 42, roo: 78, crow: 22, bear: 66, mower: 100, rat: 70, yeti: 146, gator: 64, bat: 20, slime: 36,
   penguin: 34, snake: 14, spider: 26, crab: 22, gull: 22, mascot: 160, catfish: 66, scorpion: 24, ztank: 110, mole: 26, groundhog: 36, worm: 120, beetle: 58,
-  bull: 74, bigfoot: 120, mammoth: 110, gorilla: 96, heli: 80, truck: 100, goat: 40, bgiant: 160, golem: 120, dragon: 110, hippo: 80, boat: 60, shark: 34, kraken: 160, mech: 170, taxi: 56, blimp: 110, bunny: 30 };
+  bull: 74, bigfoot: 120, mammoth: 110, gorilla: 96, heli: 80, truck: 100, goat: 40, bgiant: 160, golem: 120, dragon: 110, hippo: 80, boat: 60, shark: 34, kraken: 160, mech: 170, taxi: 56, blimp: 110, bunny: 30, monkey: 40 };
 function zEye(c, x, y, r, col, dead) {
   if (dead) {
     c.strokeStyle = '#1a1a1a'; c.lineWidth = 1.1;
@@ -835,7 +846,7 @@ function drawAnimal(c, z) {
   const atk = z.atkAnim > 0 ? Math.sin((1 - z.atkAnim / 0.35) * Math.PI) : 0;
   ({ dog: drawDog, sheep: drawSheep, roo: drawRoo, crow: drawCrow, bear: drawBear, mower: drawMower, rat: drawRat, yeti: drawYeti, gator: drawGator, bat: drawBat, slime: drawSlimeBlob,
     penguin: drawPenguin, snake: drawSnake, spider: drawSpider, crab: drawCrab, gull: drawGull, mascot: drawMascot, catfish: drawCatfish, scorpion: drawScorpion, ztank: drawZombieTank, mole: drawMole, groundhog: drawGroundhog, worm: drawWorm, beetle: drawBeetle,
-    bull: drawBull, bigfoot: drawBigfoot, mammoth: drawMammoth, gorilla: drawGorilla, heli: drawZombieHeli, truck: drawZombieTruck, goat: drawGoat, bgiant: drawBoulderGiant, golem: drawGolem, dragon: drawDragon, hippo: drawHippo, boat: drawZombieBoat, shark: drawShark, kraken: drawKraken, mech: drawZombieMech, taxi: drawZombieTaxi, blimp: drawZombieBlimp, bunny: drawZombieBunny })[b](c, z, col, atk);
+    bull: drawBull, bigfoot: drawBigfoot, mammoth: drawMammoth, gorilla: drawGorilla, heli: drawZombieHeli, truck: drawZombieTruck, goat: drawGoat, bgiant: drawBoulderGiant, golem: drawGolem, dragon: drawDragon, hippo: drawHippo, boat: drawZombieBoat, shark: drawShark, kraken: drawKraken, mech: drawZombieMech, taxi: drawZombieTaxi, blimp: drawZombieBlimp, bunny: drawZombieBunny, monkey: drawMonkey })[b](c, z, col, atk);
   c.restore();
 }
 function dogLeg(c, x, y, ang, color, len = 14) {

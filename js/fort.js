@@ -221,6 +221,7 @@ function readyPad(p) {
   if (p.type === 'trap') p.wear = 1;   // cleared of bodies, recharged (TRAP_WEAR)
   p.fire = 0;   // (a burning wall is put out and rebuilt in the day)
   p.fixes = 0; p.fixT = 0;   // night repairs used, and one going on now (REPAIR)
+  p.jamN = 0;   // Zombie Monkeys sitting on its gun (v0.25)
   if (p.type === 'gen' && G.fort && G.fort.gen.baseHp) { const g = G.fort.gen; g.maxHp = g.baseHp * (p.lv >= 2 ? GEN.armor : 1); if (G.state === 'day' || g.hp > g.maxHp) g.hp = g.maxHp; }   // the generator's armor plates (v0.24)
 }
 function fortBarrels() { return G.fort ? G.fort.pads.filter(p => p.type === 'barrel' && p.kind).map(p => makeBarrel(p.kind, p.x)) : []; }
@@ -509,6 +510,7 @@ function signAt(wx, wy) {
 // Zombies go for the generator, unless a player is close by.
 function fortTarget(z) {
   if (!G.fort) return nearestPlayer(z.x, z.y);
+  if (z.T.towerJam) { const t = jamTarget(z); if (t) return t; }   // a Zombie Monkey: the nearest tower gun (v0.25)
   const p = nearestPlayer(z.x, z.y);
   // v0.11: a player up on a tower or a wall higher than this zombie can jump isn't worth waiting under (it used to hop
   // there forever, and the night never ended): it goes for the generator instead.
@@ -551,7 +553,7 @@ function fortContact(z, target, dt) {
   if (!G.fort) return false;
   const w = wallFacing(z);
   if (w && (z.x - wallGap(z, w)) * w.side < 4) {
-    if (z.T.climb && z.onGround && !(z.sticky > 0) && !(z.sand > 0) && CLIMBABLE[w.kind]) { startClimb(z, w); return true; }   // a Zombie Climber goes up it (v0.16)
+    if (z.T.climb && z.onGround && !(z.sticky > 0) && !(z.sand > 0) && (CLIMBABLE[w.kind] || z.T.climbAll)) { startClimb(z, w); return true; }   // (a Zombie Monkey climbs steel too, v0.25)   // a Zombie Climber goes up it (v0.16)
     if (z.T.heave && z.shield > 0) { heave(z, w, dt); return true; }   // the Boulder Giant heaves his boulder at it (v0.16)
     if (z.onGround && z.jumpCd <= 0 && !(z.sticky > 0) && !(z.sand > 0) && ((wallJumper(z) && weakWall(w)) || (z.T.vault && (z.T.vault[w.kind] || weakWall(w))))) { wallJump(z, w); return false; }   // the gorilla vaults stone too (T.vault)
     if (z.T.ram && z.chargeT > 0) {   // the Zombie Bull (and the Troop Truck, js/bosses.js) rams it at full speed
@@ -655,7 +657,8 @@ function climbWall(z, dt) {
   if (!wallStanding(w)) { z.climbW = null; z.pose = 0; return; }   // the wall broke under it: down it falls
   const top = GROUND - WALLS[w.kind].h;
   Object.assign(z, { x: wallGap(z, w), facing: -w.side, vx: 0, vy: 0, kbx: 0, onGround: false, pose: 4 });
-  z.prevY = z.y; z.y -= CLIMB.speed * G.level.speed * dt; z.walkT += dt * CLIMB.speed * G.level.speed * Math.PI * 2 / (CLIMB_CYCLE * z.h / 62);   // (so the axes and boots grip the wall: js/specials.js)
+  const cs = z.T.climbSpeed || CLIMB.speed;   // (a Zombie Monkey is much quicker up a wall, v0.25)
+  z.prevY = z.y; z.y -= cs * G.level.speed * dt; z.walkT += dt * cs * G.level.speed * Math.PI * 2 / (CLIMB_CYCLE * z.h / 62);   // (so the axes and boots grip the wall: js/specials.js)
   if (Math.random() < dt * 4) sparks(w.x + w.side * WALLS[w.kind].w / 2, z.y - z.h * 0.8, 2, w.side > 0 ? 0 : Math.PI, 1, w.kind === 'wood' ? '#c8a060' : '#d8d8d8', 160);   // the ice axes biting in
   if (z.y > top + 2) return;
   z.climbW = null; z.pose = 0; z.y = z.prevY = top - 2; z.vy = -CLIMB.hop; z.kbx = -w.side * CLIMB.over;   // over the top!
@@ -1042,6 +1045,49 @@ function applyOilSnap(a) {
   G.oil = { thick: clamp(+a[0] || 0, 0, 1), burnT: clamp(+a[1] || 0, 0, 20), burnMax: clamp(+a[2] || 0, 0, 20) };
 }
 
+// ---- v0.25 ZOMBIES THAT CLIMB TOWERS (the owner: "ok do them all"): the Zombie Monkey (T.towerJam, T.climb + T.climbAll: it
+// scales any wall, steel too) runs for the nearest tower with a gun (jamTarget; one nobody else is jamming first), climbs
+// its leg (pose 4, JAM.climb px/s) and sits on the gun (pose 5): while one sits there the gun is JAMMED (pad.jamN: no
+// firing, not even when you stand up there: you fire your own gun instead, at the monkey). It bites anyone up on the tower.
+// A big hit knocks it off (like a climber off a wall); dead, frozen, zapped or pinned, it falls off too (releaseJam).
+const JAM = { climb: 130, reach: 14, bite: 40, leg: 41, sit: -24 };   // leg: where it climbs (the tower's right leg, its body just outside it); sit: where it sits, the gun at its hands (drawMonkey)
+function jamTarget(z) {
+  const F = G.fort, towers = F.pads.filter(p => p.type === 'tower' && p.kind && !p.fixed && !TURRETS[p.kind].nest && p.plat);
+  if (!towers.length) return null;
+  towers.sort((a, b) => ((a.jamN > 0) - (b.jamN > 0)) || Math.abs(a.x - z.x) - Math.abs(b.x - z.x));
+  const t = towers[0];
+  return t.jamT || (t.jamT = { x: t.x + JAM.leg, y: GROUND, w: 20, h: 40, tower: t });
+}
+function startTowerClimb(z, pad) {
+  Object.assign(z, { towerP: pad, jamming: false, pose: 4, vx: 0, vy: 0, kbx: 0, onGround: false, x: pad.x + JAM.leg, facing: -1 });
+  Sound.play('clink', z.x);
+}
+function towerClimb(z, dt) {   // zombies.js hands a Zombie Monkey on a tower over to this
+  const pad = z.towerP;
+  if (!pad || !pad.kind || !pad.plat || pad.type !== 'tower') { releaseJam(z); return; }
+  const top = pad.plat.top;
+  if (!z.jamming) {
+    Object.assign(z, { x: pad.x + JAM.leg, vx: 0, vy: 0, kbx: 0, onGround: false, pose: 4, facing: -1 });
+    z.prevY = z.y; z.y -= JAM.climb * dt; z.walkT += dt * 6;
+    if (z.y > top) return;
+    z.y = z.prevY = top; z.jamming = true; pad.jamN = (pad.jamN || 0) + 1;
+    if (!(G.t < G.jamSaidT)) { G.jamSaidT = G.t + 8; addText(pad.x, top - 50, 'GUN JAMMED! SHOOT IT OFF!', '#ff9a4a', 13); }
+    Sound.zombie(z, 'screech');
+  }
+  Object.assign(z, { x: pad.x + JAM.sit, y: top, prevY: top, vx: 0, vy: 0, kbx: 0, onGround: true, pose: 5, facing: 1 });
+  z.walkT += dt * 2;
+  if (Math.random() < dt * 3) sparks(pad.x + 12, top - 16, 2, -Math.PI / 2, 1.4, '#ffd27a', 160);
+  if (z.atkCd <= 0) {   // bites anyone up there with it
+    const p = G.players.find(q => !q.dead && q.onPlat === pad.plat && Math.abs(q.x - z.x) < JAM.bite + 20);
+    if (p) { z.atkCd = z.atkRate; z.atkAnim = 0.35; hurtPlayer(p, z.dmg, Math.sign(p.x - z.x) || 1, 0.6); Sound.zombie(z, 'attack'); }
+  }
+}
+function releaseJam(z, knocked) {   // off the tower (dead, knocked off, frozen...): the gun works again if nobody else is on it
+  const pad = z.towerP;
+  if (pad && z.jamming) pad.jamN = Math.max(0, (pad.jamN || 0) - 1);
+  z.towerP = null; z.jamming = false; if (!z.dead) { z.pose = 0; z.onGround = false; if (knocked) { z.vy = -200; } }
+}
+
 // ---- v0.24 The generator's upgrades (GEN_UP): the shield bubble and the zapper (host), and their pictures ---------------
 function updateGenUpgrades(dt) {
   const g = G.fort.gen, lv = genLv();
@@ -1171,6 +1217,7 @@ function updateFort(dt) {
 function updateTurret(pad, i, dt) {
   const T = turretStats(pad.kind, pad.lv), px = pad.x, py = turretBase(pad) - TURRET_PIVOT;
   // Someone standing on the tower fires it (their own gun rests).
+  if (pad.jamN > 0) { pad.manned = null; if (pad.kind === 'flame') Sound.hold('tflame' + i, 'flame', false, px); return; }   // a Zombie Monkey is sitting on it: JAMMED (you fire your own gun up there, v0.25)
   const man = G.players.find(p => !p.dead && p.onPlat === pad.plat && Math.abs(p.x - pad.x) < 34 && !p.manning) || null;
   pad.manned = man;
   if (man) man.manning = pad;
@@ -1338,6 +1385,7 @@ function drawFortFront(c) {
   }
   if (floodOn() && typeof drawFlood === 'function') drawFlood(c, G.level.flood.at, G.level.worldW, floodFront(G.flood.t), floodLevel(), G.t, 'front');   // the Dam's wave and water (v0.18)
   if (G.genShield > 0 && !F.plant) drawGenShield(c, F.gen.x, G.genShield, G.t);   // the generator's SHIELD BUBBLE (v0.24)
+  for (const p of F.pads) if (p.type === 'tower' && p.jamN > 0 && p.x > G.camX - 80 && p.x < G.camX + VW + 80) text(c, 'JAMMED!', p.x, turretBase(p) - 62 + Math.sin(G.t * 8) * 2, { size: 10, color: Math.sin(G.t * 10) > 0 ? '#ff7a59' : '#ffd23f', stroke: 'rgba(0,0,0,.75)', lw: 3 });   // a Zombie Monkey on the gun (v0.25)
   if (G.level.subway) drawSubwayFront(c);   // New York's express train, in front of the zombies it hits (v0.21, js/subway.js)
   if (G.signs) drawNeonSigns(c, true);   // Las Vegas: a sign falling onto the horde, or lying there (v0.22, js/neon.js)
   if (typeof drawWallFire === 'function') for (const p of F.pads) if (p.fire > 0 && wallStanding(p) && p.x > G.camX - 100 && p.x < G.camX + VW + 100) drawWallFire(c, p.x, WALLS[p.kind].w, WALLS[p.kind].h, G.t);   // burning wooden walls
@@ -1457,7 +1505,7 @@ function fortSnap() {
   if (!F) return null;
   const r2 = v => Math.round(v * 100) / 100;
   return {
-    p: F.pads.map(p => [FORT_KINDS.indexOf(p.kind), p.lv, r2(p.maxHp ? clamp(p.hp / p.maxHp, 0, 1) : 1), (p.broken ? 1 : 0) | (p.manned ? 2 : 0) | (p.fire > 0 ? 4 : 0), r2(p.aim), r2(p.recoil), r2(p.flash),
+    p: F.pads.map(p => [FORT_KINDS.indexOf(p.kind), p.lv, r2(p.maxHp ? clamp(p.hp / p.maxHp, 0, 1) : 1), (p.broken ? 1 : 0) | (p.manned ? 2 : 0) | (p.fire > 0 ? 4 : 0) | (p.jamN > 0 ? 8 : 0), r2(p.aim), r2(p.recoil), r2(p.flash),
       p.mines.reduce((m, on, k) => m | (on ? 1 << k : 0), 0), Object.values(p.paid).reduce((a, b) => a + b, 0), paidMask(p), r2(p.battery === undefined ? 1 : p.battery), r2(trapWear(p)), p.fixes || 0, r2(Math.max(0, p.fixT || 0))]),   // (12, 13: night repairs used, and how long the one going on still takes, v0.23)
     g: [r2(clamp(F.gen.hp / F.gen.maxHp, 0, 1)), r2(F.gen.hurt)], d: G.diggers.map(z => Math.round(z.x)), n: r2(G.night || 0), st: r2(G.storm || 0),
     er: G.erupt ? r2(G.erupt.t) : -1,   // the Volcano erupting (v0.17)
@@ -1479,7 +1527,7 @@ function applyFortSnap(s) {
     const kind = FORT_KINDS[a[0]];
     p.kind = typeof kind === 'string' && (kind === '' || KIND_OK[p.type](kind)) ? kind : '';
     p.lv = clamp(Math.floor(+a[1]) || 0, 0, 4); p.maxHp = 1; p.hp = clamp(+a[2] || 0, 0, 1);   // (4: the generator's levels, v0.24)
-    p.broken = !!(a[3] & 1); p.manned = a[3] & 2 ? true : null; p.fire = a[3] & 4 ? 1 : 0;   // (4: a wall on fire, v0.17) p.aim = +a[4] || 0; p.recoil = +a[5] || 0; p.flash = +a[6] || 0;
+    p.broken = !!(a[3] & 1); p.manned = a[3] & 2 ? true : null; p.fire = a[3] & 4 ? 1 : 0; p.jamN = a[3] & 8 ? 1 : 0;   // (8: jammed by a Zombie Monkey, v0.25)   // (4: a wall on fire, v0.17) p.aim = +a[4] || 0; p.recoil = +a[5] || 0; p.flash = +a[6] || 0;
     p.mines = [0, 1, 2].map(k => !!(a[7] & (1 << k)));
     const total = Math.floor(+a[8]) || 0;
     p.paid = total > 0 ? { x: Math.min(total, 1e6) } : {};   // a guest only needs the total (for "take it down")...
