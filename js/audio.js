@@ -84,8 +84,8 @@ const Sound = (() => {
   // Left/right and how loud, from a spot in the world (zombies far off screen are quieter).
   function where(x) {
     if (x === undefined || !G.level) return { pan: 0, vol: 1 };
-    const rel = x - (G.camX + W / 2), off = Math.max(0, Math.abs(rel) - W / 2);
-    return { pan: clamp(rel / (W / 2), -1, 1) * 0.8, vol: clamp(1 - off / 700, 0.12, 1) };
+    const rel = x - (G.camX + VW / 2), off = Math.max(0, Math.abs(rel) - VW / 2);
+    return { pan: clamp(rel / (VW / 2), -1, 1) * 0.8, vol: clamp(1 - off / 700, 0.12, 1) };
   }
   // Every sound gets its own little mixer. It is unplugged once the sound is over (life seconds, longer than
   // any sound), or the phone keeps them all and slows down as the fight goes on. Loops unplug it themselves.

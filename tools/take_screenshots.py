@@ -34,6 +34,8 @@ SCENES = {
     'big': ('big-zombies', 4000),
     'vehicles': ('zombie-vehicles', 4000),
     'guns': ('new-guns', 4000),
+    'super': ('super-fortress', 4000),
+    'journey': ('journey-map', 4000),
 }
 
 

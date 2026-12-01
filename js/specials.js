@@ -102,7 +102,7 @@ function splitZombie(z) {
   }
 }
 function slimeLand(z) {
-  if (z.x < G.camX - 40 || z.x > G.camX + W + 40) return;
+  if (z.x < G.camX - 40 || z.x > G.camX + VW + 40) return;
   if (z.T.boss) { goo(z.x, z.y - 4, 10, 0, 1.6); Sound.play('slime', z.x); }
   else if (Math.random() < 0.5) goo(z.x, z.y - 3, 2, 0, z.h / 36);
 }

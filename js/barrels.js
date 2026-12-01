@@ -371,7 +371,7 @@ function drawBarrels(c, flying) {
       c.restore();
       continue;
     }
-    if (b.x + 80 < G.camX || b.x - 80 > G.camX + W) continue;
+    if (b.x + 80 < G.camX || b.x - 80 > G.camX + VW) continue;
     const lift = b.drop > 0 ? b.drop * b.drop * 340 : 0;
     drawShadow(c, b.x, b.y - lift, b.w);
     c.save(); c.translate(b.x, b.y - lift);

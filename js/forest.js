@@ -104,7 +104,7 @@ THEMES.forest = {
     }
   },
   front(c, L, camX) {   // fireflies: brighter as night falls (this is drawn over the dark of night)
-    const n = IS_TOUCH ? 22 : 40, span = W + 60, k = 0.35 + 0.65 * (G.night || 0);
+    const n = IS_TOUCH ? 22 : 40, span = VW + 60, k = 0.35 + 0.65 * (G.night || 0);
     c.save(); c.globalCompositeOperation = 'lighter';
     for (let i = 0; i < n; i++) {
       const x = camX + ((((hash(i) * span + G.t * (6 + hash(i + 3) * 10) + Math.sin(G.t * 0.7 + i) * 30) % span) + span) % span) - 30;

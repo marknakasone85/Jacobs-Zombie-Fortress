@@ -90,7 +90,7 @@ function updateAim(p, dt) {
   const wp = WMAP[p.weapon], sh = shoulder(p);
   p.target = null;
   if (p.aimMode === 'mouse') {
-    const wx = p.remote ? p.remote.mx : mouse.sx + G.camX, wy = p.remote ? p.remote.my : mouse.sy;
+    const wx = p.remote ? p.remote.mx : mouseWX(), wy = p.remote ? p.remote.my : mouseWY();
     p.aim = Math.atan2(wy - sh.y, wx - sh.x);
     if (Math.abs(wx - p.x) > 4) p.facing = wx >= p.x ? 1 : -1;
     return;

@@ -8,6 +8,12 @@ canvas.width = W * RES; canvas.height = H * RES;
 const $ = id => document.getElementById(id);
 const IS_TOUCH = matchMedia('(pointer: coarse)').matches;
 const MEDKIT = { price: 25, heal: 50 };
+// v0.15 VIEW (the owner: "show even more"): how far the camera is zoomed out (setZoom in js/util.js). Phones start CLOSE
+// (everything stays big enough to tap), computers WIDE. V cycles it during a game, the title screen has buttons.
+const VIEWS = [{ name: 'CLOSE', zoom: 1 }, { name: 'WIDE', zoom: 0.8 }, { name: 'HUGE', zoom: 0.66 }];
+const viewIndex = () => clamp(Number.isInteger(save.view) ? save.view : IS_TOUCH ? 0 : 1, 0, VIEWS.length - 1);
+function applyView() { setZoom(VIEWS[viewIndex()].zoom); if (G.level) G.camX = clamp(G.camX, 0, Math.max(0, G.level.worldW - VW)); }
+applyView();
 
 // Clean up the save in case it mentions guns or levels that don't exist (any more).
 // v0.14: the guns that left the shop (js/weapons.js) are traded in for what they cost (TRADE_IN = how many coins came back).
@@ -44,6 +50,8 @@ function clearWorld() {
   for (const arr of [G.zombies, G.bullets, G.coins, G.particles, G.texts, G.beams, G.nades, G.pools, G.barrels, G.shots, G.diggers]) arr.length = 0;
   G.boss = null; G.banner = null; G.shake = 0; G.hurtFlash = 0; G.hitStop = 0; G.hitStopCd = 0; G.buildFocus = null; G.hoverPad = -1;
   G.waves = []; G.subWave = 0; G.subWaves = 1; G.waveBreak = 0;   // the waves of tonight (startWave)
+  G.air = null; G.airCd = null;   // (js/air.js)
+  G.talk = null;   // (js/story.js)
 }
 
 // ---- Input ----------------------------------------------------------------
@@ -64,7 +72,11 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && !Ne
 
 function onKey(k) {
   Sound.init();
+  if (G.state === 'map') { skipJourney(); return; }   // (js/story.js)
+  if (G.state === 'credits') { skipCredits(); return; }
+  if (G.talk && k === 't') { talkNext(); return; }   // (T, or a click or tap on the radio box)
   if (k === 'm') { Sound.setMuted(!save.muted); toast(save.muted ? 'Sound off' : 'Sound on'); return; }
+  if (k === 'v' && !document.querySelector('.overlay.show')) { save.view = (viewIndex() + 1) % VIEWS.length; writeSave(); applyView(); toast(`VIEW: ${VIEWS[save.view].name}`); return; }
   if (buildPad >= 0 && $('build').classList.contains('show') && buildKey(k)) return;   // the build menu (js/fort.js)
   if (G.state === 'day' && !document.querySelector('.overlay.show')) {   // build time: B = build menu, N = start the night
     if (k === 'b') { openBuild(nearestPad()); return; }
@@ -105,9 +117,12 @@ function toGame(e) {
 const mousePlayer = () => G.players.find(p => p.ctrl.mouse && !p.remote);
 canvas.addEventListener('pointerdown', e => {
   Sound.init();
+  if (G.state === 'map') { skipJourney(); return; }   // (js/story.js)
+  if (G.state === 'credits') { skipCredits(); return; }
+  if (G.talk) { toGame(e); const b = talkBox(); if (mouse.sx > b.x && mouse.sx < b.x + b.w && mouse.sy > b.y && mouse.sy < b.y + b.h) { talkNext(); return; } }   // a tap on the radio box: next line
   if (G.state === 'day' && G.fort) {   // tap or click a glowing sign to build there (js/fort.js)
     toGame(e);
-    const i = signAt(mouse.sx + G.camX, mouse.sy);
+    const i = signAt(mouseWX(), mouseWY());
     if (i >= 0) { openBuild(i); return; }
   }
   if (e.pointerType === 'touch') return;   // phones and tablets use the on-screen buttons (auto-aim)
@@ -126,7 +141,7 @@ canvas.addEventListener('pointerdown', e => {
 addEventListener('pointermove', e => {
   if (e.pointerType === 'touch') return;
   toGame(e);
-  if (G.state === 'day' && e.target === canvas) { G.hoverPad = signAt(mouse.sx + G.camX, mouse.sy); canvas.style.cursor = G.hoverPad >= 0 ? 'pointer' : ''; }
+  if (G.state === 'day' && e.target === canvas) { G.hoverPad = signAt(mouseWX(), mouseWY()); canvas.style.cursor = G.hoverPad >= 0 ? 'pointer' : ''; }
 });
 // iPhone/iPad: sound may only start on a finished tap, and pinch or double-tap must not zoom the game.
 addEventListener('touchend', () => Sound.init(), { passive: true });
@@ -519,6 +534,7 @@ function startLevel(i, fresh = false) {
   G.levelIndex = i; G.level = LEVELS[i];
   clearWorld();
   const saved = !fresh && fortSaved(i);
+  G.talk = null;
   G.fort = loadFort(G.level, saved);
   G.numPlayers = Net.isHost ? 1 : save.numPlayers;
   G.run = { kills: 0, coins: [0, 0, 0, 0] };
@@ -530,6 +546,7 @@ function startLevel(i, fresh = false) {
   G.diff = save.diff || 0;   // NORMAL / HARD / INSANE (the host's, in a Wi-Fi game)
   hideOverlays();
   startDay(saved ? saved.night : 0);
+  if (!saved || !saved.night) startTalk(G.level.name, 'start');   // the radio, at the start of a fort (js/story.js)
   if (!save.gifts.includes(i)) {   // the first time at a fort, everyone finds a crate of supplies
     save.gifts.push(i);
     for (const p of G.players) { p.prof.coins += FORT_GIFT; G.run.coins[p.id] += FORT_GIFT; p.coinPulse = 1; }
@@ -570,7 +587,7 @@ const TIPS = ['Tap a glowing sign to build, or press B. Arrow keys pick another 
   'Make a tower gun better: AUTO-FIRE (it shoots on its own, slower), then Power Up.', 'Outer walls stop the zombies further out, where your guns and traps can get them.',
   'Shoot a barrel when the zombies crowd round it!', 'Spikes fill up with bodies in a big horde! Slime and quicksand keep slowing them all night.', 'Jump from Tower 1 onto the castle: HIGH GROUND, your gun shoots 40% further up there!', 'Big zombies come in every fort now: bulls, Bigfoot, mammoths, gorillas, Juggernauts... use the big guns!', 'Leapers and zombie dogs jump over WOODEN walls (and badly smashed ones). Stone and steel are too tall for them!', 'Changed your mind? Take it down and you get all your coins back.', 'Broken walls are rebuilt for free every morning.',
   'The GUN SHOP has new guns: a Harpoon Gun that pins them down, a Ripsaw Launcher for the little ones, a Cryo Cannon, a Tesla Gun!', 'Zombie helicopters drop paratroopers: shoot them down and they CRASH on the zombies below!', 'A Zombie Troop Truck rams your wall and unloads zombies: hit it before it gets there!', "A Gunner's Nest on a tower: stand in it and YOUR gun hits harder and further.",
-  "AUTO-FIRE runs on a battery: when it's empty, jump up onto the tower to recharge it!", 'Lots of different tower guns: try a Minigun, a Heavy Crossbow or a Missile Launcher!', 'Not sure what to do? Press HOW TO.'];
+  "AUTO-FIRE runs on a battery: when it's empty, jump up onto the tower to recharge it!", 'Lots of different tower guns: try a Minigun, a Heavy Crossbow or a Missile Launcher!', (IS_TOUCH ? 'Pick a WIDE or HUGE VIEW on the title screen to see more of the horde!' : 'Press V to zoom out (WIDE, HUGE) and see more of the horde coming!'), 'Not sure what to do? Press HOW TO.'];
 function makeGenIcon() {
   const cv = document.createElement('canvas'); cv.width = 240; cv.height = 96;
   const c = cv.getContext('2d'); c.translate(120, 94); c.scale(0.95, 0.95); c.translate(0, -GROUND);
@@ -619,7 +636,7 @@ const DIFFS = [
 ];
 const diffOf = () => DIFFS[clamp(Math.floor(+G.diff || 0), 0, DIFFS.length - 1)];
 function firepower(k = G.waveIndex) {
-  if (!G.fort || !G.players.length) return 1;
+  if (!G.fort || !G.players.length || G.level.finale) return 1;   // (at the Super Fortress the fort does the work, not your gun)
   const best = G.players.map(p => Math.max(0, ...((p.prof && p.prof.owned) || []).map(id => (WMAP[id] && WMAP[id].price) || 0)));
   const gun = best.reduce((a, b) => a + b, 0) / best.length;
   let tower = 0;
@@ -637,7 +654,7 @@ function firepower(k = G.waveIndex) {
 // v0.14 vehicles (T.vehicle): exactly the mix's number on NORMAL, 1.5x on HARD, 2x on INSANE (a few big moments, not a horde of them).
 const howMany = (type, n, more) => {
   const T = ZTYPES[type];
-  return T && T.rare ? n : T && T.vehicle ? Math.round(n * (1 + 0.5 * clamp(Math.floor(+G.diff || 0), 0, 2))) : T && T.big ? Math.round(n * Math.sqrt(more)) : Math.round(n * more);
+  return T && (T.rare || T.boss) ? n : T && T.vehicle ? Math.round(n * (1 + 0.5 * clamp(Math.floor(+G.diff || 0), 0, 2))) : T && T.big ? Math.round(n * Math.sqrt(more)) : Math.round(n * more);
 };
 // L.horde (v0.13, the owner: "even on insane 3-4k zombies is ok... we can try 10k as the levels increase") = how many more
 // each fort sends: INSANE goes from about 3,000 zombies at the Farmhouse Fort to about 10,000 at the Military Base.
@@ -658,10 +675,11 @@ function startWave(k) {
   G.waves = []; let at = 0;
   weights.forEach((w, i) => { const size = i === n - 1 ? all.length - at : Math.round(all.length * w / total); G.waves.push(all.slice(at, at + size)); at += size; });
   G.subWave = 0; G.subWaves = n; G.queue = G.waves[0]; G.waveBreak = 0; G.idleT = 0;
-  G.spawnT = 1.5; G.every = wv.every * 0.3 * D.every / big;   // a rush, not a trickle (v0.10)
-  G.maxAlive = Math.min(IS_TOUCH ? Math.min(D.alive, 70) : D.alive, Math.round(wv.max * 3.5 * (1 + 0.15 * (team - 1)) * big));
+  G.spawnT = 1.5; G.every = wv.every * 0.3 * D.every / big / (L.spawn || 1);   // a rush, not a trickle (v0.10); the Super Fortress: a flood (L.spawn)
+  G.maxAlive = Math.round(Math.min((IS_TOUCH ? Math.min(D.alive, 70) : D.alive) * (L.alive || 1), wv.max * 3.5 * (1 + 0.15 * (team - 1)) * big * (L.alive || 1)));
   G.killGoal = G.run.kills; for (let j = k; j < L.waves.length; j++) G.killGoal += waveSize(j);   // the kill counter (drawKillCount)
   G.bossPending = !!wv.boss; G.bossAt = Math.floor(G.waves[n - 1].length / 2);
+  G.air = null; G.airCd = null;   // the first air strike comes a few seconds in (js/air.js)
   G.bigSeen = Object.create(null);   // which BIG zombies have come tonight (their name pops up the first time: spawnZombie)
   G.stormNight = !!wv.storm;   // a sandstorm night (Desert Fort): the guns on their own can't see far (STORM_SIGHT in js/fort.js)
   G.collectAll = false; G.levelDone = false;
@@ -701,7 +719,7 @@ function updateSpawning(dt) {
   G.spawnT -= dt;
   const alive = aliveZombies() + G.diggers.length;
   if (G.queue.length && G.spawnT <= 0 && alive < G.maxAlive) {
-    const pack = Math.min(G.queue.length, G.maxAlive - alive, randi(PACK[0], PACK[1]));   // they come in packs
+    const pk = G.level.pack || PACK, pack = Math.min(G.queue.length, G.maxAlive - alive, randi(pk[0], pk[1]));   // they come in packs
     for (let k = 0; k < pack; k++) spawnZombie(G.queue.pop());
     G.spawnT = G.every * pack * rand(0.55, 1.35) / (1 + 0.2 * (G.players.length - 1));
   }
@@ -739,6 +757,7 @@ function waveCleared() {
     if (save.fort && save.fort.lv === G.levelIndex) save.fort = null;   // held! next time this fort starts fresh
     if (Net.isHost) NetGame.levelWon(G.levelIndex);
     G.fortBack = fortRefundAll(G.fort);   // all the coins spent on the fort come back
+    startTalk(L.name, L.finale ? 'final' : 'held');   // the radio (js/story.js)
   }
   writeSave();
   setState('cleared');
@@ -756,25 +775,31 @@ function afterClear() {
   G.nades.length = 0; G.pools.length = 0; G.shots.length = 0;
   G.collectAll = false;
   writeSave();
-  if (G.levelDone) showWin();
-  else startDay(G.waveIndex + 1);
+  if (G.levelDone) {   // v0.15 the story: the map of the journey on to the next fort, or the credits after the last one (js/story.js)
+    if (G.level.finale) startCredits();
+    else if (LEVELS[G.levelIndex + 1] && JOURNEY_STOPS[G.level.name]) startJourney(G.levelIndex);
+    else showWin();
+  } else startDay(G.waveIndex + 1);
 }
+const TALK_WAIT = ['howto', 'shop', 'pause', 'netmenu'];   // the radio waits while one of these is open on this screen
+function afterJourney(from) { showWin(); }   // (js/story.js calls these when the map or the credits are done)
+function afterCredits() { showWin(); }
 
 // In a one-sided fort the camera looks this far ahead of you, out at the field the zombies come across (v0.8).
 const LOOK_AHEAD = 300;
 function camTarget() {
-  if (G.state === 'day' && G.buildFocus != null) return clamp(G.buildFocus - W / 2, 0, Math.max(0, G.level.worldW - W));   // looking at a build spot
+  if (G.state === 'day' && G.buildFocus != null) return clamp(G.buildFocus - VW / 2, 0, Math.max(0, G.level.worldW - VW));   // looking at a build spot
   const alive = alivePlayers(), ps = alive.length ? alive : G.players;
   if (!ps.length) return G.camX;
   let cx = 0; for (const p of ps) cx += p.x + (G.players.length === 1 ? p.facing * 60 : 0);
   cx /= ps.length;
   if (G.fort && oneSided(G.level)) cx += LOOK_AHEAD;
-  return clamp(cx - W / 2, 0, Math.max(0, G.level.worldW - W));
+  return clamp(cx - VW / 2, 0, Math.max(0, G.level.worldW - VW));
 }
 function updateCamera(dt) {
   G.camX = lerp(G.camX, camTarget(), Math.min(1, dt * 5));
   // Everybody shares one screen, so nobody can run too far ahead of the others.
-  const alive = alivePlayers(), gap = W - 90;
+  const alive = alivePlayers(), gap = VW - 90;
   if (alive.length < 2) return;
   for (const p of alive) {
     let lo = -Infinity, hi = Infinity;
@@ -794,6 +819,7 @@ function update(dt) {
   updateZombies(dt);
   updateDiggers(dt);   // js/fort.js
   updateFort(dt);      // fixed weapons and traps (js/fort.js)
+  updateAir(dt);       // the Super Fortress's jets, bombers and gunships (js/air.js)
   updateBullets(dt);
   updateShots(dt);   // snowballs and goo thrown by bosses (js/bosses.js)
   updateNades(dt);
@@ -802,22 +828,31 @@ function update(dt) {
   updatePickups(dt);
   updateFX(dt);
   updateCamera(dt);
-  if (G.level.theme === 'city') for (const x of bgData(G.level).barrels) if (x > G.camX - 40 && x < G.camX + W + 40 && Math.random() < dt * 30) addPart({ type: 'fire', x: x + rand(-8, 8), y: GROUND - 32, vx: rand(-15, 15), vy: rand(-140, -60), g: 0, life: rand(0.3, 0.6), size: rand(4, 8) });
+  if (G.level.theme === 'city') for (const x of bgData(G.level).barrels) if (x > G.camX - 40 && x < G.camX + VW + 40 && Math.random() < dt * 30) addPart({ type: 'fire', x: x + rand(-8, 8), y: GROUND - 32, vx: rand(-15, 15), vy: rand(-140, -60), g: 0, life: rand(0.3, 0.6), size: rand(4, 8) });
   G.shake = Math.max(0, G.shake - dt * 30);
   G.hurtFlash = Math.max(0, G.hurtFlash - dt);
   for (const p of G.players) p.coinPulse = Math.max(0, (p.coinPulse || 0) - dt * 3);
-  if (G.state === 'cleared') { G.clearT -= dt; if (G.clearT <= 0) afterClear(); }
+  if (G.state === 'cleared') { G.clearT -= dt; if (G.clearT <= 0 && !(G.levelDone && G.talk)) afterClear(); }   // (a fort held: the radio has its say first)
   if (G.state === 'dying') { G.dyingT += dt; if (G.dyingT > 2.2) showGameOver(); }
 }
 
 // ---- Drawing --------------------------------------------------------------
 function render() {
   const c = ctx, L = G.level;
-  c.setTransform(RES, 0, 0, RES, 0, 0);
+  if (G.state === 'map' || G.state === 'credits') {   // the story's own screens (js/story.js)
+    c.setTransform(RES, 0, 0, RES, 0, 0);
+    if (G.state === 'map') drawJourney(c); else drawCredits(c);
+    if (G.talk) drawTalk(c);
+    return;
+  }
+  // The sky and far scenery (screen space), a touch bigger when zoomed out, so its horizon sits on the ground line.
+  const kb = (GROUND - VY0) * ZOOM / GROUND;
+  c.setTransform(RES * kb, 0, 0, RES * kb, 0, 0);
   drawBackdrop(c, L, G.camX);
+  c.setTransform(RES, 0, 0, RES, 0, 0);
   c.save();
   if (G.shake > 0) c.translate(rand(-G.shake, G.shake), rand(-G.shake, G.shake));
-  c.translate(-G.camX, 0);
+  c.scale(ZOOM, ZOOM); c.translate(-G.camX, -VY0);   // the world (VIEW: zoomed out, VW wide)
   drawWorldBack(c, L, G.camX);
   drawPlatforms(c);
   drawFortBack(c);   // the keep, the generator, towers, traps and walls (js/fort.js)
@@ -845,6 +880,7 @@ function render() {
     drawAimMarkers(c);
     drawBullets(c);
     drawShots(c);
+    drawAir(c);   // allied planes (js/air.js)
     drawNades(c);
     drawBarrels(c, true);   // gas tanks flying around
   }
@@ -856,6 +892,7 @@ function render() {
   drawVignette(c);
   if (inGame && G.players.length) drawHUD(c);
   drawBanner(c); drawToast(c);
+  if (G.talk && inGame) drawTalk(c);   // the radio talk (js/story.js)
 }
 // A zombie, lower down when it's sinking into quicksand (sinkOf in js/fort.js; drawFortFront covers its legs).
 function drawSunk(c, z) {
@@ -966,15 +1003,15 @@ function drawHUD(c) {
   }
   if (G.players.length === 1) {
     if (!day) drawWeaponBar(c, G.players[0]);   // in the day the build bar is down there
-    if (!IS_TOUCH) text(c, day ? `B build   N start the night   P ${Net.active ? 'menu' : 'pause'}   M sound${save.muted ? ' (off)' : ''}` : `G grenade   R switch grenade   P ${Net.active ? 'menu' : 'pause'}   M sound${save.muted ? ' (off)' : ''}`, W - 16, 24, { size: 9, align: 'right', color: 'rgba(230,220,255,.6)' });
+    if (!IS_TOUCH) text(c, day ? `B build   N start the night   V view   P ${Net.active ? 'menu' : 'pause'}   M sound${save.muted ? ' (off)' : ''}` : `G grenade   R switch grenade   V view   P ${Net.active ? 'menu' : 'pause'}   M sound${save.muted ? ' (off)' : ''}`, W - 16, 24, { size: 9, align: 'right', color: 'rgba(230,220,255,.6)' });
   }
   // Arrows for zombies coming from off the screen.
   let offL = 0, offR = 0;
-  for (const z of [...G.zombies, ...G.diggers]) { if (z.dead) continue; if (z.x < G.camX - 8) offL++; else if (z.x > G.camX + W + 8) offR++; }
-  const pulse = 0.6 + Math.sin(G.t * 8) * 0.4;
+  for (const z of [...G.zombies, ...G.diggers]) { if (z.dead) continue; if (z.x < G.camX - 8) offL++; else if (z.x > G.camX + VW + 8) offR++; }
+  const pulse = 0.6 + Math.sin(G.t * 8) * 0.4, ay = (GROUND - 40 - VY0) * ZOOM;   // (just above the ground, however far the VIEW is zoomed out)
   c.globalAlpha = pulse;
-  if (offL) { poly(c, [8, GROUND - 40, 24, GROUND - 52, 24, GROUND - 28], '#ff5a5a'); text(c, String(offL), 36, GROUND - 40, { size: 13, align: 'left', color: '#ff5a5a', stroke: 'rgba(0,0,0,.6)', lw: 3 }); }
-  if (offR) { poly(c, [W - 8, GROUND - 40, W - 24, GROUND - 52, W - 24, GROUND - 28], '#ff5a5a'); text(c, String(offR), W - 36, GROUND - 40, { size: 13, align: 'right', color: '#ff5a5a', stroke: 'rgba(0,0,0,.6)', lw: 3 }); }
+  if (offL) { poly(c, [8, ay, 24, ay - 12, 24, ay + 12], '#ff5a5a'); text(c, String(offL), 36, ay, { size: 13, align: 'left', color: '#ff5a5a', stroke: 'rgba(0,0,0,.6)', lw: 3 }); }
+  if (offR) { poly(c, [W - 8, ay, W - 24, ay - 12, W - 24, ay + 12], '#ff5a5a'); text(c, String(offR), W - 36, ay, { size: 13, align: 'right', color: '#ff5a5a', stroke: 'rgba(0,0,0,.6)', lw: 3 }); }
   c.globalAlpha = 1;
 }
 
@@ -1014,7 +1051,7 @@ const CONTROL_HELP = {
     ['<span class="kc">1</span>–<span class="kc">0</span> <span class="kc">Q</span><span class="kc">E</span>', 'Switch gun'],
     ['<span class="kc">G</span> or <span class="kc wide">RIGHT-CLICK</span>', 'Throw a grenade'],
     ['<span class="kc">R</span>', 'Switch grenade type'],
-    ['<span class="kc">P</span> <span class="kc">M</span>', 'Pause, sound on/off']],
+    ['<span class="kc">P</span> <span class="kc">M</span> <span class="kc">V</span>', 'Pause, sound, zoom the view']],
   2: [['<span class="ptag p1">P1</span> <span class="kc">A</span><span class="kc">D</span> <span class="kc">W</span> <span class="kc">S</span>', 'Move, jump, drop'],
     ['<span class="ptag p1">P1</span> <span class="kc">F</span> or <span class="kc wide">CLICK</span>', 'Shoot'],
     ['<span class="ptag p1">P1</span> <span class="kc">Q</span><span class="kc">E</span> <span class="kc">1</span>–<span class="kc">0</span>', 'Switch gun'],
@@ -1031,6 +1068,7 @@ function renderTitle() {
   $('verLine').textContent = `PART 2  ·  VERSION ${VERSION}`;
   const d = clamp(save.diff || 0, 0, DIFFS.length - 1);
   document.querySelectorAll('#diffRow button').forEach(b => b.classList.toggle('active', +b.dataset.d === d));
+  document.querySelectorAll('#viewRow button').forEach(b => b.classList.toggle('active', +b.dataset.v === viewIndex()));
   $('diffDesc').textContent = DIFFS[d].desc + (titleMode === 'net' ? ' (In a Wi-Fi game, the host\'s choice counts.)' : '') + ' Strong guns and tower guns bring more zombies too.';
   document.querySelectorAll('#modeRow button').forEach(b => b.classList.toggle('active', b.dataset.n === titleMode));
   const net = titleMode === 'net';
@@ -1099,6 +1137,7 @@ function fortRefundAll(F) {
 }
 function toTitle(mode) {
   if (mode) titleMode = mode;
+  G.talk = null;
   setState('title');
   const show = save.fort && save.fort.lv < LEVELS.length ? save.fort.lv : save.unlocked - 1;   // your own fort behind the menu
   G.levelIndex = show; G.level = LEVELS[show];
@@ -1401,6 +1440,7 @@ function openNetMenu() {
   showOverlay('netmenu');
 }
 function showGameOver() {
+  G.talk = null;   // (the radio stops: js/story.js)
   if (!Net.isGuest) { setState('over'); writeSave(); }
   const L = G.level || LEVELS[0];
   $('oWave').textContent = `${G.waveIndex + 1}/${L.waves.length}`;
@@ -1417,7 +1457,8 @@ function showWin() {
   const people = Net.active ? G.players.map(p => [tagHtml(p), p.prof.coins]) : profs().map((p, i) => [pTag(i), p.coins]);
   $('wCoins').innerHTML = people.map(([t, c]) => `<span>${t}<i class="coin"></i><b>${c}</b></span>`).join('');
   const L = G.level || LEVELS[0], next = LEVELS[G.levelIndex + 1];
-  $('wText').textContent = next ? `You held ${L.name} for all ${L.waves.length} nights! ${next.name} is open now.` : `You held ${L.name} for all ${L.waves.length} nights, and every fort so far! More forts are coming...`;
+  $('wText').textContent = L.finale ? `You held THE SUPER FORTRESS! Tens of thousands of zombies came, and you won. The journey is done: you beat Jacob's Zombie Fortress!`
+    : next ? `You held ${L.name} for all ${L.waves.length} nights! ${next.name} is open now.` : `You held ${L.name} for all ${L.waves.length} nights, and every fort so far! More forts are coming...`;
   $('wNext').style.display = next && !Net.isGuest ? '' : 'none';
   if (next) $('wNext').textContent = `NEXT FORT: ${next.name.toUpperCase()} ▶`;
   $('wMenuBtn').textContent = menuLabel();
@@ -1442,6 +1483,11 @@ document.querySelectorAll('#modeRow button').forEach(b => b.addEventListener('cl
 document.querySelectorAll('#diffRow button').forEach(b => b.addEventListener('click', () => {
   blurAll(); Sound.init(); Sound.play('click');
   save.diff = clamp(+b.dataset.d || 0, 0, DIFFS.length - 1); writeSave();
+  renderTitle();
+}));
+document.querySelectorAll('#viewRow button').forEach(b => b.addEventListener('click', () => {
+  blurAll(); Sound.init(); Sound.play('click');
+  save.view = clamp(+b.dataset.v || 0, 0, VIEWS.length - 1); writeSave(); applyView();
   renderTitle();
 }));
 const wire = (id, fn) => $(id).addEventListener('click', () => { blurAll(); Sound.init(); fn(); });
@@ -1552,12 +1598,15 @@ function step(dt) {
   G.t += dt;
   if (Net.isGuest) NetGame.guestTick(dt);
   else if (PLAYING.includes(G.state)) update(dt);
+  else if (G.state === 'map') updateJourney(dt);       // the journey map between forts (js/story.js)
+  else if (G.state === 'credits') updateCredits(dt);   // the end of the story (js/story.js)
   else if (G.state === 'title' || G.state === 'lobby') {
     const mid = G.fort ? G.fort.gen.x : G.level.worldW / 2;   // the camera drifts slowly along the fort
-    G.camX = clamp(mid - W / 2 + Math.sin(G.t * 0.08) * 520, 0, Math.max(0, G.level.worldW - W));
+    G.camX = clamp(mid - VW / 2 + Math.sin(G.t * 0.08) * 520, 0, Math.max(0, G.level.worldW - VW));
     for (const c of G.coins) { c.spin += dt * 6; if (c.float) c.y = c.baseY + Math.sin(G.t * 3 + c.x * 0.05) * 3; }
     updateFX(dt);
   }
+  if (G.talk && !TALK_WAIT.some(id => $(id).classList.contains('show'))) updateTalk(dt);   // the radio talk (js/story.js; a guest's comes from the host, this just types it out)
   if (Net.isHost) NetGame.hostTick(dt);
 }
 function tick(now) {

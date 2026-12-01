@@ -6,10 +6,11 @@
   window.onerror = (m, src, l) => { document.title = 'ERR ' + m + ' @' + l; };
   setTimeout(() => {
     try {
-      save.unlocked = LEVELS.length; save.numPlayers = 1; save.help = true; save.fort = null; save.gifts = [0, 1, 2, 3, 4, 5];
+      save.unlocked = LEVELS.length; save.numPlayers = 1; save.help = true; save.fort = null; save.gifts = [0, 1, 2, 3, 4, 5, 6];
+      save.view = sc === 'super' ? 2 : 0; applyView();   // (the pictures were set up for the CLOSE view; the Super Fortress is HUGE)
       const suits = ['military', 'space'];
       save.players.forEach((pr, i) => { pr.owned = ['pistol', 'rifle', 'harpoon', 'saw', 'cryo', 'tesla', 'minigun', 'rocket', 'quad']; pr.coins = 9000; pr.armors = ARMORS.map(a => a.id); pr.armor = suits[i % 2]; });
-      const lvl = { night: 0, build: 0, wifi: 0, forest: 1, desert: 2, arctic: 3, city: 4, base: 5, big: 3, vehicles: 5, guns: 2 }[sc];
+      const lvl = { night: 0, build: 0, wifi: 0, forest: 1, desert: 2, arctic: 3, city: 4, base: 5, big: 3, vehicles: 5, guns: 2, super: 6, journey: 4 }[sc];
       startLevel(lvl, true);
       const p = G.players[0];
       const pad = (type, x) => G.fort.pads.findIndex(q => q.type === type && q.x === x);
@@ -155,6 +156,21 @@
         bomb.fuse = 0.5; bomb.pose = 1;
         Object.assign(wb, { atkAnim: 0.17, facing: -1 });
         cam = 560;
+      } else if (sc === 'journey') {   // v0.15: the journey map after holding the City Stronghold (js/story.js)
+        startJourney(4);
+        for (let i = 0; i < Math.round((+extra || 6) * 60); i++) step(1 / 60);
+      } else if (sc === 'super') {   // v0.15: THE SUPER FORTRESS (HUGE view): the Titan Wall, bunker guns, jets bombing the horde
+        night();
+        const roof = G.platforms.find(q => q.kind === 'bunker' && q.x > 1950);
+        Object.assign(p, { x: roof.x + roof.w - 34, y: roof.top - 2, prevY: roof.top - 4, vy: 0, onGround: false }); p.weapon = 'minigun';
+        const kinds = ['walker', 'walker', 'runner', 'riot', 'dog', 'walker', 'brute'];
+        for (let i = 0; i < 80; i++) place(pick(kinds), 2250 + i * 12 + Math.random() * 10, { atkCd: rand(0, 0.9) });
+        place('juggernaut', 2520); place('truck', 2980, { facing: -1 }); place('heli', 3100, { y: GROUND - 260, alt: 260, spot: 3100, dropCd: 99, carried: 6 });
+        G.air = { k: 0, t: 0.9, x0: 2380, x1: 3150, seed: 11 }; G.air.bombs = airBombs(G.air); G.air.next = 0; G.airCd = 99;
+        keys[' '] = true;
+        run(+extra || 0.55, () => { p.facing = 1; G.airCd = 99; }); calm(); run(0.1, () => { p.facing = 1; });
+        keys[' '] = false;
+        cam = 1520;
       } else if (sc === 'guns') {   // v0.14: new guns at the Desert Fort: the Ripsaw Launcher's blades, the Cryo Cannon's ice, harpoons
         build('tower', 650, 'nest', 1); build('wall', 1060, 'wood'); build('wall', 1060, 'stone'); build('wall', 740, 'stone');
         const p2 = makePlayer(1, 860, { ctrl: CONTROLS.remote, prof: save.players[1], remote: { fire: true } });
@@ -208,7 +224,7 @@
       }
       G.texts.splice(0, Math.max(0, G.texts.length - 5));   // just a few damage numbers
       if (G.killGoal) G.run.kills = Math.max(G.run.kills, Math.round(G.killGoal * 0.4));
-      G.banner = null; G.toast = null; if (cam !== null) G.camX = cam;
+      G.banner = null; G.toast = null; if (sc !== 'journey') G.talk = null; if (cam !== null) G.camX = cam;
       for (const z of G.zombies) z.flash = 0;   // no white hit flashes frozen in the picture
       if (G.fort) for (const q of G.fort.pads) q.flash = 0;
       window.step = () => {};   // freeze the world; the page keeps drawing it

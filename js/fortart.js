@@ -694,3 +694,607 @@ function makeFortIcons() {
     if (T.shape === 'tank') drawTank(c, T, k); else drawDrum(c, T, k);
   });
 }
+
+// ==== THE SUPER FORTRESS (the final level) =========================================================================
+// The final wall, the power plant (many generators), gun bunkers, the fortress's own flags, searchlights, and the
+// ALLIED AIR SUPPORT. Everything stands on GROUND, the zombies come from the right. Lamps that light up at night take an
+// optional last argument night (0..1); left out, they read G.night. sf* = little helpers for this section only.
+const TITAN_W = 76, TITAN_H = 170;   // the final wall: x = its middle; the walkway on top is flat at GROUND - TITAN_H
+const SF_BITES = [[68, 26, 22], [118, 24, 18], [34, 18, 14]];   // chunks blown out of its front: [y below the top, height, depth]
+const SF_HOLES = [[-18, 42, 9], [-4, 146, 9], [-26, 124, 7]];   // holes in its face: [x from the middle, y below the top, size]
+function sfNight(n) { return n === undefined || n === null ? (G.night || 0) : n; }
+function sfStripes(c, x, y, w, h, k) {   // yellow and black warning stripes filling a box
+  k = k || 8;
+  c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip();
+  c.fillStyle = '#ffd23f'; c.fillRect(x, y, w, h); c.fillStyle = '#1a1a1e';
+  for (let i = -h; i < w; i += k * 2) poly(c, [x + i, y + h, x + i + k, y + h, x + i + k + h, y, x + i + h, y]);
+  c.restore();
+}
+function sfRivet(c, x, y) { circle(c, x, y, 1.8, '#4a525c'); circle(c, x - 0.5, y - 0.6, 0.75, '#d6dde6'); }
+function sfBag(c, bx, by, w, col) { fillRR(c, bx - w / 2, by - 7, w, 8, 4, col); c.fillStyle = 'rgba(0,0,0,.18)'; c.fillRect(bx - w / 2 + 3, by - 2, w - 6, 1.5); }
+// A coil of razor wire seen end on: middle (cx, cy), radius r.
+function sfWire(c, cx, cy, r) {
+  c.save(); c.strokeStyle = '#7e868f'; c.lineWidth = 1.2; c.beginPath();
+  for (let j = 0; j < 5; j++) {
+    const a = j * 1.26, ex = cx + Math.cos(a * 2.3) * r * 0.24, ey = cy + Math.sin(a * 2.3) * r * 0.24;
+    c.moveTo(ex + Math.cos(a) * r * 0.9, ey + Math.sin(a) * r * 0.9); c.ellipse(ex, ey, r * 0.9, r * 0.62, a, 0, Math.PI * 2);
+  }
+  c.stroke();
+  c.strokeStyle = '#d2d8e0'; c.lineWidth = 1; c.beginPath();   // the barbs
+  for (let j = 0; j < 9; j++) {
+    const a = j * 0.7 + hash(cx + j) * 0.5, d = r * (0.75 + hash(j * 3.1 + cx) * 0.3), px = cx + Math.cos(a) * d, py = cy + Math.sin(a) * d * 0.85;
+    c.moveTo(px - 1.7, py - 1.7); c.lineTo(px + 1.7, py + 1.7); c.moveTo(px + 1.7, py - 1.7); c.lineTo(px - 1.7, py + 1.7);
+  }
+  c.stroke(); c.restore();
+}
+// The fortress's badge: a red shield with a fortress crown on top and a lightning bolt. (x, y) = its middle, s = scale (1 = 28 x 36).
+function sfEmblem(c, x, y, s) {
+  c.save(); c.translate(x, y); c.scale(s, s);
+  c.beginPath(); c.moveTo(-12, -16);
+  for (const [px, py] of [[-7, -16], [-7, -12.5], [-2.5, -12.5], [-2.5, -16], [2.5, -16], [2.5, -12.5], [7, -12.5], [7, -16], [12, -16], [12, 0]]) c.lineTo(px, py);
+  c.quadraticCurveTo(12, 10, 0, 17); c.quadraticCurveTo(-12, 10, -12, 0); c.closePath();
+  c.lineJoin = 'round'; c.strokeStyle = '#f4f1e8'; c.lineWidth = 4; c.stroke();
+  c.fillStyle = '#d8402f'; c.fill();
+  c.save(); c.clip(); c.fillStyle = 'rgba(0,0,0,.18)'; c.fillRect(0, -17, 13, 35); c.restore();
+  poly(c, [3.5, -11, -6, 2, -0.5, 2, -3.5, 12.5, 7, -2.5, 1.5, -2.5, 5.5, -11], '#ffd23f');
+  c.strokeStyle = '#6a1a10'; c.lineWidth = 1; c.stroke();
+  c.restore();
+}
+// A floodlight head at (x, y) pointing along ang. And a soft light cone ('lighter' blend; the caller sets it).
+function sfLamp(c, x, y, ang, on) {
+  c.save(); c.translate(x, y); c.rotate(ang);
+  fillRR(c, -9, -7, 17, 14, 3, '#4a4f5a'); fillRR(c, 6, -8.5, 5, 17, 2, '#30343c');
+  fillRR(c, 8.5, -6.5, 2.5, 13, 1, on ? '#fff6d0' : '#8a909a');
+  c.restore();
+}
+function sfCone(c, x, y, ang, len, spread, a, rgb) {
+  rgb = rgb || '255,244,200';
+  const ex = x + Math.cos(ang) * len, ey = y + Math.sin(ang) * len, px = -Math.sin(ang), py = Math.cos(ang), w0 = Math.min(5, spread * 0.1);
+  const gr = c.createLinearGradient(x, y, ex, ey);
+  gr.addColorStop(0, `rgba(${rgb},${a})`); gr.addColorStop(0.55, `rgba(${rgb},${a * 0.4})`); gr.addColorStop(1, `rgba(${rgb},0)`);
+  c.fillStyle = gr; c.beginPath(); c.moveTo(x + px * w0, y + py * w0); c.lineTo(ex + px * spread, ey + py * spread);
+  c.lineTo(ex - px * spread, ey - py * spread); c.lineTo(x - px * w0, y - py * w0); c.fill();
+}
+
+// ---- 1. THE FINAL WALL --------------------------------------------------------------------------------------------
+// TITAN_W (76) wide, TITAN_H (170) tall, x = its middle, feet on GROUND, the front (right) faces the zombies. Reinforced
+// concrete, riveted steel armour down the front, a flat steel walkway on top (players stand on it) with a railing at the
+// back, warning stripes, floodlights, spikes and razor wire. hpK 1 = new .. 0 = wrecked: cracks, holes, chunks blown out
+// of the front (the top stays flat), under 0.4 smoke, sparks, bent spikes and armour hanging off. hpK <= 0: a pile of
+// rubble and twisted steel about 40 tall. flash (true or 0..1) = drawn lighter for a moment when it's hit.
+function sfTitanPath(c, x0, x1, top, g, bites) {
+  c.beginPath(); c.moveTo(x0, g); c.lineTo(x0, top); c.lineTo(x1, top);
+  for (const [by, bh, dep] of SF_BITES.slice(0, bites).sort((p, q) => p[0] - q[0])) {
+    const y = top + by;
+    c.lineTo(x1, y - bh / 2); c.lineTo(x1 - dep * 0.6, y - bh * 0.35); c.lineTo(x1 - dep, y - bh * 0.05);
+    c.lineTo(x1 - dep * 0.7, y + bh * 0.3); c.lineTo(x1 - dep * 0.25, y + bh * 0.38); c.lineTo(x1, y + bh / 2);
+  }
+  c.lineTo(x1, g); c.closePath();
+}
+function drawTitanWall(c, x, hpK, t, flash, night) {
+  const g = GROUND;
+  if (!(hpK > 0)) { sfTitanRubble(c, x, t); return; }
+  night = sfNight(night);
+  const k = Math.min(1, hpK), dmg = 1 - k, x0 = x - TITAN_W / 2, x1 = x + TITAN_W / 2, top = g - TITAN_H;
+  const fl = flash === true ? 0.6 : Math.min(0.85, +flash || 0), bites = k < 0.2 ? 3 : k < 0.4 ? 2 : k < 0.6 ? 1 : 0;
+  const lampOK = k >= 0.22, flick = k < 0.4 && hash(Math.floor(t * 13) + x) < 0.35;
+  c.save();
+  c.translate(x, g); c.rotate(-dmg * dmg * 0.018); c.translate(-x, -g);   // it leans back a little as it gets smashed
+  c.fillStyle = 'rgba(20,16,12,.35)'; c.beginPath(); c.ellipse(x + 6, g, 62, 7, 0, 0, Math.PI * 2); c.fill();
+  // The body, clipped to its outline so the blown-out chunks show.
+  c.save(); sfTitanPath(c, x0, x1, top, g, bites); c.clip();
+  c.fillStyle = '#a29e93'; c.fillRect(x0, top, TITAN_W, TITAN_H);
+  for (let y = top + 52; y < g - 40; y += 40) { c.fillStyle = 'rgba(0,0,0,.15)'; c.fillRect(x0, y, TITAN_W, 2); c.fillStyle = 'rgba(255,255,255,.14)'; c.fillRect(x0, y + 2, TITAN_W, 1.5); }
+  for (let r = 0; r < 6; r++) for (let i = 0; i < 3; i++) circle(c, x0 + 8 + i * 16 + (r % 2) * 8, top + 30 + r * 20, 1.3, 'rgba(70,64,58,.45)');
+  c.fillStyle = 'rgba(255,255,255,.12)'; c.fillRect(x0, top, 6, TITAN_H);
+  for (const by of [top + 60, top + 112]) {   // two riveted steel belts
+    c.fillStyle = '#6e7884'; c.fillRect(x0, by, TITAN_W, 8); c.fillStyle = 'rgba(255,255,255,.22)'; c.fillRect(x0, by, TITAN_W, 1.5);
+    for (let i = 0; i < 6; i++) sfRivet(c, x0 + 6 + i * 12, by + 4.5);
+  }
+  sfEmblem(c, x - 12, top + 87, 0.9);
+  for (let i = 0; i < 3; i++) {   // the steel armour plates down the front
+    const py = top + 17 + i * 39, px = x1 - 24;
+    if (i === 1 && k < 0.5) {   // torn off: only the bolt holes are left
+      c.fillStyle = 'rgba(40,36,32,.3)'; c.fillRect(px, py, 24, 38);
+      for (const [rx, ry] of [[5, 5], [19, 5], [5, 33], [19, 33]]) circle(c, px + rx, py + ry, 1.6, '#2a2622');
+      continue;
+    }
+    if (i === 0 && k < 0.3) continue;   // bent off (drawn below, sticking out)
+    fillRR(c, px, py, 24, 38, 2, i % 2 ? '#78828e' : '#86909c');
+    c.fillStyle = 'rgba(255,255,255,.18)'; c.fillRect(px + 1, py + 1, 2, 36); c.fillStyle = 'rgba(0,0,0,.2)'; c.fillRect(px, py + 36, 24, 2);
+    for (const [rx, ry] of [[5, 5], [19, 5], [5, 19], [19, 19], [5, 33], [19, 33]]) sfRivet(c, px + rx, py + ry);
+  }
+  sfStripes(c, x0, top + 9, TITAN_W, 8, 7);
+  sfStripes(c, x0, g - 36, TITAN_W, 20, 9);
+  if (k < 0.6) for (const [sx, sy, r] of [[x1 - 6, top + 68, 30], [x1 - 4, top + 118, 26], [x - 10, top + 40, 22]].slice(0, k < 0.2 ? 3 : k < 0.4 ? 2 : 1)) {   // scorch marks
+    const gr = c.createRadialGradient(sx, sy, 0, sx, sy, r); gr.addColorStop(0, 'rgba(30,24,20,.6)'); gr.addColorStop(1, 'rgba(30,24,20,0)');
+    c.fillStyle = gr; c.fillRect(sx - r, sy - r, r * 2, r * 2);
+  }
+  const holes = k < 0.25 ? 3 : k < 0.45 ? 2 : k < 0.7 ? 1 : 0;
+  for (let i = 0; i < holes; i++) {   // holes punched in: broken concrete, rusty rebar across them
+    const [hx, hy, s] = SF_HOLES[i], cx = x + hx, cy = top + hy, out = [], inn = [];
+    for (let j = 0; j < 9; j++) { const a = j / 9 * Math.PI * 2, r = s * (0.75 + hash(i * 9 + j + x) * 0.5); out.push(cx + Math.cos(a) * r * 1.25, cy + Math.sin(a) * r); inn.push(cx + Math.cos(a) * r * 0.8, cy + Math.sin(a) * r * 0.62); }
+    poly(c, out, '#5f5a51'); poly(c, inn, '#1e1c1a');
+    c.strokeStyle = '#9a5a32'; c.lineWidth = 1.4; c.beginPath();
+    c.moveTo(cx - s, cy - s * 0.3); c.lineTo(cx + s, cy - s * 0.2); c.moveTo(cx - s * 0.9, cy + s * 0.3); c.quadraticCurveTo(cx, cy + s * 0.65, cx + s * 0.9, cy + s * 0.2);
+    c.moveTo(cx - s * 0.25, cy - s * 0.8); c.lineTo(cx - s * 0.35, cy + s * 0.8); c.moveTo(cx + s * 0.45, cy - s * 0.75); c.lineTo(cx + s * 0.4, cy + s * 0.7);
+    c.stroke();
+  }
+  if (dmg > 0.1) {   // cracks running back from the front
+    c.strokeStyle = 'rgba(30,26,24,.65)'; c.lineWidth = 1.3; c.beginPath();
+    for (let i = 0; i < Math.ceil(dmg * 6); i++) {
+      let cx = x1 - 2, cy = top + 26 + i * 21 + hash(i + x) * 8;
+      c.moveTo(cx, cy);
+      for (let j = 0; j < 5; j++) {
+        cx -= 4 + hash(i * 5 + j) * 7; cy += (hash(i * 3 + j + x) - 0.45) * 12; c.lineTo(cx, cy);
+        if (j === 2) { c.moveTo(cx, cy); c.lineTo(cx - 5, cy + 8); c.moveTo(cx, cy); }
+      }
+    }
+    c.stroke();
+  }
+  if (fl > 0) { c.fillStyle = `rgba(255,255,255,${fl})`; c.fillRect(x0, top, TITAN_W, TITAN_H); }
+  c.restore();
+  sfTitanPath(c, x0, x1, top, g, bites); c.strokeStyle = 'rgba(0,0,0,.45)'; c.lineWidth = 2; c.stroke();
+  if (bites) {   // rebar sticking out of the blown-out chunks
+    c.strokeStyle = '#94562e'; c.lineWidth = 1.6; c.beginPath();
+    for (let i = 0; i < bites; i++) {
+      const [by, bh, dep] = SF_BITES[i];
+      for (let j = 0; j < 3; j++) { const ry = top + by - bh * 0.3 + j * bh * 0.3; c.moveTo(x1 - dep * 0.85, ry); c.quadraticCurveTo(x1 - dep * 0.3, ry + (j - 1) * 3, x1 + 3 + j * 2, ry + (hash(j + i * 4) - 0.5) * 10); }
+    }
+    c.stroke();
+  }
+  // The walkway on top (flat at top), the railing at the back and a floodlight mast.
+  fillRR(c, x0 - 5, top, TITAN_W + 10, 9, 2, '#5a626e');
+  c.fillStyle = 'rgba(255,255,255,.22)'; c.fillRect(x0 - 4, top, TITAN_W + 8, 1.8);
+  c.fillStyle = '#454c56'; for (let i = 0; i < 10; i++) c.fillRect(x0 - 1 + i * 8.5, top + 3.5, 4, 2);
+  if (fl > 0) { c.fillStyle = `rgba(255,255,255,${fl})`; c.fillRect(x0 - 5, top, TITAN_W + 10, 9); }
+  c.fillStyle = '#4a4e58'; c.fillRect(x0 + 4, top - 50, 4, 50);
+  c.fillStyle = '#c99a1c'; for (const px of [x0 - 3, x0 + 13, x0 + 29]) c.fillRect(px, top - 24, 3.5, 24);
+  fillRR(c, x0 - 4, top - 27, 37, 4.5, 2, '#ffd23f'); c.fillStyle = '#e0b42a'; c.fillRect(x0 - 3, top - 14, 35, 3);
+  sfLamp(c, x0 + 8, top - 52, 0.18, night > 0.02 && !flick);
+  // Razor wire on an outrigger at the top front.
+  c.strokeStyle = '#4e5660'; c.lineWidth = 3; c.beginPath(); c.moveTo(x1 + 2, top + 14); c.lineTo(x1 + 18, top - 12); c.stroke();
+  sfWire(c, x1 + 13, top - 9, 9);
+  // Spikes down the front (gone where a chunk is blown out, bent when it's badly hurt).
+  [48, 72, 96, 142].forEach((sy, i) => {
+    if (SF_BITES.slice(0, bites).some(([by, bh]) => Math.abs(sy - by) < bh / 2 + 5)) return;
+    c.save(); c.translate(x1, top + sy); c.rotate(k < 0.4 && i % 2 === 0 ? 0.6 : 0);
+    fillRR(c, -3, -6, 7, 12, 2, '#4e5660');
+    poly(c, [3, -5, 26, 0, 3, 5], '#c8d0da'); poly(c, [3, 0, 26, 0, 3, 5], '#8a94a0');
+    c.restore();
+  });
+  // A floodlight on the front (smashed when it's nearly gone).
+  c.fillStyle = '#3a3e48'; c.fillRect(x1 - 1, top + 28, 8, 4);
+  if (lampOK) sfLamp(c, x1 + 9, top + 31, 0.45, night > 0.02 && !flick);
+  else { c.save(); c.translate(x1 + 7, top + 31); c.rotate(1.35); fillRR(c, -3, -6, 15, 12, 3, '#3a3e46'); c.restore(); }
+  if (k < 0.3) {   // an armour plate bent off the front
+    c.save(); c.translate(x1 - 2, top + 55); c.rotate(0.6);
+    fillRR(c, -22, -38, 24, 38, 2, '#7e8894'); c.fillStyle = 'rgba(0,0,0,.25)'; c.fillRect(-22, -38, 24, 5);
+    for (const [rx, ry] of [[-17, -33], [-3, -33], [-17, -19], [-3, -19]]) sfRivet(c, rx, ry);
+    c.restore();
+  }
+  // The footing, and a stack of razor wire coils along the foot of the front.
+  fillRR(c, x0 - 8, g - 14, TITAN_W + 16, 14, 3, '#858177');
+  c.fillStyle = 'rgba(255,255,255,.18)'; c.fillRect(x0 - 7, g - 14, TITAN_W + 14, 2); c.fillStyle = 'rgba(0,0,0,.2)'; c.fillRect(x0 - 8, g - 4, TITAN_W + 16, 4);
+  sfWire(c, x1 + 17, g - 11, 11); sfWire(c, x1 + 39, g - 10, 10); sfWire(c, x1 + 28, g - 28, 10);
+  if (k < 0.4) {   // smoke pouring out and sparks
+    for (let i = 0; i < 5; i++) { const ph = (t * 0.5 + i / 5) % 1; circle(c, x1 - 12 - ph * 16 + Math.sin(ph * 6 + i) * 4, top + 62 - ph * 120, 6 + ph * 16, `rgba(48,44,48,${(1 - ph) * 0.5})`); }
+    const fr = Math.floor(t * 18);
+    if (hash(fr + x * 0.31) < 0.55) {
+      c.save(); c.globalCompositeOperation = 'lighter'; c.strokeStyle = '#ffe08a'; c.lineWidth = 1.6; c.beginPath();
+      const sx = x1 - 4 - hash(fr * 1.7) * 14, sy = top + 30 + hash(fr * 2.3) * 110;
+      for (let j = 0; j < 5; j++) { const a = (hash(j + fr) - 0.5) * 2.6; c.moveTo(sx, sy); c.lineTo(sx + Math.cos(a) * 13, sy + Math.sin(a) * 13); }
+      c.stroke(); glow(c, sx, sy, 16, '255,220,120', 0.6); c.restore();
+    }
+  }
+  if (night > 0.02 && !flick) {   // the floodlights' beams out over the field
+    c.save(); c.globalCompositeOperation = 'lighter';
+    sfCone(c, x0 + 19, top - 50, 0.2, 540, 120, 0.26 * night); glow(c, x0 + 19, top - 50, 26, '255,244,200', 0.8 * night);
+    if (lampOK) { sfCone(c, x1 + 20, top + 36, 0.5, 280, 80, 0.3 * night); glow(c, x1 + 20, top + 36, 22, '255,244,200', 0.8 * night); }
+    c.restore();
+  }
+  c.restore();
+}
+// What's left of the final wall: a broken stump, concrete chunks, twisted rebar and bent armour, still smoking.
+function sfTitanRubble(c, x, t) {
+  const g = GROUND;
+  c.fillStyle = 'rgba(20,14,10,.38)'; c.beginPath(); c.ellipse(x, g, 72, 7, 0, 0, Math.PI * 2); c.fill();
+  poly(c, [x - 64, g, x - 50, g - 12, x - 36, g - 18, x + 36, g - 20, x + 50, g - 13, x + 66, g], '#6e6a62');   // the heap of broken concrete
+  for (let i = 0; i < 3; i++) { const ph = (t * 0.3 + i / 3) % 1; circle(c, x - 6 + ph * 14 + Math.sin(ph * 5 + i) * 5, g - 36 - ph * 90, 7 + ph * 16, `rgba(60,56,60,${(1 - ph) * 0.4})`); }
+  const stump = [x - 38, g, x - 38, g - 30, x - 31, g - 38, x - 24, g - 29, x - 15, g - 41, x - 8, g - 27, x + 2, g - 34, x + 10, g - 21, x + 19, g - 27, x + 28, g - 14, x + 38, g - 18, x + 38, g];
+  c.save(); poly(c, stump, '#9a968b'); c.clip();
+  sfStripes(c, x - 38, g - 24, TITAN_W, 12, 9);
+  const gr = c.createLinearGradient(0, g - 42, 0, g); gr.addColorStop(0, 'rgba(30,24,20,.2)'); gr.addColorStop(1, 'rgba(30,24,20,0)');
+  c.fillStyle = gr; c.fillRect(x - 40, g - 42, 80, 42);
+  c.restore();
+  poly(c, stump); c.strokeStyle = 'rgba(0,0,0,.45)'; c.lineWidth = 2; c.stroke();
+  c.strokeStyle = '#8a4e2a'; c.lineWidth = 2; c.lineCap = 'round'; c.beginPath();   // twisted rebar
+  for (const [bx, by, cx, cy, ex, ey] of [[-26, -30, -30, -48, -20, -56], [-14, -38, -12, -54, -24, -62], [-2, -30, 4, -46, -6, -52], [6, -30, 12, -44, 22, -46], [16, -24, 18, -38, 10, -44]]) {
+    c.moveTo(x + bx, g + by); c.quadraticCurveTo(x + cx, g + cy, x + ex, g + ey);
+  }
+  c.stroke(); c.lineCap = 'butt';
+  const chunk = (px, py, s, rot, col) => { c.save(); c.translate(px, py); c.rotate(rot); poly(c, [-s, s * 0.45, -s * 0.6, -s * 0.6, s * 0.3, -s * 0.75, s, -s * 0.1, s * 0.7, s * 0.5], col); c.restore(); };
+  for (let i = 0; i < 16; i++) {
+    const side = i % 2 ? 1 : -1, d = hash(i * 2.3 + x), px = x + side * (14 + d * 46), s = 5 + hash(i * 3.7 + x) * 9;
+    chunk(px, g - s * 0.45 - (1 - d) * 14, s, (hash(i * 5.1) - 0.5) * 2, shade('#a29e93', (hash(i) - 0.5) * 0.35));
+  }
+  for (const [px, py, rot, col] of [[x + 30, g - 16, -0.7, '#7e8894'], [x - 44, g - 11, 0.25, '#86909c']]) {   // bent armour plates
+    c.save(); c.translate(px, py); c.rotate(rot);
+    fillRR(c, -12, -15, 24, 30, 2, col); c.fillStyle = 'rgba(0,0,0,.25)'; c.fillRect(-12, 9, 24, 6);
+    sfRivet(c, -7, -10); sfRivet(c, 7, -10); sfRivet(c, -7, 6); sfRivet(c, 7, 6);
+    c.restore();
+  }
+  c.save(); c.translate(x + 52, g - 4); c.rotate(0.2); poly(c, [-10, -4, 12, 0, -10, 4], '#a8b0ba'); c.restore();   // a snapped spike
+  chunk(x + 12, g - 8, 9, 0.4, '#8e8a80'); chunk(x - 18, g - 7, 8, -0.3, '#9a968b');
+  c.save(); c.globalCompositeOperation = 'lighter';   // embers
+  for (let i = 0; i < 4; i++) { const on = Math.sin(t * (5 + i) + i * 2) > 0; if (on) { const ex = x - 20 + i * 13, ey = g - 6 - hash(i + x) * 8; circle(c, ex, ey, 1.6, '#ffb050'); glow(c, ex, ey, 7, '255,140,50', 0.5); } }
+  c.restore();
+}
+
+// ---- 2. THE POWER PLANT --------------------------------------------------------------------------------------------
+// A row of power generators between x0 and x1 (4 to 6, about 58 px each), a control hut at the back (left, 56 px), two
+// pylons with power lines, thick cables along the ground (the last one runs about 26 px past x1 towards the walls).
+// hpK 1..0: the generators blow one by one from the front (right) to the back; the last one stays until hpK = 0. A blown
+// one is a smoking black wreck with embers and sparks. hurt 0..1 (optional) flashes the ones still running.
+// Returns { n, w, xs } (sfPlantUnits): how many, how wide each slot is and their middles (for explosions when one blows).
+function sfPlantUnits(x0, x1) {
+  const hut = 56, n = clamp(Math.round((x1 - x0 - hut) / 58), 4, 6), w = (x1 - x0 - hut) / n;
+  return { n, w, hut, xs: Array.from({ length: n }, (_, i) => x0 + hut + w * (i + 0.5)) };
+}
+function sfPylon(c, x, h) {   // a steel lattice pylon, h tall, with two crossarms
+  const g = GROUND, top = g - h, n = 7;
+  c.strokeStyle = '#5a616b'; c.lineWidth = 2.4; c.beginPath(); c.moveTo(x - 16, g); c.lineTo(x - 4, top + 8); c.lineTo(x + 4, top + 8); c.lineTo(x + 16, g); c.stroke();
+  c.lineWidth = 1.2; c.beginPath();
+  for (let i = 0; i < n; i++) {
+    const ya = g - i * (h - 8) / n, yb = g - (i + 1) * (h - 8) / n, wa = 16 - 12 * i / n, wb = 16 - 12 * (i + 1) / n;
+    c.moveTo(x - wa, ya); c.lineTo(x + wb, yb); c.moveTo(x + wa, ya); c.lineTo(x - wb, yb); c.moveTo(x - wb, yb); c.lineTo(x + wb, yb);
+  }
+  c.stroke();
+  for (const [ay, aw] of [[top + 14, 24], [top + 34, 17]]) {
+    fillRR(c, x - aw, ay - 2, aw * 2, 4, 1, '#4e555f');
+    for (const s of [-1, 1]) fillRR(c, x + s * aw - 1.5, ay + 1, 3, 6, 1, '#e8e4d8');
+  }
+  poly(c, [x - 4, top + 8, x, top - 2, x + 4, top + 8], '#4e555f');
+  const on = Math.sin(G.t * 3 + x) > 0.3; circle(c, x, top - 3, 2.2, on ? '#ff4a3a' : '#5a1a14');
+  if (on) { c.save(); c.globalCompositeOperation = 'lighter'; glow(c, x, top - 3, 10, '255,74,58', 0.6); c.restore(); }
+}
+function sfHut(c, x0, t, night) {   // the control hut: screens, blinking panel, an antenna, a door with a HIGH VOLTAGE sign
+  const g = GROUND, top = g - 62;
+  fillRR(c, x0, top, 50, 62, 3, '#8b887e'); c.fillStyle = 'rgba(0,0,0,.14)'; c.fillRect(x0 + 41, top, 9, 62);
+  c.fillStyle = 'rgba(0,0,0,.12)'; c.fillRect(x0, top + 30, 50, 1.5);
+  fillRR(c, x0 - 3, top - 5, 56, 7, 2, '#6a675f');
+  for (const ix of [x0 + 12, x0 + 22]) fillRR(c, ix - 2, top - 11, 4, 7, 1.5, '#e8e4d8');
+  c.fillStyle = '#4a4e58'; c.fillRect(x0 + 42, top - 30, 2, 26);
+  const bl = Math.sin(t * 4) > 0.4; circle(c, x0 + 43, top - 31, 2.2, bl ? '#ff4a3a' : '#6a1a14');
+  c.save(); c.translate(x0 + 33, top - 9); c.rotate(-0.5); c.fillStyle = '#c8ccd4'; c.beginPath(); c.ellipse(0, 0, 7, 3.5, 0, Math.PI, Math.PI * 2); c.fill(); c.restore();
+  c.fillStyle = '#4a4e58'; c.fillRect(x0 + 32, top - 8, 2, 4);
+  fillRR(c, x0 + 5, top + 9, 30, 18, 2, '#5d5a52'); fillRR(c, x0 + 7, top + 11, 26, 14, 1.5, '#0e1a14');
+  c.strokeStyle = '#5aff8a'; c.lineWidth = 1.2; c.beginPath();
+  for (let i = 0; i <= 24; i++) { const px = x0 + 8 + i, py = top + 18 + Math.sin(t * 6 + i * 0.7) * 3.5; i ? c.lineTo(px, py) : c.moveTo(px, py); }
+  c.stroke();
+  c.save(); c.globalCompositeOperation = 'lighter'; glow(c, x0 + 20, top + 18, 26, '90,255,140', 0.12 + 0.35 * night); c.restore();
+  for (let i = 0; i < 4; i++) { const on = Math.sin(t * (3 + i) + i * 2) > 0; circle(c, x0 + 9 + i * 6, top + 35, 1.8, on ? ['#7CFC4A', '#ffd23f', '#5ab0ff', '#ff4a3a'][i] : '#2a2a2e'); }
+  poly(c, [x0 + 19, g - 28, x0 + 28, g - 12, x0 + 10, g - 12], '#ffd23f'); c.strokeStyle = '#1a1a1e'; c.lineWidth = 1; c.stroke();
+  poly(c, [x0 + 20, g - 25, x0 + 16.5, g - 19, x0 + 19, g - 19, x0 + 18, g - 14, x0 + 22, g - 21, x0 + 19.5, g - 21], '#1a1a1e');
+  fillRR(c, x0 + 33, g - 40, 13, 40, 2, '#5d6672'); c.fillStyle = 'rgba(255,255,255,.14)'; c.fillRect(x0 + 34, g - 39, 2, 38);
+  circle(c, x0 + 36.5, g - 20, 1.4, '#c8ccd4');
+}
+// One generator: a steel housing with a glowing power core, cooling fins, a fan, status lights, an exhaust stack and a
+// beacon. life 0..1 (under 0.5: sparks, black smoke, the core flickers orange); life < 0 = blown (sfPowerWreck).
+function sfPowerUnit(c, cx, bw, t, night, life) {
+  const g = GROUND, uh = 90, a = cx - bw / 2, b = cx + bw / 2, top = g - uh;
+  fillRR(c, a - 4, g - 8, bw + 8, 8, 3, '#2a2c32');
+  if (life < 0) { sfPowerWreck(c, cx, bw, t); return; }
+  const hurt = life < 0.5, flick = hurt && hash(Math.floor(t * 12) + cx) < 0.3, pulse = 0.78 + 0.22 * Math.sin(t * 4 + cx * 0.05);
+  c.fillStyle = '#2e3036'; c.fillRect(a + 6, top - 20, 8, 22); fillRR(c, a + 4, top - 23, 12, 5, 2, '#3a3d44');
+  for (let i = 0; i < 3; i++) {
+    const ph = (t * (hurt ? 0.9 : 0.5) + i / 3 + hash(cx)) % 1;
+    circle(c, a + 10 + ph * 10, top - 26 - ph * 40, (hurt ? 5 : 3.5) + ph * (hurt ? 11 : 7), hurt ? `rgba(46,42,48,${(1 - ph) * 0.55})` : `rgba(170,175,185,${(1 - ph) * 0.28})`);
+  }
+  fillRR(c, a, top, bw, uh - 7, 6, '#4b5664');
+  c.fillStyle = 'rgba(255,255,255,.1)'; c.fillRect(a + 2, top + 4, 4, uh - 14); c.fillStyle = 'rgba(0,0,0,.2)'; c.fillRect(b - 8, top + 4, 6, uh - 14);
+  fillRR(c, a - 2, top - 4, bw + 4, 9, 3, '#5f6d7c'); c.fillStyle = 'rgba(255,255,255,.2)'; c.fillRect(a, top - 4, bw, 1.5);
+  sfStripes(c, a + 2, top + 6, bw - 4, 6, 5);
+  c.fillStyle = '#323a44'; for (let fx = a + 5; fx < cx - 11; fx += 4) c.fillRect(fx, top + 18, 2, 44);
+  fillRR(c, cx - 9, top + 16, 18, 46, 9, '#141c24');   // the power core
+  const core = flick ? '#2a3038' : hurt ? (Math.sin(t * 9) > 0 ? '#ffb03a' : '#ff6a3a') : '#4af0ff';
+  c.globalAlpha = flick ? 1 : pulse; fillRR(c, cx - 6, top + 19, 12, 40, 6, core); c.globalAlpha = 1;
+  if (!flick) fillRR(c, cx - 4, top + 22, 2.5, 30, 1.2, 'rgba(255,255,255,.5)');
+  poly(c, [cx + 2.5, top + 24, cx - 4, top + 41, cx, top + 41, cx - 2.5, top + 55, cx + 4.5, top + 36, cx + 0.5, top + 36, cx + 3.5, top + 24], flick ? '#3a4048' : '#ffffff');
+  if (!flick) { c.save(); c.globalCompositeOperation = 'lighter'; glow(c, cx, top + 39, 34, hurt ? '255,160,60' : '90,230,255', (0.2 + 0.5 * night) * pulse); c.restore(); }
+  for (let i = 0; i < 3; i++) {
+    const on = !flick && Math.sin(t * (2 + i * 1.3) + cx + i) > -0.2, lx = cx + Math.min(16, bw / 2 - 9), ly = top + 22 + i * 8;
+    circle(c, lx, ly, 2.2, on ? ['#7CFC4A', '#ffd23f', hurt ? '#ff4a3a' : '#5ab0ff'][i] : '#1a1a1e');
+  }
+  circle(c, cx, g - 18, 8, '#232830');   // the fan
+  c.save(); c.translate(cx, g - 18); c.rotate(t * (hurt ? 6 : 14) + cx);
+  for (let i = 0; i < 3; i++) { c.rotate(Math.PI * 2 / 3); fillRR(c, -1.8, -7, 3.6, 7, 1.5, '#6a7480'); }
+  c.restore(); circle(c, cx, g - 18, 2, '#8a94a0');
+  const bon = Math.sin(t * 6 + cx) > 0.2, bx = b - 8;   // the beacon on top
+  c.fillStyle = bon ? '#ffb02a' : '#7a4a14'; c.beginPath(); c.arc(bx, top - 4, 4, Math.PI, 0); c.fill();
+  if (bon) { c.save(); c.globalCompositeOperation = 'lighter'; glow(c, bx, top - 5, 14, '255,176,42', 0.35 + 0.4 * night); c.restore(); }
+  if (hurt) {   // dents, and sparks now and then
+    c.fillStyle = 'rgba(30,24,20,.45)'; c.beginPath(); c.ellipse(a + bw * 0.3, top + 70, 9, 5, 0.3, 0, Math.PI * 2); c.fill();
+    const fr = Math.floor(t * 18);
+    if (hash(fr + cx * 0.7) < 0.55) {
+      c.save(); c.globalCompositeOperation = 'lighter'; c.strokeStyle = '#ffe08a'; c.lineWidth = 1.6; c.beginPath();
+      const sx = a + 6 + hash(fr * 1.7) * (bw - 12), sy = top + 2;
+      for (let j = 0; j < 5; j++) { const an = -Math.PI / 2 + (hash(j + fr) - 0.5) * 2.4; c.moveTo(sx, sy); c.lineTo(sx + Math.cos(an) * 12, sy + Math.sin(an) * 12); }
+      c.stroke(); glow(c, sx, sy, 16, '255,220,120', 0.6); c.restore();
+    }
+  }
+}
+function sfPowerWreck(c, cx, bw, t) {   // a blown generator: a torn black shell, a burst core, embers, smoke and sparks
+  const g = GROUND, a = cx - bw / 2, b = cx + bw / 2;
+  c.save(); c.translate(a + 9, g - 52); c.rotate(-0.55); fillRR(c, -4, -24, 8, 24, 1, '#1e1d1f'); c.restore();
+  const shell = [a, g - 8, a, g - 50, a + bw * 0.18, g - 64, a + bw * 0.34, g - 47, a + bw * 0.5, g - 68, a + bw * 0.66, g - 43, a + bw * 0.82, g - 57, b, g - 38, b, g - 8];
+  poly(c, shell, '#2b2826');
+  c.strokeStyle = '#6e665d'; c.lineWidth = 1.6; c.beginPath(); c.moveTo(shell[2], shell[3]);
+  for (let i = 4; i < shell.length - 2; i += 2) c.lineTo(shell[i], shell[i + 1]);
+  c.stroke();
+  c.fillStyle = 'rgba(255,255,255,.07)'; c.fillRect(a + 2, g - 46, 4, 36);
+  fillRR(c, cx - 8, g - 52, 16, 36, 7, '#0e0c0c');
+  c.strokeStyle = '#3a3532'; c.lineWidth = 1; c.beginPath(); c.moveTo(cx - 7, g - 44); c.lineTo(cx + 2, g - 36); c.lineTo(cx - 3, g - 24); c.moveTo(cx + 7, g - 48); c.lineTo(cx + 1, g - 40); c.stroke();
+  c.save(); c.globalCompositeOperation = 'lighter';
+  glow(c, cx, g - 30, 18, '255,120,40', 0.35 + 0.15 * Math.sin(t * 7 + cx));
+  for (let i = 0; i < 5; i++) { if (Math.sin(t * (4 + i) + i * 1.7 + cx) < -0.1) continue; const ex = a + 6 + hash(i * 3.3 + cx) * (bw - 12), ey = g - 14 - hash(i * 7.1 + cx) * 40; circle(c, ex, ey, 1.5, '#ffb050'); }
+  c.restore();
+  for (let i = 0; i < 6; i++) { const ph = (t * 0.35 + i / 6 + hash(cx)) % 1; circle(c, cx + Math.sin(ph * 5 + i) * 6 + ph * 18, g - 62 - ph * 130, 7 + ph * 20, `rgba(34,32,36,${(1 - ph) * 0.55})`); }
+  const fr = Math.floor(t * 14);
+  if (hash(fr + cx * 0.37) < 0.3) {
+    c.save(); c.globalCompositeOperation = 'lighter'; c.strokeStyle = '#ffe08a'; c.lineWidth = 1.5; c.beginPath();
+    const sx = a + 8 + hash(fr * 1.3 + cx) * (bw - 16), sy = g - 50 - hash(fr * 2.1) * 12;
+    for (let j = 0; j < 6; j++) { const an = -Math.PI / 2 + (hash(j * 1.9 + fr) - 0.5) * 3; c.moveTo(sx, sy); c.lineTo(sx + Math.cos(an) * 14, sy + Math.sin(an) * 14); }
+    c.stroke(); glow(c, sx, sy, 18, '255,220,120', 0.55); c.restore();
+  }
+}
+function drawPowerPlant(c, x0, x1, hpK, t, night, hurt) {
+  night = sfNight(night);
+  const g = GROUND, P = sfPlantUnits(x0, x1), { n, w, xs } = P, k = clamp(hpK || 0, 0, 1);
+  const alive = k <= 0 ? 0 : Math.max(1, Math.ceil(k * n - 1e-6)), front = k * n - (alive - 1), bw = Math.min(62, w - 8);
+  const pa = x0 + P.hut - 2, pb = (xs[n - 2] + xs[n - 1]) / 2, ph = 150, ptop = g - ph;
+  sfPylon(c, pa, ph); sfPylon(c, pb, ph);
+  c.strokeStyle = '#22242a'; c.lineWidth = 1.3; c.beginPath();   // the power lines
+  for (const [dx, dy] of [[-24, 21], [24, 21], [-17, 41], [17, 41]]) { c.moveTo(pa + dx, ptop + dy); c.quadraticCurveTo((pa + pb) / 2 + dx, ptop + dy + 18, pb + dx, ptop + dy); }
+  c.moveTo(pa - 24, ptop + 21); c.quadraticCurveTo(x0 + 14, g - 84, x0 + 12, g - 72);
+  c.moveTo(pa - 17, ptop + 41); c.quadraticCurveTo(x0 + 24, g - 80, x0 + 22, g - 72);
+  c.stroke();
+  sfHut(c, x0, t, night);
+  for (let i = 0; i < n; i++) sfPowerUnit(c, xs[i], bw, t, night, i < alive ? (i === alive - 1 ? front : 1) : -1);
+  // A cable duct along the ground in front, with a thick cable from each generator (and the hut) plugged into it.
+  c.strokeStyle = '#17181b'; c.lineWidth = 3.5; c.lineCap = 'round'; c.beginPath();
+  c.moveTo(x0 + 48, g - 26); c.quadraticCurveTo(x0 + 56, g - 22, x0 + 54, g - 6);
+  for (let i = 0; i < n; i++) { const sb = xs[i] + bw / 2; c.moveTo(sb - 3, g - 40); c.quadraticCurveTo(sb + 6, g - 34, sb + Math.min(3, (w - bw) / 2), g - 6); }
+  c.stroke(); c.lineCap = 'butt';
+  const dx0 = x0 + 44, dx1 = x1 + 26;
+  fillRR(c, dx0, g - 6, dx1 - dx0, 6, 2, '#2a2d33'); c.fillStyle = 'rgba(255,255,255,.18)'; c.fillRect(dx0 + 2, g - 6, dx1 - dx0 - 4, 1.2);
+  c.fillStyle = '#ffd23f'; for (let px = dx0 + 12; px < dx1 - 6; px += 34) c.fillRect(px, g - 4.5, 6, 2.5);
+  if (hurt > 0) {
+    c.globalAlpha = Math.min(0.7, hurt);
+    for (let i = 0; i < alive; i++) fillRR(c, xs[i] - bw / 2 - 2, g - 96, bw + 4, 96, 6, hurt > 0.55 ? '#ffffff' : '#ff4a3a');
+    c.globalAlpha = 1;
+  }
+  return P;
+}
+
+// ---- 3. A GUN BUNKER -------------------------------------------------------------------------------------------------
+// A concrete bunker, x = its middle, feet on GROUND, w about 150-220 wide, h about 80-110 tall. Its roof is flat and clear
+// at GROUND - h from x - w/2 to x + w/2: stand guns on it with drawTurret(c, gx, GROUND - h, ...). Firing slits on the
+// front (they glow at night), an armoured door at the back (left), sandbags, warning stripes and the fortress badge.
+function drawBunker(c, x, w, h, t, night) {
+  night = sfNight(night);
+  const g = GROUND, x0 = x - w / 2, x1 = x + w / 2, top = g - h;
+  c.fillStyle = 'rgba(20,16,12,.3)'; c.beginPath(); c.ellipse(x, g, w * 0.62, 7, 0, 0, Math.PI * 2); c.fill();
+  const body = () => { c.beginPath(); c.moveTo(x0 - 4, g); c.lineTo(x0 + 5, top + 10); c.lineTo(x1 - 5, top + 10); c.lineTo(x1 + 4, g); c.closePath(); };
+  c.save(); body(); c.clip();
+  c.fillStyle = '#928f85'; c.fillRect(x0 - 6, top, w + 12, h);
+  for (let y = top + 34; y < g - 6; y += 22) { c.fillStyle = 'rgba(0,0,0,.12)'; c.fillRect(x0 - 6, y, w + 12, 2); c.fillStyle = 'rgba(255,255,255,.12)'; c.fillRect(x0 - 6, y + 2, w + 12, 1.5); }
+  for (let r = 0; r < 4; r++) for (let px = x0 + 10 + (r % 2) * 10; px < x1 - 6; px += 20) circle(c, px, top + 28 + r * 18, 1.2, 'rgba(70,64,58,.4)');
+  c.fillStyle = 'rgba(255,255,255,.1)'; c.fillRect(x0 - 6, top, 12, h); c.fillStyle = 'rgba(0,0,0,.14)'; c.fillRect(x1 - 14, top, 20, h);
+  sfStripes(c, x0 - 6, top + 10, w + 12, 7, 7);
+  c.restore();
+  body(); c.strokeStyle = 'rgba(0,0,0,.4)'; c.lineWidth = 2; c.stroke();
+  fillRR(c, x0, top, w, 12, 3, '#7a776e');   // the roof slab: flat on top
+  c.fillStyle = '#aaa699'; c.fillRect(x0 + 2, top, w - 4, 2.5); c.fillStyle = 'rgba(0,0,0,.22)'; c.fillRect(x0 + 2, top + 9, w - 4, 3);
+  fillRR(c, x1 - 7, top, 9, 12, 2, '#5a626e'); fillRR(c, x0 - 2, top, 9, 12, 2, '#5a626e');
+  sfRivet(c, x1 - 2.5, top + 6); sfRivet(c, x0 + 2.5, top + 6);
+  // The firing slits on the front half, a gun barrel poking out of one.
+  const sw = w * 0.15, sy = top + h * 0.42;
+  for (const sx of [x + w * 0.06, x + w * 0.27]) {
+    fillRR(c, sx - 3, sy - 6, sw + 6, 6, 2, '#aaa699'); fillRR(c, sx, sy, sw, 8, 2, '#141518');
+    if (night > 0.02) {
+      c.globalAlpha = night; fillRR(c, sx + 2, sy + 2, sw - 4, 4, 1.5, '#ffb84a'); c.globalAlpha = 1;
+      c.save(); c.globalCompositeOperation = 'lighter'; glow(c, sx + sw / 2, sy + 4, 26, '255,180,80', 0.4 * night); c.restore();
+    }
+  }
+  c.fillStyle = '#2a2e34'; c.fillRect(x + w * 0.27 + sw - 4, sy + 3, 16, 2.6); c.fillRect(x + w * 0.27 + sw + 10, sy + 2, 3, 4.6);
+  sfEmblem(c, x0 + 14 + Math.min(28, w * 0.14) + 26, top + h * 0.55, 0.85);
+  // The armoured door at the back, in a striped frame, with a lamp over it.
+  const dw = clamp(w * 0.14, 20, 28), dh = Math.min(h - 26, 56), dx = x0 + 14;
+  sfStripes(c, dx - 4, g - dh - 4, dw + 8, dh + 4, 5);
+  fillRR(c, dx, g - dh, dw, dh, 2, '#5d6672');
+  c.fillStyle = 'rgba(255,255,255,.14)'; c.fillRect(dx + 1, g - dh + 1, 2, dh - 2); c.fillStyle = 'rgba(0,0,0,.2)'; c.fillRect(dx, g - dh / 2, dw, 2);
+  for (const [rx, ry] of [[4, 4], [dw - 4, 4], [4, dh - 4], [dw - 4, dh - 4]]) sfRivet(c, dx + rx, g - dh + ry);
+  c.strokeStyle = '#2e3238'; c.lineWidth = 2; c.beginPath(); c.arc(dx + dw / 2, g - dh * 0.68, 4.5, 0, Math.PI * 2); c.moveTo(dx + dw / 2 - 6, g - dh * 0.68); c.lineTo(dx + dw / 2 + 6, g - dh * 0.68); c.moveTo(dx + dw / 2, g - dh * 0.68 - 6); c.lineTo(dx + dw / 2, g - dh * 0.68 + 6); c.stroke();
+  const lon = Math.sin(t * 3) > 0, ly = g - dh - 11;
+  fillRR(c, dx + dw / 2 - 5, ly - 3, 10, 6, 2, '#3a3e48'); circle(c, dx + dw / 2, ly - 3, 3, lon ? '#ff4a3a' : '#6a1a14');
+  if (lon) { c.save(); c.globalCompositeOperation = 'lighter'; glow(c, dx + dw / 2, ly - 3, 16, '255,74,58', 0.4 + 0.4 * night); c.restore(); }
+  // Sandbags: a berm against the front, a few at the back corner.
+  const tan = ['#c8b07a', '#b8a06a', '#d2ba84'];
+  for (let r = 0; r < 4; r++) for (let i = 3 - r; i >= 0; i--) sfBag(c, x1 - 1 - r * 1.5 + i * 14 + (r % 2) * 4, g - r * 7, 16, tan[(i + r) % 3]);
+  for (let r = 0; r < 2; r++) for (let i = 1 - r; i >= 0; i--) sfBag(c, x0 + 1 + r * 1.5 - i * 13 - (r % 2) * 4, g - r * 7, 15, tan[(i + r + 1) % 3]);
+}
+
+// ---- 4. THE FORTRESS'S FLAGS -------------------------------------------------------------------------------------------
+// A tall flag on a pole: the pole's foot at (x, y), the pole h tall, the flag (about h * 0.45 wide, 36..110) waving to
+// the right. kind 0 = the THUNDER SHIELD (the fortress badge on dark blue with gold edges and stars), 1 = the STAR-BURST
+// (a spiky yellow burst and a white star over a castle wall, on purple), 2 = NO ZOMBIES (a crossed-out zombie face on
+// black with green hazard stripes). All invented, nothing real. The designs are drawn once into small canvases.
+const SF_FLAGS = [];
+function sfFlagArt(kind) {
+  if (SF_FLAGS[kind]) return SF_FLAGS[kind];
+  const cv = document.createElement('canvas'); cv.width = 240; cv.height = 150;
+  const c = cv.getContext('2d'); c.scale(2, 2);   // drawn on a 120 x 75 flag
+  if (kind === 0) {
+    c.fillStyle = '#ffc83a'; c.fillRect(0, 0, 120, 75); c.fillStyle = '#16265a'; c.fillRect(4, 4, 112, 67);
+    c.fillStyle = '#22387e'; c.fillRect(4, 4, 112, 22);
+    for (const sx of [24, 96]) { c.save(); c.translate(sx, 38); c.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 4 : 9; c.lineTo(Math.cos(a) * r, Math.sin(a) * r); } c.closePath(); c.fillStyle = '#f4f1e8'; c.fill(); c.restore(); }
+    sfEmblem(c, 60, 38, 1.75);
+  } else if (kind === 1) {
+    c.fillStyle = '#4b2a8c'; c.fillRect(0, 0, 120, 75); c.fillStyle = '#3a1f70'; c.fillRect(0, 0, 120, 8);
+    c.beginPath(); for (let i = 0; i < 28; i++) { const a = i * Math.PI / 14, r = i % 2 ? 14 : 27 + (i % 4 === 0 ? 4 : 0); c.lineTo(60 + Math.cos(a) * r, 32 + Math.sin(a) * r * 0.92); } c.closePath();
+    c.fillStyle = '#ff8a2e'; c.fill(); c.strokeStyle = '#ffd23f'; c.lineWidth = 2.5; c.stroke();
+    c.beginPath(); for (let i = 0; i < 28; i++) { const a = i * Math.PI / 14, r = i % 2 ? 10 : 19; c.lineTo(60 + Math.cos(a) * r, 32 + Math.sin(a) * r * 0.92); } c.closePath(); c.fillStyle = '#ffd23f'; c.fill();
+    c.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 4.5 : 11; c.lineTo(60 + Math.cos(a) * r, 31 + Math.sin(a) * r); } c.closePath(); c.fillStyle = '#ffffff'; c.fill();
+    c.fillStyle = '#8e8a96'; c.fillRect(0, 54, 120, 21);
+    for (let i = 0; i < 7; i++) c.fillRect(i * 18 + 1, 46, 10, 9);
+    c.fillStyle = '#6e6a78'; for (let r = 0; r < 3; r++) for (let i = 0; i < 9; i++) c.fillRect(i * 14 + (r % 2) * 7 - 4, 58 + r * 6, 12, 1.4);
+    c.fillStyle = '#1e1a28'; c.fillRect(54, 62, 12, 13); c.beginPath(); c.arc(60, 62, 6, Math.PI, 0); c.fill();
+  } else {
+    c.fillStyle = '#14161a'; c.fillRect(0, 0, 120, 75);
+    for (const by of [0, 67]) { c.save(); c.beginPath(); c.rect(0, by, 120, 8); c.clip(); c.fillStyle = '#7CFC4A'; c.fillRect(0, by, 120, 8); c.fillStyle = '#14161a'; for (let i = -8; i < 120; i += 12) poly(c, [i, by + 8, i + 6, by + 8, i + 14, by, i + 8, by]); c.restore(); }
+    const zx = 60, zy = 38;
+    c.fillStyle = '#8fb36a'; c.beginPath(); c.ellipse(zx, zy, 17, 19, 0, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#6f9450'; c.beginPath(); c.ellipse(zx + 6, zy + 4, 8, 11, 0, 0, Math.PI * 2); c.fill();
+    circle(c, zx - 7, zy - 5, 5.5, '#f4f1e0'); circle(c, zx - 6, zy - 4, 2.4, '#d8302a');
+    circle(c, zx + 7, zy - 4, 3.6, '#f4f1e0'); circle(c, zx + 7.5, zy - 3.5, 1.6, '#d8302a');
+    fillRR(c, zx - 9, zy + 6, 18, 7, 2, '#3a1a1a'); c.fillStyle = '#f4f1e0'; for (const tx of [-7, -2, 3]) c.fillRect(zx + tx, zy + 6, 3, 3);
+    c.strokeStyle = '#3a2a2a'; c.lineWidth = 1.2; c.beginPath(); c.moveTo(zx + 3, zy - 16); c.lineTo(zx + 12, zy - 10); for (let i = 0; i < 3; i++) { c.moveTo(zx + 5 + i * 3, zy - 16 + i * 2); c.lineTo(zx + 4 + i * 3, zy - 12 + i * 2); } c.stroke();
+    c.strokeStyle = '#e0302a'; c.lineWidth = 6; c.beginPath(); c.arc(zx, zy, 25, 0, Math.PI * 2); c.moveTo(zx - 17.5, zy - 17.5); c.lineTo(zx + 17.5, zy + 17.5); c.stroke();
+  }
+  return SF_FLAGS[kind] = cv;
+}
+function drawFortFlag(c, x, y, h, t, kind) {
+  kind = ((kind | 0) % 3 + 3) % 3;
+  const fw = clamp(h * 0.45, 36, 110), fh = fw * 0.625, top = y - h + 5, art = sfFlagArt(kind), N = 16, sw = art.width / N, stw = fw / N;
+  fillRR(c, x - 8, y - 6, 16, 6, 2, '#7a776e');   // the pole, its footing and a gold ball on top
+  fillRR(c, x - 2.5, y - h, 5, h, 2, '#9aa2ac'); c.fillStyle = 'rgba(255,255,255,.35)'; c.fillRect(x - 1.5, y - h + 2, 1.2, h - 4); c.fillStyle = 'rgba(0,0,0,.2)'; c.fillRect(x + 1, y - h + 2, 1.5, h - 4);
+  circle(c, x, y - h - 2.5, 4, '#ffd23f'); circle(c, x - 1.2, y - h - 3.6, 1.4, '#fff6c8');
+  const wave = u => Math.sin(t * 5.5 - u * 6 + x * 0.013) * fh * 0.1 * Math.min(1, u * 1.6), fx = x + 2.5;
+  for (let i = 0; i < N; i++) {   // the cloth in strips, each one sheared to follow the wave
+    const ya = wave(i / N), yb = wave((i + 1) / N);
+    c.save(); c.translate(fx + i * stw, top + ya); c.transform(1, (yb - ya) / stw, 0, 1, 0, 0);
+    c.drawImage(art, i * sw, 0, sw, art.height, 0, 0, stw + 0.7, fh);
+    c.restore();
+  }
+  const sh = c.createLinearGradient(fx, 0, fx + fw, 0);   // light and shade over the folds
+  c.beginPath();
+  for (let i = 0; i <= N; i++) {
+    const u = i / N, sl = (wave(Math.min(1, u + 0.02)) - wave(Math.max(0, u - 0.02))) / (fw * 0.04);
+    sh.addColorStop(u, sl > 0 ? `rgba(0,0,0,${Math.min(0.3, sl * 0.9)})` : `rgba(255,255,255,${Math.min(0.2, -sl * 0.6)})`);
+    c.lineTo(fx + u * fw, top + wave(u));
+  }
+  for (let i = N; i >= 0; i--) c.lineTo(fx + i / N * fw, top + wave(i / N) + fh);
+  c.closePath(); c.fillStyle = sh; c.fill();
+}
+
+// ---- 5. ALLIED AIR SUPPORT ---------------------------------------------------------------------------------------------
+// Copied from Part 1 (Jacob-ZombieSurvival js/finale.js: drawJet, drawBomber, drawHeavyBomber, drawBomb, drawGunship),
+// renamed so they never clash; same signatures and sizes. Plain grey, no markings. They use G.t for engines and lights.
+// A fighter jet (twin tails, afterburner), about 150 long. dir 1 = flying right, -1 = left.
+function drawAllyJet(c, x, y, dir = 1) {
+  c.save(); c.translate(x, y); c.scale(dir, 1);
+  c.globalCompositeOperation = 'lighter';
+  const L = 34 + Math.sin(G.t * 60) * 6;
+  c.fillStyle = 'rgba(255,140,40,0.8)'; c.beginPath(); c.moveTo(-70, -5); c.lineTo(-70 - L, 0); c.lineTo(-70, 5); c.fill();
+  c.fillStyle = 'rgba(255,240,190,0.9)'; c.beginPath(); c.moveTo(-70, -2.5); c.lineTo(-70 - L * 0.55, 0); c.lineTo(-70, 2.5); c.fill();
+  c.globalCompositeOperation = 'source-over';
+  poly(c, [-50, -8, -70, -32, -61, -32, -38, -8], '#6e7682');               // the far tail
+  poly(c, [84, 0, 52, -7, 10, -10, -40, -10, -72, -6, -72, 5, -40, 8, 44, 7], '#8a929e');   // body
+  poly(c, [-46, -8, -64, -28, -56, -28, -34, -8], '#7a828e');               // the near tail
+  c.fillStyle = '#26344e'; c.beginPath(); c.ellipse(42, -9, 17, 5.5, 0, 0, Math.PI * 2); c.fill();   // cockpit
+  c.fillStyle = 'rgba(255,255,255,0.4)'; c.beginPath(); c.ellipse(46, -11, 6, 1.6, 0, 0, Math.PI * 2); c.fill();
+  poly(c, [16, 3, -42, 3, -30, 13], '#6a727e');                              // wing
+  fillRR(c, -22, 10, 32, 3.5, 1.5, '#dcdcdc'); poly(c, [10, 10, 15, 11.7, 10, 13.5], '#d6452f');   // a missile under the wing
+  c.fillStyle = '#5a626e'; c.fillRect(-4, -2, 22, 7);                        // air intake
+  c.restore();
+}
+// A stealth bomber: a big flying wing (about 190 wide, 130 deep), seen from below as it goes over, flying left.
+function drawAllyBomber(c, x, y) {
+  c.save(); c.translate(x, y); c.scale(1.45, 0.5);
+  poly(c, [-62, 0, 50, -130, 62, -110, 40, -70, 64, -36, 40, 0, 64, 36, 40, 70, 62, 110, 50, 130], '#23252c');
+  c.strokeStyle = 'rgba(255,255,255,0.08)'; c.lineWidth = 2; c.beginPath(); c.moveTo(-40, 0); c.lineTo(44, -100); c.moveTo(-40, 0); c.lineTo(44, 100); c.stroke();
+  for (const ey of [-26, 26]) { c.fillStyle = '#30333c'; c.beginPath(); c.ellipse(-10, ey, 26, 12, 0, 0, Math.PI * 2); c.fill(); }   // engines
+  c.restore();
+  if (Math.floor(G.t * 2) % 2) { circle(c, x + 70, y - 62, 2.5, '#ff4040'); circle(c, x + 70, y + 62, 2.5, '#5aff5a'); }   // wingtip lights
+}
+// A huge eight-engine heavy bomber seen from the side (about 260 long), flying right, with its bomb bay open (drop bombs
+// from about x - 10, y + 8).
+function drawAllyHeavy(c, x, y) {
+  c.save(); c.translate(x, y); c.scale(0.85, 0.85);
+  const body = '#6a7064', dark = '#4e5450', light = '#8a9084';
+  poly(c, [-40, -4, -150, -30, -136, -32, -20, -10], dark);                  // the far wing, sweeping back
+  for (const ex of [-70, -112]) fillRR(c, ex, -24, 26, 7, 3.5, '#3e4440');   // its engine pods
+  poly(c, [-118, -6, -150, -64, -126, -64, -100, -8], body);                 // the tall tail fin
+  c.fillStyle = body; c.beginPath();                                          // the long body
+  c.moveTo(140, 2); c.quadraticCurveTo(140, -12, 118, -13); c.lineTo(-120, -9); c.lineTo(-138, -4); c.lineTo(-120, 6); c.lineTo(118, 9); c.quadraticCurveTo(138, 9, 140, 2); c.fill();
+  c.fillStyle = light; c.fillRect(-110, -9, 220, 3);
+  c.fillStyle = '#26344e'; for (const wx of [114, 104, 94]) c.fillRect(wx, -11, 7, 4);   // cockpit windows
+  c.fillStyle = '#1a1c1e'; c.fillRect(-36, 5, 52, 5);                                 // the open bomb bay
+  poly(c, [-130, -2, -158, 4, -150, 8, -122, 4], dark);                       // tail wing
+  poly(c, [20, 4, -96, 26, -82, 30, 34, 10], light);                          // the near wing
+  for (const ex of [-12, -58]) { fillRR(c, ex, 18 + (ex < -30 ? 8 : 0), 30, 8, 4, '#3e4440'); c.fillStyle = '#1e2020'; c.fillRect(ex + 26, 19 + (ex < -30 ? 8 : 0), 4, 6); }   // its engine pods
+  for (let i = 0; i < 4; i++) { const u = (G.t * 2 + i / 4) % 1; circle(c, -150 - u * 120, -2 + Math.sin(i) * 6, 6 + u * 10, `rgba(150,150,160,${0.3 * (1 - u)})`); }   // smoke trails (Part 1: 'lighter')
+  c.restore();
+  if (Math.floor(G.t * 2) % 2) circle(c, x - 128, y - 54, 2.5, '#ff4040');   // the light on its tail
+}
+// A falling bomb, about 27 long; rot = the way it's falling (atan2(vy, vx)).
+function drawAllyBomb(c, x, y, rot) {
+  c.save(); c.translate(x, y); c.rotate(rot);
+  fillRR(c, -11, -4, 20, 8, 4, '#3a3e48'); c.fillStyle = '#ffd23f'; c.fillRect(2, -4, 2, 8);
+  poly(c, [-11, -4, -16, -8, -14, 0], '#2a2e36'); poly(c, [-11, 4, -16, 8, -14, 0], '#2a2e36');
+  c.restore();
+}
+// An attack gunship (about 190 long with its rotor): tandem cockpits, stub wings with rocket pods, a chin gun (its muzzle
+// at about x + 57 * face, y + 15). face = which way the nose points (1 right, -1 left), tilt = nose-down lean in radians.
+function drawAllyGunship(c, x, y, face, tilt) {
+  c.save(); c.translate(x, y); c.scale(face, 1); c.rotate(tilt);
+  fillRR(c, -124, -11, 92, 9, 4, '#3e4a2c');                                  // tail boom
+  poly(c, [-120, -9, -132, -38, -124, -38, -110, -9], '#3e4a2c');             // tail fin
+  c.fillStyle = 'rgba(40,40,50,0.6)'; c.beginPath(); c.ellipse(-128, -26, 3, 14 * Math.abs(Math.sin(G.t * 50)) + 2, 0, 0, Math.PI * 2); c.fill();
+  c.fillStyle = '#4a5834'; c.beginPath();                                     // the narrow body
+  c.moveTo(58, 4); c.quadraticCurveTo(62, -10, 42, -16); c.lineTo(-30, -20); c.lineTo(-46, -4); c.lineTo(-30, 10); c.lineTo(42, 12); c.closePath(); c.fill();
+  c.fillStyle = '#7ab0d0'; c.beginPath(); c.ellipse(32, -13, 13, 8, 0, 0, Math.PI * 2); c.fill();   // front cockpit
+  c.beginPath(); c.ellipse(9, -20, 13, 9, 0, 0, Math.PI * 2); c.fill();                              // back cockpit (higher)
+  fillRR(c, -28, -30, 36, 12, 5, '#3e4a2c'); c.fillStyle = '#2a3020'; c.fillRect(-30, -26, 4, 6);    // engines
+  fillRR(c, -16, 2, 36, 5, 2, '#3a4428');                                     // stub wing
+  fillRR(c, -12, 7, 24, 9, 4, '#2a3020'); for (const ry of [9.5, 13.5]) circle(c, 12, ry, 1.6, '#555');   // rocket pod
+  fillRR(c, 4, 3, 22, 3, 1.5, '#d0d0d0');                                    // missile
+  c.fillStyle = '#1a1a1a'; c.fillRect(36, 10, 5, 6); c.fillRect(39, 14, 18, 3);   // chin gun
+  c.strokeStyle = '#2a2a2a'; c.lineWidth = 2; c.beginPath(); c.moveTo(-20, 10); c.lineTo(-22, 22); c.moveTo(30, 12); c.lineTo(30, 22); c.stroke();
+  circle(c, -22, 23, 3.5, '#1a1a1a'); circle(c, 30, 23, 3.5, '#1a1a1a');    // wheels
+  c.fillStyle = '#2a2a2a'; c.fillRect(-3, -40, 6, 10);                       // rotor
+  c.fillStyle = 'rgba(200,200,210,0.18)'; c.beginPath(); c.ellipse(0, -40, 118, 6, 0, 0, Math.PI * 2); c.fill();
+  for (const a of [G.t * 42, G.t * 42 + Math.PI / 2]) { const w = 116 * Math.cos(a); fillRR(c, Math.min(0, w), -42, Math.abs(w), 4, 2, 'rgba(50,50,60,0.85)'); }
+  c.restore();
+}
+
+// ---- 6. SEARCHLIGHTS ---------------------------------------------------------------------------------------------------
+// 2 (or 3 when x1 - x0 > 500) big beams sweeping the night sky from lamps spread between x0 and x1, standing on GROUND.
+// k = how strong (optional, default G.night; nothing is drawn under 0.01; above 1 is brighter). part (optional) = 'lamps'
+// (just the lamps on their stands), 'beams' (just the light, 'lighter' blend) or both (default). Best: the lamps behind the
+// fort before the night darkness, the beams right after the darkness (drawNight) so they stay bright.
+function drawSearchlights(c, x0, x1, t, k, part) {
+  k = sfNight(k); if (!(k > 0.01) && part !== 'lamps') return;
+  const g = GROUND, n = x1 - x0 > 500 ? 3 : 2, lamps = [];
+  for (let i = 0; i < n; i++) {
+    const bx = x0 + (x1 - x0) * i / (n - 1), by = g - 22;
+    lamps.push([bx, by, -Math.PI / 2 + Math.sin(t * (0.23 + i * 0.07) + i * 2.3) * 0.6 + (i - (n - 1) / 2) * 0.2]);
+  }
+  if (part !== 'lamps') {
+    c.save(); c.globalCompositeOperation = 'lighter';
+    for (const [bx, by, a] of lamps) {
+      sfCone(c, bx, by, a, 780, 70, 0.2 * k, '210,225,255');
+      sfCone(c, bx, by, a, 700, 20, 0.16 * k, '245,248,255');
+    }
+    c.restore();
+  }
+  if (part !== 'beams') for (const [bx, by, a] of lamps) {   // the lamps: a drum on a stand
+    c.strokeStyle = '#2e3238'; c.lineWidth = 3; c.beginPath(); c.moveTo(bx - 9, g); c.lineTo(bx, by + 4); c.lineTo(bx + 9, g); c.stroke();
+    c.save(); c.translate(bx, by); c.rotate(a);
+    fillRR(c, -12, -9, 22, 18, 4, '#3a3f48'); fillRR(c, 8, -11, 5, 22, 2, '#2a2e36');
+    fillRR(c, 10.5, -8.5, 2.5, 17, 1, k > 0.01 ? '#f4f8ff' : '#8a909a');
+    c.restore();
+    if (k > 0.01) { c.save(); c.globalCompositeOperation = 'lighter'; glow(c, bx + Math.cos(a) * 12, by + Math.sin(a) * 12, 26, '220,232,255', 0.7 * Math.min(1, k)); c.restore(); }
+  }
+}

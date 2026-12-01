@@ -164,7 +164,7 @@ const THEMES = {
     front(c, L, camX) {   // dandelion fluff drifting by
       c.fillStyle = 'rgba(255,255,255,0.8)';
       for (let i = 0; i < 26; i++) {
-        const span = W + 60, x = camX + ((((hash(i) * span + G.t * (16 + hash(i + 3) * 18)) % span) + span) % span) - 30;
+        const span = VW + 60, x = camX + ((((hash(i) * span + G.t * (16 + hash(i + 3) * 18)) % span) + span) % span) - 30;
         const y = 120 + hash(i + 7) * 320 + Math.sin(G.t * 0.9 + i) * 16;
         circle(c, x, y, 1.2 + hash(i + 1) * 1.2);
       }
@@ -217,7 +217,7 @@ const THEMES = {
     front(c, L, camX) {   // hot dusty air
       c.fillStyle = 'rgba(255,200,140,0.5)';
       for (let i = 0; i < 20; i++) {
-        const span = W + 60, x = camX + ((((hash(i * 2) * span + G.t * (30 + hash(i + 4) * 40)) % span) + span) % span) - 30;
+        const span = VW + 60, x = camX + ((((hash(i * 2) * span + G.t * (30 + hash(i + 4) * 40)) % span) + span) % span) - 30;
         circle(c, x, GROUND - 10 - hash(i + 9) * 120 + Math.sin(G.t * 2 + i) * 6, 1 + hash(i) * 1.5);
       }
     },
@@ -273,7 +273,7 @@ const THEMES = {
     front(c, L, camX) {   // fireflies
       c.globalCompositeOperation = 'lighter';
       for (let i = 0; i < 16; i++) {
-        const span = W + 60, x = camX + ((((hash(i * 5) * span + Math.sin(G.t * 0.4 + i) * 60) % span) + span) % span) - 30;
+        const span = VW + 60, x = camX + ((((hash(i * 5) * span + Math.sin(G.t * 0.4 + i) * 60) % span) + span) % span) - 30;
         const y = GROUND - 30 - hash(i + 2) * 200 + Math.sin(G.t * 1.3 + i * 2) * 14, a = 0.5 + Math.sin(G.t * 3 + i) * 0.5;
         glow(c, x, y, 7, '190,255,140', 0.5 * a); circle(c, x, y, 1.3, `rgba(220,255,180,${a})`);
       }

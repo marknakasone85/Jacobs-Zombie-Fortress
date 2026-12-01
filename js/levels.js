@@ -107,7 +107,7 @@ const LEVELS = [
     // Fort 6 since v0.5 (the owner: "add a military base fort level next"): the last and toughest fort. Its strong points:
     // stone walls and two machine guns from the start, and ELECTRIC FENCES (only here). Paratroopers drop in from the sky,
     // The Wall Breaker comes back on night 4, and The Zombie Tank shells your walls from far away.
-    name: 'Military Base', blurb: 'The army base, the last fort of all. Stone walls and two machine guns are ready, and only here can you build ELECTRIC FENCES. Paratrooper zombies drop in from the sky... and The Zombie Tank shells your walls from far away. 7 nights.', theme: 'military',
+    name: 'Military Base', blurb: 'The army base, the last stop before the Super Fortress. Stone walls and two machine guns are ready, and only here can you build ELECTRIC FENCES. Paratrooper zombies drop in from the sky... and The Zombie Tank shells your walls from far away. 7 nights.', theme: 'military',
     horde: 2.3, worldW: 2700, hp: 2.5, speed: 1.15, dark: 0.25, boss: 'The Zombie Tank', bossType: 'ztank', bossLine: 'It shells your walls from far away. Hit it with everything!',
     platforms: [], coins: [],
     fort: { gen: 300, walls: [[860, 'stone'], [1140, 'wood'], [1420]], towers: [[550, 'mg'], 660, [770, 'mg']],
@@ -120,6 +120,31 @@ const LEVELS = [
       { mix: { walker: 20, runner: 10, leaper: 8, para: 6, riot: 4, bombie: 4, digger: 4, crow: 6, groundhog: 3, beetle: 1, juggernaut: 2, brute: 2, heli: 2, truck: 1 }, every: 0.8, max: 24 },
       { mix: { walker: 22, runner: 10, para: 8, brute: 4, giant: 1, screamer: 3, thrower: 5, bat: 8, bloater: 4, juggernaut: 2, heli: 2, truck: 2 }, every: 0.75, max: 26 },
       { mix: { walker: 24, runner: 12, leaper: 8, para: 8, brute: 4, giant: 2, riot: 4, bombie: 5, digger: 5, dog: 8, mole: 4, groundhog: 3, beetle: 1, juggernaut: 3, heli: 3, truck: 2 }, boss: true, every: 0.7, max: 28 },
+    ],
+  },
+  {
+    // Fort 7 since v0.15: THE SUPER FORTRESS, the end of the journey (the owner: "the whole point is to make it to some super
+    // fortress that has like a final wall but it has many power generators, maxed out turret guns but like 12-36 on screen in
+    // clusters, cool flags, helicopters and jets that bomb hordes, but it is so strong tens of thousands attack the final base
+    // and get destroyed"). finale = the story's last fort (credits after it). plant = the POWER PLANT drawn instead of the
+    // generator (genHp = how many generators' worth of health). titan = THE TITAN WALL (WALLS.titan), the only wall, so the
+    // players can go all over the fortress: up on the bunkers and the wall. bunkers = concrete gun
+    // bunkers with fixed guns, maxed and powered by the plant: [x, width, height, [guns]] (js/fort.js). Its towers start
+    // maxed too ([x, kind, level]). air = allied jets, bombers and gunships strike the field (js/air.js). spawn = how much
+    // faster they come, alive = how many more at once. About 20,000 zombies on NORMAL, 50,000 on INSANE.
+    name: 'The Super Fortress', blurb: 'The last and strongest fort: a TITAN WALL, a power plant, more than 20 maxed-out guns in bunkers, jets and gunships on your side. Tens of thousands of zombies are coming. 3 nights. Hold it!', theme: 'military',
+    finale: true, horde: 2.4, worldW: 3700, hp: 2.2, speed: 1.1, dark: 0.32, boss: 'The Zombie Tank', bossType: 'ztank', bossLine: 'Every boss there is, all at once. Hit them with EVERYTHING!',
+    air: true, spawn: 3.5, alive: 1.6, pack: [2, 5],
+    platforms: [], coins: [],
+    fort: { gen: 300, plant: [104, 480], genHp: 6, walls: [[2190, 'titan']], towers: [[560, 'mg', 3], [670, 'minigun', 3], [780, 'missile', 3]],
+      bunkers: [[1060, 210, 96, ['mg', 'minigun', 'mg', 'cannon']], [1290, 210, 96, ['minigun', 'missile', 'minigun', 'gl40']], [1560, 210, 100, ['mg', 'cannon', 'mg', 'minigun']], [1810, 210, 100, ['missile', 'minigun', 'mg', 'missile']], [2060, 150, 104, ['minigun', 'cannon', 'minigun']]],
+      traps: [2330, 2470, 2610], barrels: [2400, 2540],
+      flags: [[150, 300, 0], [440, 300, 1], [1060, 190, 2], [1560, 190, 0], [2060, 170, 1]] },
+    waves: [
+      { mix: { walker: 420, runner: 180, dog: 90, para: 60, riot: 50, leaper: 40, crow: 30, brute: 20, bombie: 20, giant: 4, juggernaut: 4, bull: 3, heli: 3, truck: 3 }, every: 0.1, max: 60 },
+      { mix: { walker: 500, runner: 230, dog: 110, para: 90, riot: 70, leaper: 60, bat: 40, crow: 30, brute: 30, bombie: 25, digger: 10, groundhog: 6, giant: 8, juggernaut: 6, gorilla: 4, mammoth: 3, heli: 5, truck: 4 }, boss: 'breaker', every: 0.08, max: 70 },
+      { mix: { walker: 460, runner: 220, dog: 100, para: 90, riot: 70, leaper: 60, bat: 40, crow: 30, brute: 34, bombie: 30, tiny: 40, digger: 10, mole: 8, groundhog: 8, giant: 12, juggernaut: 8, gorilla: 5, mammoth: 4, bigfoot: 4, bull: 4, beetle: 2, heli: 6, truck: 5,
+        breaker: 1, mummyking: 1, grizz: 1, yeti: 1 }, boss: true, every: 0.07, max: 80 },
     ],
   },
 ];
@@ -137,6 +162,8 @@ const FORT_TIPS = {
     tips: ['Riot zombies block bullets from the front: explosions get them.', 'The Wall Breaker smashes walls six times harder: steel walls!'] },
   'Military Base': { tip: 'Two machine guns are ready. Only here: ELECTRIC FENCES that stun. Shoot the paratroopers before they land!',
     tips: ['Paratroopers can land INSIDE the fort, or on a wall or a tower. Shoot them on the way down!', 'The Zombie Tank shells your walls from far away: Missile Launchers and Cannons reach it.', 'Electric fences zap and stun every zombie that touches them.'] },
+  'The Super Fortress': { tip: 'More than 20 maxed-out guns fire on their own here. Climb up on a bunker and fire one yourself, or up onto the TITAN WALL!',
+    tips: ['Jets, bombers and gunships come to help: watch them bomb the horde!', 'The guns run on the power plant: if the zombies wreck it, the fortress falls.', 'Diggers and paratroopers still get inside. Hunt them down!', 'The last night: EVERY boss, all at once.'] },
 };
 for (const L of LEVELS) Object.assign(L, FORT_TIPS[L.name] || {});
 
@@ -530,7 +557,7 @@ function drawBalloon(c, x, y, col, baseY) {
 
 // Street-level scenery and the ground (drawn in world space, behind everybody).
 function drawWorldBack(c, L, camX) {
-  const bg = bgData(L), x0 = camX - 30, x1 = camX + W + 30, vis = (x, pad = 80) => x > x0 - pad && x < x1 + pad;
+  const bg = bgData(L), x0 = camX - 30, x1 = camX + VW + 30, vis = (x, pad = 80) => x > x0 - pad && x < x1 + pad;
   if (THEMES[L.theme]) THEMES[L.theme].back(c, L, camX, bg, x0, x1, vis);
   else if (L.theme === 'suburb') {
     c.fillStyle = '#2f5a36'; c.fillRect(x0, GROUND - 18, x1 - x0, 18);
@@ -686,7 +713,7 @@ function drawBarricade(c, x, dir) {
 
 // Fog and haze drawn in front of everything at street level.
 function drawWorldFront(c, L, camX) {
-  const x0 = camX - 30, w = W + 60;
+  const x0 = camX - 30, w = VW + 60;
   const FOG = { graveyard: [120, 220, 150, 0.2], city: [130, 110, 180, 0.08], suburb: [255, 190, 150, 0.06], snow: [210, 230, 255, 0.16], desert: [255, 180, 110, 0.12], military: [140, 170, 170, 0.12], carnival: [210, 90, 200, 0.1] };
   const TH = THEMES[L.theme], [r, g, b, a] = (TH && TH.fog) || FOG[L.theme] || FOG.suburb;
   if (TH && TH.front) TH.front(c, L, camX);
@@ -694,19 +721,19 @@ function drawWorldFront(c, L, camX) {
   // d = how close a flake or drop is: close ones are bigger, brighter, faster, and slide by faster as you run.
   const wrapX = (v, span) => camX + (((v % span) + span) % span) - 30;
   if (L.theme === 'snow') {   // falling snow
-    const n = IS_TOUCH ? 80 : 130, span = W + 60;
+    const n = IS_TOUCH ? 80 : 130, span = VW + 60;
     c.fillStyle = '#fff';
     for (let i = 0; i < n; i++) {
       const d = 0.3 + hash(i + 7) * 0.7, drift = Math.sin(G.t * 0.8 + i) * 18 * d;
       const x = wrapX(hash(i) * span + G.t * (10 + 22 * d) + drift - camX * (0.3 + 0.7 * d), span);
-      const y = ((hash(i + 5) * (H + 20) + G.t * (25 + 60 * d)) % (H + 20)) - 10;
+      const y = VY0 + ((hash(i + 5) * (H - VY0 + 20) + G.t * (25 + 60 * d)) % (H - VY0 + 20)) - 10;
       c.globalAlpha = 0.45 + 0.5 * d;
       c.beginPath(); c.arc(x, y, 0.7 + 2.3 * d, 0, Math.PI * 2); c.fill();
     }
     c.globalAlpha = 1;
   }
   if (L.theme === 'graveyard') {   // light rain, with little splashes on the ground
-    const n = IS_TOUCH ? 60 : 100, span = W + 80;
+    const n = IS_TOUCH ? 60 : 100, span = VW + 80;
     c.strokeStyle = '#c4d4ff'; c.lineWidth = 1.2;
     for (let i = 0; i < n; i++) {
       const d = 0.3 + hash(i + 11) * 0.7, sp = 560 + 420 * d, len = 9 + 16 * d;
@@ -725,7 +752,7 @@ function drawWorldFront(c, L, camX) {
     c.globalAlpha = 1;
   }
   if (L.theme === 'desert') {   // blowing sand, and now and then a tumbleweed bouncing through
-    const n = IS_TOUCH ? 45 : 80, span = W + 60;
+    const n = IS_TOUCH ? 45 : 80, span = VW + 60;
     c.fillStyle = '#ffe2b0';
     for (let i = 0; i < n; i++) {
       const d = 0.3 + hash(i + 21) * 0.7;
@@ -737,7 +764,7 @@ function drawWorldFront(c, L, camX) {
     c.globalAlpha = 1;
     for (let k = 0; k < 2; k++) {
       const loop = L.worldW + 900, x = ((G.t * (150 + k * 40) + k * 1700) % loop) - 300;
-      if (x < camX - 60 || x > camX + W + 60) continue;
+      if (x < camX - 60 || x > camX + VW + 60) continue;
       drawTumbleweed(c, x, GROUND - 16 - Math.abs(Math.sin(G.t * 4.5 + k * 2)) * 24, G.t * (6 + k), 16 + k * 4);
     }
   }
@@ -1054,7 +1081,7 @@ Object.assign(PLATFORM_ART, {
 });
 function drawPlatforms(c) {
   for (const p of G.platforms) {
-    if (p.fort || !PLATFORM_ART[p.kind] || p.x + p.w + 80 < G.camX || p.x - 80 > G.camX + W) continue;   // the fort's walls and towers are drawn by js/fort.js
+    if (p.fort || !PLATFORM_ART[p.kind] || p.x + p.w + 80 < G.camX || p.x - 80 > G.camX + VW) continue;   // the fort's walls and towers are drawn by js/fort.js
     PLATFORM_ART[p.kind](c, p);
   }
 }

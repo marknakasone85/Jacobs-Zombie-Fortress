@@ -159,7 +159,7 @@ const NetGame = {
   },
   snapshot() {
     const b = Rec.take();
-    const s = { t: 's', n: ++this.seq, st: G.state === 'paused' ? G.pausedFrom : G.state, lv: G.levelIndex, wv: G.waveIndex, cam: r1(G.camX), left: zombiesLeft(), sh: r1(G.shake), hf: r2(G.hurtFlash), boss: G.boss && !G.boss.dead ? G.boss.uid : 0, fx: b.fx, au: b.au };
+    const s = { t: 's', n: ++this.seq, st: G.state === 'paused' ? G.pausedFrom : G.state, lv: G.levelIndex, wv: G.waveIndex, cam: r1(G.camX + VW / 2), left: zombiesLeft(), sh: r1(G.shake), hf: r2(G.hurtFlash), boss: G.boss && !G.boss.dead ? G.boss.uid : 0, fx: b.fx, au: b.au };
     s.pl = G.players.map(p => [p.id, r1(p.x), r1(p.y), Math.round(p.vx), p.facing, r2(p.aim), p.onGround ? 1 : 0, Math.ceil(p.hp), p.dead ? 1 : 0, r2(p.deadT), r2(p.inv),
       WEAPON_IDS.indexOf(p.weapon), r2(p.recoil), r2(p.flashT), r2(p.walkT), p.cd <= 0.08 ? 1 : 0, p.prof.coins, r2(p.coinPulse || 0),
       p.target && !p.target.dead ? p.target.uid : 0, p.aimMode === 'mouse' ? 1 : 0, p.firing ? 1 : 0, ownedMask(p.prof), p.maxHp, 0, 0,   // (23, 24 were melee swings: no swords any more, v0.14)
@@ -173,6 +173,10 @@ const NetGame = {
     s.es = G.shots.map(q => [SHOT_IDS.indexOf(q.kind), Math.round(q.x), Math.round(q.y), r1(q.rot)]);
     s.kc = [G.run.kills, G.killGoal];
     s.ft = fortSnap();   // the walls, towers, traps, generator and diggers (js/fort.js)
+    s.air = airSnap();   // allied planes at the Super Fortress (js/air.js)
+    s.tk = G.talk ? talkSnap() : 0;   // the radio talk, the journey map and the credits (js/story.js)
+    if (G.state === 'map') s.mp = journeySnap();
+    if (G.state === 'credits') s.cr = creditsSnap();
     s.sw = [G.subWave || 0, G.subWaves || 1, r1(Math.max(0, G.waveBreak || 0)), G.fp || 1, G.diff || 0];   // which wave of the night, the break before the next, FIREPOWER and difficulty
     s.ba = G.barrels.map(b => [BARREL_IDS.indexOf(b.kind), r1(b.fly ? b.cx : b.x), r1(b.fly ? b.cy : b.y), r2(b.rot), (b.gone ? 1 : 0) | (b.fly ? 2 : 0) | (b.armed ? 4 : 0),
       r2(clamp(b.hp / b.T.hp, 0, 1)), r2(b.drop), r2(b.wob), r2(b.flash)]);
@@ -220,8 +224,11 @@ const NetGame = {
     if (NET_STATES.has(s.st)) G.state = s.st;
     G.waveIndex = int(s.wv, 0, L.waves.length - 1); G.netLeft = int(s.left, 0, 1e5); G.shake = num(s.sh, 0, 40); G.hurtFlash = Math.max(G.hurtFlash, num(s.hf, 0, 1));
     if (Array.isArray(s.sw)) { G.subWaves = int(s.sw[1], 1, 9, 1); G.subWave = int(s.sw[0], 0, G.subWaves - 1); G.waveBreak = num(s.sw[2], 0, 60); G.fp = Math.round(num(s.sw[3], 1, FP_MAX, 1) * 10) / 10; G.diff = int(s.sw[4], 0, DIFFS.length - 1); }
-    G.netCam = num(s.cam, 0, Math.max(0, L.worldW - W)); if (G.buildFocus == null || G.state !== 'day') G.camX = G.netCam;   // looking at a build spot of your own (guestTick)
+    G.netCam = clamp(num(s.cam, -XY, XY) - VW / 2, 0, Math.max(0, L.worldW - VW)); if (G.buildFocus == null || G.state !== 'day') G.camX = G.netCam;   // looking at a build spot of your own (guestTick)
     applyFortSnap(s.ft);
+    try { applyAirSnap(s.air); } catch (e) { G.air = null; }   // (js/air.js)
+    try { if (s.tk) applyTalkSnap(s.tk); else G.talk = null; } catch (e) { G.talk = null; }   // (js/story.js)
+    try { if (G.state === 'map') applyJourneySnap(s.mp); if (G.state === 'credits') applyCreditsSnap(s.cr); } catch (e) { /* draw what we have */ }
     const oldP = new Map(G.players.map(p => [p.id, p])), seen = new Set();
     G.players = list(s.pl, 4).filter(a => Number.isInteger(a[0]) && a[0] >= 0 && a[0] < 4 && !seen.has(a[0]) && seen.add(a[0])).map(a => {
       const p = oldP.get(a[0]) || makePlayer(a[0], 0, { ctrl: CONTROLS.remote, prof: newProfile(), remote: {} });
@@ -239,7 +246,7 @@ const NetGame = {
       return p;
     });
     const oldZ = new Map(G.zombies.map(z => [z.uid, z]));
-    G.zombies = list(s.zs, 400).map(a => {
+    G.zombies = list(s.zs, 700).map(a => {   // (the Super Fortress has hundreds at once)
       const uid = num(a[0], 0, 1e12);
       let z = oldZ.get(uid);
       if (!z) { z = makeZombieBody(pickOf(ZTYPE_NAMES, a[1], 'walker'), [int(a[11], 0, 9), int(a[12], 0, 9), int(a[13], 0, 9)], num(a[15], 0.5, 2, 1)); z.uid = uid; }
@@ -316,8 +323,13 @@ const NetGame = {
     for (const c of G.coins) { c.spin = G.t * 6 + c.x * 0.1; if (c.float) c.y = c.baseY + Math.sin(G.t * 3 + c.x * 0.05) * 3; }
     for (const p of G.players) { p.coinPulse = Math.max(0, (p.coinPulse || 0) - dt * 3); p.flashT -= dt; p.throwT = Math.max(0, (p.throwT || 0) - dt); }
     G.hurtFlash = Math.max(0, G.hurtFlash - dt);
+    if (G.air) G.air.t += dt;   // (the host's snapshots set it again)
     updateFX(dt);
-    if (G.state === 'day' && G.buildFocus != null) G.camX = lerp(G.camX, clamp(G.buildFocus - W / 2, 0, Math.max(0, G.level.worldW - W)), Math.min(1, dt * 5));   // your own look at a build spot
+    if (G.state === 'day' && G.buildFocus != null) G.camX = lerp(G.camX, clamp(G.buildFocus - VW / 2, 0, Math.max(0, G.level.worldW - VW)), Math.min(1, dt * 5));   // your own look at a build spot
+    else if (G.level) {   // v0.15: every screen has its own VIEW, so keep your own player on yours (the host's view may be wider)
+      const me = G.players.find(p => p.id === Net.id), cam = G.netCam !== undefined ? G.netCam : G.camX;
+      G.camX = me ? clamp(clamp(cam, me.x - VW + 80, me.x - 80), 0, Math.max(0, G.level.worldW - VW)) : cam;
+    }
     for (const p of G.players) Sound.hold('motor' + p.id, 'motor', p.firing && !p.dead && p.weapon === 'minigun', p.x);
     this.sendInput(dt);
     // Heartbeat, and keep saying hello until the host has us on its list.
@@ -334,7 +346,7 @@ const NetGame = {
     const c = CONTROLS.solo, k = list => list.some(n => keys[n]);
     const mm = this.guestAim === 'mouse';
     const m = { t: 'in', l: k(c.left) || touch.left, r: k(c.right) || touch.right, d: k(c.down) || touch.down, j: k(c.jump) || touch.jump, f: k(c.fire) || touch.fire,
-      md: mm && mouse.down, mm, mx: Math.round(mouse.sx + G.camX), my: Math.round(mouse.sy), p: this.presses };
+      md: mm && mouse.down, mm, mx: Math.round(mouseWX()), my: Math.round(mouseWY()), p: this.presses };
     const bools = [m.l, m.r, m.d, m.j, m.f, m.md, m.mm].map(Number).join('');
     const mouseKey = mm ? `${Math.round(m.mx / 4)},${Math.round(m.my / 4)}` : '';
     this.inT -= dt; this.mouseT -= dt;
@@ -387,7 +399,7 @@ function leaveWifi(message) {
 // ---- Checking what the host sends (a guest's screen must never freeze, crash or show HTML from a strange snapshot) ----
 const XY = 1e5;   // no place in any fort is further away than this
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
-const NET_STATES = new Set(['title', 'lobby', 'day', 'playing', 'cleared', 'dying', 'shop', 'over', 'win', 'paused']);
+const NET_STATES = new Set(['title', 'lobby', 'day', 'playing', 'cleared', 'dying', 'shop', 'over', 'win', 'paused', 'map', 'credits']);   // (map, credits: js/story.js)
 const num = (v, lo, hi, d = 0) => { const x = +v; return Number.isFinite(x) ? clamp(x, lo, hi) : clamp(d, lo, hi); };
 const int = (v, lo, hi, d = 0) => Math.floor(num(v, lo, hi, d));
 const str = (v, max = 80) => (typeof v === 'string' ? v.slice(0, max) : '');

@@ -9,6 +9,8 @@ const WALLS = Object.assign(Object.create(null), {
   wood: { name: 'Wooden Barricade', price: 40, hp: 450, w: 34, h: 92, desc: 'Sharpened logs. Zombies have to smash through it.' },
   stone: { name: 'Stone Wall', price: 90, hp: 1300, w: 42, h: 118, desc: 'Big stone blocks: three times as tough, and taller.' },
   steel: { name: 'Steel Wall', price: 200, hp: 3000, w: 44, h: 132, desc: 'Riveted steel with spikes. Only bosses and bombs get through fast.' },
+  // v0.15: the Super Fortress's final wall (drawTitanWall in js/fortart.js). Not in WALL_ORDER: nobody builds one, it's just there.
+  titan: { name: 'Titan Wall', price: 0, hp: 16000, w: 76, h: 170, desc: 'The final wall: reinforced concrete and steel.' },
 });
 const WALL_ORDER = ['wood', 'stone', 'steel'];
 // Fixed weapons on the watchtowers. Since v0.10 (the owner: "I can play the whole game by not even moving... maybe when
@@ -89,6 +91,8 @@ const AUTO = [null, null, { range: 0.3, slow: 5, dmg: 0.5 }, { range: 0.35, slow
 // on the tower recharges it (recharge a second), every new wave tops it up (wave), and it's full at the start of a night.
 // Empty = it stops until you jump up there. (Even weak auto guns, maxed, still held whole forts while you stood still.)
 const BATTERY = { secs: [0, 0, 22, 30], recharge: 0.3, wave: 0.35 };
+// v0.15: the Super Fortress's bunker guns run on its power plant: full range and power, no battery.
+const POWERED = { range: 1, slow: 1, dmg: 1 };
 // v0.13 (the owner: "the far one does not engage well even when maxed"): on its own a tower gun always sees out to AUTO_OUT
 // past the outermost wall (if its full range reaches that far), so the back tower joins in too. With only its AUTO range
 // share (about 300 px) the tower at x 550 never reached the outer walls and sat idle until the zombies broke in.
@@ -116,17 +120,22 @@ function nestWeapon(wp, nb) {   // a copy of the gun with the nest's bonus (kept
 // How far the muzzle is from the gun's pivot (the barrels in js/fortart.js; level 3 guns are 15% bigger).
 const MUZZLE = { mg: 62, cannon: 38, flame: 45, missile: 40, minigun: 58, gl40: 40, xbow: 50 };
 // Every kind of thing, by number, for Wi-Fi (index 0 = empty).
-const FORT_KINDS = ['', ...WALL_ORDER, ...Object.keys(TURRETS), ...Object.keys(TRAPS), ...Object.keys(BARREL_PRICE)];
+const FORT_KINDS = ['', ...WALL_ORDER, ...Object.keys(TURRETS), ...Object.keys(TRAPS), ...Object.keys(BARREL_PRICE), 'titan'];   // (new kinds at the end)
 const KIND_OK = { wall: k => !!WALLS[k], tower: k => !!TURRETS[k], trap: k => !!TRAPS[k], barrel: k => !!BARREL_PRICE[k] };
 
 // ---- Building the fort from the level --------------------------------------------------------
 function buildFort(L) {
   const F = L.fort, side = x => (x < F.gen ? -1 : 1), pads = [];
   for (const [x, start] of F.walls) pads.push({ type: 'wall', x, side: side(x), kind: start || '' });
-  for (const t of F.towers) { const [x, start] = Array.isArray(t) ? t : [t]; pads.push({ type: 'tower', x, side: side(x), kind: start || '' }); }   // [x, 'mg'] = a gun already on it
+  for (const t of F.towers) { const [x, start, lv] = Array.isArray(t) ? t : [t]; pads.push({ type: 'tower', x, side: side(x), kind: start || '', startLv: lv || 1 }); }   // [x, 'mg'] = a gun already on it ([x, 'mg', 3]: maxed)
+  // v0.15 the Super Fortress's gun bunkers: [x, width, height, guns]. Each gun is a tower pad of its own, fixed (nobody builds
+  // or sells it), maxed and powered by the plant (POWERED), mounted on the bunker's roof (mount = the roof's y).
+  (F.bunkers || []).forEach(([bx, bw, bh, guns], b) => guns.forEach((kind, i) =>
+    pads.push({ type: 'tower', x: Math.round(bx - bw / 2 + bw * (i + 0.5) / guns.length), side: side(bx), kind, startLv: 3, fixed: true, mount: GROUND - bh, bunker: b })));
   for (const x of F.traps) pads.push({ type: 'trap', x, side: side(x), kind: '' });
   for (const x of F.barrels) pads.push({ type: 'barrel', x, side: side(x), kind: '' });
-  for (const p of pads) Object.assign(p, { lv: p.kind ? 1 : 0, start: p.kind, paid: {}, hp: 0, maxHp: 0, broken: false, flash: 0, aim: p.side < 0 ? Math.PI : 0, recoil: 0, cd: 0, manned: null, mines: [], mineT: [], tick: 0 });
+  for (const p of pads) Object.assign(p, { lv: p.kind ? p.startLv || 1 : 0, start: p.kind, paid: {}, hp: 0, maxHp: 0, broken: false, flash: 0, aim: p.side < 0 ? Math.PI : 0, recoil: 0, cd: 0, manned: null, mines: [], mineT: [], tick: 0 });
+  for (const p of pads) if (p.type === 'wall' && p.kind && !WALL_ORDER.includes(p.kind)) p.fixed = true;   // the Titan Wall
   // The inner walls (closest to the generator) are the fort's edge: the players can't go past them.
   for (const s of [-1, 1]) {
     const ws = pads.filter(p => p.type === 'wall' && p.side === s).sort((a, b) => Math.abs(a.x - F.gen) - Math.abs(b.x - F.gen));
@@ -142,7 +151,8 @@ function buildFort(L) {
   pads.sort((a, b) => a.x - b.x);   // spot numbers go left to right (the build menu's arrows)
   // The players' edges: the inner walls; a one-sided fort's back edge is behind the keep.
   const inLeft = pads.find(p => p.inner && p.side < 0), inRight = pads.find(p => p.inner && p.side > 0);
-  return { pads, gen: { x: F.gen, hp: GEN_HP, maxHp: GEN_HP, hurt: 0, warnT: 0 },
+  const genHp = GEN_HP * (F.genHp || 1);   // the Super Fortress's power plant: several generators' worth (v0.15)
+  return { pads, gen: { x: F.gen, hp: genHp, maxHp: genHp, hurt: 0, warnT: 0 }, plant: F.plant || null, bunkers: F.bunkers || [], flags: F.flags || [],
     lo: inLeft ? inLeft.x - 18 : Math.max(40, F.gen - 260), hi: inRight ? inRight.x + 18 : Math.min(L.worldW - 40, F.gen + 260),
     edge: Math.max(...pads.map(p => p.x)) + 200,   // past the last build spot: where zombies may appear (spawnZombie)
     outer: Math.max(...pads.filter(p => p.type === 'wall' && p.side > 0).map(p => p.x), F.gen) };   // the outermost wall (autoRange)
@@ -153,7 +163,8 @@ function buildFort(L) {
 const oneSided = L => !!(L && L.fort && L.fort.walls.every(([x]) => x > L.fort.gen));
 const fortPad = i => (G.fort && Number.isInteger(i) ? G.fort.pads[i] : null);
 const wallStanding = p => p.type === 'wall' && p.kind && !p.broken;
-const padTop = p => (p.type === 'tower' ? GROUND - TOWER_H : wallStanding(p) ? GROUND - WALLS[p.kind].h : GROUND);
+const padTop = p => (p.type === 'tower' ? turretBase(p) : wallStanding(p) ? GROUND - WALLS[p.kind].h : GROUND);
+const turretBase = p => (p.mount !== undefined ? p.mount : GROUND - TOWER_H);   // where a gun sits: a tower top, or a bunker's roof (v0.15)
 // Where the players can walk: between the inner walls (they can stand on top of them, but not go past).
 function playerBounds() { return G.fort ? [G.fort.lo, G.fort.hi] : [44, G.level.worldW - 44]; }
 // The platforms: standing walls and the watchtowers.
@@ -167,8 +178,11 @@ const HIGH_GROUND = { dmg: 1, range: 1.4, rate: 1, guard: 1 };
 function fortPlatforms() {
   if (!G.fort) return [];
   const out = KEEP_PARTS.map(([dx, w, h]) => ({ kind: 'keep', fort: true, keep: true, x: G.fort.gen.x + dx, w, top: GROUND - h }));
+  const roofs = G.fort.bunkers.map(([bx, bw, bh]) => ({ kind: 'bunker', fort: true, x: bx - bw / 2, w: bw, top: GROUND - bh }));   // (one roof for a bunker's guns)
+  out.push(...roofs);
   for (const p of G.fort.pads) {
-    if (p.type === 'tower') out.push(p.plat = { kind: 'tower', fort: true, x: p.x - TOWER_W / 2, w: TOWER_W, top: GROUND - TOWER_H });
+    if (p.mount !== undefined) p.plat = roofs[p.bunker];   // stand next to a bunker gun to fire it yourself
+    else if (p.type === 'tower') out.push(p.plat = { kind: 'tower', fort: true, x: p.x - TOWER_W / 2, w: TOWER_W, top: GROUND - TOWER_H });
     else if (wallStanding(p)) { const T = WALLS[p.kind]; out.push(p.plat = { kind: 'fortwall', fort: true, x: p.x - T.w / 2, w: T.w, top: GROUND - T.h }); }
     else p.plat = null;
   }
@@ -202,6 +216,7 @@ function loadFort(L, s) {
   if (!s || !Array.isArray(s.pads) || s.pads.length !== F.pads.length) return F;
   F.pads.forEach((p, i) => {
     const [kind, lv, paid] = Array.isArray(s.pads[i]) ? s.pads[i] : [];
+    if (p.fixed) return;   // the Super Fortress's own guns and wall stay as they are
     if (kind === '' && !p.start) { p.kind = ''; p.lv = 0; }
     else if (typeof kind === 'string' && KIND_OK[p.type](kind) && hereOK((p.type === 'trap' ? TRAPS : p.type === 'tower' ? TURRETS : {})[kind] || {}, L)) { p.kind = kind; p.lv = clamp(Math.floor(+lv || 1), 1, p.type === 'tower' ? 3 : p.type === 'trap' ? 2 : 1); }
     p.paid = p.kind ? cleanPaid(p, paid) : {};
@@ -254,7 +269,7 @@ function canTakeDown(p, id) {
 // One option = { act: 'build' | 'up' | 'sell', kind, name, price, desc, icon }.
 function buildOptions(p) {
   const out = [];
-  if (!p) return out;
+  if (!p || p.fixed) return out;   // (the Super Fortress's bunker guns and Titan Wall: nothing to build)
   if (p.type === 'wall') {
     const next = WALL_ORDER[p.kind ? WALL_ORDER.indexOf(p.kind) + 1 : 0];
     if (next) out.push({ act: 'build', kind: next, name: WALLS[next].name, price: WALLS[next].price, desc: `${WALLS[next].desc} (${WALLS[next].hp} health)`, icon: next });
@@ -325,12 +340,16 @@ function openBuild(i) {
   Sound.play('click'); renderBuild(); showOverlay('build');
 }
 function closeBuild() { buildPad = -1; G.buildFocus = null; if ($('build').classList.contains('show')) hideOverlays(); }
-function stepBuild(d) { if (buildPad >= 0 && G.fort) openBuild((buildPad + d + G.fort.pads.length) % G.fort.pads.length); }
+function stepBuild(d) {   // the next spot you can build on (the Super Fortress's own guns and wall are skipped)
+  if (buildPad < 0 || !G.fort) return;
+  const n = G.fort.pads.length;
+  for (let k = 1, i = buildPad; k <= n; k++) { i = (i + d + n) % n; if (!G.fort.pads[i].fixed) { openBuild(i); return; } }
+}
 // The spot nearest to you (or the middle of the screen): where the B key and the BUILD button open the menu.
 function nearestPad() {
-  const me = Net.isGuest ? G.players.find(q => q.id === Net.id) : G.players[0], x = me ? me.x + me.facing * 200 : G.camX + W / 2;
+  const me = Net.isGuest ? G.players.find(q => q.id === Net.id) : G.players[0], x = me ? me.x + me.facing * 200 : G.camX + VW / 2;
   let best = 0, bd = Infinity;
-  G.fort.pads.forEach((p, i) => { const d = Math.abs(p.x - x); if (d < bd) { bd = d; best = i; } });
+  G.fort.pads.forEach((p, i) => { const d = Math.abs(p.x - x); if (!p.fixed && d < bd) { bd = d; best = i; } });
   return best;
 }
 function myBuilders() {   // who this screen builds for: the local players, or you in a Wi-Fi game
@@ -389,6 +408,7 @@ function signAt(wx, wy) {
   if (!G.fort || G.state !== 'day') return -1;
   let best = -1, bd = Infinity;
   G.fort.pads.forEach((p, i) => {
+    if (p.fixed) return;
     const [sx, sy] = signPos(p), d = Math.hypot(wx - sx, wy - (sy - 30));
     if (Math.abs(wx - sx) < 44 && wy > sy - 76 && wy < sy + 14 && d < bd) { bd = d; best = i; }
   });
@@ -605,17 +625,17 @@ function updateFort(dt) {
   });
 }
 function updateTurret(pad, i, dt) {
-  const T = turretStats(pad.kind, pad.lv), px = pad.x, py = GROUND - TOWER_H - TURRET_PIVOT;
+  const T = turretStats(pad.kind, pad.lv), px = pad.x, py = turretBase(pad) - TURRET_PIVOT;
   // Someone standing on the tower fires it (their own gun rests).
   const man = G.players.find(p => !p.dead && p.onPlat === pad.plat && Math.abs(p.x - pad.x) < 34 && !p.manning) || null;
   pad.manned = man;
   if (man) man.manning = pad;
   let want = null, target = null;
-  const auto = AUTO[pad.lv];   // null: it only fires with someone up there
+  const auto = pad.fixed ? POWERED : AUTO[pad.lv];   // null: it only fires with someone up there
   if (man) pad.battery = Math.min(1, (pad.battery || 0) + BATTERY.recharge * dt);   // standing on it recharges the battery
-  if (!man && (!auto || !(pad.battery > 0))) { if (pad.kind === 'flame') Sound.hold('tflame' + i, 'flame', false, px); return; }
+  if (!man && (!auto || !(pad.fixed || pad.battery > 0))) { if (pad.kind === 'flame') Sound.hold('tflame' + i, 'flame', false, px); return; }
   if (man && man.aimMode === 'mouse') {
-    const mx = man.remote ? man.remote.mx : mouse.sx + G.camX, my = man.remote ? man.remote.my : mouse.sy;
+    const mx = man.remote ? man.remote.mx : mouseWX(), my = man.remote ? man.remote.my : mouseWY();
     want = Math.atan2(my - py, mx - px);
   } else {
     let bd = Infinity;
@@ -637,7 +657,7 @@ function updateTurret(pad, i, dt) {
   if (pad.kind === 'flame') Sound.hold('tflame' + i, 'flame', firing, px);
   if (!firing || pad.cd > 0) return;
   pad.cd = T.cd * (man ? 1 : auto.slow);
-  if (!man) pad.battery = Math.max(0, pad.battery - pad.cd / BATTERY.secs[pad.lv]);   // firing on its own runs the battery down
+  if (!man && !pad.fixed) pad.battery = Math.max(0, pad.battery - pad.cd / BATTERY.secs[pad.lv]);   // firing on its own runs the battery down
   fireTurret(pad, man ? T : Object.assign({}, T, { dmg: T.dmg * auto.dmg, blast: T.blast && T.blast * auto.dmg }), px, py);   // weaker on its own
 }
 function fireTurret(pad, T, px, py) {
@@ -717,10 +737,13 @@ function drawFortBack(c) {
   if (!F) return;
   const n = G.night || 0;
   drawKeep(c, F.gen.x, n);
-  drawGenerator(c, F.gen.x, clamp(F.gen.hp / F.gen.maxHp, 0, 1), G.t, n, F.gen.hurt);
+  if (F.plant) { drawSearchlights(c, F.plant[0], searchEnd(F), G.t, n, 'lamps'); drawPowerPlant(c, F.plant[0], F.plant[1], clamp(F.gen.hp / F.gen.maxHp, 0, 1), G.t, n, F.gen.hurt); }   // the Super Fortress (js/fortart.js)
+  else drawGenerator(c, F.gen.x, clamp(F.gen.hp / F.gen.maxHp, 0, 1), G.t, n, F.gen.hurt);
+  for (const [x, h, kind] of F.flags) if (x > G.camX - 120 && x < G.camX + VW + 120) drawFortFlag(c, x, GROUND, h, G.t, kind);
+  for (const [bx, bw, bh] of F.bunkers) if (bx + bw > G.camX - 100 && bx - bw < G.camX + VW + 100) drawBunker(c, bx, bw, bh, G.t);
   for (const p of F.pads) {
-    if (p.x < G.camX - 200 || p.x > G.camX + W + 200) continue;
-    if (p.type === 'tower') drawTower(c, p.x, GROUND - TOWER_H, TOWER_W);
+    if (p.x < G.camX - 200 || p.x > G.camX + VW + 200) continue;
+    if (p.type === 'tower' && p.mount === undefined) drawTower(c, p.x, GROUND - TOWER_H, TOWER_W);
     else if (p.type === 'trap' && p.kind) {
       const worn = p.kind === 'fence' && trapWorn(p);   // a fence with no power: faded, until the next wave
       if (worn) { c.save(); c.globalAlpha = 0.35; }
@@ -731,8 +754,9 @@ function drawFortBack(c) {
     else if (p.type === 'barrel') { if (!p.kind || G.state === 'day') drawBarrelPad(c, p.x); }
   }
   for (const p of F.pads) {
-    if (p.type !== 'wall' || p.x < G.camX - 200 || p.x > G.camX + W + 200) continue;
+    if (p.type !== 'wall' || p.x < G.camX - 200 || p.x > G.camX + VW + 200) continue;
     if (!p.kind) drawWallPad(c, p.x, 40);
+    else if (p.kind === 'titan') drawTitanWall(c, p.x, p.broken ? 0 : clamp(p.hp / p.maxHp, 0, 1), G.t, p.flash > 0);   // (js/fortart.js)
     else if (p.broken) drawRubble(c, p.x, p.kind, WALLS[p.kind].w);
     else { const T = WALLS[p.kind]; drawWall(c, p.x, p.kind, T.w, T.h, clamp(p.hp / p.maxHp, 0, 1), p.side, G.t, p.flash / 0.12); }
   }
@@ -743,7 +767,7 @@ function drawFortFront(c) {
   if (!F) return;
   for (const z of G.diggers) drawDirtMound(c, z.x, G.t + z.phase);
   F.pads.forEach((p, i) => {
-    if (p.x < G.camX - 200 || p.x > G.camX + W + 200) return;
+    if (p.x < G.camX - 200 || p.x > G.camX + VW + 200) return;
     if (p.type === 'trap' && p.kind === 'quick' && typeof drawQuicksandFront === 'function') drawQuicksandFront(c, p.x, TRAPS.quick.w[clamp(p.lv, 1, 2) - 1], G.t);   // over the sunk zombies' legs (js/fortart.js)
     if (wallStanding(p) && p.hp < p.maxHp && G.state !== 'day') {
       const T = WALLS[p.kind], k = clamp(p.hp / p.maxHp, 0, 1), bw = 54, bx = p.x - bw / 2, by = GROUND - T.h - 16;
@@ -754,8 +778,9 @@ function drawFortFront(c) {
   if (G.state === 'day') {
     const me = myBuilders(), coins = me.length ? Math.max(...me.map(m => m.coins)) : 0;
     F.pads.forEach((p, i) => {
+      if (p.fixed) return;   // (nothing to build there)
       const [sx, sy] = signPos(p), opts = buildOptions(p).filter(o => o.act !== 'sell');
-      if (sx < G.camX - 60 || sx > G.camX + W + 60) return;
+      if (sx < G.camX - 60 || sx > G.camX + VW + 60) return;
       const price = opts.length ? Math.min(...opts.map(o => o.price)) : 0;
       drawBuildSign(c, sx, sy, !opts.length ? 'MAX' : p.kind ? (p.type === 'barrel' ? 'SWAP' : 'UPGRADE') : SIGN_WORD[p.type], price, opts.length > 0 && coins >= price, i === buildPad || i === G.hoverPad, G.t + i);
     });
@@ -770,9 +795,9 @@ const NEST_TAG = [null, ['YOUR GUN', '#9fe8ff'], ['YOUR GUN +', '#9fe8ff'], ['YO
 function drawFortHints(c) {
   const F = G.fort;
   if (!F) return;
-  for (const p of F.pads) if (p.type === 'tower' && p.kind && p.x > G.camX - 200 && p.x < G.camX + W + 200) drawTurret(c, p.x, GROUND - TOWER_H, p.kind, p.lv, p.aim, p.recoil, !!p.manned, G.t);
+  for (const p of F.pads) if (p.type === 'tower' && p.kind && p.x > G.camX - 200 && p.x < G.camX + VW + 200) drawTurret(c, p.x, turretBase(p), p.kind, p.lv, p.aim, p.recoil, !!p.manned, G.t);
   for (const p of F.pads) {
-    if (p.type !== 'tower' || !p.kind || p.x < G.camX - 100 || p.x > G.camX + W + 100) continue;
+    if (p.type !== 'tower' || !p.kind || p.fixed || p.x < G.camX - 100 || p.x > G.camX + VW + 100) continue;
     const nest = TURRETS[p.kind].nest, [tag, col] = (nest ? NEST_TAG : TOWER_TAG)[clamp(p.lv, 1, 3)], night = G.state === 'playing';
     if (night && !nest && p.lv >= 2) {   // at night: the AUTO-FIRE battery
       const b = clamp(p.battery === undefined ? 1 : p.battery, 0, 1);
@@ -792,7 +817,7 @@ function drawFortHints(c) {
   if (G.state !== 'playing') return;
   // At night: how much each trap has left before it wears out (TRAP_WEAR), in the dirt under it.
   for (const p of F.pads) {
-    if (p.type !== 'trap' || !TRAP_WEAR[p.kind] || (p.kind === 'mines' && p.lv < 2) || p.x < G.camX - 100 || p.x > G.camX + W + 100) continue;
+    if (p.type !== 'trap' || !TRAP_WEAR[p.kind] || (p.kind === 'mines' && p.lv < 2) || p.x < G.camX - 100 || p.x > G.camX + VW + 100) continue;
     const b = trapWear(p), y = GROUND + 12;
     fillRR(c, p.x - 31, y, 62, 9, 4, 'rgba(10,6,24,.8)');
     if (b > 0) fillRR(c, p.x - 29, y + 2, 58 * b, 5, 2.5, b > 0.4 ? '#7CFC4A' : b > 0.15 ? '#f2c94c' : '#ff5a5a');
@@ -801,11 +826,12 @@ function drawFortHints(c) {
   // Standing under a tower with a gun on it at night: tell them how to fire it.
   const meP = Net.isGuest ? G.players.find(q => q.id === Net.id) : null;
   for (const p of F.pads) {
-    if (p.type !== 'tower' || !p.kind || p.manned) continue;
+    if (p.type !== 'tower' || !p.kind || p.manned || p.fixed) continue;
     const near = (meP ? [meP] : G.players.filter(q => !q.remote)).some(q => !q.dead && q.onGround && q.y > GROUND - 8 && Math.abs(q.x - p.x) < 70);
     if (near) text(c, TURRETS[p.kind].nest ? '▲ JUMP UP: YOUR GUN HITS HARDER!' : '▲ JUMP UP TO FIRE IT!', p.x, GROUND - TOWER_H - 92 + Math.sin(G.t * 5) * 3, { size: 11, color: '#FFD23F', stroke: 'rgba(0,0,0,.75)', lw: 3 });
   }
 }
+const searchEnd = F => { const w = F.pads.find(p => p.kind === 'titan'); return w ? w.x - 60 : F.plant[1] + 600; };   // the searchlights stand from the plant to the Titan Wall
 // Lights that shine through the night: the generator's lamps.
 function drawFortLights(c) {
   const F = G.fort, n = G.night || 0;
@@ -815,6 +841,7 @@ function drawFortLights(c) {
   glow(c, F.gen.x, GROUND - 40, 220, '255,230,170', 0.16 * n * flick);
   for (const s of [-1, 1]) glow(c, F.gen.x + s * 26, GROUND - 160, 60, '255,245,210', 0.35 * n * flick);
   c.restore();
+  if (F.plant && n > 0.05) drawSearchlights(c, F.plant[0], searchEnd(F), G.t, n, 'beams');   // the Super Fortress's searchlights (their lamps: drawFortBack)
 }
 // The dark of night (screen space), drawn over the world but under the explosions, bullets and lights.
 function drawNight(c) {

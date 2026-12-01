@@ -40,7 +40,7 @@ function throwNade(p) {
   const sh = shoulder(p), sx = sh.x + p.facing * 5, sy = sh.y - 12;   // from your hand (in a truck, from its bed)
   // Where to: the mouse, or the zombie you're shooting at, or the closest one in front of you, or just ahead.
   let tx, ty, z = null;
-  if (p.aimMode === 'mouse') { tx = p.remote ? p.remote.mx : mouse.sx + G.camX; ty = p.remote ? p.remote.my : mouse.sy; }
+  if (p.aimMode === 'mouse') { tx = p.remote ? p.remote.mx : mouseWX(); ty = p.remote ? p.remote.my : mouseWY(); }
   else {
     z = p.target && !p.target.dead ? p.target : null;
     if (!z) {

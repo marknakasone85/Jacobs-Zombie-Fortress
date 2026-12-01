@@ -1,8 +1,14 @@
 'use strict';
 // Shared constants, helpers, input, save data and world state for JACOB'S ZOMBIE FORTRESS (Part 2 of Jacob's Zombie Survival).
 
-const VERSION = '0.14';            // shown on the title screen; tools/make_release.py names the download after it
+const VERSION = '0.15';            // shown on the title screen; tools/make_release.py names the download after it
 const W = 960, H = 540;            // the game is always drawn at 960x540 (16:9), then scaled to fit
+// v0.15 VIEW (the owner: "show even more"): the world can be drawn zoomed out (save.view, VIEWS in js/game.js).
+// ZOOM = how big the world is drawn (1 = as before), VW = how much of the world fits across the screen, VY0 = the
+// highest world y on screen (the ground stays the same height above the bottom edge). The HUD always uses W x H.
+let ZOOM = 1, VW = W, VY0 = 0;
+function setZoom(z) { ZOOM = z; VW = W / z; VY0 = H - H / z; }
+const mouseWX = () => G.camX + mouse.sx / ZOOM, mouseWY = () => VY0 + mouse.sy / ZOOM;   // where the mouse is in the world
 const RES = 2;                     // canvas pixels per game pixel (keeps everything sharp)
 const GROUND = 468;                // y of the ground everybody walks on
 const GRAV = 1900;                 // gravity, pixels per second per second
@@ -206,6 +212,7 @@ function loadSave(from) {
       save.muted = !!s.muted;
       save.help = s.help === true;   // they've seen How to hold your fort
       save.diff = [0, 1, 2].includes(s.diff) ? s.diff : 0;   // NORMAL / HARD / INSANE (js/game.js, DIFFS)
+      if ([0, 1, 2].includes(s.view)) save.view = s.view;   // CLOSE / WIDE / HUGE (js/game.js, VIEWS; none = the default for this device)
     }
   } catch (e) { /* private mode or broken save: start fresh */ }
   for (const p of save.players) if (!p.owned.includes('pistol')) p.owned.unshift('pistol');   // everyone always has the starter pistol

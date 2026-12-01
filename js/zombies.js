@@ -242,7 +242,7 @@ function spawnZombie(type) {
   const one = oneSided(L), side = one || Math.random() < 0.5 ? 1 : -1;   // a one-sided fort (v0.8): they all come from the right
   // v0.10: in a one-sided fort they appear just past the right edge of the screen (never nearer than G.fort.edge, past the
   // last build spot), so there's no long wait while they cross the whole map.
-  const x = one && G.fort ? clamp(G.camX + W + rand(30, 260), G.fort.edge, L.worldW - 20) : side < 0 ? rand(20, 60) : L.worldW - rand(20, 60);
+  const x = one && G.fort ? clamp(G.camX + VW + rand(30, 260), G.fort.edge, L.worldW - 20) : side < 0 ? rand(20, 60) : L.worldW - rand(20, 60);
   const y = T.fly ? GROUND - rand(150, 230) : GROUND;   // crows fly in
   const crowd = 1 + 0.35 * (Math.max(1, G.players.length) - 1);    // tougher with more players
   const ci = [randi(0, T.skins.length - 1), randi(0, T.shirts.length - 1), randi(0, PANTS.length - 1)];
@@ -404,7 +404,7 @@ function zombieGroan(z, dt) {
   z.groanT -= dt;
   if (z.groanT > 0) return;
   z.groanT = z.type === 'brute' || z.T.boss ? rand(3.5, 7) : rand(3, 8);
-  if (z.x > G.camX - 250 && z.x < G.camX + W + 250) Sound.zombie(z, 'groan');
+  if (z.x > G.camX - 250 && z.x < G.camX + VW + 250) Sound.zombie(z, 'groan');
 }
 // Sheep: stop and paw the ground (pose 1), then charge straight ahead (pose 2). It can't turn while charging!
 // T.lunge = [wind-up, lunge time, lunge speed, range] for the ones that charge their own way (penguins, snakes...).
@@ -539,7 +539,15 @@ function bloaterPop(z) {
   blastBarrels(x, y, 110);   // and barrels (js/barrels.js)
 }
 // Spills coins out of a zombie. Bigger piles come out as some 5-coins.
+// v0.15: with hundreds of zombies dying a second (the Super Fortress), past COIN_CAP flying coins the rest go straight
+// into the wallet of whoever is closest, so the screen doesn't fill up with coins.
+const COIN_CAP = 260;
 function dropCoins(x, y, total) {
+  if (G.coins.length > (G.level && G.level.finale ? COIN_CAP / 4 : COIN_CAP)) {   // (the Super Fortress: a quarter, it's a flood)
+    const p = nearestPlayer(x, y) || G.players[0];
+    if (p && total > 0) { p.prof.coins += total; G.run.coins[p.id] = (G.run.coins[p.id] || 0) + total; p.coinPulse = 1; }
+    return;
+  }
   while (total > 0) {
     const val = total >= 5 && Math.random() < 0.7 ? 5 : 1;
     total -= val;

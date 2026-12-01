@@ -204,7 +204,7 @@ function raiseMummies(z, n) {
 // it stops, group = troopers per drop.
 const HELI = { alt: [230, 290], front: [140, 420], first: [1, 1.8], every: [2.2, 3.2], group: 2, bomb: [5, 7], crash: { radius: 170, dmg: 320, knock: 480, blast: 320 } };
 const heliSpot = (z, inside) => {
-  const F = G.fort, out = F ? F.outer : G.camX + W * 0.6;
+  const F = G.fort, out = F ? F.outer : G.camX + VW * 0.6;
   return clamp(inside && F ? rand(F.gen.x + 260, out - 40) : out + rand(HELI.front[0], HELI.front[1]), 80, G.level.worldW - 80);
 };
 function heliAI(z, dt) {
