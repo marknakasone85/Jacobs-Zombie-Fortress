@@ -223,7 +223,8 @@ const heliSpot = (z, inside) => {
 };
 function heliAI(z, dt) {
   const T = z.T, F = G.fort;
-  if (z.alt === undefined) { z.alt = rand(HELI.alt[0], HELI.alt[1]); z.carried = 0; z.dropCd = rand(HELI.first[0], HELI.first[1]); z.bombCd = rand(HELI.bomb[0], HELI.bomb[1]); z.spot = heliSpot(z, false); }
+  if (z.alt === undefined) { z.alt = T.alt ? rand(T.alt[0], T.alt[1]) : rand(HELI.alt[0], HELI.alt[1]);   // (the Zombie Blimp flies higher, v0.21)
+    z.carried = 0; z.dropCd = rand(HELI.first[0], HELI.first[1]); z.bombCd = rand(HELI.bomb[0], HELI.bomb[1]); z.spot = heliSpot(z, false); }
   if (z.doorT > 0 && (z.doorT -= dt) <= 0) z.pose = 0;
   const dx = z.spot - z.x, ty = GROUND - z.alt + Math.sin(G.t * 1.7 + z.phase) * 9;
   z.vx = Math.abs(dx) < 6 ? 0 : Math.sign(dx) * Math.min(z.speed, Math.abs(dx) * 1.4 + 20);
@@ -244,7 +245,7 @@ function heliAI(z, dt) {
   z.spot = clamp(w ? w.x + 20 : F ? F.gen.x + 60 : z.x, 80, G.level.worldW - 80);
   if ((z.bombCd -= dt) > 0) return;
   z.bombCd = rand(HELI.bomb[0], HELI.bomb[1]); z.pose = 1; z.doorT = 0.5;
-  G.shots.push({ kind: 'bomb', x: z.x, y: z.y - 14, vx: z.vx * 0.5, vy: 40, rot: Math.PI / 2, life: 4 });
+  for (let i = 0; i < (T.bombs || 1); i++) G.shots.push({ kind: 'bomb', x: z.x + (i - ((T.bombs || 1) - 1) / 2) * 34, y: z.y - 14 + i * 6, vx: z.vx * 0.5, vy: 40 + i * 20, rot: Math.PI / 2, life: 4 });   // (the Zombie Blimp drops three, v0.21)
   Sound.play('whistle', z.x);
 }
 // v0.17 THE ZOMBIE DRAGON (ZTYPES.dragon, the Volcano's boss): it flies in, hovers in front of your outermost standing wall
@@ -386,7 +387,7 @@ function unloadTroop(z) {
 // Wrecked with zombies still inside: they all jump out at once (so the kill counter stays exact).
 function bailOut(z) {
   const left = z.T.carry - (z.carried || 0);
-  for (let i = 0; i < left; i++) z.T.body === 'heli' ? dropTrooper(z, i % 3) : z.T.body === 'boat' ? boatTroop(z) : unloadTroop(z);
+  for (let i = 0; i < left; i++) z.T.body === 'heli' || z.T.body === 'blimp' ? dropTrooper(z, i % 3) : z.T.body === 'boat' ? boatTroop(z) : unloadTroop(z);   // (the Zombie Blimp's troopers parachute out too, v0.21)
 }
 // A shot-down helicopter hits the ground: a huge blast (zombies under it get it; your walls don't).
 // v0.18 (the owner: "shouldn't a falling helicopter make a big explosion and kill zombies also"): a bigger blast, the fuel
@@ -394,7 +395,7 @@ function bailOut(z) {
 function heliCrash(z) {
   z.crashed = true; z.wreckT = HELI.after.slice();
   const y = Math.min(z.y, groundAt(z.x)) - 20, W = HELI.wreck;
-  explode(z.x, y, HELI.crash);
+  explode(z.x, y, z.T.crash || HELI.crash);   // (the Zombie Blimp's crash is even bigger, v0.21)
   G.pools.push({ kind: 'fire', x: z.x, y: groundAt(z.x), w: W.w, t: W.t, max: W.t, dps: W.dps, tick: 0 });   // the burning wreck
   fireBurst(z.x, y, 40, 1.6); smoke(z.x, y - 20, 18, 24, '#2a2630');
   for (let i = 0; i < 14; i++) addPart({ type: 'shell', x: z.x + rand(-60, 60), y: y - rand(0, 40), vx: rand(-420, 420), vy: rand(-620, -200), g: 1500, life: 1.5, size: rand(3, 7), col: pick(['#3a3e2e', '#4e5a34', '#2a2a2a']), rot: rand(6), vr: rand(-16, 16), bounce: 0.3 });

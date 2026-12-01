@@ -226,7 +226,27 @@ const LEVELS = [
     ],
   },
   {
-    // Fort 12 since v0.20 (fort 7 in v0.15): THE SUPER FORTRESS, the end of the journey (the owner: "the whole point is to make it to some super
+    // Fort 12 (v0.21, the owner's list, built in auto): NEW YORK CITY. The zombies come down the street along the old subway
+    // tracks: subway = { lever, buffer, tunnel } (js/subway.js). Stand at the SIGNAL LEVER inside the fort to call the EXPRESS
+    // TRAIN: it roars out of the tunnel to the buffer stop in front of your walls and flattens everything on the tracks, and
+    // comes again every 45 seconds. Zombie Taxis, Construction Giants with jackhammers, rats, The Wall Breaker on night 4...
+    // and the boss, THE ZOMBIE BLIMP.
+    name: 'New York City', blurb: 'The biggest city of all. The zombies come down the street along the old subway tracks... so pull the signal lever and send the EXPRESS TRAIN! Zombie taxis, construction giants... and THE ZOMBIE BLIMP. 6 nights.', theme: 'newyork',
+    horde: 2.3, worldW: 2700, hp: 2.7, speed: 1.15, dark: 0.3, boss: 'The Zombie Blimp', bossType: 'blimp', bossLine: 'A giant blimp full of zombies... and bombs!',
+    subway: { lever: 815, buffer: 1240, tunnel: 2350 },
+    platforms: [], coins: [],
+    fort: { gen: 300, walls: [[860, 'stone'], [1100]], towers: [[550, 'mg'], 660, 770], traps: [980, 1180], barrels: [920, 1140] },
+    waves: [
+      { mix: { walker: 16, runner: 6, rat: 8, crow: 3, taxi: 1 }, every: 1.0, max: 16 },
+      { mix: { walker: 16, runner: 8, rat: 8, riot: 3, crow: 4, taxi: 1, heli: 1 }, every: 0.95, max: 18 },
+      { mix: { walker: 18, runner: 8, riot: 4, bombie: 3, screamer: 2, rat: 6, cgiant: 1, taxi: 2, heli: 1 }, every: 0.9, max: 20 },
+      { mix: { walker: 18, runner: 10, rat: 10, thrower: 4, cgiant: 2, gorilla: 1, taxi: 2, truck: 1 }, boss: 'breaker', every: 0.85, max: 22 },
+      { mix: { walker: 20, runner: 10, riot: 5, bombie: 4, para: 6, cgiant: 2, brute: 2, giant: 1, taxi: 2, heli: 2 }, every: 0.8, max: 24 },
+      { mix: { walker: 22, runner: 12, rat: 10, para: 8, riot: 5, cgiant: 2, brute: 3, giant: 1, juggernaut: 1, taxi: 2, heli: 1 }, boss: true, every: 0.75, max: 26 },
+    ],
+  },
+  {
+    // Fort 13 since v0.21 (fort 7 in v0.15): THE SUPER FORTRESS, the end of the journey (the owner: "the whole point is to make it to some super
     // fortress that has like a final wall but it has many power generators, maxed out turret guns but like 12-36 on screen in
     // clusters, cool flags, helicopters and jets that bomb hordes, but it is so strong tens of thousands attack the final base
     // and get destroyed"). finale = the story's last fort (credits after it). plant = the POWER PLANT drawn instead of the
@@ -280,6 +300,9 @@ const FORT_TIPS = {
   'Washington DC': { tip: 'The GUARDIAN MECH waits by the keep: at night stand next to it and press DOWN (▼) to climb in. It runs on power, so save it for a big wave!',
     tips: ['In the mech your cannon fires right over the walls, missiles fly from its shoulders, and its feet STOMP zombies inside the fort.', 'Zombie Drummers make the zombies round them march faster: shoot the drummers first!',
       'Marble Statues are solid stone: bullets only chip them. Rockets, grenades and cannonballs crack them.', 'The Zombie Mech shells your walls from far away. Missiles and the mech cannon reach it.'] },
+  'New York City': { tip: 'Stand at the SIGNAL LEVER inside the fort to call the EXPRESS TRAIN: it flattens every zombie on the tracks. Wait for a big crowd!',
+    tips: ['The train comes again 45 seconds after you call it. Watch the TRAIN bar at the top.', 'Zombie Taxis ram your wall and the zombies pile out: the train wrecks them too!',
+      'Construction Giants smash walls four times as fast: build steel!', 'The Zombie Blimp drops paratroopers, then bombs: shoot it down and it crashes on the horde.'] },
   'The Super Fortress': { tip: 'More than 20 maxed-out guns fire on their own here. Climb up on a bunker and fire one yourself, or up onto the TITAN WALL!',
     tips: ['Jets, bombers and gunships come to help: watch them bomb the horde!', 'The guns run on the power plant: if the zombies wreck it, the fortress falls.', 'Diggers and paratroopers still get inside. Hunt them down!', 'The last night: EVERY boss, all at once.'] },
 };

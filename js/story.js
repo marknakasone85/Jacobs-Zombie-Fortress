@@ -62,7 +62,7 @@ const JOURNEY_STOPS = Object.assign(Object.create(null), {
   'Las Vegas': { x: 210, y: 230, icon: 'neon', go: 'truck', story: 'The neon lights fizzle out. You borrow a monster truck and roar off towards the big dam.' },
   'The Dam': { x: 258, y: 208, icon: 'dam', go: 'boat', story: 'One last flood: SWOOSH! The zombies wash away and you ride the wave in a rubber boat, all the way up the river into the snow.' },
   'Oil Rig at Sea': { x: 520, y: 372, icon: 'oilrig', go: 'boat', story: 'The fuel tanker is full! You sail with it round the coast and up the river to the capital. The army left something BIG there for you...' },
-  'Washington DC': { x: 762, y: 216, icon: 'capitol', go: 'train', story: "The capital is safe! A super-fast train zooms you up the coast. Last stop: THE SUPER FORTRESS! Don't look back... the horde is following." },
+  'Washington DC': { x: 762, y: 216, icon: 'capitol', go: 'train', story: 'The capital is safe! A super-fast train zooms you up the coast to the biggest city of all.' },
   'New York City': { x: 808, y: 186, icon: 'skyline', go: 'boat', story: 'A ferry takes you out of the harbor. Look: the lights of THE SUPER FORTRESS, far up the coast!' },
 });
 const journeyStop = i => (LEVELS[i] ? JOURNEY_STOPS[LEVELS[i].name] : undefined);
@@ -434,7 +434,18 @@ const TALKS = Object.assign(Object.create(null), {
     held: [['cmd', 'You beat the Zombie Mech! Robot against robot... and YOU won!'],
       ['you', 'Can we keep the giant robot? Pleeease?'],
       ['cmd', 'Ha! Nice try. The army wants it back.'],
-      ['pilot', 'The fast train up the coast is ready. Next stop: THE SUPER FORTRESS! For real this time!']],
+      ['pilot', 'The fast train up the coast is ready. Next stop: the biggest city of all!']],
+  },
+  'New York City': {
+    start: [['cmd', 'Welcome to the biggest city of all! The zombies are coming down the street... right along the old subway tracks.'],
+      ['scout', 'There is a train down in that tunnel! And a big signal lever right inside our fort.'],
+      ['cmd', 'Pull the lever and the EXPRESS TRAIN comes roaring out of the tunnel. Anything on the tracks goes SPLAT. It comes again every 45 seconds.'],
+      ['you', 'A zombie-smashing train. Best. City. EVER.'],
+      ['scout', 'Zombie TAXIS too. And is that... a giant BLIMP?']],
+    held: [['cmd', 'The blimp is down and the city is ours! You did it!'],
+      ['pilot', 'A ferry is waiting in the harbor. Look up the coast: those lights are THE SUPER FORTRESS! For real this time!'],
+      ['you', 'Finally! Does it have hot cocoa?'],
+      ['cmd', 'It has EVERYTHING. Over and out!']],
   },
   'The Super Fortress': {
     start: [['pilot', 'Welcome to THE SUPER FORTRESS! A TITAN WALL, a power plant, 20 maxed-out guns, jets... and my gunship.'],

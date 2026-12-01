@@ -117,6 +117,7 @@ function gearBody(c, z, tw, fl) {
   if (z.type === 'deepdiver') { deepSuit(c, z, tw, fl); return; }   // a brass collar, lead weights and boots, and the air hose (flashes white too)
   if (z.type === 'drummer') { drummerBody(c, z, tw, fl); return; }   // spats and shoes, gold braid, the collar and the big bass drum (flashes white too)
   if (z.type === 'statue') { marbleBody(c, z, tw, fl); return; }    // a stone cape and long coat, moss, a chip and glowing cracks
+  if (z.type === 'cgiant') { cgiantBody(c, z, tw, fl); return; }   // work boots, a hi-vis vest over a torn T-shirt, a tool belt (flashes white too)
   if (fl) return;
   if (z.type === 'riot') {   // a police uniform: belt, badge and shoulder patch
     c.fillStyle = '#16192a'; c.fillRect(-tw, -6, tw * 2, 3);
@@ -175,6 +176,7 @@ function gearHead(c, z, fl) {
   else if (z.type === 'deepdiver') deepHelmet(c, z, fl);   // a big round brass diving helmet with portholes (its glass cracks as the shield goes)
   else if (z.type === 'drummer') drummerHat(c, z, fl);   // a tall marching-band shako with a plume
   else if (z.type === 'statue') marbleHead(c, z, fl);    // curly stone hair and beard, a laurel wreath, a crack across its face
+  else if (z.type === 'cgiant') cgiantHat(c, z, fl);     // a yellow hard hat with a headlamp, a pencil behind the ear
   else if (z.type === 'riot') {   // a riot helmet with a see-through visor
     c.fillStyle = W1 || '#1e2438'; c.beginPath(); c.ellipse(0.5, -6, 10, 7.5, 0, Math.PI, 0); c.fill();
     c.fillRect(-9.5, -6.5, 19.5, 3);
@@ -233,6 +235,7 @@ function gearHead(c, z, fl) {
 // The front arm's angle: hugging the bomb (up high when the fuse is lit), or winding up a throw.
 function gearArm(z, atk) {
   const walk = -0.06 + Math.sin(z.walkT) * 0.08 - atk * 1.15;
+  if (z.type === 'cgiant') return cgGrip(z, atk)[3];   // the near hand on the jackhammer (dead ones too: they fall with it)
   if (z.dead) return walk;
   if (z.type === 'bombie') return z.pose === 1 ? -1.55 + Math.sin(G.t * 30) * 0.05 : 0.15;
   if (z.type === 'thrower' && z.pose === 1) return -2.5;
@@ -257,6 +260,7 @@ function gearHand(c, z, bw, a, fl) {
   if (z.type === 'deepdiver') { deepArm(c, z, bw, a, fl); return; }   // a canvas sleeve with a rubber cuff, and a big rusty wrench (dead ones too)
   if (z.type === 'drummer') { drummerArm(c, z, bw, a, fl); return; }  // a jacket sleeve with a gold cuff, an epaulette, a white glove and the mallet
   if (z.type === 'statue') { marbleArm(c, z, bw, a, fl); return; }    // a stone coat sleeve, and a chipped stone sword
+  if (z.type === 'cgiant') { cgiantArm(c, z, bw, a, fl); return; }    // a torn T-shirt sleeve and the JACKHAMMER (dead ones too)
   if (z.dead) return;
   const hx = 2 * bw + Math.cos(a) * 24, hy = -21 + Math.sin(a) * 24;
   if (z.type === 'bombie') drawBombieBomb(c, hx + 2, hy + 4, z.pose === 1, fl);
@@ -1649,3 +1653,168 @@ function marbleArm(c, z, bw, a, fl) {
   circle(c, hx, hy, 3.3 * bw, W(z.skin));   // the fist round the grip
 }
 const MARBLE_ACRACK = [2, -3, 6, 0, 9, -2, 12, 2];
+
+// ---- v0.21 NEW YORK CITY: The Construction Giant (ZTYPES.cgiant) ---------------------------------------------------------
+// A huge zombie builder: a yellow hard hat with a headlamp shining ahead (a pencil tucked under it), a hi-vis vest (z.shirt:
+// orange or yellow) with silver reflective stripes, open over a torn grey T-shirt, jeans with a ripped knee and rolled-up
+// cuffs, a tool belt (a pouch of tools, a tape measure, a hammer), big work boots, and a JACKHAMMER held in both hands: the
+// far hand on its T-handle, the near hand on its body, its cord dangling with the plug on the end. It swings stiffly as he
+// walks, bit down in front of him; every time he hits a wall (z.atkAnim) it comes up and pounds forwards into it, rattling,
+// with chips and dust flying off the bit. It's always big (bw 1.4, tw 12.6). cgGrip works out where the tool is, once for
+// both arms: drawZombie's own far arm holds the T-handle, and the near arm's angle (gearArm) puts its hand on the tool.
+const CGIANT = { hat: '#f2c21b', hatDk: '#c8960e', hatLt: '#fff3a8', tee: '#d8d3c4', teeDk: '#a29c8a', silver: '#e6eaee', silverDk: '#9aa2aa',
+  belt: '#5a3a1e', pouch: '#7a5230', boot: '#a8743a', bootDk: '#7c5428', sole: '#2a2420', steel: '#9aa0a8', steelDk: '#5a6068', red: '#d0402e', redDk: '#8a2a1e', grip: '#1e1e20' };
+const CG_COLS = {};
+const cgCols = (shirt, pants) => CG_COLS[shirt + pants] || (CG_COLS[shirt + pants] = { vestDk: shade(shirt, -0.3), cuff: shade(pants, -0.28), seam: shade(pants, 0.35) });
+const CG_LEN = 40;   // the jackhammer, from the T-handle to the tip of the bit
+const CG_GRIP = [0, 0, 0, 0, 0];   // cgGrip's answer: [T-handle x, y, the tool's angle, the near arm's angle, how far down the tool the near hand is]
+const CG_KNEE = [-3, 8, 0, 6.6, 3.2, 8.2, 2.4, 11, -1, 11.6, -3.4, 10.4];   // (leg frame) the rip in the jeans
+const CG_TEE = [4.2, -26, 12.6, -26, 12.6, -19.5, 9.6, -14.5];   // (body frame) the T-shirt in the vest's open front (a V at the neck)
+const CG_RIP = [8.4, -23.6, 10.6, -24.8, 11.8, -21.6, 10, -19.2];
+const cgAtk = z => (z.atkAnim > 0 ? Math.sin((1 - z.atkAnim / 0.35) * Math.PI) : 0);   // (the same as drawZombie's atk)
+function cgGrip(z, atk) {
+  const bw = 1.4, go = !z.dead && atk > 0, rattle = go ? Math.sin(G.t * 90) * 1.3 * atk : 0;
+  const fa = -0.04 + Math.sin(z.walkT + 1) * 0.08 - atk * 0.9;   // drawZombie's far arm (its hand is about 23 along it)
+  const th = lerp(1.2 + (z.dead ? 0 : Math.sin(z.walkT) * 0.07), 0.42, atk) + (go ? Math.sin(G.t * 71) * 0.035 * atk : 0);
+  const ux = Math.cos(th), uy = Math.sin(th), fx = -bw + Math.cos(fa) * 23 + ux * rattle, fy = -21 + Math.sin(fa) * 23 + uy * rattle;
+  const dx = fx - 2 * bw, dy = fy + 21, b = dx * ux + dy * uy, disc = b * b - (dx * dx + dy * dy - 23 * 23);   // where the near arm (23 long) meets the tool
+  const t = disc > 0 ? clamp(-b + Math.sqrt(disc), 4, 20) : 9;
+  CG_GRIP[0] = fx; CG_GRIP[1] = fy; CG_GRIP[2] = th; CG_GRIP[4] = t;
+  CG_GRIP[3] = Math.atan2(fy + uy * t + 21, fx + ux * t - 2 * bw);
+  return CG_GRIP;
+}
+// In the body's frame (gearBody): work boots and the jeans' cuffs and ripped knee, the T-shirt in the vest's open front,
+// the reflective stripes, grime, and the tool belt with its pouch, tape measure and hammer.
+function cgiantBody(c, z, tw, fl) {
+  const W = col => (fl ? '#ffffff' : col), K = cgCols(z.shirt, z.pants), bw = tw / 9;
+  const walk = z.dead ? 0 : Math.sin(z.walkT), bodyA = 0.08 + Math.sin(G.t * 2 + z.phase) * 0.03;
+  [[-3 * bw, walk * 0.45, 0], [3 * bw, -walk * 0.45, 1]].forEach(([hx, la, near]) => {   // (they swing with the legs)
+    c.save(); c.translate(hx, -1); c.rotate(la - bodyA);
+    const bx = -3.5 * bw - 1.2, w = 7 * bw + 7.5;
+    if (!fl) {
+      c.strokeStyle = K.seam; c.lineWidth = 0.6; c.beginPath(); c.moveTo(-3.5 * bw + 1.2, 1); c.lineTo(-3.5 * bw + 1.2, 11); c.stroke();   // the seam
+      if (near) {   // a ripped knee, white threads across it
+        poly(c, CG_KNEE, z.skin);
+        c.strokeStyle = '#dfe3ea'; c.lineWidth = 0.6; c.beginPath(); c.moveTo(-3, 9); c.lineTo(3, 9.3); c.moveTo(-2.6, 10.5); c.lineTo(2.4, 10.3); c.stroke();
+      }
+    }
+    fillRR(c, -3.5 * bw - 0.5, 10.6, 7 * bw + 1, 3.2, 1, W(K.cuff));   // the rolled-up cuff
+    fillRR(c, bx, 13.2, w, 10.6, 3, W(near ? CGIANT.boot : CGIANT.bootDk));   // the big work boot
+    fillRR(c, bx + w - 7, 16.6, 7, 7, 3, W(near ? '#8a5c2c' : '#62401e'));   // its scuffed toe
+    fillRR(c, bx - 0.4, 22.4, w + 0.8, 3, 1.2, W(CGIANT.sole));   // the thick sole
+    if (!fl) {
+      c.fillStyle = '#e8d8a0'; for (let i = 0; i < 3; i++) c.fillRect(bx + w - 10.5, 14.4 + i * 2.3, 3.6, 0.9);   // laces
+      fillRR(c, bx - 1, 12.6, 2.6, 4, 1, near ? CGIANT.bootDk : '#5a3a1a');   // the pull tab
+      c.fillStyle = 'rgba(0,0,0,0.4)'; for (let x = bx + 1; x < bx + w - 1; x += 3) c.fillRect(x, 24.4, 1.6, 1);   // tread
+      if (near) { c.fillStyle = 'rgba(255,255,255,0.18)'; c.fillRect(bx + 1, 14, w - 9, 1.1); }
+    }
+    c.restore();
+  });
+  // the reflective stripes: two across, two up over the shoulders (silver, with a shine)
+  c.fillStyle = W(CGIANT.silver); c.beginPath(); c.rect(-tw, -17, tw * 2, 2.8); c.rect(-tw, -9.8, tw * 2, 2.8); c.rect(-tw * 0.42, -26, 2.8, 9); c.rect(0.6, -26, 2.8, 9); c.fill();
+  if (!fl) {
+    c.fillStyle = CGIANT.silverDk; c.beginPath(); c.rect(-tw, -14.6, tw * 2, 0.6); c.rect(-tw, -7.4, tw * 2, 0.6); c.fill();
+    c.fillStyle = 'rgba(255,255,255,0.9)'; c.fillRect(-tw + 2, -16.6, 5, 0.7);
+    c.fillStyle = 'rgba(60,40,20,0.28)'; c.beginPath(); c.ellipse(-tw * 0.5, -5.5, 3.2, 1.8, 0, 0, Math.PI * 2); c.moveTo(tw * 0.55 + 2, -12); c.ellipse(tw * 0.55, -12, 2, 1.3, 0, 0, Math.PI * 2); c.fill();   // grime
+    poly(c, [-tw + 1, -4.6, -tw + 3.5, -2, -tw + 5.5, -4.6], z.shirt);   // a torn flap at the hem
+  }
+  poly(c, CG_TEE, W(CGIANT.tee));   // the torn T-shirt in the vest's open front
+  if (!fl) {
+    poly(c, CG_RIP, z.skin);   // a rip in it, the rotten chest showing
+    c.strokeStyle = K.vestDk; c.lineWidth = 1.3; c.beginPath(); c.moveTo(4.2, -26); c.lineTo(9.6, -14.5); c.lineTo(12.6, -19.5); c.stroke();   // the vest's edges
+  }
+  // the tool belt: a pouch of tools at the front, a tape measure on the side, a hammer hanging at the back
+  fillRR(c, -tw - 0.8, -5.2, tw * 2 + 1.6, 3.6, 1, W(CGIANT.belt));
+  fillRR(c, tw * 0.5, -5.6, 3.6, 4.4, 0.8, W('#c8c0a0'));   // the buckle
+  if (!fl) { c.fillStyle = '#3a2410'; c.fillRect(tw * 0.5 + 1, -4.4, 1.6, 2); }
+  c.save(); c.translate(-tw - 0.5, -2.4); c.rotate(0.12 + (z.dead ? 0 : Math.sin(z.walkT) * 0.12));   // the hammer, swinging a little
+  fillRR(c, -1, -1, 2.2, 11.5, 0.8, W('#8a5a2e'));
+  fillRR(c, -4.6, 9.2, 8.6, 3.2, 0.8, W(CGIANT.steelDk));
+  poly(c, [4, 9.2, 6.6, 8.2, 4, 11.4], W(CGIANT.steelDk));   // its claw
+  c.restore();
+  fillRR(c, -tw * 0.38 - 3, -3.6, 6, 5.6, 1.6, W('#f2c21b'));   // the tape measure
+  if (!fl) { circle(c, -tw * 0.38, -0.8, 1.3, '#2a2a2a'); c.fillStyle = '#d8d4c8'; c.fillRect(-tw * 0.38 + 2.6, 0.6, 1.8, 1); }
+  if (!fl) {   // tools sticking out of the pouch: a screwdriver and a pencil
+    fillRR(c, tw * 0.15 + 1.2, -7.4, 1.8, 4, 0.6, '#d83a2a'); c.fillStyle = '#9aa0a8'; c.fillRect(tw * 0.15 + 1.7, -9.6, 0.8, 2.4);
+    fillRR(c, tw * 0.15 + 4, -7, 1.2, 3.6, 0.4, '#f2c21b');
+  }
+  fillRR(c, tw * 0.15, -3, 7.4, 8, 2, W(CGIANT.pouch));
+  if (!fl) { c.fillStyle = 'rgba(0,0,0,0.3)'; c.fillRect(tw * 0.15, -1.2, 7.4, 1); c.fillStyle = 'rgba(255,255,255,0.15)'; c.fillRect(tw * 0.15 + 1, -2.4, 5, 0.8); }
+}
+// In the head's frame (gearHead): stubble and a pencil behind the ear, the hard hat (a ridge, a brim with a peak, a
+// warning sticker) and the headlamp on its strap, shining ahead.
+function cgiantHat(c, z, fl) {
+  const W = col => (fl ? '#ffffff' : col);
+  if (!fl) {
+    c.fillStyle = 'rgba(30,44,20,0.5)'; for (const [x, y] of [[1.5, 7.2], [3.8, 7.8], [6, 7.4], [8, 6.6], [2.8, 8.8], [5, 9], [7.2, 8.4], [-0.6, 6.4], [0.6, 8.3]]) c.fillRect(x, y, 0.9, 0.9);
+    c.save(); c.translate(-7.4, -4.6); c.rotate(-0.4);   // a pencil
+    fillRR(c, 0, -0.9, 8, 1.8, 0.4, '#f2c21b'); c.fillStyle = '#e89a9a'; c.fillRect(-1.5, -0.9, 1.6, 1.8); poly(c, [8, -0.9, 10.2, 0, 8, 0.9], '#e8d0a0');
+    c.restore();
+  }
+  c.fillStyle = W(CGIANT.hat); c.beginPath(); c.ellipse(0.6, -7.6, 10.4, 9.4, 0, Math.PI, 0); c.fill();   // the dome
+  if (!fl) {
+    c.fillStyle = 'rgba(0,0,0,0.13)'; c.beginPath(); c.ellipse(-4, -9, 6, 5, 0, Math.PI, 0); c.fill();
+    c.strokeStyle = CGIANT.hatDk; c.lineWidth = 2.4; c.beginPath(); c.arc(0.6, -7.6, 8.2, Math.PI * 1.1, Math.PI * 1.9); c.stroke();   // the ridge
+    c.strokeStyle = CGIANT.hatLt; c.lineWidth = 0.9; c.beginPath(); c.arc(0.6, -7.6, 9.2, Math.PI * 1.2, Math.PI * 1.55); c.stroke();
+    poly(c, [-4.5, -14.6, -1.5, -14.6, -3, -12], '#ff8a1a');   // a warning sticker
+    c.fillStyle = '#2a2a2a'; c.fillRect(-3.2, -14.1, 0.5, 1.2);
+  }
+  fillRR(c, -11.4, -9, 26.4, 2.8, 1.4, W(CGIANT.hatDk));   // the brim, with a peak at the front
+  poly(c, [12, -9, 17, -7.6, 16, -6, 11, -6.2], W(CGIANT.hatDk));
+  if (!fl) { c.fillStyle = 'rgba(255,255,255,0.3)'; c.fillRect(-10, -8.8, 22, 0.7); }
+  c.fillStyle = W('#2a2a2a'); c.fillRect(-9.8, -11.6, 18.6, 2);   // the lamp's strap
+  fillRR(c, 7.4, -15.8, 5.6, 6, 1.6, W('#3a3a3c'));   // the headlamp
+  circle(c, 12.4, -12.8, 2.2, W(z.dead ? '#5a5a54' : '#fff6c8'));
+  if (!z.dead && !fl) { c.globalAlpha *= 0.17; poly(c, [13, -15.2, 46, -25, 46, -1, 13, -10.4], '#fff6b0'); c.globalAlpha /= 0.17; }
+}
+// After the near arm (gearHand): the T-shirt's torn sleeve, the JACKHAMMER (T-handle, motor housing, collar, shank and
+// bit, the cord with its plug), both fists on it, and chips and dust flying off the bit when it pounds a wall.
+function cgiantArm(c, z, bw, a, fl) {
+  const W = col => (fl ? '#ffffff' : col), atk = cgAtk(z), g = cgGrip(z, atk), fx = g[0], fy = g[1], th = g[2], t = g[4];
+  const ux = Math.cos(th), uy = Math.sin(th);
+  c.save(); c.translate(2 * bw, -21); c.rotate(a);   // a reflective band round the hi-vis sleeve, and its torn end
+  c.fillStyle = W(CGIANT.silver); c.fillRect(1.6, -3.5 * bw, 2.6, 7 * bw);
+  if (!fl) { c.fillStyle = z.skin; poly(c, [7.2, -3.5 * bw, 5.6, -2, 7.2, -0.4]); poly(c, [7.2, 1.4, 5.9, 2.8, 7.2, 3.5 * bw]); }
+  c.restore();
+  // the jackhammer: tool frame = x along it from the T-handle (at the far hand) to the bit
+  c.save(); c.translate(fx, fy); c.rotate(th);
+  if (!fl) {   // its cord, looping off the back with the plug dangling
+    const sw = z.dead ? 0 : Math.sin(G.t * 2.4 + z.phase) * 2;
+    c.strokeStyle = '#1a1a1a'; c.lineWidth = 1.3; c.beginPath(); c.moveTo(9, 5); c.bezierCurveTo(10, 14, 18 + sw, 18, 22 + sw, 13.5); c.stroke();
+    c.save(); c.translate(22 + sw, 13.5); c.rotate(-0.6); fillRR(c, -1, -1.8, 4, 3.6, 0.8, '#2a2a2a'); c.fillStyle = '#c8b060'; c.fillRect(3, -1.3, 1.8, 0.7); c.fillRect(3, 0.6, 1.8, 0.7); c.restore();
+  }
+  fillRR(c, -1.6, -1.6, 7, 3.2, 1, W(CGIANT.steelDk));   // the stem under the T-handle
+  fillRR(c, -2.4, -7.6, 4.6, 15.2, 2, W(CGIANT.grip));   // the T-handle (its rubber grips)
+  fillRR(c, 4, -5.4, 15, 10.8, 3.2, W(CGIANT.red));   // the motor housing
+  if (!fl) {
+    c.fillStyle = CGIANT.redDk; c.fillRect(4.5, 1.8, 14, 3);
+    c.fillStyle = 'rgba(255,255,255,0.25)'; c.fillRect(6, -4.6, 11, 1.2);
+    c.fillStyle = 'rgba(0,0,0,0.55)'; for (let i = 0; i < 3; i++) c.fillRect(7 + i * 3.2, -2.6, 1.4, 3.6);   // vents
+    c.fillStyle = '#f2c21b'; c.fillRect(15, -4, 3, 5); c.fillStyle = '#1a1a1a'; poly(c, [15, -1, 16.4, -4, 17.4, -4, 16, -1]);   // a hazard label (no name on it)
+  }
+  fillRR(c, 18.6, -3.8, 4, 7.6, 1.2, W(CGIANT.steelDk));   // the collar
+  fillRR(c, 22, -2.2, 7, 4.4, 1, W(CGIANT.steel));          // the shank
+  poly(c, [28.5, -1.5, 37.5, -1.1, CG_LEN, 0, 37.5, 1.1, 28.5, 1.5], W('#c4c8cc'));   // the point
+  if (!fl) { c.fillStyle = 'rgba(255,255,255,0.5)'; c.fillRect(23, -1.6, 13, 0.6); }
+  c.restore();
+  circle(c, fx, fy, 2.5 * bw, W(z.dark));   // the far fist, round the T-handle
+  circle(c, fx + ux * t, fy + uy * t, 3.3 * bw, W(z.skin));   // the near fist, on the housing
+  if (!fl) { c.fillStyle = 'rgba(0,0,0,0.25)'; c.fillRect(fx + ux * t - 2, fy + uy * t + 1.2, 4.5, 0.8); }
+  // POUNDING: chips and dust flying off the bit, a burst of rattle lines
+  if (atk > 0.12 && !z.dead && !fl) {
+    const bx = fx + ux * CG_LEN, by = fy + uy * CG_LEN, ga = c.globalAlpha, k = Math.min(1, atk * 1.6);
+    c.globalAlpha = ga * k;
+    vehPuffs(c, bx - 2, by, 5, 2.6, -16, -14, 1.6, 7, '196,186,166', 0.6);
+    c.fillStyle = '#b8ae98'; c.beginPath();
+    for (let i = 0; i < 7; i++) {
+      const tt = G.t * 3.2 + i / 7, u = tt % 1, m = Math.floor(tt) * 7.3 + i * 3.1 + z.phase;
+      const vx = -12 - hash(m) * 34, vy = -16 - hash(m + 1) * 26, px = bx + vx * u, py = by + vy * u + 40 * u * u, r = 0.8 + hash(m + 2) * 1.1;
+      c.rect(px - r, py - r, r * 2, r * 1.6);
+    }
+    c.fill();
+    c.strokeStyle = 'rgba(255,250,220,0.9)'; c.lineWidth = 0.8; c.beginPath();
+    for (let i = 0; i < 5; i++) { const an = th + Math.PI + (i - 2) * 0.5 + Math.sin(G.t * 40 + i) * 0.15; c.moveTo(bx + Math.cos(an) * 3, by + Math.sin(an) * 3); c.lineTo(bx + Math.cos(an) * 7, by + Math.sin(an) * 7); }
+    c.stroke();
+    c.globalAlpha = ga;
+  }
+}

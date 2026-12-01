@@ -53,6 +53,7 @@ function clearWorld() {
   G.flood = null;   // (the Dam, js/fort.js)
   G.oil = null; G.krak = null;   // (the Oil Rig, js/fort.js)
   G.mech = null; G.mechSaid = false;   // (Washington DC's Guardian Mech, js/mech.js)
+  G.train = null;   // (New York's subway, js/subway.js)
   G.boss = null; G.banner = null; G.shake = 0; G.hurtFlash = 0; G.hitStop = 0; G.hitStopCd = 0; G.buildFocus = null; G.hoverPad = -1;
   G.waves = []; G.subWave = 0; G.subWaves = 1; G.waveBreak = 0;   // the waves of tonight (startWave)
   G.air = null; G.airCd = null;   // (js/air.js)
@@ -679,7 +680,7 @@ const wavesIn = (k, wv) => Math.min(4, (k === 0 ? 2 : 3) + (wv.boss ? 1 : 0));
 //    host at the start of every night (G.fp; the HUD shows it), the day shows what it would be now.
 //  * DIFFICULTY: NORMAL / HARD / INSANE on the title screen (save.diff; the host's counts in a Wi-Fi game, G.diff).
 // HORDE_MAX = the most the night's ramp, firepower and difficulty may multiply a night by together.
-const FP_GUN = [50, 120, 300, 380, 450, 480, 520, 600, 700, 750, 800], FP_TOWER = [90, 150, 250, 320, 400, 450, 500, 600, 700, 750, 800], FP_MAX = 2.2, HORDE_MAX = 34;   // v0.13: 34 (the forts' own horde, L.horde, and INSANE go further)
+const FP_GUN = [50, 120, 300, 380, 450, 480, 520, 600, 700, 750, 800, 850], FP_TOWER = [90, 150, 250, 320, 400, 450, 500, 600, 700, 750, 800, 850], FP_MAX = 2.2, HORDE_MAX = 34;   // v0.13: 34 (the forts' own horde, L.horde, and INSANE go further)
 const DIFFS = [
   { name: 'NORMAL', horde: 1, hp: 1, speed: 1, alive: 100, every: 1, desc: 'The game as it was made.' },
   { name: 'HARD', horde: 1.6, hp: 1.2, speed: 1.05, alive: 130, every: 0.9, desc: 'About 1.6x the zombies, tougher and a bit faster.' },
@@ -735,6 +736,7 @@ function startWave(k) {
   G.erupt = null; G.eruptCd = null;   // the Volcano: the first eruption comes a little way into the night (js/fort.js)
   if (L.oil) { G.oil = { thick: 0.8, burnT: 0, burnMax: 0 }; G.krak = null; }   // the Oil Rig: the slick leaked back in the day
   mechNight();   // Washington DC: the Guardian Mech repaired and charged (js/mech.js)
+  if (L.subway) { G.train = null; if (!G.trainTip) { G.trainTip = true; setTimeout(() => toast('Stand at the SIGNAL LEVER inside the fort to call the EXPRESS TRAIN!'), 3200); } }   // New York: the first train is ready (js/subway.js)
   if (L.flood) { G.flood = { t: -1, ready: true, hold: 0, id: (G.flood && G.flood.id) || 0 }; if (!G.leverTip) { G.leverTip = true; setTimeout(() => toast('The FLOODGATES are ready! Stand at the red lever inside the fort to open them.'), 3200); } }   // the Dam: one flood a night
   G.bigSeen = Object.create(null);   // which BIG zombies have come tonight (their name pops up the first time: spawnZombie)
   G.stormNight = !!wv.storm;   // a sandstorm night (Desert Fort): the guns on their own can't see far (STORM_SIGHT in js/fort.js)
@@ -876,7 +878,7 @@ function update(dt) {
   updateDiggers(dt);   // js/fort.js
   updateFort(dt);      // fixed weapons and traps (js/fort.js)
   updateAir(dt);       // the Super Fortress's jets, bombers and gunships (js/air.js)
-  if (!Net.isGuest) { updateMountain(dt); updateMoat(dt); updateEruption(dt); updateFlood(dt); updateSea(dt); updateMech(dt); }   // Mountain Peak's boulders and avalanches, the Volcano's lava moat and eruptions, the Dam's floodgates, the Oil Rig's sea (js/fort.js)
+  if (!Net.isGuest) { updateMountain(dt); updateMoat(dt); updateEruption(dt); updateFlood(dt); updateSea(dt); updateMech(dt); updateSubway(dt); }   // Mountain Peak's boulders and avalanches, the Volcano's lava moat and eruptions, the Dam's floodgates, the Oil Rig's sea (js/fort.js)
   updateBullets(dt);
   updateShots(dt);   // snowballs and goo thrown by bosses (js/bosses.js)
   updateNades(dt);
@@ -1076,6 +1078,7 @@ function drawHUD(c) {
     if (L.flood && !day) drawFloodMeter(c, gx + gw + 18, gy);     // the Dam
     if (L.oil && !day) drawOilMeter(c, gx + gw + 18, gy);         // the Oil Rig
     if (L.mech && !day) drawMechMeter(c, gx + gw + 18, gy);       // Washington DC's Guardian Mech (js/mech.js)
+    if (L.subway && !day) drawTrainMeter(c, gx + gw + 18, gy);    // New York's subway (js/subway.js)
   }
   if (Net.active) {   // the join code is always on screen so late friends can join
     const where = Net.isHost && Net.address ? `  ·  ${Net.address.replace(/^https?:\/\//, '')}` : '';

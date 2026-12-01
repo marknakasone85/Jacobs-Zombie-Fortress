@@ -6,11 +6,11 @@
   window.onerror = (m, src, l) => { document.title = 'ERR ' + m + ' @' + l; };
   setTimeout(() => {
     try {
-      save.unlocked = LEVELS.length; save.numPlayers = 1; save.help = true; save.fort = null; save.gifts = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
-      save.view = sc === 'super' || sc === 'mountain' || sc === 'dam' || sc === 'rig' ? 2 : sc === 'dc' ? 1 : 0; applyView();   // (the pictures were set up for the CLOSE view; the Super Fortress, Mountain Peak, the Dam and the Oil Rig are HUGE, Washington DC WIDE)
+      save.unlocked = LEVELS.length; save.numPlayers = 1; save.help = true; save.fort = null; save.gifts = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+      save.view = sc === 'super' || sc === 'mountain' || sc === 'dam' || sc === 'rig' || sc === 'nyc' ? 2 : sc === 'dc' ? 1 : 0; applyView();   // (the pictures were set up for the CLOSE view; the Super Fortress, Mountain Peak, the Dam and the Oil Rig are HUGE, Washington DC WIDE)
       const suits = ['military', 'space'];
       save.players.forEach((pr, i) => { pr.owned = ['pistol', 'rifle', 'harpoon', 'saw', 'cryo', 'tesla', 'minigun', 'rocket', 'quad']; pr.coins = 9000; pr.armors = ARMORS.map(a => a.id); pr.armor = suits[i % 2]; });
-      const lvl = { night: 0, build: 0, wifi: 0, forest: 1, desert: 2, dam: 3, arctic: 4, volcano: 5, mountain: 6, city: 7, base: 8, rig: 9, dc: 10, big: 4, vehicles: 8, guns: 2, super: 11, journey: 3 }[sc];
+      const lvl = { night: 0, build: 0, wifi: 0, forest: 1, desert: 2, dam: 3, arctic: 4, volcano: 5, mountain: 6, city: 7, base: 8, rig: 9, dc: 10, nyc: 11, big: 4, vehicles: 8, guns: 2, super: 12, journey: 3 }[sc];
       startLevel(lvl, true);
       const p = G.players[0];
       const pad = (type, x) => G.fort.pads.findIndex(q => q.type === type && q.x === x);
@@ -220,6 +220,24 @@
         fireTesla(p, p.x + 10, p.y - 44, p.x + 30, p.y - 44, Math.atan2(GROUND - 40 - (p.y - 44), 1480 - p.x), WMAP.tesla);   // lightning through the water
         calm(); run(0.03, hold);
         cam = 470;
+      } else if (sc === 'nyc') {   // v0.21: New York (HUGE view): the express train roaring out of the tunnel, zombies on the tracks flying, a Zombie Taxi racing at the wall, The Zombie Blimp over the skyscrapers
+        build('tower', 660, 'nest', 1); build('wall', 1100, 'wood'); build('wall', 1100, 'stone'); build('trap', 1180, 'spike');
+        night();
+        onTower(p, 660); p.weapon = 'minigun';
+        const tough = { hp: 1e5, maxHp: 1e5 };
+        for (let i = 0; i < 4; i++) place(pick(['walker', 'runner', 'rat']), 1124 + i * 22, Object.assign({ facing: -1, atkCd: rand(0, 0.9) }, tough));   // at the outer wall (past the buffer: safe from the train)
+        for (let i = 0; i < 9; i++) place(pick(['walker', 'runner', 'rat', 'walker']), 1290 + i * 38 + Math.random() * 10, Object.assign({ facing: -1 }, tough));   // on the tracks
+        const taxi = place('taxi', 1500, Object.assign({ facing: -1, chargeT: 30, carried: 0 }, tough));
+        const giant = place('cgiant', 1712, Object.assign({ facing: -1 }, tough));
+        for (let i = 0; i < 3; i++) place(pick(['walker', 'rat']), 1730 + i * 30, { facing: -1 });   // about to be flattened
+        const bl = place('blimp', 1560, { facing: -1, y: GROUND - 320, alt: 320, spot: 1560, carried: 4, dropCd: 99, bombCd: 99 });
+        const hold = () => { p.facing = 1; bl.spot = 1560; bl.dropCd = 99; bl.bombCd = 99; taxi.x = Math.min(taxi.x, 1500); };
+        keys[' '] = true;
+        run(+extra || 0.35, hold);
+        keys[' '] = false;
+        G.train = { s: 2, x: 1790, t: 0.3, cd: 40, hold: 0, id: 99 };
+        calm(); run(0.1, hold);   // the train hits the first ones
+        cam = 880;
       } else if (sc === 'dc') {   // v0.20: Washington DC (WIDE view): the player in the Guardian Mech firing over the wall with missiles in the air, the marching band and Marble Statues at the outer wall, The Zombie Mech shelling from the field
         build('tower', 660, 'nest', 1); build('wall', 1100, 'wood'); build('wall', 1100, 'stone'); build('trap', 1180, 'spike');
         night();

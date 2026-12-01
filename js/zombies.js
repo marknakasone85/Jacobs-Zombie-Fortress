@@ -301,6 +301,23 @@ const ZTYPES = {
   // its cannon is). Robot against robot! Wrecked, it blows up (zombieMechBlast).
   zmech: { name: 'The Zombie Mech', body: 'mech', boss: true, shell: true, salvo: 2, gunX: 0.81, gunY: 1.04, wallDmg: 4, w: 110, h: 170, hp: 4200, speed: [40, 46], dmg: 40, coins: [100, 110], jump: 0, mass: 22, atk: 1.4, eye: '#7CFC4A', heart: 1,
     skins: ['#6a6a5a', '#5e5e50'], shirts: ['#8a7a5a'] },
+  // ---- v0.21 NEW YORK CITY (the owner's list; built in auto). The zombies come down the street along the subway tracks.
+  // The Zombie Taxi: a beat-up yellow cab (no company on it) full of zombies. It races up the street, rams your wall and its
+  // 3 passengers pile out (truckAI in js/bosses.js, like the troop truck, smaller and faster).
+  taxi: { name: 'Zombie Taxi', body: 'taxi', vehicle: true, big: true, pop: 'ZOMBIE TAXIS!', popLine: 'They ram your wall and the zombies pile out!', carry: 3, troop: ['walker', 'runner', 'walker'],
+    ram: 80, wallDmg: 1.5, w: 110, h: 56, hp: 320, speed: [100, 120], dmg: 0, coins: [8, 12], jump: 0, mass: 6, atk: 1.2, eye: '#ffd23f', heart: 0.3,
+    skins: ['#e8b820', '#e0b018'], shirts: ['#2a2a2a'] },
+  // The Construction Giant (New York's big one): a huge builder in a hard hat and a hi-vis vest with a JACKHAMMER: it smashes
+  // walls four times as fast as a walker.
+  cgiant: { name: 'Construction Giant', gear: true, big: true, pop: 'CONSTRUCTION GIANT!', popLine: 'His jackhammer smashes walls four times as fast!', wallDmg: 4, knock: 1.7,
+    w: 52, h: 104, hp: 620, speed: [26, 32], dmg: 30, coins: [16, 20], jump: 0, mass: 8, atk: 1.3, eye: '#ff3a2e', heart: 0.5,
+    skins: ['#7fae6a', '#6f9e5e'], shirts: ['#ff8a1a', '#e8e020'], pants: ['#3a5a8a', '#2e4a74'] },
+  // THE ZOMBIE BLIMP (New York's boss): a huge old airship over the street (made-up ads on its side, no real ones). It flies
+  // like the helicopter (heliAI: higher, T.alt), drops paratroopers two at a time, then bombs your walls three bombs at a time
+  // (T.bombs). Shot down, it comes down in flames on the horde (heliCrash with T.crash).
+  blimp: { name: 'The Zombie Blimp', body: 'blimp', boss: true, fly: true, vehicle: true, alt: [300, 340], carry: 16, troop: ['para'], bombs: 3,
+    crash: { radius: 300, dmg: 600, knock: 700, blast: 600 }, w: 280, h: 110, hp: 4600, speed: [44, 52], dmg: 0, coins: [100, 110], jump: 0, mass: 30, atk: 1, eye: '#7CFC4A', heart: 1,
+    skins: ['#8a8a7a', '#7a7a6c'], shirts: ['#c83a2a'] },
   dragon: { name: 'The Zombie Dragon', body: 'dragon', boss: true, fly: true, fireproof: true, cold: 2, w: 200, h: 110, hp: 2600, speed: [120, 140], dmg: 20, coins: [90, 100], jump: 0, mass: 20, atk: 1, eye: '#ffd23f', heart: 1,
     skins: ['#4a5a3a', '#52603e'], shirts: ['#c8b890'] },
 };
@@ -369,7 +386,7 @@ function updateZombies(dt) {
       z.deadT += dt; z.vy += GRAV * dt; z.prevY = z.y; z.y += z.vy * dt; z.x += z.kbx * dt; z.kbx *= Math.exp(-5 * dt); land(z);
       if (z.onGround && onSlope(z.x)) z.kbx = Math.max(z.kbx, 300 * slopeAt(z.x));   // (Mountain Peak: they slide down the slope)
       if (z.boomT > 0 && (z.boomT -= dt) <= 0) bombieBlast(z);   // a Bomb Carrier's bomb goes off (js/specials.js)
-      if ((z.T.body === 'heli' || z.T.body === 'dragon') && !z.crashed && (z.onGround || z.deadT > 1)) heliCrash(z);   // KABOOM (js/bosses.js; the dragon too, v0.17)
+      if ((z.T.body === 'heli' || z.T.body === 'dragon' || z.T.body === 'blimp') && !z.crashed && (z.onGround || z.deadT > 1)) heliCrash(z);   // KABOOM (js/bosses.js; the dragon too, v0.17)
       if (z.T.body === 'mech' && !z.crashed && z.deadT > 0.5) zombieMechBlast(z);   // the Zombie Mech blows up (js/mech.js)
       if (z.wreckT && z.wreckT.length) { z.wreckT[0] -= dt; if (z.wreckT[0] <= 0) { z.wreckT.shift(); wreckBoom(z); } }   // ...and again, and again (v0.18)
       continue;
@@ -384,7 +401,7 @@ function updateZombies(dt) {
     if (z.sand > 0) z.sand -= dt;       // sinking in quicksand (js/fort.js)
     if (z.fuse > 0 && burnFuse(z, dt)) continue;   // the Bomb Carrier's fuse ran out: BOOM
     if (z.T.drum) drumBeat(z, dt);   // Washington DC's Zombie Drummer (js/mech.js)
-    if (z.T.body === 'heli') { heliAI(z, dt); zombieGroan(z, dt); continue; }   // flies over the field and drops paratroopers (js/bosses.js)
+    if (z.T.body === 'heli' || z.T.body === 'blimp') { heliAI(z, dt); zombieGroan(z, dt); continue; }   // flies over the field and drops paratroopers (js/bosses.js)
     if (z.T.body === 'dragon' && !(z.frozen > 0 || z.shocked > 0)) { dragonAI(z, dt); zombieGroan(z, dt); continue; }   // hovers and breathes fire (v0.17; frozen or zapped, it drops)
     if (z.T.body === 'kraken') {   // the Oil Rig's Kraken: in the sea, slamming its tentacles (v0.19, js/bosses.js; frozen or zapped, it can't)
       if (z.frozen > 0) z.frozen = Math.max(0, z.frozen - dt);
@@ -445,7 +462,7 @@ function updateZombies(dt) {
       z.vx = adx < 6 ? 0 : dir * sp;
       const touching = fortContact(z, target, dt);
       if (touching) { z.vx = 0; sp = 0; }   // smashing a wall or the generator (js/fort.js)
-      if (body === 'truck') truckAI(z, touching, dt);   // rams the wall, unloads, backs up, rams again (js/bosses.js)
+      if (body === 'truck' || body === 'taxi') truckAI(z, touching, dt);   // rams the wall, unloads, backs up, rams again (js/bosses.js)
       // Stuck in sticky slime (js/barrels.js) or quicksand (js/fort.js): a slow wade, and no charging, hopping or jumping.
       const stuck = z.sticky > 0 || z.sand > 0;
       if (stuck) { z.vx *= z.T.boss ? 0.45 : SLIME_SLOW; z.chargeT = z.windT = 0; if (!(z.raiseT > 0)) z.pose = 0; }
@@ -691,7 +708,7 @@ function zArm(c, x, y, ang, skin, sleeve, bw) {
 function drawZombie(c, z) {
   if (z.rage > 0 && !z.dead) drawRage(c, z);   // a Screamer made it go wild (js/specials.js)
   if (z.T.body) { drawAnimal(c, z); return; }
-  const s = z.h / 62, king = z.type === 'kingbloat', road = z.type === 'roadhulk', big = z.type === 'brute' || z.type === 'boss' || z.type === 'giant' || z.type === 'breaker' || z.type === 'mummyking' || z.type === 'juggernaut' || z.type === 'deepdiver' || z.type === 'statue' || z.type === 'drummer' || road;
+  const s = z.h / 62, king = z.type === 'kingbloat', road = z.type === 'roadhulk', big = z.type === 'brute' || z.type === 'boss' || z.type === 'giant' || z.type === 'breaker' || z.type === 'mummyking' || z.type === 'juggernaut' || z.type === 'deepdiver' || z.type === 'statue' || z.type === 'drummer' || z.type === 'cgiant' || road;
   const gear = z.T.gear;   // the Sewer update's zombies have extra things to draw (js/specials.js)
   const bw = king ? 1.6 : road ? 1.5 : big ? 1.4 : z.type === 'bloater' ? 1.5 : z.type === 'runner' ? 0.85 : z.type === 'tiny' ? 0.95 : 1;
   const fl = z.flash > 0;
@@ -767,7 +784,7 @@ function drawZombieBars(c) {
 // Each one is drawn facing right with its feet at (0, 0), at its normal size (BASE_H tall), then scaled.
 const BASE_H = { dog: 30, sheep: 42, roo: 78, crow: 22, bear: 66, mower: 100, rat: 70, yeti: 146, gator: 64, bat: 20, slime: 36,
   penguin: 34, snake: 14, spider: 26, crab: 22, gull: 22, mascot: 160, catfish: 66, scorpion: 24, ztank: 110, mole: 26, groundhog: 36, worm: 120, beetle: 58,
-  bull: 74, bigfoot: 120, mammoth: 110, gorilla: 96, heli: 80, truck: 100, goat: 40, bgiant: 160, golem: 120, dragon: 110, hippo: 80, boat: 60, shark: 34, kraken: 160, mech: 170 };
+  bull: 74, bigfoot: 120, mammoth: 110, gorilla: 96, heli: 80, truck: 100, goat: 40, bgiant: 160, golem: 120, dragon: 110, hippo: 80, boat: 60, shark: 34, kraken: 160, mech: 170, taxi: 56, blimp: 110 };
 function zEye(c, x, y, r, col, dead) {
   if (dead) {
     c.strokeStyle = '#1a1a1a'; c.lineWidth = 1.1;
@@ -789,15 +806,15 @@ function drawAnimal(c, z) {
   c.save(); c.translate(z.x, z.y);
   if (z.onGround && onSlope(z.x) && !z.T.fly && b !== 'goat' && b !== 'bgiant') c.rotate(Math.atan(slopeAt(z.x)));   // Mountain Peak: standing along the slope (the goat and the Boulder Giant do it themselves: slopeTilt in js/creatures.js)
   if (z.dead) {   // (a tank, the worm and the truck don't fall over; a helicopter nose-dives)
-    if (b === 'heli' || b === 'dragon') c.rotate(z.facing * Math.min(0.7, z.deadT * 1.6));   // a nose-dive (v0.17: it used to tip nose-up)
-    else if (b !== 'ztank' && b !== 'worm' && b !== 'truck' && b !== 'boat' && b !== 'shark' && b !== 'kraken' && b !== 'mech') c.rotate(-z.facing * Math.min(1, z.deadT * 3) * 1.45);
+    if (b === 'heli' || b === 'dragon' || b === 'blimp') c.rotate(z.facing * Math.min(0.7, z.deadT * 1.6));   // a nose-dive (v0.17: it used to tip nose-up)
+    else if (b !== 'ztank' && b !== 'worm' && b !== 'truck' && b !== 'boat' && b !== 'shark' && b !== 'kraken' && b !== 'mech' && b !== 'taxi') c.rotate(-z.facing * Math.min(1, z.deadT * 3) * 1.45);
     c.globalAlpha = clamp((1.7 - z.deadT) / 0.6, 0, 1);
   }
   c.scale(z.facing * s, s);
   const atk = z.atkAnim > 0 ? Math.sin((1 - z.atkAnim / 0.35) * Math.PI) : 0;
   ({ dog: drawDog, sheep: drawSheep, roo: drawRoo, crow: drawCrow, bear: drawBear, mower: drawMower, rat: drawRat, yeti: drawYeti, gator: drawGator, bat: drawBat, slime: drawSlimeBlob,
     penguin: drawPenguin, snake: drawSnake, spider: drawSpider, crab: drawCrab, gull: drawGull, mascot: drawMascot, catfish: drawCatfish, scorpion: drawScorpion, ztank: drawZombieTank, mole: drawMole, groundhog: drawGroundhog, worm: drawWorm, beetle: drawBeetle,
-    bull: drawBull, bigfoot: drawBigfoot, mammoth: drawMammoth, gorilla: drawGorilla, heli: drawZombieHeli, truck: drawZombieTruck, goat: drawGoat, bgiant: drawBoulderGiant, golem: drawGolem, dragon: drawDragon, hippo: drawHippo, boat: drawZombieBoat, shark: drawShark, kraken: drawKraken, mech: drawZombieMech })[b](c, z, col, atk);
+    bull: drawBull, bigfoot: drawBigfoot, mammoth: drawMammoth, gorilla: drawGorilla, heli: drawZombieHeli, truck: drawZombieTruck, goat: drawGoat, bgiant: drawBoulderGiant, golem: drawGolem, dragon: drawDragon, hippo: drawHippo, boat: drawZombieBoat, shark: drawShark, kraken: drawKraken, mech: drawZombieMech, taxi: drawZombieTaxi, blimp: drawZombieBlimp })[b](c, z, col, atk);
   c.restore();
 }
 function dogLeg(c, x, y, ang, color, len = 14) {

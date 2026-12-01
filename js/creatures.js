@@ -3323,3 +3323,465 @@ function drawKrakenTentacle(c, kx, ky, tx, ty, phase, t) {
   }
   c.restore();
 }
+
+// ---- v0.21 NEW YORK CITY (stats in ZTYPES, js/zombies.js; how they move: truckAI and heliAI in js/bosses.js) -----------
+//   Zombie Taxi        a beat-up yellow cab full of zombies: it races up the street, rams your wall, the doors fly open and
+//                      they pile out
+//   The Zombie Blimp   New York's boss: a huge old patched airship with a gondola full of zombies, paratroopers and bombs
+//   (the Construction Giant is a humanoid with gear: js/specials.js)
+// A zombie arm sticking out of a window at (x, y), pointing at angle a, clawing at the air (the sleeve, then the hand).
+function nyzArm(c, x, y, a, len, sleeve, skin, i, ph) {
+  c.save(); c.translate(x, y); c.rotate(a);
+  fillRR(c, -2, -2.3, len * 0.5, 4.6, 2, sleeve);
+  fillRR(c, len * 0.38, -1.8, len * 0.62, 3.6, 1.6, skin);
+  circle(c, len + 0.6, 0, 2.4, skin);
+  const cl = Math.sin(G.t * 8 + i * 2.3 + ph) * 0.35;
+  c.strokeStyle = skin; c.lineWidth = 1.2; c.beginPath();
+  for (let f = -1; f <= 1; f++) { c.moveTo(len + 1.5, f * 1.3); c.lineTo(len + 4.6, f * 2 + cl * 2.4); }
+  c.stroke(); c.restore();
+}
+
+// The Zombie Taxi: about 116 wide (the back bumper at x -58.5, the front one at x 58.5) and 56 tall (the top of the roof
+// sign), drawn at its wheels' ground point (0, 0). A beat-up yellow city cab (k.fur, k.dark) with a black-and-yellow checker
+// band (k.two) and NO company on it: a plain lit TAXI sign on the roof, dents, rust, a grey replacement fender, a missing
+// hubcap, a cracked windscreen and one headlight still glowing. A zombie driver in a flat cap (his elbow out of the window,
+// a fist when it rams) and up to 3 zombie passengers, one with an arm out of the window: one fewer for each one that got out
+// (z.carried of z.T.carry; a Wi-Fi guest has neither and sees it full). The wheels turn with z.walkT; moving (z.vx) it
+// bounces along puffing exhaust. atk = it lunges and the nose dips. pose 1 = stopped, doors open: the back door swung open
+// towards you, the trunk lid popped up and the next zombie climbing out of the back; pose 2 = it just rammed: the front
+// shakes, the hood is buckled up, steam bursts out of the radiator and sparks fly. Dead: a flattened, burnt-out wreck
+// (crushed roof, flat tyres, flames and smoke; drawAnimal doesn't tip it over).
+const NYZ_TAXI_RIDERS = [[-14, -37.6, 4.5], [-24, -36.8, 4.1], [0.5, -38.6, 4.2]];   // [x, head y, size]: the first ones get out first
+const NYZ_SKINS = ['#8fb573', '#7fa865', '#9cbf7a', '#86ad6e'];
+const NYZ_REAR_WIN = [-29.3, -32.6, -20.2, -44.1, -8, -44.5, -8, -32.6];
+const NYZ_FRONT_WIN = [-4.5, -32.6, -4.5, -44.5, 5, -44.5, 19.6, -32.6];
+const NYZ_DOORWAY = [-31.3, -31.2, -29.6, -32.9, -20.4, -44.5, -7.6, -44.8, -7.6, -11.4, -31.3, -11.4];
+function nyzTaxiBody(c) {   // the lower body, bumper to bumper, round the wheel arches
+  c.beginPath(); c.moveTo(-57, -12); c.lineTo(-56.6, -24); c.quadraticCurveTo(-56, -29.6, -50, -30); c.lineTo(-33, -31);
+  c.lineTo(24, -31.5); c.lineTo(46, -28.6); c.quadraticCurveTo(55.6, -27.6, 56.6, -22); c.lineTo(57, -12);
+  c.quadraticCurveTo(57, -9.5, 53, -9.5); c.lineTo(47, -10); c.arc(34, -10, 13, 0, Math.PI, true);
+  c.lineTo(-20, -10); c.arc(-33, -10, 13, 0, Math.PI, true); c.lineTo(-53, -9.5); c.quadraticCurveTo(-57, -9.5, -57, -12); c.closePath();
+}
+function nyzTaxiCab(c, dead) {   // the cabin on top (the wreck's roof is crushed flat)
+  c.beginPath(); c.moveTo(-33, -31);
+  if (dead) { c.lineTo(-26, -37.5); c.lineTo(-12, -39.5); c.lineTo(-4, -37.8); c.lineTo(5, -39.4); c.lineTo(13, -37.5); }
+  else { c.lineTo(-21.6, -45.6); c.quadraticCurveTo(-19.6, -47.6, -15, -47.6); c.lineTo(3, -47.6); c.quadraticCurveTo(6.6, -47.6, 8.6, -45.6); }
+  c.lineTo(24, -31.5); c.closePath();
+}
+function drawZombieTaxi(c, z, k, atk) {
+  const fl = k.fl, dead = z.dead, F = col => (fl ? '#ffffff' : col), ph = z.phase || 0;
+  const open = z.pose === 1 && !dead, rammed = z.pose === 2 && !dead, moving = !dead && Math.abs(z.vx || 0) > 3;
+  const carry = z.T.carry || 3, left = dead ? 0 : clamp(carry - (z.carried || 0), 0, carry), riders = Math.ceil(left * NYZ_TAXI_RIDERS.length / carry);
+  const paint = dead ? F('#3a3226') : k.fur, dark = dead ? F('#221c16') : k.dark, band = dead ? F('#161412') : k.two;
+  const chrome = F(dead ? '#2a2824' : '#b4b8bc'), inside = F(dead ? '#0c0b0a' : '#191816'), glass = F(dead ? '#0e0e0e' : '#2e4450');
+  const tyre = F(dead ? '#121110' : '#1e1e1c'), rust = dead ? 'rgba(20,16,12,0.6)' : 'rgba(150,88,40,0.6)', primer = F(dead ? '#2c2a26' : '#9c9c90');
+  const jacket = F('#4a4a54'), sk = i => F(NYZ_SKINS[i % 4]), bob = i => Math.sin(G.t * 3.4 + ph + i * 2.1);
+  c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
+  c.translate(atk * 6, 0);   // lunges forward when it rams
+  if (moving) vehPuffs(c, -58, -10, 5, 2.4, -34, -12, 2, 8, '70,70,66', 0.45, ph);   // exhaust
+  // ---- The body (its own frame: it bounces on its springs, the nose dips on a ram, it shakes just after one) ----
+  c.save();
+  if (dead) c.translate(0, 3);   // the wreck sits on its flat tyres
+  else {
+    c.translate(rammed ? Math.sin(G.t * 61 + ph) * 1.5 : 0, (moving ? Math.sin(G.t * 26 + ph) * 0.7 - Math.abs(Math.sin(G.t * 9 + ph)) * 0.8 : Math.sin(G.t * 15 + ph) * 0.25) + (rammed ? Math.cos(G.t * 47 + ph) : 0));
+    c.translate(-33, -10); c.rotate(atk * 0.045 + (rammed ? Math.sin(G.t * 33 + ph) * 0.02 : 0) - (moving ? 0.012 : 0)); c.translate(33, 10);
+  }
+  c.fillStyle = F('#100f0e'); c.beginPath(); c.arc(34, -10, 12.6, Math.PI, 0); c.moveTo(-20.4, -10); c.arc(-33, -10, 12.6, Math.PI, 0); c.fill();   // dark wheel wells
+  // the cabin, and what's behind its windows: the driver, the passengers, the back seat
+  nyzTaxiCab(c, dead); c.fillStyle = paint; c.fill();
+  if (dead) {   // the windows smashed flat: black slits with a few shards
+    poly(c, [-29, -32.5, -24, -36.5, -9, -37.8, -9, -32.5], inside); poly(c, [-4, -32.5, -4, -37, 9, -37.5, 19, -32.5], inside);
+    if (!fl) { c.fillStyle = 'rgba(150,160,160,0.45)'; poly(c, [-24, -36.4, -21, -36.6, -23.5, -33.5]); poly(c, [9, -37.4, 12.5, -36, 10, -34.4]); }
+  } else {
+    poly(c, NYZ_REAR_WIN, inside); poly(c, NYZ_FRONT_WIN, inside);
+    c.save(); poly(c, NYZ_REAR_WIN); c.moveTo(NYZ_FRONT_WIN[0], NYZ_FRONT_WIN[1]); for (let i = 2; i < 8; i += 2) c.lineTo(NYZ_FRONT_WIN[i], NYZ_FRONT_WIN[i + 1]); c.closePath(); c.clip();
+    fillRR(c, -30, -39.5, 22, 8, 2.5, F('#3a1e1a')); fillRR(c, -4, -38.5, 6, 7, 2, F('#3a1e1a'));   // seat backs
+    for (let i = riders - 1; i >= 0; i--) {   // the passengers (the one at the back door gets out first)
+      if (open && i === 0) continue;   // (he's climbing out)
+      const [x, y, r] = NYZ_TAXI_RIDERS[i], far = i === 2;
+      fillRR(c, x - r * 1.3, y + r * 0.8, r * 2.6, r * 2, r * 0.8, F(far ? '#2e3038' : ['#5a4a6a', '#4a5a3a'][i]));
+      vehHead(c, x, y + bob(i) * 0.8, r, far ? F(shade(NYZ_SKINS[i], -0.35)) : sk(i), z.eye, 0, fl, 0.4 + 0.3 * bob(i + 3));
+    }
+    // the driver: hands on the wheel, a flat cap (mouth wide open when it rams)
+    const dy = bob(5) * 0.4;
+    fillRR(c, 2, -34.5 + dy, 13, 5, 2.2, jacket);
+    vehHead(c, 8.2, -38.6 + dy, 4.7, sk(3), z.eye, 0, fl, atk > 0.05 || rammed ? 1 : 0.3);
+    c.fillStyle = F('#34343c'); c.beginPath(); c.ellipse(7.6, -41.4 + dy, 5.2, 2.9, 0, Math.PI, 0); c.fill();
+    poly(c, [9.5, -41.8 + dy, 15.4, -40.6 + dy, 15, -39.6 + dy, 9.5, -40.2 + dy], F('#24242a'));
+    c.strokeStyle = F('#141414'); c.lineWidth = 1.5; c.beginPath(); c.ellipse(16.5, -35.6, 1.4, 4, 0.3, 0, Math.PI * 2); c.stroke();   // the steering wheel
+    // the glass (the back window wound down for the arm out of it)
+    c.fillStyle = fl ? '#ffffff' : 'rgba(150,200,215,0.22)';
+    c.fillRect(-30, -45, 22.5, riders > 0 && !open ? 4 : 13); c.fillRect(-5, -45, 25, 13);
+    if (!fl) {
+      poly(c, [-2, -44.5, 1.5, -44.5, -2.5, -32.6, -4.5, -32.6], 'rgba(255,255,255,0.22)');
+      c.strokeStyle = 'rgba(235,245,250,0.8)'; c.lineWidth = 0.6; c.beginPath();   // a big crack star in the front window
+      for (let i = 0; i < 7; i++) { const a = i * 0.9 + 0.4, l = 3 + hash(i * 3.1) * 4.5; c.moveTo(15, -37.5); c.lineTo(15 + Math.cos(a) * l, -37.5 + Math.sin(a) * l); }
+      c.stroke(); circle(c, 15, -37.5, 0.8, 'rgba(20,20,20,0.8)');
+    }
+    c.restore();
+    // the windscreen, seen from the side as a sliver of glass along the front pillar, cracked right across
+    poly(c, [8.8, -46, 11.4, -46, 26.6, -32, 24, -31.6], glass);
+    if (!fl) { c.strokeStyle = 'rgba(235,245,250,0.85)'; c.lineWidth = 0.6; c.beginPath(); c.moveTo(10, -44); c.lineTo(15, -41.5); c.lineTo(17.5, -38); c.lineTo(22, -36.5); c.moveTo(15, -41.5); c.lineTo(19, -42); c.stroke(); }
+  }
+  if (!fl) {   // the cabin's pillars and roof: a light edge along the top, a dent
+    c.strokeStyle = 'rgba(0,0,0,0.3)'; c.lineWidth = 0.9; nyzTaxiCab(c, dead); c.stroke();
+    if (!dead) {
+      c.fillStyle = 'rgba(255,255,255,0.22)'; c.fillRect(-17, -47.6, 21, 1.2);
+      c.fillStyle = 'rgba(0,0,0,0.25)'; c.beginPath(); c.ellipse(-6, -46.6, 3.5, 1.2, 0, 0, Math.PI * 2); c.fill();
+    }
+  }
+  // the lower body: shading, a grey replacement fender, the checker band, door seams, dents, rust and bullet holes
+  nyzTaxiBody(c); c.fillStyle = paint; c.fill();
+  if (!fl) {
+    c.save(); nyzTaxiBody(c); c.clip();
+    c.fillStyle = primer; c.fillRect(26, -31, 15, 22);   // a grey replacement fender (never painted)
+    c.fillStyle = 'rgba(0,0,0,0.22)'; c.fillRect(-60, -17, 120, 9);   // darker low down
+    c.fillStyle = 'rgba(255,255,255,0.2)'; c.fillRect(-56, -31.5, 112, 1.6);   // a light edge along the top
+    c.fillStyle = band; c.fillRect(-58, -27, 116, 3);   // the checker band
+    if (!dead) { c.fillStyle = paint; c.beginPath(); for (let x = -57; x < 57; x += 3) { c.rect(x, -27, 1.5, 1.5); c.rect(x + 1.5, -25.5, 1.5, 1.5); } c.fill(); }
+    if (dead) { c.fillStyle = 'rgba(0,0,0,0.5)'; for (const [x, y, rx, ry] of [[-38, -22, 14, 7], [10, -18, 16, 8], [44, -24, 10, 6]]) { c.beginPath(); c.ellipse(x, y, rx, ry, 0.2, 0, Math.PI * 2); c.fill(); } }   // soot
+    c.restore();
+    c.strokeStyle = 'rgba(0,0,0,0.4)'; c.lineWidth = 0.9; c.beginPath();   // door seams, and the edge of the grey fender
+    c.moveTo(-31.3, -31); c.lineTo(-31.3, -14); c.quadraticCurveTo(-31, -11.5, -28, -11.4);
+    c.moveTo(-7.6, -31.5); c.lineTo(-7.6, -11.4); c.moveTo(21, -31.5); c.lineTo(21, -13); c.moveTo(26, -31.2); c.lineTo(26, -22);
+    c.moveTo(-28, -11.4); c.lineTo(19, -11.4); c.stroke();
+    c.fillStyle = 'rgba(0,0,0,0.55)'; c.fillRect(-13, -29.6, 4, 1.3); c.fillRect(13.5, -29.6, 4, 1.3);   // door handles
+    vehRust(c, 40.5, -27, 2, 2.2, rust, fl);   // rust round the grey fender
+    c.fillStyle = 'rgba(0,0,0,0.24)'; c.beginPath(); c.ellipse(-41, -20, 5, 3.4, -0.3, 0, Math.PI * 2); c.moveTo(5, -18); c.ellipse(3, -18, 4, 2.6, 0.2, 0, Math.PI * 2); c.fill();   // dents
+    c.fillStyle = 'rgba(255,255,255,0.18)'; c.beginPath(); c.ellipse(-39.6, -18.6, 3, 1.4, -0.3, 0, Math.PI * 2); c.moveTo(6.5, -17); c.ellipse(4.2, -17, 2.4, 1, 0.2, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = 'rgba(255,255,255,0.35)'; c.lineWidth = 0.6; c.beginPath(); c.moveTo(-26, -21); c.lineTo(-15, -19); c.moveTo(-24, -19.5); c.lineTo(-17, -18); c.stroke();   // scratches
+    vehRust(c, -50, -14, 4, 1.6, rust, fl); vehRust(c, 47, -13.5, 3.5, 1.4, rust, fl); vehRust(c, -20, -12, 3, 1.2, rust, fl);
+    vehHoles(c, [[-3, -21, 1.1], [0, -19.5, 0.9], [-46, -27.8, 1]], fl);
+    circle(c, -44, -22.5, 1.5, 'rgba(0,0,0,0.35)');   // the fuel cap
+  }
+  // lights, bumpers and the grille
+  fillRR(c, -58.6, -15.6, 6.5, 5, 2, chrome); fillRR(c, -57.8, -26.5, 3, 5.6, 1, F(dead ? '#1a1412' : '#c8281e'));
+  poly(c, [52, -15.8, 58.2, -15.2, 58.6, -10.6, 52, -11.2], chrome);   // the front bumper, hanging off at one end
+  fillRR(c, 55.4, -21.5, 1.6, 6, 0.6, F('#141414'));
+  fillRR(c, 52.6, -26.2, 4.4, 6, 1.8, F(dead ? '#1a1916' : '#d8d4c4'));   // the headlight
+  c.fillStyle = F(dead ? '#121110' : '#fff4c0'); c.beginPath(); c.ellipse(55.6, -23.2, 1.4, 2.4, 0, 0, Math.PI * 2); c.fill();
+  if (!dead) fillRR(c, 53.4, -19.2, 3, 2, 0.8, F('#e88a1a'));   // the turn signal
+  c.strokeStyle = F(dead ? '#1a1916' : '#3a3a3a'); c.lineWidth = 1.3; c.beginPath(); c.moveTo(20, -34); c.lineTo(23, -34.5); c.stroke(); fillRR(c, 21.5, -37.5, 4, 3.2, 1, F(dead ? '#1a1916' : '#2a2a2a'));   // the mirror
+  if (!dead && !fl) {
+    c.save(); c.globalCompositeOperation = 'lighter';
+    glow(c, 57, -23, 13, '255,230,150', 0.55); glow(c, -58, -23.5, 7, '255,60,40', 0.35);
+    c.fillStyle = 'rgba(255,240,190,0.1)'; c.beginPath(); c.moveTo(56.5, -25); c.lineTo(118, -33); c.lineTo(118, -9); c.lineTo(56.5, -21.5); c.fill();   // its beam
+    c.restore();
+  }
+  // the roof sign (lit) - just the word, no company - or, on the wreck, knocked over and crushed
+  if (dead) poly(c, [-15, -39.6, 0, -42.5, 1, -39.6, -14, -38.6], F('#1c1a16'));
+  else {
+    fillRR(c, -9.8, -48.6, 12, 1.6, 0.6, F('#2a2a2a'));
+    fillRR(c, -13.2, -55.8, 18.4, 7.6, 2, F('#f6efc8'));
+    if (!fl) {
+      c.strokeStyle = '#8a7a3a'; c.lineWidth = 0.8; rr(c, -13.2, -55.8, 18.4, 7.6, 2); c.stroke();
+      c.save(); c.translate(-4, -51.7); c.scale(z.facing < 0 ? -1 : 1, 1);   // (so the word reads the right way round both ways)
+      c.font = `5.4px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#2a2418'; c.fillText('TAXI', 0, 0.4);
+      c.restore();
+      c.save(); c.globalCompositeOperation = 'lighter'; glow(c, -4, -52, 15, '255,236,160', 0.3); c.restore();
+    }
+  }
+  // pose 1: the back door open (the doorway, the back seat, the next zombie climbing out), the trunk lid popped up
+  if (open) {
+    poly(c, NYZ_DOORWAY, inside);
+    fillRR(c, -30.6, -26, 19, 12, 3, F('#5a2a24')); fillRR(c, -30.2, -41, 5, 16, 2, F('#4a221e'));   // the back seat
+    if (left > 0) {   // climbing out backwards: a leg out on the street, an arm on the door frame, groaning
+      const sw = bob(7), sh = F('#5a4a6a');
+      c.save(); c.translate(-20, -18); c.rotate(-0.55 + sw * 0.08); fillRR(c, -5.5, -17, 11, 18, 4, sh); c.restore();
+      vehHead(c, -27.5, -36 + sw, 4.6, sk(0), z.eye, 0, fl, 0.7);
+      nyzArm(c, -22, -30, -2.35 + sw * 0.1, 10, sh, sk(0), 1, ph);   // up to the door frame
+      nyzArm(c, -24, -27, Math.PI - 0.35 + sw * 0.2, 12, sh, sk(0), 2, ph);   // reaching out
+    }
+    // the open door, swung out towards you (its outside shows, narrow and a little bigger: it's nearer)
+    poly(c, [-7.6, -44.8, -7.6, -11.4, -18.4, -9.6, -18.4, -46.8], paint);
+    poly(c, [-8.4, -44, -8.4, -32.8, -17.6, -32.3, -17.6, -45.6], fl ? '#ffffff' : 'rgba(150,200,215,0.35)');
+    if (!fl) {
+      c.fillStyle = band; poly(c, [-7.6, -27, -7.6, -24, -18.4, -24, -18.4, -27.2]);
+      c.strokeStyle = 'rgba(0,0,0,0.45)'; c.lineWidth = 0.9; c.beginPath(); c.moveTo(-7.6, -44.8); c.lineTo(-18.4, -46.8); c.lineTo(-18.4, -9.6); c.lineTo(-7.6, -11.4); c.stroke();
+      c.fillStyle = 'rgba(0,0,0,0.2)'; poly(c, [-15, -31, -18.4, -31, -18.4, -9.6, -15, -10.2]);
+      c.fillStyle = 'rgba(0,0,0,0.55)'; c.fillRect(-16.5, -30, 1.4, 1.4);
+    }
+    poly(c, [-50.4, -30, -33.5, -31, -34.5, -27.4, -50.6, -26.4], inside);   // the open trunk, and its lid up
+    c.save(); c.translate(-33.5, -31); c.rotate(0.85 + Math.sin(G.t * 5 + ph) * 0.03); fillRR(c, -17.5, -1.6, 18, 3.2, 1.2, paint); if (!fl) { c.fillStyle = 'rgba(0,0,0,0.3)'; c.fillRect(-17.5, 0.6, 18, 1); } c.restore();
+  } else if (riders > 0 && !dead) {   // a passenger's arm out of the back window, clawing
+    nyzArm(c, -15, -33.5, 0.95 + bob(8) * 0.25, 11, F('#5a4a6a'), sk(0), 3, ph);
+  }
+  if (!dead) {   // the driver's elbow out of the window: resting on the door, or a fist shaking when it rams
+    const fist = atk > 0.05 || rammed;
+    c.strokeStyle = jacket; c.lineWidth = 3.4; c.beginPath(); c.moveTo(10, -33.5); c.lineTo(15.5, -31.8); c.stroke();
+    const hx = fist ? 20 : 17, hy = fist ? -44 - atk * 4 + (rammed ? Math.sin(G.t * 20) * 1.5 : 0) : -27.5 + Math.sin(G.t * 6 + ph) * 0.4;
+    c.strokeStyle = sk(3); c.lineWidth = 2.6; c.beginPath(); c.moveTo(15.5, -31.8); c.lineTo(hx, hy); c.stroke();
+    circle(c, hx, hy, 2.2, sk(3));
+  }
+  if (rammed) {   // the hood buckled up
+    poly(c, [33, -29.8, 40.5, -36, 47.5, -28.8], paint);
+    if (!fl) { c.strokeStyle = 'rgba(0,0,0,0.5)'; c.lineWidth = 0.9; c.beginPath(); c.moveTo(33, -29.8); c.lineTo(40.5, -36); c.lineTo(47.5, -28.8); c.moveTo(40.5, -36); c.lineTo(41, -30); c.stroke(); }
+  }
+  c.restore();
+  // ---- The wheels: a hubcap on the front one, a bare rusty one at the back (burnt flat on the wreck) ----
+  const roll = dead ? 0 : z.walkT * 1.15;
+  for (const [x, cap] of [[-33, 0], [34, 1]]) {
+    if (dead) {
+      c.fillStyle = F('#0e0e0c'); c.beginPath(); c.ellipse(x, -4, 12, 4.2, 0, 0, Math.PI * 2); c.fill();
+      circle(c, x, -7.5, 5, F('#262422')); circle(c, x, -7.5, 1.6, F('#121110'));
+      if (!fl) for (let i = 0; i < 3; i++) circle(c, x - 7 + i * 7, -2.5 - hash(x + i) * 2, 0.8 + 0.5 * Math.sin(G.t * 11 + i * 2 + x), 'rgba(255,120,40,0.85)');   // embers
+      continue;
+    }
+    circle(c, x, -10.5, 10.5, tyre);
+    if (!fl) { c.strokeStyle = 'rgba(255,255,255,0.1)'; c.lineWidth = 1.4; c.beginPath(); c.arc(x, -10.5, 8.6, Math.PI * 1.05, Math.PI * 1.6); c.stroke(); }
+    circle(c, x, -10.5, 6.3, cap ? chrome : F('#55585a'));
+    c.strokeStyle = F(cap ? '#7a7e84' : '#2e2e2e'); c.lineWidth = cap ? 1.1 : 1.6; c.beginPath();
+    for (let i = 0; i < 5; i++) { const a = roll + i * 1.2566; c.moveTo(x + Math.cos(a) * 1.8, -10.5 + Math.sin(a) * 1.8); c.lineTo(x + Math.cos(a) * 5.4, -10.5 + Math.sin(a) * 5.4); }
+    c.stroke();
+    circle(c, x, -10.5, 1.7, F(cap ? '#5a5e64' : '#2a2a2a'));
+    if (!fl) { if (cap) { c.fillStyle = 'rgba(255,255,255,0.45)'; c.beginPath(); c.ellipse(x - 2, -13, 2, 1, -0.5, 0, Math.PI * 2); c.fill(); } else vehRust(c, x + 2.5, -12.5, 1.8, 1.2, rust, fl); }
+  }
+  // ---- What's going on ----
+  if (open && left > 0) {   // the climbing zombie's leg, out of the door and down on the street (in front of the wheel: it steps out towards you)
+    const sw = bob(7);
+    c.strokeStyle = F('#3a3a4a'); c.lineWidth = 4.6; c.beginPath(); c.moveTo(-21, -17); c.lineTo(-30, -13 + sw); c.lineTo(-35, -1.5); c.stroke();
+    fillRR(c, -40, -3.2, 7, 3.2, 1.2, F('#1e1e1a'));
+  }
+  if (rammed) {   // steam bursting out of the radiator, and sparks off the bumper
+    vehPuffs(c, 54, -28, 7, 2.6, -16, -40, 2.5, 12, '238,238,242', 0.85, ph);
+    vehPuffs(c, 57, -22, 4, 3, 10, -20, 2, 8, '238,238,242', 0.6, ph + 0.5);
+    vehSparks(c, 58, -14, 6, 6, ph);
+  } else if (dead) {   // the wreck: flames out of the engine and the cabin, black smoke
+    vehPuffs(c, 38, -30, 6, 0.55, -14, -78, 4, 16, '22,20,18', 0.6, ph);
+    vehPuffs(c, -12, -40, 5, 0.6, -10, -66, 4, 14, '26,24,22', 0.55, ph + 0.37);
+    vehFlames(c, 40, -28, 20, 13, 3, ph); vehFlames(c, -10, -38, 24, 10, 3, ph + 1.3);
+  }
+  c.restore();
+}
+
+// The Zombie Blimp: about 284 wide (the nose at x 139, the tail fins back to x -144) and 110 tall: the envelope from about
+// y -112 to -26 (its fins stick out to -122 and -16), the gondola hanging under it down to y -1, so (0, 0) is the middle
+// of its underside, like the helicopter's skids (its hitbox is z.y - z.h .. z.y). A huge old airship: a patched, stitched
+// grey envelope (k.fur, k.dark) with fins, a big cartoon zombie face painted on its nose and a made-up red banner (k.two)
+// on its side ("BRAAAINS!": no real ads), ropes hanging off it; a gondola underneath with zombies at its windows (one fewer
+// for every few it has let out: z.carried of z.T.carry; a Wi-Fi guest sees it full), a zombie captain in the cockpit, two
+// engine pods with their propellers spinning, and a searchlight sweeping the street below. Badly hurt (under 40%): an
+// engine smokes and burns and a patch has torn open. pose 1 = dropping: the side door is open with a zombie paratrooper
+// in it, and the bomb bay under the gondola is open with bombs in it. Dead: it deflates (wrinkled and sagging), burns and
+// smokes as it nose-dives (drawAnimal turns it).
+const NYZ_BLIMP_COLS = {};
+const nyzBlimpCols = skin => NYZ_BLIMP_COLS[skin] || (NYZ_BLIMP_COLS[skin] = { lt: shade(skin, 0.16), dk: shade(skin, -0.14), dk2: shade(skin, -0.3) });
+const NYZ_PATCHES = [[-62, -102, 17, 11, 0], [8, -50, 15, 10, 1], [-114, -76, 12, 9, 1], [48, -107, 13, 8, 0], [-20, -96, 10, 7, 1]];   // [x, y, w, h, lighter?]
+const NYZ_GON_WIN = [-40, -27, -14];   // the gondola's windows (x of each; 10.4 wide)
+function nyzEnvelope(c, d) {   // the envelope's outline; d = how far it has deflated (0..1)
+  c.beginPath(); c.moveTo(139, -69);
+  c.bezierCurveTo(139, -98 + d * 10, 104, -111 + d * 16, 50, -111 + d * 20);
+  c.bezierCurveTo(-10, -111 + d * 34, -96, -100 + d * 24, -132, -75 + d * 6);
+  c.quadraticCurveTo(-140, -69 + d * 6, -132, -63 + d * 4);
+  c.bezierCurveTo(-96, -38 - d * 3, -10, -27 - d * 2, 50, -27 - d * 3);
+  c.bezierCurveTo(104, -27 - d * 5, 139, -40 - d * 6, 139, -69);
+  c.closePath();
+}
+function nyzGondola(c) {
+  c.beginPath(); c.moveTo(-44, -25); c.lineTo(34, -25); c.quadraticCurveTo(48, -25, 50.5, -13); c.quadraticCurveTo(50.5, -1, 38, -1);
+  c.lineTo(-33, -1); c.quadraticCurveTo(-46, -1, -46, -13); c.closePath();
+}
+function nyzProp(c, x, y, R, t, fl, stopped) {   // a pusher propeller seen edge on: a see-through blurred disc, the blades flicking past
+  if (stopped) { c.strokeStyle = fl ? '#ffffff' : '#1c1a16'; c.lineWidth = 2.4; c.beginPath(); c.moveTo(x, y - R * 0.9); c.lineTo(x - 1.5, y + R * 0.4); c.lineTo(x + 1, y + R * 0.7); c.stroke(); return; }
+  c.fillStyle = fl ? 'rgba(255,255,255,0.4)' : 'rgba(40,40,36,0.2)'; c.beginPath(); c.ellipse(x, y, 2.6, R, 0, 0, Math.PI * 2); c.fill();
+  c.lineWidth = 2.3;
+  for (const [lag, al] of [[0.5, 0.2], [0.25, 0.45], [0, 1]]) {
+    const a = t - lag, h = Math.cos(a) * R, dx = Math.sin(a) * 1.4;
+    c.strokeStyle = fl ? `rgba(255,255,255,${al})` : `rgba(26,26,22,${al})`; c.beginPath(); c.moveTo(x - dx, y - h); c.lineTo(x + dx, y + h); c.stroke();
+  }
+}
+function nyzPod(c, x, y, s, col, dk, fl, t, stopped) {   // an engine pod on its strut (s = size), propeller at the back
+  c.strokeStyle = dk; c.lineWidth = 2.6 * s; c.beginPath(); c.moveTo(x + 4 * s, y); c.lineTo(x + 16 * s, y + 1); c.stroke();
+  fillRR(c, x - 11 * s, y - 5 * s, 22 * s, 10 * s, 5 * s, col);
+  if (!fl) {
+    c.fillStyle = 'rgba(0,0,0,0.3)'; c.fillRect(x - 11 * s, y + 1.5 * s, 22 * s, 3 * s);
+    c.fillStyle = 'rgba(255,255,255,0.18)'; c.fillRect(x - 8 * s, y - 4.5 * s, 16 * s, 1.2 * s);
+    c.fillStyle = 'rgba(0,0,0,0.5)'; for (let i = 0; i < 3; i++) c.fillRect(x - 2 * s + i * 3 * s, y - 3 * s, 1.4 * s, 4 * s);   // vents
+  }
+  fillRR(c, x + 7 * s, y - 3.6 * s, 6 * s, 7.2 * s, 3 * s, dk);   // the nose cone
+  nyzProp(c, x - 12.5 * s, y, 12 * s, t, fl, stopped);
+  circle(c, x - 12 * s, y, 1.8 * s, dk);
+}
+function drawZombieBlimp(c, z, k, atk) {
+  const fl = k.fl, dead = z.dead, F = col => (fl ? '#ffffff' : col), ph = z.phase || 0, C = nyzBlimpCols(z.skin || '#8a8a7a');
+  const drop = z.pose === 1 && !dead, d = dead ? Math.min(1, (z.deadT || 0) / 1.1) : 0, moving = !dead && Math.abs(z.vx || 0) > 3;
+  const hurt = !dead && z.hp < (z.maxHp || 1) * 0.4;
+  const carry = z.T.carry || 16, left = dead ? 0 : clamp(carry - (z.carried || 0), 0, carry), riders = Math.ceil(left * NYZ_GON_WIN.length / carry);
+  const skin = k.fur, dark = k.dark, red = dead ? F('#3a2420') : k.two;
+  const gon = F(dead ? '#2a2622' : '#5a5246'), gonDk = F(dead ? '#1a1816' : '#3c362e'), gonLt = F(dead ? '#34302a' : '#7a7062'), steel = F(dead ? '#24221e' : '#4a4c4e');
+  const inside = F(dead ? '#0c0b0a' : '#16140f'), glass = F(dead ? '#0e0e0e' : '#2c3e46'), face = F(dead ? '#3a4232' : '#7fae6a'), faceDk = F(dead ? '#262c20' : '#5a8a4a');
+  const spin = G.t * (moving ? 34 : 26) + ph * 5;
+  c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
+  if (!dead) {   // it bobs and rolls gently, nose down a touch as it flies
+    c.translate(0, Math.sin(G.t * 1.2 + ph) * 2.5);
+    c.translate(0, -60); c.rotate(Math.sin(G.t * 0.9 + ph) * 0.015 + Math.min(0.035, Math.abs(z.vx || 0) / 1400)); c.translate(0, 60);
+  }
+  // the searchlight's beam, sweeping the street below (it reaches the ground)
+  if (!dead && !fl) {
+    const b = 1.28 + Math.sin(G.t * 0.6 + ph) * 0.24, s = z.h / 110 || 1, gy = (groundAt(z.x) - z.y) / s;
+    const L = clamp(gy / Math.max(0.3, Math.sin(b)), 60, 520), ex = 42 + Math.cos(b) * L, ey = Math.sin(b) * L, nx = -Math.sin(b), ny = Math.cos(b), hw = 18 + L * 0.1;
+    c.save(); c.globalCompositeOperation = 'lighter';
+    const a = 0.07 + 0.07 * (G.night || 0);
+    c.fillStyle = `rgba(255,246,206,${a})`; c.beginPath(); c.moveTo(42 + nx * 2.5, ny * 2.5); c.lineTo(ex + nx * hw, ey + ny * hw); c.lineTo(ex - nx * hw, ey - ny * hw); c.lineTo(42 - nx * 2.5, -ny * 2.5); c.fill();
+    c.fillStyle = `rgba(255,246,206,${a})`; c.beginPath(); c.moveTo(42 + nx, ny); c.lineTo(ex + nx * hw * 0.45, ey + ny * hw * 0.45); c.lineTo(ex - nx * hw * 0.45, ey - ny * hw * 0.45); c.lineTo(42 - nx, -ny); c.fill();
+    c.fillStyle = `rgba(255,246,206,${a * 1.6})`; c.beginPath(); c.ellipse(ex, ey - 3, hw * 1.05, 6, 0, 0, Math.PI * 2); c.fill();   // the spot on the ground
+    c.restore();
+  }
+  // the far engine pod (behind the gondola) and the rigging
+  nyzPod(c, -52, -20, 0.85, F(dead ? '#24221e' : '#4a463e'), F(dead ? '#141210' : '#2a2824'), fl, spin + 1.3, dead);
+  c.strokeStyle = F(dead ? '#1a1816' : '#2e2c28'); c.lineWidth = 1; c.beginPath();
+  for (const [x0, x1] of [[-48, -38], [-22, -24], [6, 4], [30, 30], [52, 42]]) { c.moveTo(x0, -29 - d * 2); c.lineTo(x1, -24); }
+  c.stroke();
+  // ---- The envelope (squashed and sagging as it deflates) ----
+  c.save();
+  if (d > 0) { c.translate(0, -36); c.scale(1, 1 - d * 0.3); c.translate(0, 36); }   // (down onto the gondola)
+  // the fins: top, bottom and the side one, patched, with the rudder's hinge
+  c.save(); if (d > 0) { c.translate(-100, -69); c.rotate(d * 0.18); c.translate(100, 69); }
+  for (const P of [[-84, -101, -116, -122, -138, -122, -131, -77], [-84, -37, -116, -16, -138, -16, -131, -61]]) {
+    poly(c, P, dark);
+    if (!fl) {
+      c.strokeStyle = C.dk2; c.lineWidth = 0.9; c.beginPath(); c.moveTo(P[0] - 14, (P[1] + P[3]) / 2 + (P[1] < -69 ? 4 : -4)); c.lineTo(P[4] + 4, P[5]); c.stroke();
+      c.strokeStyle = 'rgba(255,255,255,0.14)'; c.beginPath(); c.moveTo(P[2], P[3]); c.lineTo(P[4], P[5]); c.stroke();
+    }
+  }
+  if (!fl) vehPatch(c, -126, -116, 7, 6, C.lt, fl);
+  poly(c, [-94, -71, -144, -73, -144, -65, -94, -67], F(C.dk2));
+  c.restore();
+  nyzEnvelope(c, d); c.fillStyle = skin; c.fill();
+  if (!fl) {
+    c.save(); nyzEnvelope(c, d); c.clip();
+    c.fillStyle = 'rgba(0,0,0,0.26)'; c.beginPath(); c.ellipse(10, -27, 160, 22, 0, 0, Math.PI * 2); c.fill();   // darker underneath
+    c.fillStyle = 'rgba(255,255,255,0.16)'; c.beginPath(); c.ellipse(30, -106 + d * 26, 112, 11, 0, 0, Math.PI * 2); c.fill();   // light on top (it shows at night)
+    for (const [x, y, w, h, lt] of NYZ_PATCHES) {   // patches stitched on
+      fillRR(c, x, y, w, h, 1.5, lt ? C.lt : C.dk);
+      c.strokeStyle = 'rgba(30,30,24,0.55)'; c.lineWidth = 0.7; c.setLineDash([1.4, 1.4]); rr(c, x + 1, y + 1, w - 2, h - 2, 1); c.stroke(); c.setLineDash([]);
+    }
+    c.strokeStyle = 'rgba(30,30,24,0.28)'; c.lineWidth = 1;   // the seams: along it, and the frame's rings across it
+    for (const f of [0.68, 0.34]) { c.save(); c.translate(0, -69); c.scale(1, f); c.translate(0, 69); nyzEnvelope(c, d); c.restore(); c.stroke(); }
+    c.beginPath(); for (const x of [-96, -52, -8, 36, 80]) { c.moveTo(x, -116); c.quadraticCurveTo(x + 7, -69, x, -22); } c.stroke();
+    // the painted zombie face on the nose: green skin, big glowing eyes, angry brows, a huge toothy grin, stitches, drips
+    c.fillStyle = face; c.beginPath(); c.ellipse(112, -70, 40, 46, 0, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = faceDk; c.lineWidth = 2; c.stroke();
+    c.fillStyle = face; for (const [x, l] of [[86, 9], [96, 15], [108, 7], [76, 6]]) { const y = -70 + Math.sqrt(Math.max(0, 1 - ((x - 112) / 40) ** 2)) * 46 - 3; fillRR(c, x - 1.3, y, 2.6, l, 1.3, face); circle(c, x, y + l, 1.9); }   // paint drips
+    c.fillStyle = F(dead ? '#7a7466' : '#efe9d4'); c.beginPath(); c.ellipse(99, -85, 8, 9.5, -0.1, 0, Math.PI * 2); c.moveTo(127.5, -83); c.ellipse(121, -83, 6, 8, 0.1, 0, Math.PI * 2); c.fill();
+    zEye(c, 102, -84, 3.3, z.eye, dead); zEye(c, 123, -82.5, 2.6, z.eye, dead);
+    c.strokeStyle = '#2a2a22'; c.lineWidth = 3; c.beginPath(); c.moveTo(89, -99); c.lineTo(106, -95); c.moveTo(116, -94.5); c.lineTo(128, -97.5); c.stroke();
+    c.fillStyle = '#2a0f12'; c.beginPath(); c.moveTo(84, -64); c.quadraticCurveTo(110, -58, 134, -64); c.quadraticCurveTo(128, -46, 110, -44); c.quadraticCurveTo(90, -46, 84, -64); c.fill();
+    c.fillStyle = '#efe9d4'; c.beginPath();
+    for (let x = 88; x < 131; x += 6.5) { const y = -63.6 + ((x - 109) / 25) ** 2 * 1.5 + 2.4; c.moveTo(x, y - 2.6); c.lineTo(x + 5, y - 2.4); c.lineTo(x + 2.5, y + 2.6); }   // the top teeth
+    for (const x of [96, 108, 119]) { c.moveTo(x, -45.8); c.lineTo(x + 5, -46); c.lineTo(x + 2.5, -50.5); }
+    c.fill();
+    c.strokeStyle = faceDk; c.lineWidth = 1.2; c.beginPath(); c.moveTo(78, -80); c.lineTo(90, -70); for (let i = 1; i < 4; i++) { const x = 78 + i * 3, y = -80 + i * 2.5; c.moveTo(x - 2, y + 2); c.lineTo(x + 2, y - 2); } c.stroke();   // stitches on a cheek
+    // the banner (made up): red cloth hung on the side, waving a little
+    const wv = i => (dead ? 0 : Math.sin(G.t * 2.6 + ph + i * 0.9) * 1.2);
+    c.fillStyle = red; c.beginPath(); c.moveTo(-86, -85 + wv(0)); c.lineTo(36, -85 + wv(4));
+    for (let i = 4; i >= 0; i--) c.lineTo(-86 + i * 30.5, -61 + wv(i) + (i % 2 ? 1.2 : 0));
+    c.closePath(); c.fill();
+    c.strokeStyle = 'rgba(0,0,0,0.3)'; c.lineWidth = 1; c.stroke();
+    c.save(); c.translate(-25, -72.5 + wv(2)); c.scale(z.facing < 0 ? -1 : 1, 1);   // (the word reads the right way round both ways)
+    c.font = `13px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = dead ? '#8a7a6a' : '#f6ecd0'; c.fillText('BRAAAINS!', 0, 1);
+    c.restore();
+    // a tear (bigger when it's badly hurt), and soot and wrinkles as it burns and collapses
+    c.fillStyle = '#16140f'; c.beginPath(); c.moveTo(-30, -48); c.lineTo(-24, -51); c.lineTo(-19, -47); c.lineTo(-23, -43); c.lineTo(-29, -44); c.fill();
+    if (hurt || dead) { c.beginPath(); c.moveTo(60, -100); c.lineTo(72, -104); c.lineTo(80, -97); c.lineTo(74, -90); c.lineTo(63, -92); c.fill(); }
+    if (dead) {
+      c.fillStyle = `rgba(16,12,10,${0.25 + d * 0.4})`; c.fillRect(-150, -130, 300, 120);
+      c.strokeStyle = 'rgba(0,0,0,0.45)'; c.lineWidth = 1.6; c.beginPath();
+      for (let i = 0; i < 9; i++) { const x = -110 + i * 26; c.moveTo(x, -104 + d * 30); c.quadraticCurveTo(x + 10 - (i % 2) * 18, -70, x + 4, -32); }
+      c.stroke();
+    }
+    c.restore();
+    c.strokeStyle = 'rgba(0,0,0,0.35)'; c.lineWidth = 1.2; nyzEnvelope(c, d); c.stroke();
+    if (!dead) {   // a flap of fabric off the tear, flapping
+      const fw = Math.sin(G.t * 7 + ph) * 3;
+      poly(c, [-24, -51, -19, -47, -16 + fw * 0.3, -40 + fw, -21, -42], C.lt);
+    }
+  }
+  c.restore();
+  // ropes hanging off the nose and the tail (mooring lines), swaying
+  if (!fl) {
+    const sw = dead ? 0 : Math.sin(G.t * 1.4 + ph) * 4;
+    c.strokeStyle = dead ? '#1a1816' : '#6a5a40'; c.lineWidth = 1.1; c.beginPath();
+    c.moveTo(134, -56); c.quadraticCurveTo(136 + sw * 0.5, -36, 128 + sw, -14);
+    c.moveTo(-120, -60); c.quadraticCurveTo(-122 + sw * 0.4, -44, -126 + sw * 0.8, -30); c.stroke();
+    c.strokeStyle = steel; c.lineWidth = 1.4; c.beginPath(); c.moveTo(128 + sw, -14); c.lineTo(125 + sw, -10); c.moveTo(128 + sw, -14); c.lineTo(131 + sw, -10); c.moveTo(128 + sw, -14); c.lineTo(128 + sw, -9.5); c.stroke();   // a grapple
+  }
+  // ---- The gondola: windows with zombies, the cockpit and its captain, the side door, the bomb bay ----
+  nyzGondola(c); c.fillStyle = gon; c.fill();
+  if (!fl) {
+    c.save(); nyzGondola(c); c.clip();
+    c.fillStyle = 'rgba(0,0,0,0.25)'; c.fillRect(-48, -7, 100, 7);
+    c.fillStyle = 'rgba(255,255,255,0.14)'; c.fillRect(-46, -25, 94, 1.6);
+    c.fillStyle = red; c.fillRect(-48, -8, 100, 2.4);   // a red stripe
+    c.fillStyle = dead ? '#141210' : 'rgba(30,26,20,0.7)'; for (let x = -42; x < 46; x += 6) circle(c, x, -22.8, 0.7);   // rivets
+    vehRust(c, -30, -5, 4, 1.2, dead ? 'rgba(20,16,12,0.6)' : 'rgba(150,88,40,0.55)', fl); vehRust(c, 24, -6, 3, 1, dead ? 'rgba(20,16,12,0.6)' : 'rgba(150,88,40,0.55)', fl);
+    c.restore();
+    c.strokeStyle = gonDk; c.lineWidth = 1.2; nyzGondola(c); c.stroke();
+  }
+  NYZ_GON_WIN.forEach((x, i) => {   // zombies pressed against the windows (one fewer as they jump)
+    fillRR(c, x, -21, 10.4, 10, 1.8, inside);
+    if (!dead && i >= NYZ_GON_WIN.length - riders) {
+      c.save(); rr(c, x, -21, 10.4, 10, 1.8); c.clip();
+      vehHead(c, x + 5.2, -15 + Math.sin(G.t * 3 + ph + i * 2) * 0.6, 4.2, F(NYZ_SKINS[i]), z.eye, i === 1 ? 1 : 0, fl, 0.5 + 0.3 * Math.sin(G.t * 5 + i));
+      c.restore();
+      circle(c, x + 1.8, -12.6, 1.5, F(NYZ_SKINS[i])); circle(c, x + 8.6, -12.3 + Math.sin(G.t * 6 + i) * 0.5, 1.5, F(NYZ_SKINS[i]));   // hands on the glass
+    }
+    if (!fl) { c.fillStyle = dead ? 'rgba(20,20,20,0.4)' : 'rgba(150,200,215,0.22)'; c.fillRect(x, -21, 10.4, 10); poly(c, [x + 2.4, -21, x + 4.6, -21, x + 1.8, -11, x, -11], 'rgba(255,255,255,0.2)'); }
+    c.strokeStyle = gonDk; c.lineWidth = 1; rr(c, x, -21, 10.4, 10, 1.8); c.stroke();
+  });
+  // the cockpit: the captain (white cap) behind a slanted windscreen
+  const cock = () => { c.beginPath(); c.moveTo(16, -22); c.lineTo(37, -22); c.quadraticCurveTo(46, -21.5, 49, -13); c.lineTo(49, -10.5); c.lineTo(16, -10.5); c.closePath(); };
+  cock(); c.fillStyle = inside; c.fill();
+  if (!dead) {
+    c.save(); cock(); c.clip();
+    const cy = Math.sin(G.t * 2.4 + ph) * 0.4;
+    fillRR(c, 26, -13.5, 12, 4, 2, F('#2a3448'));
+    vehHead(c, 32, -17 + cy, 4.4, F('#86ad6e'), z.eye, 0, fl, 0.3);
+    fillRR(c, 27, -22.6 + cy, 10, 2.8, 1, F('#f0ece0')); fillRR(c, 34.5, -20.8 + cy, 5, 1.4, 0.6, F('#1a1a1e'));   // his captain's cap
+    if (!fl) for (const [x, col] of [[44, '#ff5a3a'], [46, '#7CFC4A']]) circle(c, x, -12, 0.8, col);
+    c.restore();
+  }
+  if (!fl) { c.fillStyle = dead ? 'rgba(20,20,20,0.4)' : 'rgba(150,200,215,0.25)'; cock(); c.fill(); poly(c, [38, -21.8, 41, -21.4, 35, -10.5, 32.5, -10.5], 'rgba(255,255,255,0.2)'); }
+  c.strokeStyle = gonDk; c.lineWidth = 1.2; cock(); c.stroke();
+  // the side door: shut (a porthole), or slid back with a zombie paratrooper sitting in it, about to jump
+  if (drop) {
+    fillRR(c, -1, -22, 14, 19, 1.5, inside);
+    fillRR(c, -14.5, -22.3, 13, 19.6, 1.5, gonLt);   // slid back over the window
+    if (!fl) { c.strokeStyle = gonDk; c.lineWidth = 1; rr(c, -14.5, -22.3, 13, 19.6, 1.5); c.stroke(); }
+    const sw = Math.sin(G.t * 4 + ph);
+    c.save(); c.translate(6, -4); c.scale(1.15, 1.15);
+    for (const [s, col] of [[-1, F('#3e4230')], [1, F('#5a5e3e')]]) { c.strokeStyle = col; c.lineWidth = 2.6; c.beginPath(); c.moveTo(-1 + s, -1); c.lineTo(2 + s, 3); c.lineTo(1.5 + s + sw * s * 0.8, 9); c.stroke(); fillRR(c, 0.5 + s + sw * s * 0.8, 8, 4, 2.2, 0.8, F('#1e1e1a')); }   // legs dangling
+    fillRR(c, -6, -11, 4.5, 9, 1.5, F('#9a9064'));   // the parachute pack
+    fillRR(c, -3, -11, 7, 10, 2.5, F('#6b7046'));
+    vehHead(c, 1.5, -14.5, 3.6, F('#8fb573'), z.eye, 1, fl, 0.6 + 0.3 * sw);
+    c.strokeStyle = F('#8fb573'); c.lineWidth = 1.8; c.beginPath(); c.moveTo(2, -8); c.lineTo(6.5, -14.5); c.stroke();   // a hand on the door frame
+    c.restore();
+  } else {
+    fillRR(c, -1, -22, 14, 19, 1.5, gonLt);
+    if (!fl) { c.strokeStyle = gonDk; c.lineWidth = 1; rr(c, -1, -22, 14, 19, 1.5); c.stroke(); }
+    circle(c, 6, -15.5, 3.4, gonDk); circle(c, 6, -15.5, 2.4, dead ? inside : glass); fillRR(c, 10, -11, 1.6, 3.4, 0.6, steel);
+  }
+  // the bomb bay under the gondola: shut, or open with the doors hanging down and bombs in it
+  if (drop) {
+    fillRR(c, -33, -2.5, 20, 3, 1, inside);
+    c.save(); c.translate(-33, -1); c.rotate(1.25); fillRR(c, 0, -1, 10, 2, 0.8, gonDk); c.restore();
+    c.save(); c.translate(-13, -1); c.rotate(Math.PI - 1.25); fillRR(c, 0, -1, 10, 2, 0.8, gonDk); c.restore();
+    for (const [x, y] of [[-27, 2.5], [-19, 4]]) { c.fillStyle = F('#2a2a2a'); c.beginPath(); c.ellipse(x, y, 2.4, 4.2, 0, 0, Math.PI * 2); c.fill(); poly(c, [x - 2.4, y - 4, x + 2.4, y - 4, x + 1.2, y - 6.5, x - 1.2, y - 6.5], F('#3a3a3a')); if (!fl) circle(c, x - 0.8, y + 0.5, 0.8, '#5a5a5a'); }
+  } else if (!fl) { c.strokeStyle = gonDk; c.lineWidth = 0.9; c.beginPath(); c.moveTo(-33, -1.6); c.lineTo(-13, -1.6); c.moveTo(-23, -1.6); c.lineTo(-23, -3.6); c.stroke(); }
+  // the searchlight under the cockpit
+  fillRR(c, 37, -2.6, 7, 4.4, 2, steel);
+  if (!dead) { circle(c, 42.5, 0, 2, F('#fff6c8')); if (!fl) { c.save(); c.globalCompositeOperation = 'lighter'; glow(c, 42.5, 0.6, 10, '255,246,200', 0.55); c.restore(); } }
+  // the near engine pod (smoking and burning when it's badly hurt)
+  nyzPod(c, -59, -12, 1, F(dead ? '#2a2824' : '#5e5a50'), F(dead ? '#161412' : '#34322c'), fl, spin, dead);
+  if (hurt) { vehPuffs(c, -62, -16, 6, 1.4, -40, -36, 3, 13, '30,28,26', 0.6, ph); vehFlames(c, -58, -15, 10, 8, 2, ph); }
+  // shot down: burning all along its top, black smoke pouring off it
+  if (dead) {
+    const top = x => -36 + (-33 - (42 - d * 20) * Math.sqrt(Math.max(0, 1 - (x / 140) ** 2))) * (1 - d * 0.3);   // (the envelope's top, squashed down)
+    vehPuffs(c, -20, top(-20) - 4, 7, 0.9, -50, -70, 6, 24, '22,20,18', 0.65, ph);
+    vehPuffs(c, 60, top(60) - 4, 5, 1.1, -40, -60, 5, 20, '30,26,24', 0.55, ph + 0.4);
+    for (const [x, w, h, n] of [[-70, 30, 16, 3], [-10, 40, 22, 4], [60, 28, 15, 3]]) vehFlames(c, x, top(x) + 4, w, h, n, ph + x);
+    vehFlames(c, -59, -15, 12, 9, 2, ph + 2);
+    vehSparks(c, 0, top(0), 60, 6, ph);
+  }
+  c.restore();
+}

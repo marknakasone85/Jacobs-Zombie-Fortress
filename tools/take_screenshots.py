@@ -41,6 +41,7 @@ SCENES = {
     'dam': ('the-dam', 4000),
     'rig': ('oil-rig', 4000),
     'dc': ('washington-dc', 4000),
+    'nyc': ('new-york', 4000),
 }
 
 

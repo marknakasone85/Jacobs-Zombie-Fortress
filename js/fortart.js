@@ -2668,3 +2668,545 @@ function drawMechBay(c, x, night, t) {
   }
   c.restore();
 }
+
+// ---- NEW YORK CITY (v0.21): THE SUBWAY ----------------------------------------------------------------------------------
+// The pictures for js/subway.js. Out on the field the street has old subway tracks in it, from the BUFFER STOP (x = buffer,
+// just in front of the outer wall, next to a little old station) to the TUNNEL (x = tunnel): a concrete portal in a high
+// retaining wall that runs on to the end of the world. The train comes out of it front first (its left end) and backs in again.
+//   drawSubwayTracks(c, buffer, tunnel, warn, night, t)   behind the zombies: the station, the track (gravel, sleepers,
+//        rails), the buffer stop, crossing signals, the tunnel and its wall. warn = a train is on its way: the crossing
+//        lights flash red, the portal's signal turns red and the tunnel lights up inside.
+//   drawSignalLever(c, x, ready, holdK, busy, t)          inside the fort, on the ground at x: a signal post (red, yellow
+//        and green lights) and a big pull lever on a cast-iron frame. ready: green light, the lever and a spot on the
+//        ground glow (stand here!); holdK 0..1: the lever swings over and a ring fills round it; busy (the train is out):
+//        the lever is pulled and the light is red. Neither: the yellow light (wait).
+//   drawSubwayTrain(c, frontX, groundY, len, tunnelX, moving, night, t)   in front of the zombies: the EXPRESS, three
+//        silver cars len long. The part still in the tunnel is drawn dark inside the opening and the portal's near pillar
+//        is drawn again over it, so it comes out of the tunnel. moving: 1 = racing in (headlight beams, sparks, streaks),
+//        -0.4 = backing out (red lights at the front), 0 = stopped.
+// The portal's face (its two pillars and the arch round the opening) stands in front of the track; the low wing wall that
+// slopes down to the left stands behind it. Pictures that never change are drawn once into little canvases (swStamp).
+const SW_OPEN = 150, SW_JAMB = 26, SW_SPRING = 92, SW_TOP = 228;   // the portal: the opening's width, a pillar's width, where the arch starts, its top (above GROUND)
+const SW_WALL = 202, SW_WING = 150;      // the retaining wall's height; how far left the wing wall reaches
+const SW_PLAT = [24, 214];               // the station's platform: from buffer + [0] to buffer + [1]
+const SW_GAP = 10, SW_PX = 6, SW_PY = 112, SW_PH = 116;   // between the cars; a car picture's margin, top (above the rails) and height
+const SW_SPR = {}, SW_CARS = {}, SW_GL = {}, SW_WHEELS = [], SW_AXLES = [16, 44];   // (the wheels: 16 and 44 px in from each end of a car)
+const swWrap = (v, span) => ((v % span) + span) % span;
+let SW_GLC = null, SW_BED = null, SW_BEDC = null;
+const swFontOK = () => !document.fonts || !document.fonts.check || document.fonts.check('12px ' + FONT);
+function swStamp(c, key, x, y, w, h, ox, oy, draw, a, b, d) {   // like cpStamp (js/capital.js): drawn once at twice the size, then stamped
+  let cv = SW_SPR[key];
+  if (!cv) {
+    if (!swFontOK()) { draw(c, a, b, d); return null; }   // (writing waits for the game's font)
+    cv = SW_SPR[key] = document.createElement('canvas'); cv.width = Math.ceil(w * 2); cv.height = Math.ceil(h * 2);
+    const g = cv.getContext('2d'); g.scale(2, 2); g.translate(ox - x, oy - y); draw(g, a, b, d);
+  }
+  c.drawImage(cv, x - ox, y - oy, w, h);
+  return cv;
+}
+function swGlow(c, x, y, r, a, rgb) {   // a soft round light in any colour (one cached radial gradient per colour, scaled; 'lighter' is the caller's)
+  if (SW_GLC !== c) { SW_GLC = c; for (const k in SW_GL) delete SW_GL[k]; }
+  let gr = SW_GL[rgb];
+  if (!gr) { gr = SW_GL[rgb] = c.createRadialGradient(0, 0, 0, 0, 0, 1); gr.addColorStop(0, `rgba(${rgb},1)`); gr.addColorStop(0.4, `rgba(${rgb},0.35)`); gr.addColorStop(1, `rgba(${rgb},0)`); }
+  c.save(); c.translate(x, y); c.scale(r, r); c.globalAlpha = a; c.fillStyle = gr; c.fillRect(-1, -1, 2, 2); c.restore();
+}
+function swOpening(c, X) {   // the tunnel's opening (added to the current path): straight sides, the arch, down to the ground's front edge
+  const g = GROUND, R = SW_OPEN / 2;
+  c.moveTo(X, g + 4); c.lineTo(X, g - SW_SPRING); c.arc(X + R, g - SW_SPRING, R, Math.PI, 0); c.lineTo(X + SW_OPEN, g + 4); c.closePath();
+}
+
+// The track bed: gravel and wooden sleepers, as one repeating picture (a pattern lined up with the world), then the rails.
+function swBedPattern(c) {
+  if (SW_BEDC === c && SW_BED) return SW_BED;
+  const cv = document.createElement('canvas'); cv.width = 80; cv.height = 30;
+  const g = cv.getContext('2d'); g.scale(2, 2);
+  g.fillStyle = '#58544e'; g.fillRect(0, 0, 40, 15);
+  const cols = ['#6e6a62', '#46423e', '#7e786e', '#3a3734'];
+  for (let i = 0; i < 46; i++) { g.fillStyle = cols[i % 4]; g.fillRect(hash(i * 3.3) * 39, hash(i * 7.1 + 2) * 14, 1.6 + hash(i) * 1.6, 1.2 + hash(i * 1.7) * 1.2); }
+  for (const sx of [4, 24]) {   // the sleepers, seen from a little above: dark wood, a lighter top, a bolt plate at each rail
+    g.fillStyle = '#3e2c22'; g.beginPath(); g.moveTo(sx + 3, 1); g.lineTo(sx + 12, 1); g.lineTo(sx + 10, 15); g.lineTo(sx, 15); g.closePath(); g.fill();
+    g.fillStyle = '#5a4030'; g.beginPath(); g.moveTo(sx + 3, 1); g.lineTo(sx + 7, 1); g.lineTo(sx + 4.6, 15); g.lineTo(sx, 15); g.closePath(); g.fill();
+    g.fillStyle = '#2a2a30'; g.fillRect(sx + 3, 2.5, 7, 1.6); g.fillRect(sx + 1.2, 11, 8, 2);
+  }
+  SW_BED = c.createPattern(cv, 'repeat'); SW_BEDC = c;
+  if (SW_BED && SW_BED.setTransform && typeof DOMMatrix === 'function') SW_BED.setTransform(new DOMMatrix([0.5, 0, 0, 0.5, 0, GROUND - 13]));
+  return SW_BED;
+}
+function swRails(c, a, b) {   // the far rail and the near rail (the train's wheels run on it), steel with a shiny top
+  const g = GROUND;
+  c.fillStyle = '#2e2e36'; c.fillRect(a, g - 11, b - a, 2.4); c.fillRect(a, g - 3, b - a, 3.4);
+  c.fillStyle = '#a6aab6'; c.fillRect(a, g - 11.4, b - a, 1); c.fillStyle = '#d2d6e0'; c.fillRect(a, g - 3.4, b - a, 1.3);
+}
+
+// The old station by the buffer stop (stamped; x0 = the platform's left end): a platform behind the track with a yellow
+// edge, green iron columns holding up a canopy with a frilly edge, the station's sign (BAGEL ST, a made-up street) hanging a
+// bit crooked, the route's Z sign, a bench, a bin, two green globe lamps at the ends (their glow: swStationLights).
+function swStationArt(c, x0) {
+  const g = GROUND, x1 = x0 + SW_PLAT[1] - SW_PLAT[0], py = g - 30, w = x1 - x0;
+  c.fillStyle = '#8a8478'; c.fillRect(x0, py, w, 18);   // the platform: its face towards the track, its edge
+  c.fillStyle = '#76706a'; for (let bx = x0; bx < x1; bx += 30) c.fillRect(bx, py + 3, 1.2, 15);
+  c.fillStyle = '#2a2830'; c.fillRect(x0, g - 15, w, 3);
+  c.fillStyle = '#a8a296'; c.fillRect(x0, py - 4, w, 4);
+  c.fillStyle = '#e8c030'; c.fillRect(x0, py - 1.6, w, 2.2);
+  const cols = [x0 + 32, x0 + 95, x0 + 158], roof = g - 118;
+  c.fillStyle = '#2f5a44';   // the columns, their bases and capitals
+  for (const cx of cols) { c.fillRect(cx - 2.6, roof + 6, 5.2, py - 4 - roof - 6); c.fillRect(cx - 5, py - 9, 10, 5); c.fillRect(cx - 6, roof + 6, 12, 4); }
+  c.fillStyle = '#4a8064'; for (const cx of cols) c.fillRect(cx - 1.6, roof + 10, 1.4, py - roof - 22);
+  c.strokeStyle = '#2f5a44'; c.lineWidth = 1.6; c.beginPath();   // little curly brackets under the canopy
+  for (const cx of cols) for (const d of [-1, 1]) { c.moveTo(cx, roof + 22); c.quadraticCurveTo(cx + d * 4, roof + 10, cx + d * 16, roof + 8); }
+  c.stroke();
+  c.fillStyle = '#244636'; c.fillRect(x0 - 6, roof - 6, w + 12, 12);   // the canopy, its frilly edge
+  c.fillStyle = '#3a6a52'; c.fillRect(x0 - 6, roof - 6, w + 12, 3);
+  c.fillStyle = '#244636'; c.beginPath(); for (let vx = x0 - 6; vx < x1 + 6; vx += 8) { c.moveTo(vx + 8, roof + 6); c.arc(vx + 4, roof + 6, 4, 0, Math.PI); } c.fill();
+  c.fillStyle = '#1a2a24'; c.fillRect(x0 + 120, roof - 6, 14, 3);   // a missing panel
+  // The station's sign on two chains (a bit crooked), the round Z sign next to it.
+  c.strokeStyle = '#2a2830'; c.lineWidth = 1; c.beginPath(); c.moveTo(x0 + 52, roof + 6); c.lineTo(x0 + 52, roof + 20); c.moveTo(x0 + 128, roof + 6); c.lineTo(x0 + 128, roof + 23); c.stroke();
+  c.save(); c.translate(x0 + 90, roof + 30); c.rotate(0.04);
+  fillRR(c, -44, -10, 88, 20, 2, '#141418'); c.strokeStyle = '#f2f2f2'; c.lineWidth = 1; c.strokeRect(-41, -7, 82, 14);
+  text(c, 'BAGEL ST', 0, 0.6, { size: 10, color: '#ffffff' });
+  c.restore();
+  circle(c, x0 + 150, roof + 31, 9, '#141418'); circle(c, x0 + 150, roof + 31, 7.4, '#e8402a'); text(c, 'Z', x0 + 150, roof + 31.6, { size: 9, color: '#ffffff' });
+  c.strokeStyle = '#2a2830'; c.beginPath(); c.moveTo(x0 + 150, roof + 6); c.lineTo(x0 + 150, roof + 22); c.stroke();
+  // A bench and a bin on the platform.
+  const bx = x0 + 112, by = py - 4;
+  c.fillStyle = '#2a2830'; c.fillRect(bx - 22, by - 12, 2.4, 12); c.fillRect(bx + 20, by - 12, 2.4, 12);
+  c.fillStyle = '#9a6a3a'; c.fillRect(bx - 25, by - 13, 50, 3); c.fillRect(bx - 25, by - 22, 50, 2.6); c.fillRect(bx - 25, by - 27, 50, 2.6);
+  c.fillStyle = '#2a2830'; c.fillRect(bx - 22, by - 28, 2, 16); c.fillRect(bx + 20, by - 28, 2, 16);
+  fillRR(c, x0 + 60, by - 20, 13, 20, 2, '#3a4a42'); c.fillStyle = '#4e6258'; c.fillRect(x0 + 61, by - 19, 3, 18); c.fillStyle = '#2a3430'; c.fillRect(x0 + 59, by - 21, 15, 3);
+  // The globe lamps: posts with a ring, the glass globes.
+  for (const lx of [x0 + 8, x1 - 8]) {
+    c.fillStyle = '#2f5a44'; c.fillRect(lx - 1.6, py - 52, 3.2, 48); c.fillRect(lx - 4, py - 8, 8, 4); c.fillRect(lx - 3.6, py - 54, 7.2, 3);
+    circle(c, lx, py - 61, 7, '#7ad890'); circle(c, lx - 2, py - 63, 2.4, '#d8ffe0');
+  }
+}
+function swStationLights(c, x0, t, n) {
+  const x1 = x0 + SW_PLAT[1] - SW_PLAT[0], y = GROUND - 91;
+  c.save(); c.globalCompositeOperation = 'lighter';
+  swGlow(c, x0 + 8, y, 26 + 26 * n, 0.3 + 0.45 * n, '120,255,150'); swGlow(c, x1 - 8, y, 26 + 26 * n, 0.3 + 0.45 * n, '120,255,150');
+  c.restore();
+}
+
+// The buffer stop at the end of the track (stamped; x = the buffers' faces, towards the tunnel): the rails bend up into it,
+// two braces behind, a beam with red and white stripes, a round buffer, a red lamp on top (its glow: drawSubwayTracks).
+function swBufferArt(c, x) {
+  const g = GROUND, b0 = x - 36, b1 = x - 6, by = g - 36;
+  c.strokeStyle = '#3a3a42'; c.lineWidth = 4; c.beginPath();   // the braces down to the track behind it, the rails bent up
+  c.moveTo(b0 + 4, by + 6); c.lineTo(b0 - 26, g - 4); c.moveTo(b1 - 6, by + 8); c.lineTo(b0 - 12, g - 4);
+  c.moveTo(b1 - 2, g - 2); c.quadraticCurveTo(b1 - 2, by + 14, b1 - 6, by + 12);
+  c.stroke();
+  c.fillStyle = '#2a2a30'; c.fillRect(b0 - 32, g - 5, 48, 4);
+  fillRR(c, b0, by, b1 - b0, 16, 2, '#f2efe8');   // the beam
+  c.save(); c.beginPath(); c.rect(b0, by, b1 - b0, 16); c.clip();
+  c.fillStyle = '#d8302a'; for (let i = -16; i < 40; i += 12) poly(c, [b0 + i, by + 16, b0 + i + 6, by + 16, b0 + i + 22, by, b0 + i + 16, by]);
+  c.restore();
+  c.strokeStyle = '#2a2a30'; c.lineWidth = 1.4; c.strokeRect(b0, by, b1 - b0, 16);
+  fillRR(c, b1, by + 3, 4, 10, 1, '#3a3a42'); fillRR(c, b1 + 3, by + 1, 3, 14, 1.5, '#5a5e68'); c.fillStyle = '#9aa0aa'; c.fillRect(b1 + 3.6, by + 2, 1, 12);   // the buffer and its plate
+  c.fillStyle = '#2a2a30'; c.fillRect(b0 + 13, by - 12, 4, 12);   // the lamp
+  fillRR(c, b0 + 9, by - 22, 12, 11, 3, '#2a2a30'); circle(c, b0 + 15, by - 16.5, 3.6, '#8a2a24');
+}
+
+// A crossing signal by the track (stamped; x = its post): a white post, a crossbuck, two round lights on a black bar, a
+// little box at its foot. (The lights: drawSubwayTracks.)
+function swCrossArt(c, x) {
+  const g = GROUND - 14;
+  fillRR(c, x - 7, g - 20, 14, 20, 2, '#2a2a32'); c.fillStyle = '#3e3e48'; c.fillRect(x - 6, g - 19, 3, 18);
+  c.fillStyle = '#d8d8e0'; c.fillRect(x - 2.4, g - 128, 4.8, 110);
+  c.fillStyle = '#1e1e24'; for (let y = g - 40; y < g - 20; y += 8) c.fillRect(x - 2.4, y, 4.8, 4);
+  c.fillStyle = '#9a9aa6'; c.fillRect(x + 1, g - 126, 1.4, 106);
+  for (const a of [0.62, -0.62]) {   // the crossbuck: two white boards with black edges
+    c.save(); c.translate(x, g - 118); c.rotate(a);
+    fillRR(c, -25, -4.5, 50, 9, 2, '#1e1e24'); fillRR(c, -23.6, -3.2, 47.2, 6.4, 1.6, '#f4f4f0');
+    c.restore();
+  }
+  circle(c, x, g - 118, 2.2, '#5a5a66');
+  fillRR(c, x - 24, g - 92, 48, 5, 2, '#1e1e24');   // the bar and the lights' black backs, with hoods
+  for (const d of [-1, 1]) {
+    circle(c, x + d * 16, g - 89.5, 9.5, '#1e1e24'); circle(c, x + d * 16, g - 89.5, 6, '#4a1414');
+    c.strokeStyle = '#1e1e24'; c.lineWidth = 2.6; c.beginPath(); c.arc(x + d * 16, g - 89.5, 9, Math.PI * 1.05, Math.PI * 1.95); c.stroke();
+  }
+}
+const SW_CROSS = [0, 0, 0];
+function swCrossings(buffer, tunnel) { SW_CROSS[0] = buffer + 232; SW_CROSS[1] = (buffer + tunnel) / 2 + 60; SW_CROSS[2] = tunnel - 66; return SW_CROSS; }   // where the crossing signals stand
+
+// The wing wall behind the track on the left of the portal (stamped): its top slopes down to the ground, with a coping.
+function swWingArt(c, X) {
+  const g = GROUND, xa = X - SW_WING, xb = X - SW_JAMB + 6, ya = g - 18, yb = g - 162, foot = g - 12;
+  c.fillStyle = '#6a6660'; c.beginPath(); c.moveTo(xa, foot); c.lineTo(xa, ya); c.lineTo(xb, yb); c.lineTo(xb, foot); c.closePath(); c.fill();
+  c.save(); c.clip();
+  c.fillStyle = '#5c5852'; for (let y = foot - 16; y > yb; y -= 18) c.fillRect(xa, y, xb - xa, 1.4);
+  for (let vx = xa + 30; vx < xb; vx += 34) c.fillRect(vx, yb, 1.4, foot - yb);
+  c.fillStyle = 'rgba(30,26,34,0.18)'; for (let i = 0; i < 6; i++) { const sx = xa + 14 + i * 21; c.fillRect(sx, ya - (sx - xa) * (ya - yb) / (xb - xa), 3, 60 + hash(i) * 50); }   // water stains
+  c.restore();
+  c.fillStyle = '#8e8a84'; c.beginPath(); c.moveTo(xa - 3, ya + 2); c.lineTo(xa - 3, ya - 4); c.lineTo(xb, yb - 6); c.lineTo(xb, yb); c.closePath(); c.fill();   // the coping
+  c.fillStyle = '#4a7a3a'; c.beginPath();   // tufts of weeds on top
+  for (let i = 0; i < 9; i++) { const u = 0.06 + i * 0.11 + hash(i * 1.3) * 0.04, px = lerp(xa, xb, u), py = lerp(ya, yb, u) - 4; for (let b = -2; b <= 2; b++) { c.moveTo(px + b * 2 - 1.2, py + 1); c.lineTo(px + b * 3.4 + hash(i + b) * 2, py - 5 - hash(i * 2 + b) * 6); c.lineTo(px + b * 2 + 1.2, py + 1); } }
+  c.fill();
+}
+function swIvy(c, x, y, len, seed) {   // a strand of ivy hanging down from (x, y): a thin stem with leaves on both sides, smaller at the end
+  c.strokeStyle = '#2e4a26'; c.lineWidth = 0.9; c.beginPath(); c.moveTo(x, y);
+  for (let d = 4; d <= len; d += 4) c.lineTo(x + Math.sin(d * 0.12 + seed) * 2.6, y + d);
+  c.stroke();
+  for (let pass = 0; pass < 2; pass++) {
+    c.fillStyle = pass ? '#5a8a44' : '#3a6a30'; c.beginPath();
+    for (let d = 2, i = 0; d < len; d += 5, i++) {
+      const sx = x + Math.sin(d * 0.12 + seed) * 2.6, side = i % 2 ? 1 : -1, r = 3.4 * (1 - 0.5 * d / len), lx = sx + side * r * 0.9, ly = y + d + (pass ? -0.6 : 0.4);
+      c.moveTo(lx + r, ly); c.ellipse(lx, ly, r, r * 0.7, side * 0.5, 0, Math.PI * 2);
+    }
+    c.fill();
+  }
+}
+// The tunnel portal and the retaining wall to the end of the world (stamped; X = the opening's left side): concrete blocks,
+// the arch of big stones with a keystone, the pillars' plinths and capitals, a cornice, the line's name on a plaque, a lamp
+// over the arch, water stains, ivy hanging over the wall's top and an iron railing along it. The opening is left empty
+// (the dark inside is drawn first, by swTunnelInside).
+function swPortalArt(c, X, x9) {
+  const g = GROUND, R = SW_OPEN / 2, cx = X + R, sy = g - SW_SPRING, x0 = X - SW_JAMB, x1 = X + SW_OPEN + SW_JAMB, top = g - SW_TOP, wt = g - SW_WALL;
+  // The retaining wall on the right: big concrete panels, a footing, a coping, ivy, the railing on top.
+  c.fillStyle = '#6e6a66'; c.fillRect(x1, wt, x9 - x1, SW_WALL + 4);
+  c.fillStyle = '#5e5a56'; for (let px = x1 + 64; px < x9; px += 64) c.fillRect(px, wt, 1.6, SW_WALL);
+  c.fillRect(x1, g - 104, x9 - x1, 1.6);
+  c.fillStyle = 'rgba(30,26,34,0.16)'; for (let px = x1 + 10; px < x9; px += 23) c.fillRect(px + hash(px) * 10, wt + 8, 2.6, 40 + hash(px * 1.7) * 110);
+  c.fillStyle = '#54504c'; c.fillRect(x1, g - 10, x9 - x1, 14);
+  c.fillStyle = '#8e8a84'; c.fillRect(x1, wt - 8, x9 - x1, 8); c.fillStyle = '#a6a29a'; c.fillRect(x1, wt - 8, x9 - x1, 2);
+  c.fillStyle = '#1e1e26'; c.fillRect(x1, wt - 34, x9 - x1, 2.4); c.fillRect(x1, wt - 22, x9 - x1, 1.4);
+  for (let px = x1 + 4; px < x9; px += 9) c.fillRect(px, wt - 34, 1.4, 26);
+  for (let px = x1 + 10; px < x9; px += 13) { const k = hash(px * 0.37); if (k > 0.45) swIvy(c, px, wt - 3, 16 + k * 70, px); }   // ivy hanging over
+  // The portal's face: blocks of concrete round the opening.
+  c.fillStyle = '#86807a'; c.beginPath(); c.rect(x0, top, x1 - x0, g + 4 - top); swOpening(c, X); c.fill('evenodd');
+  c.save(); c.beginPath(); c.rect(x0, top, x1 - x0, g + 4 - top); swOpening(c, X); c.clip('evenodd');
+  c.fillStyle = '#74706a'; for (let y = g - 18, r = 0; y > top; y -= 18, r++) { c.fillRect(x0, y, x1 - x0, 1.4); for (let bx = x0 + (r % 2) * 22; bx < x1; bx += 44) c.fillRect(bx, y - 17, 1.4, 17); }
+  c.fillStyle = 'rgba(0,0,0,0.12)'; c.fillRect(x1 - 8, top, 8, g + 4 - top);
+  c.fillStyle = 'rgba(30,26,34,0.15)'; for (let i = 0; i < 9; i++) { const sx = x0 + 6 + i * 22; c.fillRect(sx, top + 12, 3, 40 + hash(i * 2.2) * 70); }
+  c.restore();
+  // The arch: big stones in a ring, a keystone, then the pillars' plinths and capitals and the cornice.
+  c.fillStyle = '#a49e92'; c.beginPath(); c.arc(cx, sy, R + 18, Math.PI, 0); c.arc(cx, sy, R, 0, Math.PI, true); c.closePath(); c.fill();
+  c.strokeStyle = '#8a8476'; c.lineWidth = 1.4; c.beginPath();
+  for (let k = 1; k < 13; k++) { const a = Math.PI + k * Math.PI / 13; c.moveTo(cx + Math.cos(a) * R, sy + Math.sin(a) * R); c.lineTo(cx + Math.cos(a) * (R + 18), sy + Math.sin(a) * (R + 18)); }
+  c.stroke();
+  poly(c, [cx - 9, sy - R + 1, cx + 9, sy - R + 1, cx + 12, sy - R - 24, cx - 12, sy - R - 24], '#c2bcae');
+  c.fillStyle = '#a49e92'; c.fillRect(x0 - 4, sy - 2, SW_JAMB + 8, 9); c.fillRect(x1 - SW_JAMB - 4, sy - 2, SW_JAMB + 8, 9);
+  c.fillStyle = '#d2cbbb'; c.fillRect(x0 - 4, sy - 2, SW_JAMB + 8, 2.4); c.fillRect(x1 - SW_JAMB - 4, sy - 2, SW_JAMB + 8, 2.4);
+  c.fillStyle = '#8a8476'; c.fillRect(x0 - 3, g - 16, SW_JAMB + 6, 20); c.fillRect(x1 - SW_JAMB - 3, g - 16, SW_JAMB + 6, 20);
+  c.fillStyle = '#a8a294'; c.fillRect(x0 - 3, g - 16, SW_JAMB + 6, 2.4); c.fillRect(x1 - SW_JAMB - 3, g - 16, SW_JAMB + 6, 2.4);
+  c.fillStyle = '#a49e92'; c.fillRect(x0 - 8, top - 10, x1 - x0 + 16, 10); c.fillStyle = '#d2cbbb'; c.fillRect(x0 - 8, top - 10, x1 - x0 + 16, 2.6);
+  c.fillStyle = '#8a8476'; c.fillRect(x0 - 6, top, x1 - x0 + 12, 2.4); for (let dx = x0 - 4; dx < x1 + 4; dx += 8) c.fillRect(dx, top + 2, 4, 3);
+  // The plaque: EXPRESS LINE in gold on dark green, a Z sign on each side.
+  const py = top + 22;
+  fillRR(c, cx - 60, py - 10, 120, 20, 3, '#c8a24a'); fillRR(c, cx - 58, py - 8, 116, 16, 2, '#1e3a2c');
+  text(c, 'EXPRESS LINE', cx, py + 0.6, { size: 9, color: '#f0d27a' });
+  for (const d of [-1, 1]) { circle(c, cx + d * 76, py, 9, '#c8a24a'); circle(c, cx + d * 76, py, 7.6, '#e8402a'); text(c, 'Z', cx + d * 76, py + 0.6, { size: 9, color: '#ffffff' }); }
+  // The lamp over the keystone (lit: drawSubwayTracks), and the portal's little signal on the left pillar.
+  c.fillStyle = '#2a2a30'; c.fillRect(cx - 1.4, sy - R - 30, 2.8, 8); fillRR(c, cx - 6, sy - R - 40, 12, 11, 3, '#2a2a30'); c.fillStyle = '#f0e2b0'; c.fillRect(cx - 3.6, sy - R - 37, 7.2, 6);
+  fillRR(c, x0 + 5, g - 76, 16, 30, 4, '#1e1e24'); circle(c, x0 + 13, g - 68, 4.6, '#3a1414'); circle(c, x0 + 13, g - 55, 4.6, '#143a1e');
+}
+function swPortalSignal(c, X, warn, t) {   // the portal's little signal on its near pillar: green, flashing red when a train is coming
+  const sx = X - SW_JAMB + 13, y = warn ? GROUND - 68 : GROUND - 55, on = !warn || Math.sin(t * 9) > -0.3;
+  circle(c, sx, y, 3.8, warn ? (on ? '#ff4a3a' : '#7a2a24') : '#5aff7a');
+  if (on) { c.save(); c.globalCompositeOperation = 'lighter'; swGlow(c, sx, y, 18, 0.55, warn ? '255,80,60' : '110,255,140'); c.restore(); }
+}
+function swPortal(c, X, part) {   // part: 'all', or 'jamb' = just the near pillar (drawn again over the train)
+  const x9 = (G.level && G.level.worldW || X + 400) + 30, x0 = X - SW_JAMB - 10, w = x9 - x0, top = GROUND - SW_TOP - 14, h = SW_TOP + 22;
+  if (part !== 'jamb') { swStamp(c, 'portal' + X + '_' + x9, X, GROUND, w, h, X - x0, GROUND - top, swPortalArt, X, x9); return; }
+  const cv = SW_SPR['portal' + X + '_' + x9];
+  if (!cv) return;
+  const sx0 = X - SW_JAMB - 4, sy0 = GROUND - SW_SPRING - 8;   // (the pillar and its capital, down to the ground's front edge)
+  c.drawImage(cv, (sx0 - x0) * 2, (sy0 - top) * 2, (SW_JAMB + 4) * 2, (GROUND + 4 - sy0) * 2, sx0, sy0, SW_JAMB + 4, GROUND + 4 - sy0);
+}
+// Inside the tunnel's mouth: dark, the lining catching a little light, two dim lamps, the rails going in. warn: the light of
+// the train coming lights it up from deep inside.
+function swTunnelInside(c, X, warn, t, n) {
+  const g = GROUND, R = SW_OPEN / 2;
+  c.save(); c.beginPath(); swOpening(c, X); c.clip();
+  c.fillStyle = '#0a0a12'; c.fillRect(X, g - SW_SPRING - R - 2, SW_OPEN, SW_SPRING + R + 8);
+  c.strokeStyle = '#1e1c28'; c.lineWidth = 12; c.beginPath(); c.arc(X + R, g - SW_SPRING, R - 5, Math.PI, 0); c.lineTo(X + SW_OPEN - 5, g); c.moveTo(X + 5, g); c.lineTo(X + 5, g - SW_SPRING); c.stroke();
+  c.strokeStyle = '#14121c'; c.lineWidth = 8; c.beginPath(); c.arc(X + R, g - SW_SPRING + 6, R - 22, Math.PI, 0); c.stroke();   // the next ring further in
+  c.globalAlpha = 0.35; c.fillStyle = swBedPattern(c) || '#3a3630'; c.fillRect(X, g - 13, SW_OPEN, 14); swRails(c, X, X + SW_OPEN); c.globalAlpha = 1;
+  c.save(); c.globalCompositeOperation = 'lighter';
+  swGlow(c, X + 16, g - 74, 14, 0.5, '255,170,80'); swGlow(c, X + 128, g - 70, 14, 0.5, '255,170,80');   // two dim lamps
+  c.fillStyle = '#ffb860'; c.fillRect(X + 14.5, g - 75.5, 3, 3); c.fillRect(X + 126.5, g - 71.5, 3, 3);
+  if (warn) {   // here it comes!
+    const p = 0.6 + 0.4 * Math.sin(t * 9);
+    swGlow(c, X + 100, g - 52, 110 + 30 * p, 0.55 + 0.25 * p, '255,236,180');
+    swGlow(c, X + 112, g - 34, 34 + 10 * p, 0.8, '255,250,225');
+    swGlow(c, X + 112, g - 36, 9 + 4 * p, 1, '255,255,240'); swGlow(c, X + 112, g - 28, 9 + 4 * p, 1, '255,255,240');
+  }
+  c.restore();
+  c.restore();
+}
+
+function drawSubwayTracks(c, buffer, tunnel, warn, night, t) {
+  const g = GROUND, n = clamp(+night || 0, 0, 1), xa = G.camX - 40, xb = G.camX + VW + 40;
+  const p0 = buffer + SW_PLAT[0], p1 = buffer + SW_PLAT[1];
+  // Behind the track: the wing wall left of the portal, the station.
+  if (tunnel - SW_WING < xb && tunnel > xa) swStamp(c, 'wing' + tunnel, tunnel, g, SW_WING + 10, 180, SW_WING + 6, 172, swWingArt, tunnel);
+  if (p1 + 10 > xa && p0 - 10 < xb) { swStamp(c, 'station' + p0, p0, g, p1 - p0 + 20, 140, 10, 132, swStationArt, p0); swStationLights(c, p0, t, n); }
+  // The track: gravel and sleepers, the rails, from just behind the buffer stop into the tunnel.
+  const a = Math.max(xa, buffer - 40), b = Math.min(xb, tunnel);
+  if (b > a) { c.fillStyle = swBedPattern(c) || '#58544e'; c.fillRect(a, g - 13, b - a, 14); c.fillStyle = '#7a7468'; c.fillRect(a, g + 1, b - a, 2); swRails(c, a, b); }
+  // The buffer stop and its red lamp.
+  if (buffer + 20 > xa && buffer - 80 < xb) {
+    swStamp(c, 'buffer', buffer, g, 92, 66, 72, 62, swBufferArt, buffer);
+    const lx = buffer - 21, ly = g - 52.5, on = warn ? Math.sin(t * 10) > 0 : true;
+    if (on) { circle(c, lx, ly, 3.2, '#ff4a3a'); c.save(); c.globalCompositeOperation = 'lighter'; dmGlow(c, lx, ly, 16 + 14 * n, 0.5 + 0.3 * n, false); c.restore(); }   // (js/dam.js)
+  }
+  // Crossing signals: their lights flash in turn when a train is coming.
+  for (const x of swCrossings(buffer, tunnel)) {
+    if (x < xa - 30 || x > xb + 30) continue;
+    swStamp(c, 'cross', x, g, 56, 156, 28, 152, swCrossArt, x);
+    if (warn) {
+      const side = Math.sin(t * 9) > 0 ? -1 : 1, lx = x + side * 16, ly = g - 14 - 89.5;
+      circle(c, lx, ly, 6, '#ff3a2a'); circle(c, lx - 1.6, ly - 1.6, 2, '#ffc0b0');
+      c.save(); c.globalCompositeOperation = 'lighter'; dmGlow(c, lx, ly, 34, 0.75, false); c.restore();
+    }
+  }
+  // The tunnel: its dark inside, then the portal (with the wall to the end of the world), its lights.
+  if (tunnel - SW_JAMB - 10 < xb) {   // (the wall runs on to the end of the world)
+    if (tunnel + SW_OPEN > xa && tunnel < xb) swTunnelInside(c, tunnel, warn, t, n);
+    swPortal(c, tunnel, 'all');
+    const cx = tunnel + SW_OPEN / 2, ly = g - SW_SPRING - SW_OPEN / 2 - 34;
+    c.save(); c.globalCompositeOperation = 'lighter';
+    dmGlow(c, cx, ly, 20 + 26 * n, 0.35 + 0.4 * n, true);
+    if (n > 0.05) { c.fillStyle = '#ffe8b0'; c.globalAlpha = 0.07 * n; c.beginPath(); c.moveTo(cx - 4, ly + 3); c.lineTo(cx + 4, ly + 3); c.lineTo(cx + 46, ly + 60); c.lineTo(cx - 46, ly + 60); c.closePath(); c.fill(); }
+    c.restore();
+    swPortalSignal(c, tunnel, warn, t);
+
+  }
+}
+
+// ---- The signal lever ----
+// (x = where to stand, on the ground. It stands between Tower 3 and the inner wall, so it is narrow: the frame sits a little
+// right of x (Tower 3's leg comes down just left of it), the signal post right next to the wall.)
+const SW_LF = 5, SW_LM = 17;   // the lever's frame and the signal post: how far right of x
+const SW_LEVER = [0.2, -0.8];   // the lever's angle from upright: ready (leaning towards the wall), pulled (towards the keep)
+function swLeverArt(c, x0) {   // the parts that never change: the frame, the post, the signal's housing, a sign
+  const g = GROUND, mx = x0 + SW_LM, x = x0 + SW_LF;
+  fillRR(c, x - 20, g - 7, 46, 9, 2, '#8d8a82'); c.fillStyle = '#a6a39a'; c.fillRect(x - 20, g - 7, 46, 2);   // a concrete pad
+  c.fillStyle = '#4a4e58'; c.fillRect(mx - 2, g - 124, 4, 118); c.fillStyle = '#6e7480'; c.fillRect(mx - 1, g - 122, 1.2, 114);   // the signal post
+  fillRR(c, mx - 6, g - 14, 12, 8, 2, '#3a3e48');
+  fillRR(c, mx - 9, g - 160, 18, 44, 5, '#16181e');   // the signal's housing: three lights with hoods
+  c.strokeStyle = '#16181e'; c.lineWidth = 2.4; c.beginPath();
+  for (let k = 0; k < 3; k++) { const ly = g - 150 + k * 13; c.moveTo(mx - 6.5, ly - 2); c.quadraticCurveTo(mx, ly - 9, mx + 6.5, ly - 2); }
+  c.stroke();
+  circle(c, mx, g - 150, 4.6, '#4a1612'); circle(c, mx, g - 137, 4.6, '#4a3a12'); circle(c, mx, g - 124, 4.6, '#123a1c');
+  fillRR(c, mx - 7, g - 110, 14, 6, 2, '#16181e');
+  fillRR(c, mx - 10, g - 96, 20, 22, 2, '#f4f2ea'); c.strokeStyle = '#16181e'; c.lineWidth = 1.2; c.strokeRect(mx - 8.5, g - 94.5, 17, 19);   // a sign: a little train
+  fillRR(c, mx - 6.5, g - 90, 13, 8, 2, '#e8402a'); c.fillStyle = '#ffe8a8'; c.fillRect(mx - 5, g - 88.6, 3, 3); c.fillRect(mx - 1, g - 88.6, 3, 3); c.fillStyle = '#16181e'; c.fillRect(mx - 6, g - 81.6, 12, 2); circle(c, mx - 3, g - 80, 1.4); circle(c, mx + 3, g - 80, 1.4);
+  fillRR(c, x - 13, g - 26, 26, 20, 3, '#24402e');   // the lever's cast-iron frame, a quadrant on top for the lever
+  c.fillStyle = '#365a44'; c.fillRect(x - 11, g - 24, 22, 2.4); c.fillStyle = '#1a2e22'; c.fillRect(x - 13, g - 10, 26, 4);
+  c.fillStyle = '#1a2e22'; c.beginPath(); c.moveTo(x, g - 22); c.arc(x, g - 22, 15, Math.PI + 0.55, -0.42); c.closePath(); c.fill();
+  c.strokeStyle = '#5a7a66'; c.lineWidth = 1.2; c.beginPath(); c.arc(x, g - 22, 12, Math.PI + 0.62, -0.5); c.stroke();
+  text(c, 'PULL', x, g - 15.6, { size: 5.5, color: '#ffd23f' });
+}
+function drawSignalLever(c, x0, ready, holdK, busy, t) {
+  const g = GROUND, mx = x0 + SW_LM, x = x0 + SW_LF, k = clamp(+holdK || 0, 0, 1), pull = busy ? 1 : ready ? k * k * (3 - 2 * k) : 0;
+  if (ready) {   // a glowing spot on the ground: stand here!
+    const p = 0.5 + 0.5 * Math.sin(t * 4);
+    c.save(); c.globalCompositeOperation = 'lighter';
+    c.fillStyle = '#7CFC4A'; c.globalAlpha = 0.18 + 0.16 * p; c.beginPath(); c.ellipse(x0, g - 4, 34, 8, 0, 0, Math.PI * 2); c.fill();
+    c.globalAlpha = 0.3 + 0.2 * p; c.beginPath(); c.ellipse(x0, g - 4, 20, 4.5, 0, 0, Math.PI * 2); c.fill();
+    c.restore();
+  }
+  swStamp(c, 'lever', x0, g, 64, 170, 22, 164, swLeverArt, x0);
+  // The lever: a red shaft on its pivot, a white handle with a catch.
+  const ang = lerp(SW_LEVER[0], SW_LEVER[1], pull), px = x, py = g - 22, len = 50, s = Math.sin(ang), co = Math.cos(ang);
+  const tx = px + s * len, ty = py - co * len;
+  if (ready && k < 0.02) { c.save(); c.globalCompositeOperation = 'lighter'; swGlow(c, tx, ty, 22, 0.35 + 0.2 * Math.sin(t * 5), '160,255,120'); c.restore(); }
+  c.lineCap = 'round';
+  c.strokeStyle = '#5a1410'; c.lineWidth = 6; c.beginPath(); c.moveTo(px, py); c.lineTo(px + s * (len - 10), py - co * (len - 10)); c.stroke();
+  c.strokeStyle = '#d8302a'; c.lineWidth = 4; c.stroke();
+  c.strokeStyle = '#ff7a6a'; c.lineWidth = 1.2; c.beginPath(); c.moveTo(px + s * 6 - co * 1.2, py - co * 6 - s * 1.2); c.lineTo(px + s * (len - 12) - co * 1.2, py - co * (len - 12) - s * 1.2); c.stroke();
+  c.strokeStyle = '#e8e6e0'; c.lineWidth = 5.4; c.beginPath(); c.moveTo(px + s * (len - 11), py - co * (len - 11)); c.lineTo(tx, ty); c.stroke();   // the handle
+  c.strokeStyle = '#9a988f'; c.lineWidth = 2; c.beginPath(); c.moveTo(px + s * (len - 24) + co * 5, py - co * (len - 24) + s * 5); c.lineTo(px + s * (len - 14) + co * 5, py - co * (len - 14) + s * 5); c.stroke();   // its catch
+  c.lineCap = 'butt';
+  circle(c, px, py, 4.6, '#16181e'); circle(c, px, py, 2.4, '#8a909c');
+  // The signal's lights: green = pull it now, red = the train is out, yellow = wait.
+  const ly = busy ? g - 150 : ready ? g - 124 : g - 137, col = busy ? '#ff4a3a' : ready ? '#6aff6a' : '#ffc23a', rgb = busy ? '255,80,60' : ready ? '120,255,110' : '255,190,60';
+  const on = busy ? Math.sin(t * 8) > -0.4 : ready ? Math.sin(t * 5) > -0.6 : true;
+  if (on) {
+    circle(c, mx, ly, 4.6, col); circle(c, mx - 1.4, ly - 1.4, 1.5, 'rgba(255,255,255,0.8)');
+    c.save(); c.globalCompositeOperation = 'lighter'; swGlow(c, mx, ly, ready || busy ? 30 : 16, ready || busy ? 0.7 : 0.35, rgb); c.restore();
+  }
+  // Pulling it: a ring fills round the signal (up there it's seen over the wall and the player), a bright head on its end.
+  if (ready && k > 0.001) {
+    const rx = mx, ry = g - 143, R = 25, e = -Math.PI / 2 + k * Math.PI * 2;
+    c.lineCap = 'round';
+    c.strokeStyle = 'rgba(8,16,24,0.6)'; c.lineWidth = 10; c.beginPath(); c.arc(rx, ry, R, 0, Math.PI * 2); c.stroke();
+    c.strokeStyle = '#ffd23f'; c.lineWidth = 7; c.beginPath(); c.arc(rx, ry, R, -Math.PI / 2, e); c.stroke();
+    c.strokeStyle = '#fff4c0'; c.lineWidth = 2.4; c.stroke();
+    c.lineCap = 'butt';
+    c.save(); c.globalCompositeOperation = 'lighter'; swGlow(c, rx + Math.cos(e) * R, ry + Math.sin(e) * R, 18, 0.8, '255,230,120'); c.restore();
+  }
+}
+
+// ---- The express train ----
+// One car (drawn at its left end, on the rail: x 0..CL, y up from 0): k 0 = the front car (the cab on the left, the
+// cow-catcher, the EXPRESS sign, the Z sign, the driver waving), 1 = a middle car, 2 = the back car (a cab on the right).
+// Silver with ribbed sides and a red stripe, three sets of doors, lit windows, the roof's air units, two wheel trucks.
+function swCabNose(c, xa) {   // the cab's front (seen a little from the side): the windscreen, a sign, headlights
+  c.fillStyle = '#a3abb6'; c.beginPath(); c.moveTo(xa + 2, -97); c.quadraticCurveTo(2, -96, 1, -84); c.lineTo(0, -30); c.quadraticCurveTo(0, -20, 6, -20); c.lineTo(xa + 2, -20); c.closePath(); c.fill();
+  c.fillStyle = '#c8ced6'; c.fillRect(xa - 3, -90, 2, 66);
+  c.fillStyle = '#7a828e'; c.fillRect(xa + 1, -96, 1.6, 76);
+  c.fillStyle = '#1a2230'; c.beginPath(); c.moveTo(3.4, -84); c.lineTo(xa - 1, -86); c.lineTo(xa - 1, -58); c.lineTo(2.4, -58); c.closePath(); c.fill();
+  c.fillStyle = 'rgba(200,220,255,0.35)'; c.beginPath(); c.moveTo(4, -80); c.lineTo(7, -84); c.lineTo(4.4, -66); c.closePath(); c.fill();
+  c.fillStyle = '#16161c'; c.fillRect(2.6, -94, xa - 4, 6); c.fillStyle = '#ffb030'; c.fillRect(3.6, -93, xa - 6, 4);   // the sign over the windscreen
+  for (const hy of [-36, -28]) { circle(c, 5, hy, 3.4, '#3a3e48'); circle(c, 5, hy, 2.4, '#f4f2e8'); }
+  c.fillStyle = '#e8402a'; c.fillRect(1.4, -50, xa - 2, 4);
+  c.fillStyle = '#5a626e'; c.fillRect(1, -22, xa, 3);
+}
+const SW_LAYOUT = [   // where the doors and windows are on each car (x for a car 180 long; the cabs take the ends)
+  { doors: [86, 150], wins: [[98, 116], [120, 138], [162, 172]], sign: [42, 74], cab: [15, 35] },
+  { doors: [50, 130], wins: [[8, 34], [64, 87], [93, 116], [146, 172]] },
+  { doors: [44, 118], wins: [[8, 30], [58, 80], [84, 104]], cab: [145, 165] },
+];
+function swCar(c, k, CL) {
+  const front = k === 0, back = k === 2, xa = front ? 12 : 2, xb = back ? CL - 12 : CL - 2, bw = xb - xa;
+  // Under it: the wheel trucks and boxes of gear.
+  c.fillStyle = '#2c2f36'; c.fillRect(60, -21, CL - 120, 9); c.fillStyle = '#3c4049'; c.fillRect(64, -19, 22, 5); c.fillRect(CL - 100, -19, 30, 5);
+  for (const bx of [30, CL - 30]) {
+    fillRR(c, bx - 26, -23, 52, 11, 3, '#30333b'); c.fillStyle = '#4a4e58'; c.fillRect(bx - 24, -22, 48, 1.6);
+    c.strokeStyle = '#5a5e68'; c.lineWidth = 1.4; c.beginPath(); for (const d of [-6, 2]) { c.moveTo(bx + d, -22); c.lineTo(bx + d + 4, -20); c.lineTo(bx + d, -18); c.lineTo(bx + d + 4, -16); } c.stroke();
+    for (const wx of [bx - 14, bx + 14]) { circle(c, wx, -9, 9, '#1b1c21'); c.strokeStyle = '#4c5059'; c.lineWidth = 1.6; c.beginPath(); c.arc(wx, -9, 7, 0, Math.PI * 2); c.stroke(); circle(c, wx, -9, 2.8, '#9aa0aa'); }
+  }
+  // The body: ribbed silver, a red stripe, its roof and air units.
+  const gr = c.createLinearGradient(0, -96, 0, -20);
+  gr.addColorStop(0, '#e4e8ee'); gr.addColorStop(0.45, '#bcc3cc'); gr.addColorStop(1, '#949ca8');
+  fillRR(c, xa, -96, bw, 77, 5, gr);
+  c.fillStyle = '#8a929e'; rr(c, xa + 2, -101, bw - 4, 8, 4); c.fill(); c.fillStyle = '#b4bac4'; c.fillRect(xa + 6, -100, bw - 12, 1.4);
+  c.fillStyle = '#7a828e'; for (const u of [0.22, 0.62]) fillRR(c, xa + bw * u, -106, 30, 7, 2, '#7a828e');
+  c.fillStyle = 'rgba(255,255,255,0.22)'; for (let y = -44; y < -22; y += 3) c.fillRect(xa + 1, y, bw - 2, 1);
+  c.fillStyle = 'rgba(0,0,0,0.12)'; for (let y = -43; y < -22; y += 3) c.fillRect(xa + 1, y, bw - 2, 1);
+  c.fillStyle = '#e8402a'; c.fillRect(xa, -51, bw, 5); c.fillStyle = '#ff7a5a'; c.fillRect(xa, -51, bw, 1.2);
+  // Doors (two sets), windows: lit warm, with a few people looking out. (SW_LAYOUT: x for a 180 long car.)
+  const L = SW_LAYOUT[k], sc = CL / 180, doors = L.doors.map(d => d * sc);
+  L.wins.forEach(([w0, w1], wi) => {
+    const wx = w0 * sc, ww = (w1 - w0) * sc;
+    fillRR(c, wx - 1.4, -79.4, ww + 2.8, 26.8, 3, '#5a626e'); fillRR(c, wx, -78, ww, 24, 2, '#ffe39a'); c.fillStyle = '#fff4d0'; c.fillRect(wx + 1, -77, ww - 2, 6);
+    if (hash(wi * 3.7 + k * 11) < 0.5) { const hx = wx + ww * (0.3 + hash(wi + k) * 0.4); c.fillStyle = 'rgba(70,50,40,0.55)'; c.beginPath(); c.arc(hx, -64, 4.2, 0, Math.PI * 2); c.fill(); c.fillRect(hx - 6, -60, 12, 6); }
+  });
+  for (const dc of doors) {
+    c.fillStyle = '#a7afba'; c.fillRect(dc - 12, -88, 24, 68); c.strokeStyle = '#6b737f'; c.lineWidth = 1; c.strokeRect(dc - 12, -88, 24, 68);   // (a door: two halves with windows, a light over it)
+    c.beginPath(); c.moveTo(dc, -88); c.lineTo(dc, -20); c.stroke();
+    fillRR(c, dc - 9, -80, 6.5, 26, 2, '#ffe39a'); fillRR(c, dc + 2.5, -80, 6.5, 26, 2, '#ffe39a');
+    c.fillStyle = '#ffb030'; c.fillRect(dc - 2, -93, 4, 2.4);
+  }
+  c.fillStyle = '#3a3d46'; c.fillRect(xa + 2, -21, bw - 4, 3);
+  if (front) {   // the cab: its nose, the driver at the side window, the EXPRESS sign, the Z sign, the cow-catcher
+    swCabNose(c, xa);
+    const [c0, c1] = L.cab.map(v => v * sc), [s0, s1] = L.sign.map(v => v * sc), dx = (c0 + c1) / 2;
+    fillRR(c, c0 - 1.4, -81, c1 - c0 + 2.8, 27, 3, '#5a626e'); fillRR(c, c0, -79.6, c1 - c0, 24, 2, '#1e2836');   // the cab's side window: the driver in his cap, waving
+    c.fillStyle = 'rgba(200,220,255,0.18)'; c.fillRect(c0 + 1, -78, 3, 20);
+    circle(c, dx - 1, -66, 5.4, '#f0c8a0'); circle(c, dx - 3, -67, 0.9, '#2a1a10');
+    c.strokeStyle = '#2a1a10'; c.lineWidth = 0.9; c.beginPath(); c.arc(dx - 2, -65, 2.4, 0.3, Math.PI - 0.4); c.stroke();
+    c.fillStyle = '#2a5ab8'; c.beginPath(); c.arc(dx - 1, -68.5, 5.6, Math.PI, 0); c.fill(); c.fillRect(dx - 9, -69.2, 9, 1.8);
+    c.fillRect(dx - 6, -60, 10, 4.4);
+    c.strokeStyle = '#f0c8a0'; c.lineWidth = 2.4; c.lineCap = 'round'; c.beginPath(); c.moveTo(dx + 4, -60); c.lineTo(dx + 6, -71); c.stroke(); c.lineCap = 'butt';
+    fillRR(c, s0 - 1.4, -79.4, s1 - s0 + 2.8, 26.8, 3, '#5a626e'); fillRR(c, s0, -78, s1 - s0, 24, 2, '#121218');   // the side sign: EXPRESS and the Z
+    text(c, 'EXPRESS', (s0 + s1) / 2, -72.4, { size: 5.4, color: '#ffb030' });
+    circle(c, (s0 + s1) / 2, -61.6, 6, '#f2f2f2'); circle(c, (s0 + s1) / 2, -61.6, 5, '#e8402a'); text(c, 'Z', (s0 + s1) / 2, -61.2, { size: 6.2, color: '#ffffff' });
+    c.save(); c.beginPath(); c.moveTo(16, -28); c.lineTo(16, -1); c.lineTo(-0.5, -1); c.closePath(); c.clip();
+    c.fillStyle = '#ffd23f'; c.fillRect(-1, -29, 18, 29); c.fillStyle = '#1a1a1e';
+    for (let i = -30; i < 20; i += 9) poly(c, [i, 0, i + 4.5, 0, i + 34.5, -30, i + 30, -30]);
+    c.restore();
+    c.strokeStyle = '#1a1a1e'; c.lineWidth = 1.2; c.beginPath(); c.moveTo(16, -28); c.lineTo(16, -1); c.lineTo(-0.5, -1); c.closePath(); c.stroke();
+  }
+  if (back) {   // the back car's cab: its side window (nobody in it), its nose
+    const [c0, c1] = L.cab.map(v => v * sc);
+    fillRR(c, c0 - 1.4, -81, c1 - c0 + 2.8, 27, 3, '#5a626e'); fillRR(c, c0, -79.6, c1 - c0, 24, 2, '#1e2836'); c.fillStyle = 'rgba(200,220,255,0.18)'; c.fillRect(c0 + 1, -78, 3, 20);
+    c.save(); c.translate(CL, 0); c.scale(-1, 1); swCabNose(c, 12); c.restore();
+  }
+}
+function swCarPic(k, CL, dark) {   // a car's picture (made once, at twice the size); null while the font is loading
+  const key = k + '_' + CL + (dark ? 'd' : '');
+  let cv = SW_CARS[key];
+  if (cv || !swFontOK()) return cv || null;
+  cv = SW_CARS[key] = document.createElement('canvas'); cv.width = (CL + SW_PX * 2) * 2; cv.height = SW_PH * 2;
+  const g = cv.getContext('2d'); g.scale(2, 2); g.translate(SW_PX, SW_PY); swCar(g, k, CL);
+  if (dark) {   // in the tunnel's dark: only the windows still glow a little
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(6,6,14,0.84)'; g.fillRect(0, 0, cv.width, cv.height);
+  }
+  return cv;
+}
+function swCars(c, fx, gy, CL, a, b, dark) {   // the three cars and the bellows between them, where they're between x a and b
+  for (let i = 0; i < 3; i++) {
+    const x = fx + i * (CL + SW_GAP);
+    if (x - SW_PX > b || x + CL + SW_PX < a) continue;
+    const cv = swCarPic(i, CL, dark);
+    if (cv) c.drawImage(cv, x - SW_PX, gy - SW_PY, CL + SW_PX * 2, SW_PH);
+    else { c.save(); c.translate(x, gy); swCar(c, i, CL); c.restore(); }
+    if (i < 2) {
+      const ex = x + CL - 2;
+      c.fillStyle = dark ? '#08080e' : '#24252c'; c.fillRect(ex, gy - 88, SW_GAP + 4, 62);
+      c.fillStyle = dark ? '#101018' : '#3a3c44'; for (let px = ex + 2; px < ex + SW_GAP + 3; px += 3) c.fillRect(px, gy - 86, 1.2, 58);
+      c.fillStyle = dark ? '#0c0c14' : '#3a3d46'; c.fillRect(ex - 1, gy - 24, SW_GAP + 6, 4);
+    }
+  }
+}
+function drawSubwayTrain(c, frontX, groundY, len, tunnelX, moving, night, t) {
+  const n = clamp(+night || 0, 0, 1), gy = groundY, CL = Math.round((len - SW_GAP * 2) / 3);
+  const va = G.camX - 40, vb = G.camX + VW + 40, out = Math.min(vb, tunnelX - SW_JAMB), end = Math.min(vb, tunnelX + SW_OPEN);
+  if (frontX - 20 > end || frontX + len < va) return;
+  const fast = moving > 0.5, back = moving < -0.05, outside = frontX < out;
+  // The headlight beams down the street ahead (once its front is out of the tunnel).
+  if (outside && !back) {
+    const k = fast ? 1 : 0.6, hx = frontX + 4, hy = gy - 32;
+    c.save(); c.globalCompositeOperation = 'lighter'; c.fillStyle = '#fff2c8';
+    c.globalAlpha = (0.08 + 0.08 * n) * k; c.beginPath(); c.moveTo(hx, hy - 6); c.lineTo(hx - 260, hy - 52); c.lineTo(hx - 260, gy + 8); c.lineTo(hx, hy + 6); c.closePath(); c.fill();
+    c.globalAlpha = (0.08 + 0.1 * n) * k; c.beginPath(); c.moveTo(hx, hy - 3); c.lineTo(hx - 170, hy - 22); c.lineTo(hx - 170, gy + 4); c.lineTo(hx, hy + 3); c.closePath(); c.fill();
+    c.restore();
+  }
+  // The cars: out in the open, then (clipped to the opening) in the tunnel's dark, then the portal's near pillar over them.
+  if (outside && out > va) { c.save(); c.beginPath(); c.rect(va, gy - 130, out - va, 140); c.clip(); swCars(c, frontX, gy, CL, va, out, false); c.restore(); }
+  if (end > tunnelX && frontX + len > tunnelX) { c.save(); c.beginPath(); swOpening(c, tunnelX); c.clip(); swCars(c, frontX, gy, CL, Math.max(va, tunnelX), end, true); c.restore(); }
+  if (tunnelX + 4 > va && tunnelX - SW_JAMB - 4 < vb && frontX < tunnelX) { swPortal(c, tunnelX, 'jamb'); swPortalSignal(c, tunnelX, moving > 0.5, t); }
+  // Its lights: blazing headlights at the front (red lights when it backs out), dim ones in the tunnel's dark.
+  const hx = frontX + 5, inside = !outside;
+  c.save(); c.globalCompositeOperation = 'lighter';
+  if (back) { swGlow(c, hx, gy - 36, 10, inside ? 0.3 : 0.6, '255,60,40'); swGlow(c, hx, gy - 28, 10, inside ? 0.3 : 0.6, '255,60,40'); swGlow(c, hx + 4, gy - 91, 14, 0.4, '255,60,40'); }
+  else { const r = (fast ? 26 : 16) * (inside ? 0.7 : 1), a = inside ? 0.75 : 0.95; swGlow(c, hx, gy - 36, r, a, '255,248,220'); swGlow(c, hx, gy - 28, r, a, '255,248,220'); }
+  c.restore();
+  if (!outside) return;
+  const wheels = SW_WHEELS; wheels.length = 0;   // (the wheels out in the open and on screen: SW_AXLES along each car)
+  for (let i = 0; i < 3; i++) { const x = frontX + i * (CL + SW_GAP); for (let j = 0; j < 4; j++) { const wx = x + (j < 2 ? SW_AXLES[j] : CL - SW_AXLES[3 - j]); if (wx < out - 8 && wx > va) wheels.push(wx); } }
+  if (fast) {   // sparks flying back off the wheels
+    c.save(); c.globalCompositeOperation = 'lighter';
+    for (let pass = 0; pass < 2; pass++) {
+      c.strokeStyle = pass ? '#ffd23f' : '#ff8a2a'; c.lineWidth = pass ? 1.2 : 1.8; c.beginPath();
+      for (let i = 0; i < wheels.length; i++) {
+        for (let s = 0; s < 3; s++) {
+          const h = hash(Math.floor(t * 30) * 1.7 + i * 7.3 + s * 3.1 + pass * 0.37);
+          if (h < 0.35) continue;
+          const dx = 5 + h * 15, dy = 3 + hash(h * 9 + s) * 13;
+          c.moveTo(wheels[i] + 6, gy - 1); c.lineTo(wheels[i] + 6 + dx, gy - 1 - dy);
+        }
+      }
+      c.stroke();
+    }
+    c.restore();
+  }
+  // The wheels turning: a blur when it races, a spoke going round when it's slow.
+  if (wheels.length && moving !== 0) {
+    c.strokeStyle = fast ? 'rgba(200,206,220,0.35)' : '#c8ccd4'; c.lineWidth = fast ? 2.4 : 1.6; c.beginPath();
+    const rot = -t * (fast ? 40 : -6), rx = Math.cos(rot) * 6.5, ry = Math.sin(rot) * 6.5;
+    for (const wx of wheels) {
+      if (fast) { c.moveTo(wx + 6, gy - 9); c.arc(wx, gy - 9, 6, 0, Math.PI * 2); }
+      else { c.moveTo(wx + rx, gy - 9 + ry); c.lineTo(wx - rx, gy - 9 - ry); }
+    }
+    c.stroke();
+  }
+  // Speed streaks streaming back along it, dust kicked up in front.
+  if (fast) {
+    const a0 = Math.max(va, frontX + 20), a1 = Math.min(out, frontX + len + 160);
+    c.save(); c.beginPath(); c.rect(a0, gy - 140, Math.max(0, a1 - a0), 150); c.clip();
+    c.strokeStyle = '#ffffff'; c.lineCap = 'round';
+    for (let i = 0; i < 9; i++) {
+      const y = gy - 112 + hash(i * 5.1) * 100, L = 50 + hash(i * 2.3) * 110, x = frontX + 20 + swWrap(i * 97 + t * 1400, len + 140);
+      c.globalAlpha = 0.18 + 0.2 * hash(i * 1.3); c.lineWidth = 1 + hash(i * 3.7) * 1.6;
+      c.beginPath(); c.moveTo(x, y); c.lineTo(x + L, y); c.stroke();
+    }
+    c.globalAlpha = 1; c.lineCap = 'butt';
+    c.restore();
+    c.fillStyle = 'rgba(200,190,170,0.35)'; c.beginPath();   // dust kicked up in front of the cow-catcher
+    for (let i = 0; i < 5; i++) { const h = hash(Math.floor(t * 20) + i * 3.3), px = frontX - 6 - h * 26, py = gy - 4 - hash(h * 7) * 14; c.moveTo(px + 5, py); c.arc(px, py, 3 + h * 5, 0, Math.PI * 2); }
+    c.fill();
+  }
+}
