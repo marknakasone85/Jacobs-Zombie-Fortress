@@ -110,12 +110,12 @@ function updateAim(p, dt) {
   p.target = best;
 }
 
-// The angle that lobs a grenade from sh onto zombie z (the low arc), or null if it can't reach that far.
+// The angle that lobs a grenade from sh onto zombie z (the low arc; wp.high = the high arc, the Mortar's), or null if it can't reach that far.
 function lobAim(sh, z, wp) {
   const dx = z.x - sh.x, up = sh.y - (z.y - z.h * 0.5), x = Math.abs(dx), v = wp.speed, g = wp.lob;
   const disc = v ** 4 - g * (g * x * x + 2 * up * v * v);
   if (disc < 0 || x < 1) return null;
-  const th = Math.atan((v * v - Math.sqrt(disc)) / (g * x));
+  const th = Math.atan((v * v + (wp.high ? 1 : -1) * Math.sqrt(disc)) / (g * x));
   return dx >= 0 ? -th : Math.PI + th;
 }
 function hurtPlayer(p, dmg, dir, knock = 1) {   // knock = how far you get thrown (kangaroo punches send you flying)
@@ -166,6 +166,7 @@ function tryShoot(p) {
       let aa = a;
       if (wp.kind === 'pellet') aa += ((i / (wp.pellets - 1)) - 0.5) * 2 * wp.spread + rand(-0.04, 0.04);
       else if (wp.kind === 'hrocket') aa += (i - (wp.pellets - 1) / 2) * wp.spread;   // the quad rockets fan out a little
+      else if (wp.kind === 'drone') aa = (p.facing > 0 ? 0 : Math.PI) - p.facing * (0.5 + i * wp.spread);   // drones take off up and out, then hunt (DRONE in js/game.js)
       else aa += rand(-wp.spread, wp.spread);
       const jitter = wp.kind === 'pellet' || isFlame(wp.kind);
       const sp = wp.speed * (jitter ? rand(0.82, 1.12) : wp.kind === 'hrocket' ? 0.9 + 0.07 * i : 1), life = wp.life * (jitter ? rand(0.8, 1.15) : 1);

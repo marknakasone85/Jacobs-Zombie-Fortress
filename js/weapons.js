@@ -13,10 +13,17 @@ const WEAPONS = [
   // reach the horde from the wall. Gone: the 9mm, shotguns, SMG, swords, the hammer, magnum, hand cannon, bolt-action,
   // flamethrowers, crossbow and plasma (saves get their coins back, js/game.js). New: the Scout Carbine (the starter),
   // Harpoon Gun, Ripsaw Launcher, Tesla Gun and Cryo Cannon. (id 'pistol' = the starter, so older saves keep it.)
-  { id: 'pistol', name: 'Scout Carbine', price: 0, desc: 'Your starter rifle. It shoots far and every bullet goes through 2 zombies. Buy something bigger soon!',
+  // v0.16 (the owner: "the starting rifle is cooler than the 90 one. start with a SMG, and then have heavy assault rifle like
+  // [a famous 7.62 battle rifle], what other guns make sense?", then picked all four: Light Machine Gun, Mortar, Drone Swarm, Railgun). No brand
+  // names in the game, so that gun is the 7.62 Battle Rifle. The starter (id 'pistol' = the starter, always) is now
+  // an SMG with enough reach to hit the horde from your wall; the Scout Carbine is the cheap second gun ('carbine': older saves
+  // get it for free, js/util.js), and the old 90-coin Assault Rifle (id 'rifle') is the Battle Rifle now.
+  { id: 'pistol', name: 'SMG', price: 0, desc: 'Your starter: a fast little submachine gun, about 13 shots a second. It reaches the horde from your wall. Buy something bigger soon!',
+    cd: 0.075, pellets: 1, spread: 0.05, speed: 1500, dmg: 10, life: 0.46, knock: 28, pierce: 1, kind: 'bullet', shake: 1.1, sfx: 'smg', len: 30, grip: 14, bounds: [-17, 32, -10, 15] },
+  { id: 'carbine', name: 'Scout Carbine', price: 50, desc: 'A light rifle with a red-dot sight. It shoots far and every bullet goes through 2 zombies.',
     cd: 0.24, pellets: 1, spread: 0.02, speed: 1700, dmg: 16, life: 0.62, knock: 60, pierce: 2, kind: 'bullet', shake: 1.6, sfx: 'rifle', len: 40, grip: 18, bounds: [-20, 42, -11, 12] },
-  { id: 'rifle', name: 'Assault Rifle', price: 90, desc: 'Strong, accurate and fully automatic. Every bullet goes through 2 zombies, right across the field.',
-    cd: 0.1, pellets: 1, spread: 0.03, speed: 1700, dmg: 17, life: 0.66, knock: 55, pierce: 2, kind: 'bullet', shake: 2.2, sfx: 'rifle', len: 37, grip: 18, bounds: [-19, 38, -9, 14] },
+  { id: 'rifle', name: '7.62 Battle Rifle', price: 120, desc: 'A heavy 7.62 battle rifle: big hard-hitting rounds, each one through 3 zombies, right across the field.',
+    cd: 0.18, pellets: 1, spread: 0.015, speed: 1900, dmg: 34, life: 0.6, knock: 90, pierce: 3, kind: 'bullet', shake: 2.8, sfx: 'brifle', len: 42, grip: 20, bounds: [-23, 45, -17, 15] },
   // pin = seconds every zombie it goes through is stuck to the ground (bosses less, see pinZombie in js/game.js)
   { id: 'harpoon', name: 'Harpoon Gun', price: 180, desc: 'A steel harpoon that goes through 6 zombies like a kebab and PINS them to the ground. Great for holding them off your wall!',
     cd: 0.75, pellets: 1, spread: 0, speed: 1500, dmg: 80, life: 0.85, knock: 0, pierce: 6, pin: 2.4, lob: 220, kind: 'harpoon', shake: 4, sfx: 'crossbow', len: 44, grip: 20, kick: 30, bounds: [-20, 58, -12, 12] },
@@ -31,19 +38,32 @@ const WEAPONS = [
   // chill = how much of a freeze one hit adds: 1 = frozen solid for freeze seconds (frozen zombies take extra damage, js/grenades.js).
   { id: 'cryo', name: 'Cryo Cannon', price: 500, desc: 'Sprays freezing ice. A few hits and a zombie is FROZEN SOLID: it stops dead and takes extra damage. Freeze the horde at your wall!',
     cd: 0.07, pellets: 1, spread: 0.05, speed: 1250, dmg: 18, life: 0.7, knock: 10, pierce: 3, chill: 0.34, freeze: 3, kind: 'ice', shake: 0.6, sfx: 'cryo', len: 42, grip: 18, bounds: [-20, 48, -14, 13] },
+  // v0.16: a belt-fed 7.62 machine gun, between the Battle Rifle and the Minigun.
+  { id: 'lmg', name: 'Light Machine Gun', price: 550, desc: 'A belt-fed 7.62 machine gun: long bursts of heavy rounds, each one through 3 zombies.',
+    cd: 0.065, pellets: 1, spread: 0.05, speed: 1800, dmg: 24, life: 0.62, knock: 45, pierce: 3, kind: 'bullet', shake: 2, sfx: 'lmg', len: 44, grip: 22, bounds: [-22, 46, -13, 14] },
   // Lightning: it hits the first zombie in line (range), then jumps from zombie to zombie (zapChain in js/barrels.js) and stuns them.
   { id: 'tesla', name: 'Tesla Gun', price: 600, desc: 'Shoots lightning! It jumps from zombie to zombie, up to 8 of them, right round riot shields, and shocks them so they stop for a moment.',
     cd: 0.55, pellets: 1, spread: 0, speed: 0, dmg: 75, life: 0, range: 950, knock: 60, pierce: 1, arcs: { jumps: 8, branch: 2, hop: 170, stun: 0.7 }, kind: 'tesla', shake: 3, sfx: 'shock', len: 36, grip: 16, bounds: [-18, 42, -16, 13] },
+  // v0.16: shells lobbed HIGH (high = the high arc, lobAim in js/player.js) that land on the horde from above. BOOM.
+  { id: 'mortar', name: 'Mortar', price: 650, desc: 'Lobs heavy shells high into the sky that come down right on top of the horde. BOOM! It aims the arc for you.',
+    cd: 1.0, pellets: 1, spread: 0.015, speed: 1250, dmg: 300, life: 3.5, knock: 460, pierce: 1, kind: 'mortar', radius: 150, lob: 1400, high: true, shake: 4, sfx: 'mortar', len: 30, grip: 14, kick: 60, bounds: [-21, 39, -18, 12] },
   // 2026-11-28 (the owner: "very weak, is it a 7.62x51?"): real rifle rounds now, 40 damage through 3 zombies (it was 11 through 1).
   { id: 'minigun', name: 'Minigun', price: 700, desc: 'Six spinning barrels firing 7.62 rifle rounds: every bullet hits hard and goes through 3 zombies. Nothing gets close.',
     cd: 0.05, pellets: 1, spread: 0.09, speed: 1700, dmg: 40, life: 0.5, knock: 70, pierce: 3, kind: 'bullet', shake: 2.2, sfx: 'mini', len: 43, grip: 6, bounds: [-10, 44, -13, 15] },
   { id: 'glauncher', name: 'Grenade Launcher', price: 750, desc: 'Lobs grenades in an arc. They bounce once, then BOOM! It aims the arc for you at the zombie you shoot at.',
     cd: 0.55, pellets: 1, spread: 0.01, speed: 820, dmg: 230, life: 1.6, knock: 420, pierce: 1, kind: 'gl', radius: 135, lob: 1100, shake: 3, sfx: 'glaunch', len: 30, grip: 15, kick: 30, bounds: [-21, 31, -12, 14] },
+  // v0.16: little drones that hunt the nearest zombie on their own (homing: DRONE in js/game.js) and blow up on it.
+  { id: 'drones', name: 'Drone Swarm', price: 900, desc: 'Launches 3 little drones at a time. They fly out, HUNT the nearest zombies on their own and blow up on them.',
+    cd: 0.75, pellets: 3, spread: 0.35, speed: 520, dmg: 120, life: 3.5, knock: 260, pierce: 1, kind: 'drone', radius: 85, shake: 1.5, sfx: 'drone', len: 30, grip: 14, bounds: [-20, 33, -17.5, 11] },
   // 2026-11-28 (the owner: "expensive and weak... a giant red laser"): 150 a zap (it was 55), right across the screen, a thick beam (beam = half its width).
   { id: 'laser', name: 'Laser Cannon', price: 1000, desc: 'A GIANT red laser beam that burns through EVERY zombie in a line, right across the screen.',
     cd: 0.3, pellets: 1, spread: 0, speed: 0, dmg: 150, life: 0, range: 1500, beam: 12, knock: 160, pierce: 999, kind: 'laser', shake: 5, sfx: 'laser', len: 35, grip: 14, bounds: [-12, 38, -11, 10] },
   { id: 'quad', name: 'Quad Rocket System', price: 1200, desc: 'The ultimate weapon! Four high explosive rockets at once. They fly far, smash through 5 zombies each and end in HUGE explosions.',
     cd: 1.5, pellets: 4, spread: 0.05, speed: 700, dmg: 120, blast: 450, life: 1.0, knock: 330, pierce: 5, kind: 'hrocket', radius: 200, shake: 9, sfx: 'quad', len: 36, grip: 14, kick: 170, bounds: [-16, 38, -21, 16] },
+  // v0.16: the new top gun. A magnetic slug that goes instantly through EVERY zombie in a line across the whole field (like
+  // the laser, fireLaser in js/game.js, but one huge hit; rail = drawn as a blue streak), right round riot shields.
+  { id: 'railgun', name: 'Railgun', price: 1500, desc: 'The new top gun! A magnetic slug that goes through EVERY zombie in a line, right across the whole field. 900 damage each!',
+    cd: 1.1, pellets: 1, spread: 0, speed: 0, dmg: 900, life: 0, range: 2600, beam: 7, rail: true, knock: 420, pierce: 999, kind: 'laser', shake: 8, sfx: 'rail', len: 50, grip: 22, kick: 90, bounds: [-23, 56, -16, 13] },
 ];
 const WMAP = Object.assign(Object.create(null), Object.fromEntries(WEAPONS.map(w => [w.id, w])));   // only real guns: names like "constructor" from a friend's device find nothing
 const isFlame = kind => kind === 'flame';   // the Flame Turret's fire (js/fort.js)
@@ -52,7 +72,7 @@ const wRange = w => (w.range || w.speed * w.life);   // (the laser and the Tesla
 // Draws a gun pointing right, with the shooting hand at (0, 0).
 function drawGun(c, id, t = 0, loaded = true) {
   switch (id) {
-    case 'pistol': {   // the Scout Carbine: short stock, a little red-dot sight, a short magazine
+    case 'carbine': {   // the Scout Carbine (v0.16: no longer the starter): short stock, a little red-dot sight, a short magazine
       poly(c, [-18, -3, -4, -3.5, -4, 2.5, -9, 2.5, -18, 6.5], '#4f6340');         // short olive stock
       c.fillStyle = '#3c4c30'; c.fillRect(-15, -1.2, 8, 2);                           // its cut-out
       c.fillStyle = '#1c1d22'; c.fillRect(-19.5, -3.5, 2.5, 10.5);                    // butt pad
@@ -71,15 +91,56 @@ function drawGun(c, id, t = 0, loaded = true) {
       poly(c, [-2.5, 2, 1.5, 2, 0.5, 9, -3.5, 9], '#17181d');                         // pistol grip
       break;
     }
-    case 'rifle': {
-      poly(c, [-19, -3, -3, -4, -3, 3, -19, 6], '#1f2026');
-      fillRR(c, -4, -5, 22, 8, 2, '#2c2e36');
-      c.fillStyle = '#3b3e48'; c.fillRect(18, -3.5, 20, 3);
-      c.fillStyle = '#22242a'; c.fillRect(32, -6, 2, 3);
-      fillRR(c, 14, -4.5, 9, 7, 1.5, '#4f6340');
-      poly(c, [6, 3, 11, 3, 13.5, 14, 8.5, 14], '#17181d');
-      c.fillStyle = '#111'; c.fillRect(1, -9, 10, 4);
-      c.fillStyle = '#17181d'; c.fillRect(-2, 2, 4, 6);
+    case 'pistol': {   // the starter SMG (v0.16): a folding wire stock, a stubby boxy body, a short barrel, a straight magazine
+      c.save(); c.strokeStyle = '#1c1d22'; c.lineWidth = 1.5; c.lineJoin = 'round';   // the folding wire stock
+      c.beginPath(); c.moveTo(-5, -3.6); c.lineTo(-14.5, -3.2); c.lineTo(-14.5, 4.2); c.lineTo(-5, 1); c.stroke(); c.restore();
+      fillRR(c, -16.5, -4.6, 3, 10.6, 1.2, '#1c1d22');                                // butt plate
+      fillRR(c, -6.5, -3.5, 2.5, 5, 0.8, '#17181d');                                  // the stock's hinge
+      fillRR(c, -5, -6.5, 20, 9, 2.2, '#2b2d34');                                     // the body
+      c.fillStyle = '#3e414b'; c.fillRect(-4, -5.8, 18, 1.4);                         // shine
+      c.fillStyle = '#17181d'; c.fillRect(2.5, -3.3, 6.5, 1.8);                       // ejection port
+      fillRR(c, 13.5, -5.5, 10, 8, 2, '#b39a6b');                                     // tan handguard
+      for (const x of [15.5, 18.2, 20.9]) fillRR(c, x, -3.8, 1.3, 4.2, 0.6, '#8c7650');
+      c.fillStyle = '#33363e'; c.fillRect(23, -4, 5, 3);                              // short barrel
+      fillRR(c, 27, -4.9, 4, 4.8, 1.2, '#1c1d22');                                    // muzzle
+      c.fillStyle = '#17181d'; c.fillRect(-2.5, -8.8, 3, 2.6); c.fillRect(19.5, -8.2, 1.6, 3);   // rear and front sights
+      fillRR(c, 9, -8.6, 5, 2.4, 1, '#ff8a2a');                                       // orange cocking handle
+      fillRR(c, 4.5, 2, 4.6, 11.5, 1, '#1f2026');                                     // straight magazine
+      c.fillStyle = '#34363f'; c.fillRect(5.3, 3, 1, 9.5);
+      fillRR(c, 4, 12.4, 5.6, 1.8, 0.7, '#ff8a2a');                                   // its base plate
+      c.save(); c.strokeStyle = '#1c1d22'; c.lineWidth = 1;                           // trigger guard
+      c.beginPath(); c.moveTo(4.4, 2.5); c.lineTo(4.2, 5.2); c.lineTo(1, 5.2); c.stroke(); c.restore();
+      poly(c, [-2.5, 2, 1.5, 2, 0.5, 9.5, -3.5, 9.5], '#b39a6b');                     // tan pistol grip
+      break;
+    }
+    case 'rifle': {   // the 7.62 Battle Rifle (v0.16): big and chunky, tan, a top rail the whole length with a scope, a folding stock, a 20-round magazine, a muzzle brake
+      const tan = '#a88d5f', tanD = '#7f6945', tanL = '#c6ab7a', blk = '#1d1e23';
+      poly(c, [-21, -5, -6, -4.6, -6, 2.6, -10.5, 2.6, -14.5, 6.6, -21, 7.6], tan);   // the folding stock
+      poly(c, [-17.5, -1.5, -9, -1.5, -9, 0.4, -12.5, 0.4, -15, 3, -17.5, 3.4], tanD);   // its cut-out
+      fillRR(c, -18, -7.2, 10, 2.8, 1, tanD);                                         // cheek rest
+      fillRR(c, -22.8, -5.6, 2.8, 13.8, 1, blk);                                      // butt pad
+      fillRR(c, -7.2, -5.2, 2.6, 7.4, 0.8, blk);                                      // the stock's hinge
+      fillRR(c, -5, -6.8, 36, 7.2, 2, tan);                                           // the big upper, right out to the handguard
+      c.fillStyle = tanL; c.fillRect(-4, -6.1, 34, 1.3);                              // shine
+      fillRR(c, -5, -1, 17, 5, 1.6, tan);                                             // the lower and the magazine well
+      fillRR(c, 12, -1, 19, 4.2, 1.6, tanD);                                          // the long handguard
+      c.fillStyle = '#6a5739'; for (let x = 14; x < 29; x += 3) c.fillRect(x, 0.2, 1.7, 1.8);   // its slots
+      c.fillStyle = blk; c.fillRect(-4.5, -8.8, 35.5, 2.1);                           // the top rail
+      c.fillStyle = '#3a3c45'; for (let x = -3.6; x < 30.5; x += 2.2) c.fillRect(x, -8.8, 1.1, 0.8);
+      fillRR(c, 17, -5.2, 3.6, 2.6, 0.8, blk);                                        // charging handle
+      c.fillStyle = '#2a2c33'; c.fillRect(30.5, -4.4, 7.5, 3.8);                      // barrel
+      fillRR(c, 37, -5.4, 7, 5.8, 1.2, '#30323a');                                    // the muzzle brake
+      c.fillStyle = '#101114'; c.fillRect(38.4, -4.8, 1.2, 4.6); c.fillRect(40.8, -4.8, 1.2, 4.6);
+      c.fillStyle = blk; c.fillRect(2, -10.6, 2.4, 2); c.fillRect(10, -10.6, 2.4, 2);   // scope rings
+      fillRR(c, -1.5, -14, 16, 4.4, 2, '#17181d');                                    // the scope
+      fillRR(c, -3, -14.6, 4, 5.6, 1.5, '#17181d'); fillRR(c, 12.5, -15.2, 5, 6.8, 1.8, '#17181d');
+      c.fillStyle = '#34363f'; c.fillRect(0, -13.4, 12, 1); c.fillRect(5.5, -16, 3, 2.2);
+      fillRR(c, 16.8, -14.4, 1.4, 5.2, 0.6, '#4ad0ff');                               // its lens
+      poly(c, [4.5, 3.8, 10.5, 3.8, 11.8, 14, 6, 14.6], blk);                         // the 20-round magazine
+      c.fillStyle = '#30323a'; c.fillRect(5.5, 7, 5.4, 0.9); c.fillRect(5.9, 10.3, 5.6, 0.9);
+      c.save(); c.strokeStyle = blk; c.lineWidth = 1;                                 // trigger guard
+      c.beginPath(); c.moveTo(4, 3.6); c.lineTo(3.8, 6.2); c.lineTo(0.8, 6.2); c.stroke(); c.restore();
+      poly(c, [-3.5, 3, 1.5, 3, 0.5, 10.5, -4.5, 10.5], blk);                         // pistol grip
       break;
     }
     case 'harpoon': {   // a speargun crossed with a little whaling cannon: a barbed harpoon on top, a rope reel underneath
@@ -266,6 +327,125 @@ function drawGun(c, id, t = 0, loaded = true) {
       c.fillStyle = '#17181d'; c.fillRect(-1, 4, 4, 5);
       break;
     }
+    case 'lmg': {   // the Light Machine Gun (v0.16): belt-fed from an ammo box underneath, a carry handle, a heavy barrel, a bipod folded under it
+      poly(c, [-20, -4.5, -6, -4, -6, 2.5, -11, 3, -20, 7.5], '#2a2c33');             // stock
+      c.fillStyle = '#1f2026'; c.fillRect(-16, -1.4, 8, 2);
+      fillRR(c, -21.5, -5, 2.5, 13, 1, '#17181d');                                    // butt pad
+      fillRR(c, -7, -7, 24, 9, 2, '#2f3139');                                         // receiver
+      c.fillStyle = '#42454f'; c.fillRect(-6, -6.3, 22, 1.4);
+      fillRR(c, 0, -10.2, 15, 3.8, 1.2, '#3a3d46');                                   // the feed cover on top
+      circle(c, 1.6, -8.3, 0.9, '#17181d'); c.fillStyle = '#17181d'; c.fillRect(12.8, -11, 2.6, 1.6);
+      fillRR(c, -5.5, -10.5, 3.2, 3.8, 0.8, '#17181d');                               // rear sight
+      fillRR(c, 16, -5.5, 13, 7.5, 2, '#2a2c33');                                     // handguard
+      for (const x of [18.5, 21.6, 24.7]) fillRR(c, x, -3.9, 1.8, 4.2, 0.9, '#17181d');
+      c.fillStyle = '#3b3e47'; c.fillRect(28, -4.6, 13, 4.2);                         // the heavy barrel
+      c.fillStyle = '#545866'; c.fillRect(28, -4.6, 13, 1);
+      fillRR(c, 30.5, -6.4, 3, 7.4, 0.8, '#1f2026');                                  // gas block
+      c.fillStyle = '#1f2026'; c.fillRect(37.6, -7.6, 1.6, 3.2);                      // front sight
+      fillRR(c, 40.5, -5.2, 5, 5.4, 1, '#1f2026');                                    // flash hider
+      c.fillStyle = '#0e0f12'; c.fillRect(42, -4.4, 0.9, 3.8); c.fillRect(43.8, -4.4, 0.9, 3.8);
+      c.save(); c.strokeStyle = '#1f2026'; c.lineWidth = 2; c.lineCap = 'round'; c.lineJoin = 'round';   // carry handle
+      c.beginPath(); c.moveTo(17.5, -6); c.lineTo(19, -11.5); c.lineTo(25.5, -11.5); c.lineTo(27, -6); c.stroke(); c.restore();
+      c.fillStyle = '#1f2026'; c.fillRect(32, 0.4, 10.5, 1.3); c.fillRect(32.5, 2, 9.5, 1.3);   // the bipod's legs, folded forward
+      fillRR(c, 41.6, -0.2, 2.2, 4, 0.8, '#17181d'); circle(c, 32.2, 1.2, 1.7, '#17181d');
+      c.save(); c.strokeStyle = '#4a4d55'; c.lineWidth = 1.4;                        // the belt of brass rounds going up into the gun
+      c.beginPath(); c.moveTo(9.1, -7); c.lineTo(11.6, 4); c.stroke(); c.restore();
+      for (let i = 0; i < 6; i++) wpnRound(c, 7 + i * 0.5, -6.2 + i * 2.05);
+      fillRR(c, 3, 2.5, 12.5, 10.5, 1.5, '#55673f');                                  // the ammo box
+      c.fillStyle = '#6a7f4f'; c.fillRect(4, 3.2, 10.5, 1);
+      c.fillStyle = '#44532f'; c.fillRect(3, 5, 12.5, 1.3);                           // its lid
+      fillRR(c, 11.4, 6.8, 2.6, 3, 0.6, '#9a9f88');                                   // its latch
+      c.save(); c.strokeStyle = '#44532f'; c.lineWidth = 0.8; c.strokeRect(4.5, 7.5, 5.5, 4);
+      c.strokeStyle = '#17181d'; c.lineWidth = 1;                                     // trigger guard
+      c.beginPath(); c.moveTo(2.6, 2.5); c.lineTo(2.6, 5.5); c.lineTo(0, 5.5); c.stroke(); c.restore();
+      poly(c, [-3.5, 2, 1, 2, 0, 10, -4.5, 10], '#17181d');                           // pistol grip
+      break;
+    }
+    case 'mortar': {   // the Mortar (v0.16), carried on the shoulder: a short fat tube, a round base plate at the back, a sight, the next shell in its mouth
+      const od = '#4f5f2c', odD = '#3b4721', odL = '#68793d';
+      fillRR(c, -18.5, -13, 4.5, 21, 2, '#2f3329');                                   // the base plate, seen edge-on
+      c.fillStyle = '#474c3f'; c.fillRect(-17.6, -12, 1.4, 19);
+      for (const y of [-9.5, -2.5, 4.5]) poly(c, [-18.5, y - 1.4, -21, y, -18.5, y + 1.4], '#2f3329');   // its spikes
+      circle(c, -13, -2.5, 3.4, '#2f3329');                                           // ball joint
+      poly(c, [-12.5, -6.5, -5, -8.6, -5, 3.6, -12.5, 1.5], odD);                     // the breech
+      fillRR(c, -6, -9, 35, 13, 3.5, od);                                             // the fat tube
+      c.fillStyle = odL; c.fillRect(-4.5, -7.8, 32, 2.2);                             // shine
+      c.fillStyle = odD; c.fillRect(-4.5, 1.2, 32, 1.6);
+      c.fillStyle = '#ffd23f'; c.fillRect(20, -9, 2.2, 13);                           // a yellow band
+      fillRR(c, 27.5, -10, 4, 15, 1.5, '#3a4520');                                    // the muzzle ring
+      fillRR(c, 4, -10, 4.4, 15, 1.2, '#2c2f27');                                     // the clamp for the sight
+      c.fillStyle = '#2c2f27'; c.fillRect(5.2, -12.5, 2, 3);
+      fillRR(c, 0.5, -17, 12, 5, 1.5, '#23261f');                                     // the sight
+      fillRR(c, 2.5, -16.1, 5.5, 1.7, 0.8, '#bff2a0'); circle(c, 5.8, -15.25, 0.6, '#ffffff');   // its bubble level
+      fillRR(c, 11.6, -16.4, 1.6, 3.8, 0.6, '#7fe36b');                               // its green lens
+      if (loaded) {   // the next shell's nose in the mouth
+        c.beginPath(); c.moveTo(31.5, -7); c.quadraticCurveTo(36, -6.5, 37, -2.5); c.quadraticCurveTo(36, 1.5, 31.5, 2);
+        c.fillStyle = '#5d6741'; c.fill();
+        c.fillStyle = '#d6452f'; c.fillRect(31.5, -6.9, 1.6, 8.8);                    // its red band
+        c.fillStyle = '#7a8458'; c.fillRect(33.4, -5.6, 2.2, 1);
+        fillRR(c, 36.2, -3.8, 2.2, 2.6, 0.8, '#c9a227');                              // fuze
+      } else fillRR(c, 30, -8, 2, 11, 0.8, '#121410');                                // empty
+      poly(c, [-3, 4, 1.5, 4, 0.5, 11, -4, 11], '#1c1c22');                           // trigger handle
+      poly(c, [12, 4, 16.5, 4, 17.5, 10.5, 13, 10.5], '#1c1c22');                     // front handle
+      break;
+    }
+    case 'drones': {   // the Drone Swarm (v0.16): a launcher rack held like a gun, little quadcopters parked on top ready to fly (only one left just after a launch)
+      poly(c, [-18, -2.5, -6, -4, -6, 3, -11, 3, -18, 7], '#2d3038');                 // stock
+      c.fillStyle = '#1c1d22'; c.fillRect(-19, -3, 2.5, 10.5);
+      c.save(); c.strokeStyle = '#1c1d22'; c.lineWidth = 0.9;                         // antenna
+      c.beginPath(); c.moveTo(-4.5, -7); c.lineTo(-7.5, -15.5); c.stroke(); c.restore();
+      circle(c, -7.6, -15.8, 1, Math.sin(t * 7) > 0 ? '#ff4136' : '#6a1a16');
+      fillRR(c, -7, -7.5, 37, 10.5, 2.5, '#3a3f4a');                                  // the launcher box
+      c.fillStyle = '#4c5261'; c.fillRect(-6, -6.7, 35, 1.4);
+      c.fillStyle = `rgba(150,240,90,${0.65 + 0.35 * Math.sin(t * 5)})`; c.fillRect(13, -1.4, 13, 1.2);   // light strip
+      fillRR(c, 2.5, -5, 9, 6.2, 1.2, '#101418');                                     // the little screen with a target on it
+      c.fillStyle = '#58e07a'; c.fillRect(6.6, -4.2, 0.7, 4.6); c.fillRect(4.6, -2.2, 4.7, 0.7);
+      c.save(); c.strokeStyle = '#58e07a'; c.lineWidth = 0.6; c.beginPath(); c.arc(7, -1.9, 1.7, 0, Math.PI * 2); c.stroke(); c.restore();
+      fillRR(c, 27.5, -8.5, 4.5, 12, 1.5, '#2a2e36');                                 // the launch mouth
+      fillRR(c, 29.8, -6.5, 1.8, 8, 0.8, '#0f1115');
+      c.fillStyle = '#1c1d22'; c.fillRect(-3.5, -9, 31, 1.6);                         // the deck
+      for (let i = loaded ? 0 : 2; i < 3; i++) { c.save(); c.translate(23 - i * 11, -12.9); c.scale(0.64, 0.64); wpnDrone(c, t + i * 0.37, 12); c.restore(); }
+      poly(c, [-3, 3, 1.5, 3, 0.5, 10, -4, 10], '#1c1d22');                           // pistol grip
+      poly(c, [12, 3, 16.5, 3, 17.5, 10, 13, 10], '#1c1d22');                         // front grip
+      break;
+    }
+    case 'railgun': {   // the Railgun (v0.16), sci-fi: two long steel rails with glowing blue coils between them, a power cell, a scope; it hums blue
+      const hum = 0.7 + 0.3 * Math.sin(t * 9), blue = a => `rgba(90,190,255,${a})`;
+      poly(c, [-22, -4, -6, -5.5, -6, 3, -11.5, 3, -15.5, 7, -22, 7], '#2a2f3a');     // stock
+      poly(c, [-18, -1.2, -9.5, -2, -9.5, 0.2, -13, 0.2, -15.5, 3.3, -18, 3.3], '#1b1f27');
+      c.fillStyle = blue(hum); c.fillRect(-20, -3.2, 12, 0.9);
+      c.fillStyle = '#15181e'; c.fillRect(-23, -4.5, 2.5, 12);                        // butt pad
+      fillRR(c, 4, 2.5, 6.5, 9.5, 2.2, '#1d222b');                                    // the power cell
+      fillRR(c, 5.3, 4.3, 3.9, 6.2, 1.4, blue(0.55 + 0.45 * hum));
+      c.fillStyle = '#e8f8ff'; c.fillRect(6, 5, 0.8, 4.6);
+      fillRR(c, -7, -8, 21, 11.5, 2.5, '#353c4a');                                    // body
+      c.fillStyle = '#4a5366'; c.fillRect(-6, -7.2, 19, 1.4);
+      c.fillStyle = '#0f1520'; c.fillRect(12, -5.6, 39, 6.2);                         // between the rails: the coils
+      for (let x = 13.5; x < 49; x += 3.1) fillRR(c, x, -4.9, 2.2, 4.8, 0.9, '#2c6fb8');
+      c.save(); c.globalCompositeOperation = 'lighter';
+      c.fillStyle = `rgba(70,160,255,${0.45 * hum})`; c.fillRect(12, -5.6, 39, 6.2);
+      c.fillStyle = `rgba(200,240,255,${0.85 * hum})`; c.fillRect(12, -3.1, 39, 1.2);
+      c.restore();
+      for (const y of [-9, 0.4]) {   // the two rails
+        fillRR(c, 11, y, 41, 3.6, 1.2, '#97a3b6');
+        c.fillStyle = '#dbe2ec'; c.fillRect(12, y + 0.4, 39, 1);
+        c.fillStyle = '#5d6676'; c.fillRect(12, y + 2.9, 39, 0.7);
+        poly(c, [51.5, y, 54, y + 1.8, 51.5, y + 3.6], '#97a3b6');
+      }
+      for (const x of [19, 31, 43]) {   // the clamps that hold them together
+        fillRR(c, x, -10, 3, 15, 1, '#2a2f3a');
+        c.fillStyle = blue(hum); c.fillRect(x + 0.9, -9, 1.2, 1.2); c.fillRect(x + 0.9, 2.8, 1.2, 1.2);
+      }
+      c.fillStyle = '#15181e'; c.fillRect(1.5, -10, 2, 2); c.fillRect(8.5, -10, 2, 2);   // the scope
+      fillRR(c, -3, -14, 15, 4.4, 2, '#15181e'); fillRR(c, 10.5, -14.8, 4.5, 6, 1.6, '#15181e');
+      c.fillStyle = '#323846'; c.fillRect(-1.5, -13.3, 11, 1);
+      fillRR(c, 14.2, -14.2, 1.3, 4.8, 0.6, '#4ad0ff');
+      c.save(); c.globalCompositeOperation = 'lighter'; wpnGlow(c, 51.5, -2.5, 5 + 2.5 * hum, '80,170,255', 0.85); c.restore();
+      circle(c, 51.5, -2.5, 1.1, '#eaf8ff');
+      poly(c, [-3, 3.5, 1.5, 3.5, 0.5, 10.5, -4, 10.5], '#1d2129');                   // pistol grip
+      poly(c, [19.5, 4, 24, 4, 25, 10, 20.5, 10], '#1d2129');                         // front grip
+      break;
+    }
   }
 }
 
@@ -383,4 +563,68 @@ function wpnFrostStar(c, x, y, r) {
   c.beginPath();
   for (let i = 0; i < 3; i++) { const a = i * Math.PI / 3 + Math.PI / 2, dx = Math.cos(a) * r, dy = Math.sin(a) * r; c.moveTo(x - dx, y - dy); c.lineTo(x + dx, y + dy); }
   c.stroke(); c.restore();
+}
+
+// ---- The v0.16 guns' bits and shots ---------------------------------------
+// One brass rifle round in a belt (the Light Machine Gun): its back end at (x, y), pointing right.
+function wpnRound(c, x, y) {
+  fillRR(c, x, y - 0.8, 4.4, 1.6, 0.4, '#d9a83a');                                   // brass case
+  c.fillStyle = '#f6d98a'; c.fillRect(x + 0.3, y - 0.75, 3.8, 0.5);
+  poly(c, [x + 4.3, y - 0.65, x + 5.4, y - 0.45, x + 6.4, y, x + 5.4, y + 0.45, x + 4.3, y + 0.65], '#b8673a');   // copper bullet
+  c.fillStyle = '#5b5e66'; c.fillRect(x + 1.4, y - 1.15, 1.3, 2.3);                  // the belt link around it
+}
+// A little quadcopter seen from the side, facing right, its middle at (0, 0), about 19 across:
+// 2 rotors (spin = how fast they turn), a red light blinking at the front, a charge held underneath.
+function wpnDrone(c, t, spin = 50) {
+  const ga = c.globalAlpha;
+  c.fillStyle = '#23262d'; c.fillRect(-6.8, -1.6, 13.6, 1.5);                         // the arms
+  for (const s of [-1, 1]) {
+    const x = s * 5.8;
+    fillRR(c, x - 1.3, -3.8, 2.6, 3.2, 0.8, '#1a1c21');                               // motor
+    c.fillStyle = '#9aa2ae'; c.fillRect(x - 0.3, -4.9, 0.6, 1.2);
+    c.globalAlpha = ga * 0.3; c.fillStyle = '#e4e9f0';                                // the blur of the spinning rotor
+    c.beginPath(); c.ellipse(x, -4.9, 3.6, 0.9, 0, 0, Math.PI * 2); c.fill(); c.globalAlpha = ga;
+    c.fillStyle = '#cfd5de'; c.beginPath(); c.ellipse(x, -4.9, Math.max(0.5, 3.6 * Math.abs(Math.cos(t * spin + s))), 0.55, 0, 0, Math.PI * 2); c.fill();
+  }
+  c.save(); c.strokeStyle = '#1a1c21'; c.lineWidth = 0.8;                             // the claws holding the charge
+  c.beginPath(); c.moveTo(-2.4, 1.5); c.lineTo(-3, 3.8); c.moveTo(2.4, 1.5); c.lineTo(3, 3.8); c.stroke(); c.restore();
+  fillRR(c, -3, 3, 6, 3.6, 1.8, '#5a6340');                                         // the charge
+  c.fillStyle = '#d6452f'; c.fillRect(-0.7, 3, 1.4, 3.6);
+  fillRR(c, -4.6, -3, 9.2, 5, 2.3, '#c9d0da');                                     // body (light, so it shows up at night)
+  c.fillStyle = '#8f99a7'; c.fillRect(-4, 0.4, 8, 1.3);                            // its shadowed belly
+  c.fillStyle = '#ff8a2a'; c.fillRect(-4.6, -0.9, 9.2, 1);                         // orange stripe
+  c.fillStyle = '#eef2f6'; c.beginPath(); c.ellipse(-0.3, -2.6, 3.2, 1.6, 0, Math.PI, Math.PI * 2); c.fill();
+  circle(c, 3.2, 0.4, 1.2, '#111318'); circle(c, 3.5, 0.1, 0.4, '#7fd4ff');       // camera
+  const on = Math.sin(t * 11) > 0;
+  if (on) { c.save(); c.globalCompositeOperation = 'lighter'; wpnGlow(c, 4.1, -1.6, 2.6, '255,60,40', 0.8); c.restore(); }
+  circle(c, 4.1, -1.6, 0.8, on ? '#ff4136' : '#7a1d18');                          // red light
+}
+// A flying drone (the Drone Swarm): its middle at (x, y), heading a. It faces the way it flies and
+// tips forward a little (more when it dives, less when it climbs), but stays mostly upright.
+function drawDrone(c, x, y, a, t) {
+  const ca = Math.cos(a);
+  c.save(); c.translate(x, y);
+  if (ca < 0) c.scale(-1, 1);
+  c.rotate(0.3 * Math.abs(ca) + 0.12 * Math.sin(a));
+  wpnDrone(c, t, 55);
+  c.restore();
+}
+// A falling mortar shell: its middle at (x, y), the nose pointing along a. About 17 long and 7 wide: a fat
+// olive body with a red band and a brass fuze on the nose, a thin tail with fins.
+function drawMortarShell(c, x, y, a) {
+  c.save(); c.translate(x, y); c.rotate(a);
+  if (Math.cos(a) < 0) c.scale(1, -1);   // keep the shine on top
+  c.fillStyle = '#474e30'; c.fillRect(-7, -1.1, 4.5, 2.2);                           // tail
+  poly(c, [-4.3, -1, -7.6, -3.6, -8.6, -3.6, -8.6, 3.6, -7.6, 3.6, -4.3, 1], '#68724a');   // fins
+  c.fillStyle = '#474e30'; c.fillRect(-8.6, -3.6, 1, 7.2);
+  c.beginPath(); c.moveTo(7, 0);                                                     // body
+  c.bezierCurveTo(6.2, -3.1, 2.5, -3.5, 0.8, -3.5); c.bezierCurveTo(-1.5, -3.5, -3, -2, -3.6, -1.1);
+  c.lineTo(-3.6, 1.1); c.bezierCurveTo(-3, 2, -1.5, 3.5, 0.8, 3.5); c.bezierCurveTo(2.5, 3.5, 6.2, 3.1, 7, 0);
+  c.fillStyle = '#6c774b'; c.fill();
+  c.save(); c.clip();
+  c.fillStyle = '#d6452f'; c.fillRect(2, -4, 1.5, 8);                                // red band
+  c.fillStyle = 'rgba(255,255,255,.3)'; c.fillRect(-3, -3, 9, 1.3);                // shine
+  c.restore();
+  fillRR(c, 6.2, -1.3, 2.4, 2.6, 0.8, '#c9a227');                                    // fuze
+  c.restore();
 }

@@ -23,7 +23,9 @@
 //              breaker (The Wall Breaker), mummyking (The Mummy King) and ztank (The Zombie Tank: shells your walls from afar).
 //              towers: [x, 'mg'] = a tower that starts with that gun on it.
 //   storm      on a wave (night): true = a sandstorm night (the guns on their own can't see far; STORM_SIGHT in js/fort.js).
-//   Quicksand traps can only be built in the 'desert' theme, electric fences only in 'military' (only: in js/fort.js).
+//   Quicksand traps can only be built in the 'desert' theme, electric fences only in 'military', boulder piles only in
+//   'mountain' and only past the outer wall (only:, edge: in js/fort.js).
+//   slope, lift, avalanche: Mountain Peak's slope (groundAt in js/util.js), how much higher the view is drawn, and avalanches.
 //   Forts are saved by number (save.unlocked, save.beaten, save.fort.lv, save.gifts). Add new ones at the end, or, if one
 //   goes in between, raise SAVE_V and move old saves along in loadSave (js/util.js), like the Forest Fort (v2) and the Desert Fort (v3).
 
@@ -85,6 +87,27 @@ const LEVELS = [
       { mix: { walker: 18, tiny: 12, dog: 8, giant: 1, crow: 6, bombie: 3, riot: 2, lumberjack: 2, mammoth: 1, bear: 1, truck: 1 }, every: 0.9, max: 20 },
       { mix: { walker: 18, runner: 8, dog: 8, bear: 2, penguin: 8, digger: 4, screamer: 2, groundhog: 3, mole: 3, mammoth: 2, giant: 1, heli: 1, truck: 1 }, every: 0.85, max: 22 },
       { mix: { walker: 20, tiny: 12, dog: 8, bear: 2, giant: 2, crow: 8, bombie: 3, beetle: 1, mammoth: 2, heli: 2, truck: 1 }, boss: true, every: 0.8, max: 24 },
+    ],
+  },
+  {
+    // Fort 5 since v0.16 (the owner picked Mountain Peak, "zombies climb a slope; boulders and avalanches"). The fort sits on
+    // a flat mountain top; past slope[0] the mountain falls away to the right (slope = [x0, x1, drop]: groundAt in js/util.js)
+    // and every zombie has to CLIMB up it, slowly (CLIMB in js/zombies.js). lift = the view is drawn that much higher, so
+    // you see down the mountain. Its strong points: BOULDER PILES (only here, on the trap spots past the outer wall) roll
+    // boulders down the slope, and avalanche = explosions on the slope load the snow until it breaks loose: an AVALANCHE
+    // sweeps the slope (js/fort.js). Zombie Climbers climb wood and stone walls, Zombie Goats jump them: steel stops both.
+    name: 'Mountain Peak', blurb: 'A fort on top of a snowy mountain. The zombies have to CLIMB up to you! Only here: BOULDER PILES that roll boulders down the slope, and big explosions on the slope set off an AVALANCHE. Climbers, mountain goats, the Yeti... and The Boulder Giant. 6 nights.', theme: 'mountain',
+    horde: 2.2, worldW: 2700, hp: 1.8, speed: 1.08, dark: 0.3, boss: 'The Boulder Giant', bossType: 'bgiant', bossLine: 'He pushes a HUGE boulder up the mountain. Smash it!',
+    slope: [1320, 2700, 420], lift: 170, look: 520, avalanche: true,   // look = how far ahead the camera looks (LOOK_AHEAD in js/game.js)
+    platforms: [], coins: [],
+    fort: { gen: 300, walls: [[860, 'wood'], [1080]], towers: [550, 660, 770], traps: [990, 1170, 1260], barrels: [915] },   // (a small mountain top: the slope starts close)
+    waves: [
+      { mix: { walker: 14, runner: 4, goat: 4, climber: 3 }, every: 1.05, max: 14 },
+      { mix: { walker: 14, tiny: 8, goat: 5, climber: 4, dog: 4, crow: 3, bigfoot: 1 }, every: 1.0, max: 16 },
+      { mix: { walker: 16, runner: 6, goat: 6, climber: 5, leaper: 4, bombie: 3, mammoth: 1, heli: 1 }, every: 0.95, max: 18 },
+      { mix: { walker: 18, runner: 6, climber: 6, goat: 6, brute: 2, crow: 6, bigfoot: 1, truck: 1 }, boss: 'yeti', every: 0.9, max: 20 },
+      { mix: { walker: 18, runner: 8, climber: 8, goat: 8, riot: 3, bombie: 4, screamer: 2, bigfoot: 1, mammoth: 1, giant: 1, heli: 1, truck: 1 }, every: 0.85, max: 22 },
+      { mix: { walker: 20, runner: 10, climber: 8, goat: 8, brute: 3, giant: 2, bombie: 4, crow: 6, bigfoot: 2, mammoth: 2, heli: 2, truck: 1 }, boss: true, every: 0.8, max: 24 },
     ],
   },
   {
@@ -158,6 +181,9 @@ const FORT_TIPS = {
     tips: ['The Giant Sand Worm bursts out of the ground INSIDE the fort. Stand back, then let it have it!', 'Quicksand swallows scorpions, snakes and dogs whole. GULP!', "In a sandstorm the guns on their own can't see far: jump up and fire them yourself.", 'The Mummy King raises mummies from the sand: get him fast!'] },
   'Arctic Outpost': { tip: 'Stone walls and three towers: put a gun on every tower!',
     tips: ['Penguins slide at you on their bellies. Jump over them!', 'The Yeti throws giant snowballs on the last night.'] },
+  'Mountain Peak': { tip: 'Build BOULDER PILES at the edge of the mountain top: they roll boulders down onto the climbing zombies!',
+    tips: ['Big explosions on the slope shake the snow loose. When the AVALANCHE meter is full... WHOOSH!', 'Zombie Climbers climb up wooden and stone walls. Shoot them off, or build STEEL: too smooth to climb!',
+      'Zombie Goats jump over wood and stone walls. Steel stops them.', 'The Boulder Giant hides behind his boulder: blow it up, or lob grenades behind him!'] },
   'City Stronghold': { tip: 'Three rings of walls: build the outer ones to stop the zombies further out.',
     tips: ['Riot zombies block bullets from the front: explosions get them.', 'The Wall Breaker smashes walls six times harder: steel walls!'] },
   'Military Base': { tip: 'Two machine guns are ready. Only here: ELECTRIC FENCES that stun. Shoot the paratroopers before they land!',
@@ -642,7 +668,7 @@ function drawWorldBack(c, L, camX) {
     c.fillStyle = '#2e2a24';
     for (let sx = Math.floor(x0 / 60) * 60; sx < x1; sx += 60) { const k = hash(sx); if (k < 0.5) { rr(c, sx + k * 30, GROUND + 18 + k * 30, 12 + k * 10, 6, 3); c.fill(); } }
   }
-  drawBarricade(c, 0, 1); drawBarricade(c, L.worldW, -1);
+  drawBarricade(c, 0, 1); if (!L.slope) drawBarricade(c, L.worldW, -1);   // (Mountain Peak's far end is down the slope)
 }
 function drawStreet(c, x0, x1, walk, walkTop, curb, road, dash) {
   c.fillStyle = walk; c.fillRect(x0, GROUND, x1 - x0, 14);
@@ -770,7 +796,7 @@ function drawWorldFront(c, L, camX) {
   }
   const gr = c.createLinearGradient(0, GROUND - 90, 0, GROUND + 20);
   gr.addColorStop(0, `rgba(${r},${g},${b},0)`); gr.addColorStop(1, `rgba(${r},${g},${b},${a})`);
-  c.fillStyle = gr; c.fillRect(x0, GROUND - 90, w, 110);
+  c.fillStyle = gr; c.fillRect(x0, GROUND - 90, L.slope ? Math.max(0, Math.min(w, L.slope[0] - x0)) : w, 110);   // (Mountain Peak: only on the mountain top, not out over the clouds)
   if (L.theme === 'graveyard') {
     for (let i = 0; i < 7; i++) {
       const fx = camX + (((i * 380 + G.t * 18 * (i % 2 ? 1 : -0.6)) % (W + 600)) + W + 600) % (W + 600) - 300;

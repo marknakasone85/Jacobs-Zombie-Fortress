@@ -23,7 +23,7 @@ for (const prof of save.players) {
   const back = prof.owned.reduce((n, id) => n + (WMAP[id] ? 0 : OLD_GUNS[id] || 0), 0);
   if (back) { prof.coins = clamp((+prof.coins || 0) + back, 0, 999999); TRADE_IN += back; }
   prof.owned = [...new Set(prof.owned.filter(id => WMAP[id]))];
-  if (!prof.owned.includes('pistol')) prof.owned.unshift('pistol');   // the starter (the Scout Carbine since v0.14; id 'pistol')
+  if (!prof.owned.includes('pistol')) prof.owned.unshift('pistol');   // the starter (the Scout Carbine in v0.14-0.15, the SMG since v0.16; id 'pistol')
   if (!prof.owned.includes(prof.equipped)) prof.equipped = WEAPONS.filter(w => prof.owned.includes(w.id)).pop().id;   // (its gun left the shop: the best one you still have)
   prof.armors = [...new Set((prof.armors || []).filter(id => ARMOR_MAP[id]))];
   if (!prof.armors.includes(prof.armor)) prof.armor = '';
@@ -47,7 +47,8 @@ const zombiesLeft = () => (Net.isGuest ? G.netLeft || 0 : G.queue.length + later
 const stillInside = () => G.zombies.reduce((n, z) => n + (z.dead ? 0 : Math.max(0, (z.T.carry || 0) - (z.carried || 0)) + Math.max(0, (z.T.raise || 0) - (z.raised || 0))), 0);
 const tagHtml = p => (G.players.length > 1 || Net.active ? `<span class="ptag p${(p.id % 4) + 1}">${p.look.tag}</span>` : '');
 function clearWorld() {
-  for (const arr of [G.zombies, G.bullets, G.coins, G.particles, G.texts, G.beams, G.nades, G.pools, G.barrels, G.shots, G.diggers]) arr.length = 0;
+  for (const arr of [G.zombies, G.bullets, G.coins, G.particles, G.texts, G.beams, G.nades, G.pools, G.barrels, G.shots, G.diggers, G.boulders]) arr.length = 0;
+  G.aval = null; G.snow = 0;   // (Mountain Peak, js/fort.js)
   G.boss = null; G.banner = null; G.shake = 0; G.hurtFlash = 0; G.hitStop = 0; G.hitStopCd = 0; G.buildFocus = null; G.hoverPad = -1;
   G.waves = []; G.subWave = 0; G.subWaves = 1; G.waveBreak = 0;   // the waves of tonight (startWave)
   G.air = null; G.airCd = null;   // (js/air.js)
@@ -200,7 +201,9 @@ function updateBullets(dt) {
     else if (b.kind === 'saw') { if (!b.roll) b.vy += b.wp.lob * dt; b.spin = (b.spin || 0) + dt * (b.roll ? 40 : 24) * (Math.sign(b.vx) || 1); }   // a saw blade arcs down, then rolls
     else if (b.kind === 'gl') { b.vy += b.wp.lob * dt; b.spin = (b.spin || 0) + dt * 14; }   // launcher grenades are lobbed
     else if (b.kind === 'ball') { b.vy += b.wp.lob * dt; b.trail = (b.trail || 0) - dt; if (b.trail <= 0) { b.trail = 0.03; smoke(b.x, b.y, 1, 5, '#8a8494'); } }   // cannonballs (js/fort.js)
-    const boom = (b.kind === 'rocket' || b.kind === 'bolt' || b.kind === 'gl' || b.kind === 'ball') && !(b.wp && b.wp.skewer), hrock = b.kind === 'hrocket';   // hrocket = the quad's rockets; skewer = the Heavy Crossbow's bolts go through instead (js/fort.js)
+    else if (b.kind === 'mortar') { const up = b.vy < 0; b.vy += b.wp.lob * dt; if (up && b.vy >= 0 && Math.random() < 0.5) Sound.play('whistle', b.x); }   // a mortar shell: up high, then whistling down (v0.16)
+    else if (b.kind === 'drone') steerDrone(b, dt);   // the Drone Swarm's drones hunt (v0.16)
+    const boom = (b.kind === 'rocket' || b.kind === 'bolt' || b.kind === 'gl' || b.kind === 'ball' || b.kind === 'mortar' || b.kind === 'drone') && !(b.wp && b.wp.skewer), hrock = b.kind === 'hrocket';   // hrocket = the quad's rockets; skewer = the Heavy Crossbow's bolts go through instead (js/fort.js)
     if (b.kind === 'rocket' || hrock) {
       const sp = Math.hypot(b.vx, b.vy), ns = Math.min(1300, sp + 900 * dt);
       b.vx *= ns / sp; b.vy *= ns / sp;
@@ -245,23 +248,24 @@ function updateBullets(dt) {
           if (!isFlame(b.kind) && --b.pierce <= 0) { if (hrock) explode(b.x, b.y, b.wp); dead = true; }
         }
       }
-      if (!dead && b.kind === 'saw' && b.y >= GROUND - SAW_R) {   // the blade hits the ground and rolls on along it
-        if (!b.roll) { b.roll = true; b.vx = (Math.sign(b.vx) || 1) * b.wp.roll; b.vy = 0; dust(b.x, GROUND, 4); Sound.play('clink', b.x); }
-        b.y = GROUND - SAW_R;
-        if (Math.random() < 0.5) addPart({ type: 'spark', x: b.x - Math.sign(b.vx) * 6, y: GROUND - 2, vx: -Math.sign(b.vx) * rand(80, 220), vy: rand(-180, -60), g: 900, life: 0.3, size: 2, col: '#ffd27a' });
-      } else if (!dead && b.y >= GROUND) {
+      const gy = groundAt(b.x);   // (lower down a mountain slope, v0.16)
+      if (!dead && b.kind === 'saw' && b.y >= gy - SAW_R) {   // the blade hits the ground and rolls on along it (down a slope too)
+        if (!b.roll) { b.roll = true; b.vx = (Math.sign(b.vx) || 1) * b.wp.roll; b.vy = 0; dust(b.x, gy, 4); Sound.play('clink', b.x); }
+        b.y = gy - SAW_R;
+        if (Math.random() < 0.5) addPart({ type: 'spark', x: b.x - Math.sign(b.vx) * 6, y: gy - 2, vx: -Math.sign(b.vx) * rand(80, 220), vy: rand(-180, -60), g: 900, life: 0.3, size: 2, col: '#ffd27a' });
+      } else if (!dead && b.y >= gy) {
         if (b.kind === 'gl' && !b.bounced) {   // a launcher grenade bounces once, then blows up
-          b.bounced = true; b.y = GROUND - 2; b.vy = -Math.abs(b.vy) * 0.42; b.vx *= 0.65; Sound.play('clink', b.x);
+          b.bounced = true; b.y = gy - 2; b.vy = -Math.abs(b.vy) * 0.42; b.vx *= 0.65; Sound.play('clink', b.x);
         } else {
-          if (boom || hrock) explode(b.x, GROUND - 4, b.wp);
-          else if (b.kind === 'ice') smoke(b.x, GROUND - 4, 1, 5, '#e8f8ff');
-          else if (!isFlame(b.kind)) { sparks(b.x, GROUND - 1, 3, -Math.PI / 2, 1.2, '#ffd27a', 200); if (b.kind === 'harpoon') dust(b.x, GROUND, 5); }
+          if (boom || hrock) explode(b.x, gy - 4, b.wp);
+          else if (b.kind === 'ice') smoke(b.x, gy - 4, 1, 5, '#e8f8ff');
+          else if (!isFlame(b.kind)) { sparks(b.x, gy - 1, 3, -Math.PI / 2, 1.2, '#ffd27a', 200); if (b.kind === 'harpoon') dust(b.x, gy, 5); }
           dead = true;
         }
       }
     }
     if (!dead && b.life <= 0) { if (boom || hrock) explode(b.x, b.y, b.wp); dead = true; }
-    if (!dead && (b.x < -60 || b.x > G.level.worldW + 60 || b.y < -200)) dead = true;
+    if (!dead && (b.x < -60 || b.x > G.level.worldW + 60 || b.y < (b.kind === 'mortar' ? -1200 : -200))) dead = true;   // (a mortar shell goes way up high)
     if (dead) bs.splice(i, 1);
   }
 }
@@ -299,6 +303,7 @@ function blastDiggers(x, y, radius) {
 }
 function explode(x, y, wp) {
   blastZombies(x, y, wp.radius, wp.blast || wp.dmg, wp.knock);
+  snowLoad(x, wp.blast || wp.dmg || 0);   // Mountain Peak: a blast on the slope shakes the snow loose (js/fort.js)
   blastBarrels(x, y, wp.radius);
   const s = wp.radius / 130;   // crossbow bolts make a smaller boom than rockets
   flashAt(x, y, 150 * s); fireBurst(x, y, Math.round(34 * s), 1.2 * s); smoke(x, y, Math.round(14 * s), 18 * s, '#3e3846'); ring(x, y, wp.radius, '#ffd27a', 0.4);
@@ -318,12 +323,34 @@ function rayBox(ox, oy, dx, dy, x0, y0, x1, y1) {
 }
 // ---- The v0.14 guns (js/weapons.js) -------------------------------------------------------------------------
 const SAW_R = 13;   // a Ripsaw blade's size (it rolls along the ground at GROUND - SAW_R)
+// v0.16 Drone Swarm: a drone flies out for DRONE.wait seconds, then turns towards the nearest zombie (it looks again every
+// DRONE.look seconds) and dives into it: BOOM (the bullet code's explode). It never hunts more than DRONE.reach away.
+const DRONE = { wait: 0.25, look: 0.2, turn: 5, speed: 560, reach: 1400 };
+function steerDrone(b, dt) {
+  b.age = (b.age || 0) + dt;
+  b.vy += Math.sin(G.t * 9 + b.x * 0.05) * 30 * dt;   // a little wobble
+  if (b.age < DRONE.wait) return;
+  if ((b.look = (b.look || 0) - dt) <= 0 || !b.tgt || b.tgt.dead) {
+    b.look = DRONE.look; b.tgt = null; let bd = DRONE.reach;
+    for (const z of G.zombies) { if (z.dead) continue; const d = Math.hypot(z.x - b.x, z.y - z.h * 0.5 - b.y); if (d < bd) { bd = d; b.tgt = z; } }
+  }
+  const sp = Math.min(DRONE.speed, Math.hypot(b.vx, b.vy) + 400 * dt);
+  let a = Math.atan2(b.vy, b.vx);
+  if (b.tgt) { const want = Math.atan2(b.tgt.y - b.tgt.h * 0.5 - b.y, b.tgt.x - b.x); a = angLerp(a, want, Math.min(1, DRONE.turn * dt)); }
+  b.vx = Math.cos(a) * sp; b.vy = Math.sin(a) * sp;
+}
+// How far a straight beam (laser, lightning) goes before it hits the ground: the flat ground, or a mountain slope (v0.16).
+function rayGround(sx, sy, dx, dy, end) {
+  if (!(G.level && G.level.slope)) return dy > 0 ? Math.min(end, (GROUND - sy) / dy) : end;
+  for (let t = 0; t <= end; t += 12) if (sy + dy * t >= groundAt(sx + dx * t)) return t;
+  return end;
+}
 // Tesla Gun: the lightning hits the first zombie in line, then jumps on through the crowd (zapChain in js/barrels.js),
 // right round riot shields. Missed? It crackles out at the end of its reach.
 function fireTesla(p, sx, sy, mx, my, a, wp) {
   const dx = Math.cos(a), dy = Math.sin(a);
   let end = wp.range, best = null;
-  if (dy > 0) end = Math.min(end, (GROUND - sy) / dy);
+  end = rayGround(sx, sy, dx, dy, end);
   for (const z of G.zombies) {
     if (z.dead) continue;
     const t = rayBox(sx, sy, dx, dy, z.x - z.w / 2 - 10, z.y - z.h - 10, z.x + z.w / 2 + 10, z.y + 10);
@@ -351,10 +378,11 @@ function pinZombie(z, t, dir) {
 function drawPins(c) {
   for (const z of G.zombies) if (!z.dead && z.pinned > 0) drawStuckHarpoon(c, z.x, z.y - z.h * 0.55, z.pinDir < 0 ? Math.PI - 0.12 : 0.12, z.w + 30);
 }
+const RAIL_BEAM = 0.4;   // how long the Railgun's streak stays (v0.16)
 function fireLaser(p, sx, sy, mx, my, a, wp) {
   const dx = Math.cos(a), dy = Math.sin(a);
   let end = wp.range;
-  if (dy > 0) end = Math.min(end, (GROUND - sy) / dy);
+  end = rayGround(sx, sy, dx, dy, end);
   G.noShield = true;   // lasers burn right through a riot shield
   const bw = wp.beam || 0;   // a thick beam also catches zombies just off the line
   for (const z of G.zombies.slice()) {
@@ -362,8 +390,8 @@ function fireLaser(p, sx, sy, mx, my, a, wp) {
     const t = rayBox(sx, sy, dx, dy, z.x - z.w / 2 - bw, z.y - z.h - bw, z.x + z.w / 2 + bw, z.y + bw);
     if (t !== null && t <= end) {
       hurtZombie(z, wp.dmg, (Math.sign(dx) || 1) * wp.knock, -60, true);
-      goo(sx + dx * t, sy + dy * t, 4, Math.sign(dx));
-      sparks(sx + dx * t, sy + dy * t, 3, a + Math.PI, 0.9, '#ff6a4a', 240);
+      goo(sx + dx * t, sy + dy * t, wp.rail ? 7 : 4, Math.sign(dx));
+      sparks(sx + dx * t, sy + dy * t, 3, a + Math.PI, 0.9, wp.rail ? '#bfeaff' : '#ff6a4a', 240);
     }
   }
   G.noShield = false;
@@ -372,15 +400,18 @@ function fireLaser(p, sx, sy, mx, my, a, wp) {
     const t = b.fly ? rayBox(sx, sy, dx, dy, b.cx - 20, b.cy - 20, b.cx + 20, b.cy + 20) : rayBox(sx, sy, dx, dy, b.x - b.w / 2, b.y - b.h, b.x + b.w / 2, b.y);
     if (t !== null && t <= end) hitBarrel(b, wp.dmg, Math.sign(dx) || 1);
   }
-  const ex = sx + dx * end, ey = sy + dy * end;
-  G.beams.push({ x1: mx, y1: my, x2: ex, y2: ey, t: 0.16, max: 0.16 });
-  sparks(ex, ey, 8, a + Math.PI, 0.8, '#ff7a5a', 280);
+  const ex = sx + dx * end, ey = sy + dy * end, rail = !!wp.rail, life = rail ? RAIL_BEAM : 0.16;   // the Railgun (v0.16): a blue streak that lingers
+  G.beams.push({ x1: mx, y1: my, x2: ex, y2: ey, t: life, max: life, rail });
+  sparks(ex, ey, rail ? 14 : 8, a + Math.PI, 0.8, rail ? '#9fe8ff' : '#ff7a5a', rail ? 420 : 280);
+  if (rail) { flashAt(mx, my, 70); ring(mx, my, 30, '#9fe8ff', 0.3); }
 }
 function drawBullets(c) {
   for (const b of G.bullets) {
     if (b.dist < b.hide || isFlame(b.kind)) continue;
     const a = Math.atan2(b.vy, b.vx);
     if (b.kind === 'ball') { circle(c, b.x, b.y, 7.5, '#16161c'); circle(c, b.x - 2.5, b.y - 2.5, 2.4, '#6a6a78'); }   // an iron cannonball
+    else if (b.kind === 'mortar') { if (typeof drawMortarShell === 'function') drawMortarShell(c, b.x, b.y, a); }   // (js/weapons.js, v0.16)
+    else if (b.kind === 'drone') { if (typeof drawDrone === 'function') drawDrone(c, b.x, b.y, a, G.t); }
     else if (b.kind === 'harpoon') drawHarpoon(c, b.x, b.y, a);
     else if (b.kind === 'saw') drawSawBlade(c, b.x, b.y, b.spin !== undefined ? b.spin : b.x / SAW_R, SAW_R);   // (guests: it turns as it goes)
     else if (b.kind === 'ice') drawIceShard(c, b.x, b.y, a, clamp(b.life / b.max, 0, 1));
@@ -420,10 +451,16 @@ function drawBullets(c) {
   for (const bm of G.beams) {   // the Laser Cannon's giant red beam: a wide red glow, a hot orange-red middle, a white core
     const k = bm.t / bm.max, line = (col, w, a) => { c.globalAlpha = a; c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(bm.x1, bm.y1); c.lineTo(bm.x2, bm.y2); c.stroke(); };
     c.lineCap = 'round';
-    line('#ff1a1a', 34 * k + 8, k * 0.28);
-    line('#ff3a2a', 16 * k + 4, k * 0.7);
-    line('#ffb08a', 7 * k + 2, k);
-    line('#ffffff', 2.5, k);
+    if (bm.rail) {   // the Railgun's slug: a thin white-hot core in a blue glow, fading slowly
+      line('#2a8aff', 22 * k + 4, k * 0.3);
+      line('#7fd0ff', 8 * k + 2, k * 0.8);
+      line('#ffffff', 2.5 * k + 1, k);
+    } else {
+      line('#ff1a1a', 34 * k + 8, k * 0.28);
+      line('#ff3a2a', 16 * k + 4, k * 0.7);
+      line('#ffb08a', 7 * k + 2, k);
+      line('#ffffff', 2.5, k);
+    }
     c.lineCap = 'butt';
   }
   c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
@@ -460,7 +497,7 @@ function updatePickups(dt) {
     }
     if (c.float) { c.y = c.baseY + Math.sin(G.t * 3 + c.x * 0.05) * 3; continue; }
     c.vy += GRAV * 0.8 * dt; c.x = clamp(c.x + c.vx * dt, 10, G.level.worldW - 10); c.y += c.vy * dt;
-    const floor = c.kind === 'heart' ? GROUND - 10 : GROUND - 7;
+    const floor = groundAt(c.x) - (c.kind === 'heart' ? 10 : 7);
     if (c.y > floor) { c.y = floor; c.vy *= -0.42; c.vx *= 0.75; if (Math.abs(c.vy) < 50) c.vy = 0; }
     if (c.t > 18 && !G.collectAll) cs.splice(i, 1);
   }
@@ -628,7 +665,7 @@ const wavesIn = (k, wv) => Math.min(4, (k === 0 ? 2 : 3) + (wv.boss ? 1 : 0));
 //    host at the start of every night (G.fp; the HUD shows it), the day shows what it would be now.
 //  * DIFFICULTY: NORMAL / HARD / INSANE on the title screen (save.diff; the host's counts in a Wi-Fi game, G.diff).
 // HORDE_MAX = the most the night's ramp, firepower and difficulty may multiply a night by together.
-const FP_GUN = [50, 120, 300, 450, 600, 700], FP_TOWER = [90, 150, 250, 400, 600, 700], FP_MAX = 2.2, HORDE_MAX = 34;   // v0.13: 34 (the forts' own horde, L.horde, and INSANE go further)
+const FP_GUN = [50, 120, 300, 450, 520, 600, 700], FP_TOWER = [90, 150, 250, 400, 500, 600, 700], FP_MAX = 2.2, HORDE_MAX = 34;   // v0.13: 34 (the forts' own horde, L.horde, and INSANE go further)
 const DIFFS = [
   { name: 'NORMAL', horde: 1, hp: 1, speed: 1, alive: 100, every: 1, desc: 'The game as it was made.' },
   { name: 'HARD', horde: 1.6, hp: 1.2, speed: 1.05, alive: 130, every: 0.9, desc: 'About 1.6x the zombies, tougher and a bit faster.' },
@@ -680,6 +717,7 @@ function startWave(k) {
   G.killGoal = G.run.kills; for (let j = k; j < L.waves.length; j++) G.killGoal += waveSize(j);   // the kill counter (drawKillCount)
   G.bossPending = !!wv.boss; G.bossAt = Math.floor(G.waves[n - 1].length / 2);
   G.air = null; G.airCd = null;   // the first air strike comes a few seconds in (js/air.js)
+  G.boulders.length = 0; G.aval = null; G.snow = AVAL.start; G.snowSaid = false;   // Mountain Peak: the snow starts building up again (js/fort.js)
   G.bigSeen = Object.create(null);   // which BIG zombies have come tonight (their name pops up the first time: spawnZombie)
   G.stormNight = !!wv.storm;   // a sandstorm night (Desert Fort): the guns on their own can't see far (STORM_SIGHT in js/fort.js)
   G.collectAll = false; G.levelDone = false;
@@ -793,7 +831,7 @@ function camTarget() {
   if (!ps.length) return G.camX;
   let cx = 0; for (const p of ps) cx += p.x + (G.players.length === 1 ? p.facing * 60 : 0);
   cx /= ps.length;
-  if (G.fort && oneSided(G.level)) cx += LOOK_AHEAD;
+  if (G.fort && oneSided(G.level)) cx += Math.min(G.level.look || LOOK_AHEAD, VW / 2 - 120);   // (Mountain Peak looks further: L.look, but you stay on screen)
   return clamp(cx - VW / 2, 0, Math.max(0, G.level.worldW - VW));
 }
 function updateCamera(dt) {
@@ -820,6 +858,7 @@ function update(dt) {
   updateDiggers(dt);   // js/fort.js
   updateFort(dt);      // fixed weapons and traps (js/fort.js)
   updateAir(dt);       // the Super Fortress's jets, bombers and gunships (js/air.js)
+  if (!Net.isGuest) updateMountain(dt);   // Mountain Peak's boulders and avalanches (js/fort.js)
   updateBullets(dt);
   updateShots(dt);   // snowballs and goo thrown by bosses (js/bosses.js)
   updateNades(dt);
@@ -845,9 +884,11 @@ function render() {
     if (G.talk) drawTalk(c);
     return;
   }
+  if (LIFT !== wantLift(ZOOM)) setZoom(ZOOM);   // a level with lift (Mountain Peak) is drawn higher up (js/util.js)
   // The sky and far scenery (screen space), a touch bigger when zoomed out, so its horizon sits on the ground line.
-  const kb = (GROUND - VY0) * ZOOM / GROUND;
-  c.setTransform(RES * kb, 0, 0, RES * kb, 0, 0);
+  // (Lifted, it isn't drawn smaller but moved up: the theme paints far enough down to fill the screen.)
+  const hy = (GROUND - VY0) * ZOOM, kb = LIFT ? Math.max(1, hy / GROUND) : hy / GROUND;
+  c.setTransform(RES * kb, 0, 0, RES * kb, 0, RES * (hy - GROUND * kb));
   drawBackdrop(c, L, G.camX);
   c.setTransform(RES, 0, 0, RES, 0, 0);
   c.save();
@@ -865,6 +906,7 @@ function render() {
     for (const p of G.players) if (!p.dead) drawShadow(c, p.x, p.y, 26);
     for (const z of G.zombies) if (z.dead) drawSunk(c, z);
     for (const z of G.zombies) if (!z.dead) drawSunk(c, z);
+    drawMountain(c);   // Mountain Peak: boulders rolling, the avalanche and the zombies it buried (js/fort.js)
     drawSlimeFeet(c);
     drawShocked(c);
     drawIce(c);
@@ -976,6 +1018,13 @@ function drawWeaponBar(c, p) {
   const name = WMAP[p.weapon].name.toUpperCase();
   if (!IS_TOUCH) text(c, name, W / 2, y0 - 10, { size: 11, color: '#FFD23F', stroke: 'rgba(0,0,0,.6)', lw: 3 });
 }
+// Mountain Peak (v0.16): how heavy the snow is on the slope. Full = AVALANCHE (js/fort.js).
+function drawSnowMeter(c, x, y) {
+  const k = G.aval ? 0 : clamp(G.snow || 0, 0, 1), w = 110, full = k >= 1 && Math.sin(G.t * 10) > 0;
+  fillRR(c, x - 3, y - 3, w + 6, 16, 7, 'rgba(10,6,24,.7)');
+  if (k > 0) fillRR(c, x, y, Math.max(10, w * k), 10, 5, full ? '#ffffff' : k > 0.75 ? '#bfe8ff' : '#7fb8e8');
+  text(c, G.aval ? 'AVALANCHE!' : k >= 1 ? 'READY TO GO!' : 'AVALANCHE', x + w / 2, y + 5.5, { size: 8, stroke: 'rgba(0,0,0,.7)', lw: 2.5, color: G.aval ? '#bfe8ff' : '#ffffff' });
+}
 function drawHUD(c) {
   const L = G.level, crowded = G.players.length > 2, ty = crowded ? 110 : 30;
   drawPlayerPanels(c);
@@ -990,6 +1039,7 @@ function drawHUD(c) {
     fillRR(c, gx - 3, gy - 3, gw + 6, 16, 7, 'rgba(10,6,24,.7)');
     if (k > 0) fillRR(c, gx, gy, Math.max(10, gw * k), 10, 5, g.hurt > 0.5 ? '#ffffff' : k > 0.5 ? '#5ab8ff' : k > 0.25 ? '#f2c94c' : '#ff5a5a');
     text(c, 'GENERATOR', W / 2, gy + 5.5, { size: 8, stroke: 'rgba(0,0,0,.7)', lw: 2.5 });
+    if (L.avalanche && !day) drawSnowMeter(c, gx + gw + 18, gy);   // Mountain Peak
   }
   if (Net.active) {   // the join code is always on screen so late friends can join
     const where = Net.isHost && Net.address ? `  ·  ${Net.address.replace(/^https?:\/\//, '')}` : '';

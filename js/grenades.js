@@ -94,7 +94,7 @@ function updateNades(dt) {
       g.x += g.vx * h; g.y += g.vy * h;
       if (g.x < 12 || g.x > G.level.worldW - 12) { g.x = clamp(g.x, 12, G.level.worldW - 12); g.vx *= -0.5; }
       if (g.vy > 0) {   // landing on the ground or on a platform: bounce, then roll
-        let floor = GROUND;
+        let floor = groundAt(g.x);   // (a mountain slope is lower, v0.16)
         for (const pl of G.platforms) if (py <= pl.top - NADE_R + 0.5 && g.y >= pl.top - NADE_R && g.x > pl.x - 4 && g.x < pl.x + pl.w + 4) floor = Math.min(floor, pl.top);
         if (g.y >= floor - NADE_R) {
           g.y = floor - NADE_R;

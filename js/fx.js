@@ -83,8 +83,8 @@ function updateFX(dt) {
     if (p.drag) { const k = Math.exp(-p.drag * dt); p.vx *= k; p.vy *= k; }
     p.x += p.vx * dt; p.y += p.vy * dt;
     if (p.rot !== undefined) p.rot += p.vr * dt;
-    if ((p.floor || p.bounce) && p.y > GROUND - 1) {
-      p.y = GROUND - 1; p.vy *= -(p.bounce || 0.15); p.vx *= 0.55;
+    if ((p.floor || p.bounce) && p.y > GROUND - 1 && p.y > groundAt(p.x) - 1) {   // (lower on a mountain slope)
+      p.y = groundAt(p.x) - 1; p.vy *= -(p.bounce || 0.15); p.vx *= 0.55;
       if (Math.abs(p.vy) < 30) p.vy = 0;
       if (p.vr) p.vr *= 0.5;
     }

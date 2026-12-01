@@ -13,7 +13,8 @@
 //   Zombie Groundhog (Part 2 digger) chubby, half up on its back legs, big orange buck teeth that chomp the generator
 //   Giant Sand Worm  (Part 2 digger) a ringed body rising out of the ground, swaying, with a round mouth full of teeth
 //   Giant Zombie Beetle (Part 2 digger) a glossy armored shell that cracks open, a digging horn, snapping mandibles; Baby Beetles = small ones
-//   Zombie Helicopter / Zombie Troop Truck (Part 2, Military Base) the vehicles that bring zombie troops: at the end of this file
+//   Zombie Helicopter / Zombie Troop Truck (Part 2, Military Base) the vehicles that bring zombie troops
+//   Zombie Goat / The Boulder Giant (Part 2, Mountain Peak, v0.16): at the end of this file
 // The charging, hopping and pouncing use the same code as the sheep, kangaroos and dogs (js/zombies.js).
 
 const SPIDER_DROP = 110;   // how fast a spider comes down its thread
@@ -1783,5 +1784,393 @@ function drawZombieTruck(c, z, k, atk) {
     vehFlames(c, -56, -57, 34, 16, 4, ph); vehFlames(c, 32, -67, 18, 13, 3, ph + 1.3); vehFlames(c, 78, -64, 12, 9, 2, ph + 2.1);
   }
   c.restore();
+  c.restore();
+}
+
+// ---- v0.16 MOUNTAIN PEAK (stats in ZTYPES, js/zombies.js) -------------------------------------------------------------
+//   Zombie Goat         a shaggy zombie mountain goat: winds up and HEADBUTTS (like a sheep's charge) and leaps over walls
+//   The Boulder Giant   the mountain's boss: a huge brute in torn furs pushing a HUGE boulder (his shield) up the mountain
+//   (the Zombie Climber is a humanoid with gear: js/specials.js)
+// How far to turn a picture so it stands on the mountain slope under it (in its own frame, drawn facing right).
+const slopeTilt = z => Math.atan(z.facing * slopeAt(z.x));
+// Colours made from a goat's coat colour, once per colour (there can be dozens of goats on screen).
+const GOAT_COLS = {};
+const goatCols = skin => GOAT_COLS[skin] || (GOAT_COLS[skin] = { deep: shade(skin, -0.6), mid: shade(skin, -0.16) });
+// The legs, far ones first: [hip x, front?, walking phase, galloping phase]. A walk moves the diagonal pairs together, a
+// gallop the front pair and then the back pair.
+const GOAT_LEGS = [[-12, 0, 0, Math.PI + 0.5], [7, 1, Math.PI, 0.5], [-9.5, 0, Math.PI, Math.PI], [9.5, 1, 0, 0]];
+// The goat's body outline: a shaggy rump, back and shoulder hump, the chest, and long hair hanging under the belly.
+const GOAT_BODY = [-19, -27.5, -16, -30.5, -12.5, -31.6, -10, -30.6, -7, -32, -4, -30.8, -1, -31.8, 2, -31.2, 4.5, -33.4, 7, -34, 8.5, -36.2,
+  10.5, -34.4, 13, -33.6, 15.5, -30.5, 17.2, -27, 17, -22.5, 15.8, -18.5, 16.4, -15.5, 13, -15.6, 11.5, -11, 9, -14, 6.5, -10, 3.5, -13.6,
+  0.5, -9.8, -2.5, -13.6, -5.5, -10.2, -8.5, -14, -11.5, -11.2, -13.5, -15, -17, -15.6, -20.4, -19.5, -21.2, -24];
+// A copy of a closed outline [x, y, ...] (going clockwise on screen) moved out by d all round: filling it dark under the
+// shape gives it a dark edge, cheaper than stroking it.
+function growPoly(P, d) {
+  const n = P.length / 2, out = [];
+  for (let i = 0; i < n; i++) {
+    const x = P[i * 2], y = P[i * 2 + 1], j = (i + n - 1) % n, k = (i + 1) % n;
+    let ax = x - P[j * 2], ay = y - P[j * 2 + 1], bx = P[k * 2] - x, by = P[k * 2 + 1] - y;
+    const la = Math.hypot(ax, ay) || 1, lb = Math.hypot(bx, by) || 1;
+    ax /= la; ay /= la; bx /= lb; by /= lb;
+    let nx = ay + by, ny = -ax - bx;
+    const ln = Math.hypot(nx, ny) || 1; nx /= ln; ny /= ln;
+    const m = d / Math.max(0.5, nx * ay - ny * ax);   // (a sharp corner sticks out a bit further, up to 2x)
+    out.push(x + nx * m, y + ny * m);
+  }
+  return out;
+}
+const GOAT_EDGE = growPoly(GOAT_BODY, 1.2);
+// One goat leg from its hip (L[0], -18): a shaggy top, a thin lower leg and a black hoof.
+// mode: 0 walking, 1 winding up (the near front hoof paws the ground), 2 charging, 3 leaping (tucked up), 4 dead (stiff).
+function goatLeg(c, z, L, near, t, mode, hair, leg, hoof) {
+  const front = L[1];
+  let a, b;
+  if (mode === 4) { a = front ? -0.12 : 0.15; b = 0; }
+  else if (mode === 3) { a = front ? -1.15 : -0.55; b = front ? 2.25 : 1.9; }
+  else if (mode === 1) {
+    if (front && near) { const s = G.t * 13 + z.phase; a = -0.2 + Math.sin(s) * 0.5; b = Math.max(0, Math.sin(s + 1.2)) * 1.4; }
+    else { a = front ? -0.28 : 0.3; b = 0.05; }   // braced
+  } else {
+    const s = t + L[mode === 2 ? 3 : 2], g = mode === 2;
+    a = Math.sin(s) * (g ? 0.85 : 0.45); b = Math.max(0, -Math.cos(s)) * (g ? 1.3 : 0.85);
+  }
+  c.save(); c.translate(L[0], -18); c.rotate(a);
+  fillRR(c, -3.7, -4, 7.4, 13, 3.7, hair);   // long hair on the top of the leg
+  c.translate(0, 8); c.rotate(b);
+  c.fillStyle = leg; c.fillRect(-1.8, -0.5, 3.6, 8.5);
+  c.fillStyle = hoof; c.fillRect(-2.4, 7.4, 5.4, 2.8);
+  c.restore();
+}
+// A curved horn from the top of a goat's head, sweeping up and back (head frame), with a light edge.
+function goatHorn(c, col, lite) {
+  c.fillStyle = col; c.beginPath();
+  c.moveTo(-2.2, -3.4);
+  c.quadraticCurveTo(-1.5, -14.5, -11.5, -12.5);
+  c.quadraticCurveTo(-4.5, -10.2, 2.6, -4.4);
+  c.closePath(); c.fill();
+  if (lite) { c.strokeStyle = lite; c.lineWidth = 0.9; c.beginPath(); c.moveTo(-1.6, -5); c.quadraticCurveTo(-1.6, -12.6, -9, -12.4); c.stroke(); }
+}
+// The Zombie Goat (Mountain Peak): about 46 wide and 40 tall (the horns are the top). A shaggy zombie mountain goat: a thick
+// white-grey coat (k.fur) with a dark edge so it shows on the snow, long hair on its legs and under its belly, a shoulder
+// hump, black hooves, a long face with a beard, curved horns swept back, rotten bare patches (k.two) with the ribs showing,
+// and glowing eyes. On the slope it stands along the ground. pose 1 = winding up a headbutt: crouched, head down, pawing
+// the ground, puffing steam; pose 2 = CHARGING: head low with the horns forward, galloping; in the air (!onGround) =
+// leaping a wall: legs tucked up, nose up going up and down coming down (z.vy). atk = a headbutt (the head dips and thrusts
+// forward). Dead: legs stiff (drawAnimal tips it over).
+function drawGoat(c, z, k, atk) {
+  const dead = z.dead, fl = k.fl, air = !z.onGround && !dead;
+  const mode = dead ? 4 : air ? 3 : z.pose === 1 ? 1 : z.pose === 2 ? 2 : 0;
+  const C = goatCols(z.skin), fur = k.fur, dark = k.dark, deep = fl ? '#ffffff' : C.deep, mid = fl ? '#ffffff' : C.mid;
+  const hoof = fl ? '#ffffff' : '#1e1a18', ga = c.globalAlpha;
+  const t = dead ? 0 : z.walkT * (mode === 2 ? 2 : 1.3);
+  const bob = mode === 0 ? -Math.abs(Math.sin(t)) : mode === 2 ? -Math.abs(Math.sin(t)) * 2.4 : mode === 1 ? 1.5 : 0;
+  const tilt = mode === 3 ? clamp((z.vy || 0) / 1300, -0.3, 0.3) - 0.08 : mode === 2 ? 0.06 : mode === 1 ? 0.1 : 0;
+  c.save();
+  if (mode < 3) c.rotate(slopeTilt(z));
+  c.translate(-2 + (mode === 1 ? Math.sin(G.t * 40 + z.phase) * 0.6 : 0), -20 + bob); c.rotate(tilt); c.translate(2, 20);
+  goatLeg(c, z, GOAT_LEGS[0], 0, t, mode, dark, dark, hoof);
+  goatLeg(c, z, GOAT_LEGS[1], 0, t, mode, dark, dark, hoof);
+  // the neck (its dark edge goes under the body, so the body hides where they join), and a short tail that flicks
+  const low = mode === 2 ? 1 : mode === 1 ? 0.8 : 0;
+  const hx = 14 + low * 3 + atk * 3.5, hy = -31 + low * 7.5 + atk * 3 + (mode === 0 ? Math.sin(t * 2) * 0.7 : mode === 3 ? -2 : 0);
+  const ncx = (hx + 6) / 2, ncy = (hy - 25) / 2, na = Math.atan2(hy + 27, hx - 10), nl = Math.hypot(hx - 10, hy + 27) / 2 + 4.5;
+  c.fillStyle = deep; c.beginPath(); c.ellipse(ncx, ncy, nl + 1.2, 5.7, na, 0, Math.PI * 2); c.fill();
+  c.fillStyle = mid; c.beginPath(); c.ellipse(-20, -27, 2.6, 4.6, -0.6 + (dead ? 0 : Math.sin(G.t * (mode ? 9 : 5) + z.phase) * 0.3), 0, Math.PI * 2); c.fill();
+  // the body: a shaggy rump, back and shoulder hump, long hair hanging under the belly, a dark edge so it shows on snow
+  for (let pass = 0; pass < 2; pass++) {
+    const P = pass ? GOAT_BODY : GOAT_EDGE;
+    c.beginPath(); c.moveTo(P[0], P[1]);
+    for (let i = 2; i < P.length; i += 2) c.lineTo(P[i], P[i + 1]);
+    c.fillStyle = pass ? fur : deep; c.fill();
+  }
+  c.beginPath(); c.ellipse(ncx, ncy, nl, 4.5, na, 0, Math.PI * 2); c.fill();   // the neck
+  if (!fl) {
+    c.strokeStyle = mid; c.lineWidth = 1; c.beginPath();   // strands of shaggy hair
+    c.moveTo(-15, -28); c.lineTo(-16, -23); c.moveTo(1, -29); c.lineTo(0, -25); c.moveTo(8.5, -32.5); c.lineTo(7.5, -28.5);
+    c.moveTo(-4, -14); c.lineTo(-4.5, -11.5); c.moveTo(5, -14); c.lineTo(4.5, -11.5); c.stroke();
+    c.fillStyle = k.two; c.beginPath(); c.ellipse(-7, -22, 4.8, 3.3, 0.15, 0, Math.PI * 2); c.fill();   // a rotten bare patch,
+    c.strokeStyle = 'rgba(30,14,18,0.7)'; c.beginPath(); c.moveTo(-11, -22.5); c.lineTo(-3, -21.3);   // stitched across,
+    c.moveTo(-8.6, -24.6); c.lineTo(-8, -19.6); c.moveTo(-5.8, -24.2); c.lineTo(-5.2, -19.4);
+    for (let i = 0; i < 3; i++) { c.moveTo(-1 + i * 3, -25); c.lineTo(i * 3, -20.5); }   // and the ribs showing
+    c.stroke();
+  }
+  goatLeg(c, z, GOAT_LEGS[2], 1, t, mode, fur, mid, hoof);
+  goatLeg(c, z, GOAT_LEGS[3], 1, t, mode, fur, mid, hoof);
+  // the head (lower when it winds up or charges, thrust forward on a headbutt)
+  const ha = (mode === 4 ? 0.5 : mode === 2 ? 1.15 : mode === 1 ? 0.95 + Math.sin(G.t * 21) * 0.04 : mode === 3 ? 0.15 : 0.4 + Math.sin(t * 2) * 0.05) + atk * 0.65;
+  c.save(); c.translate(hx, hy); c.rotate(ha);
+  c.fillStyle = dark; c.beginPath(); c.ellipse(-4.6, 1.6, 4.2, 1.7, 0.55, 0, Math.PI * 2); c.fill();   // an ear sticking out
+  for (let pass = 0; pass < 2; pass++) {   // the skull and the long face (a dark edge, then the fur)
+    const g = pass ? 0 : 0.9;
+    c.beginPath(); c.moveTo(5.9 + g, 0); c.ellipse(0.5, 0, 5.4 + g, 5 + g, 0, 0, Math.PI * 2);
+    c.moveTo(13.19 + g, 2.82); c.ellipse(6.5, 1.6, 6.8 + g, 3.5 + g, 0.18, 0, Math.PI * 2);
+    c.fillStyle = pass ? fur : deep; c.fill();
+  }
+  c.beginPath(); c.moveTo(4.5, 3.6); c.lineTo(10, 4.4); c.lineTo(8.4, 9); c.lineTo(7, 13.5 + (mode ? 0 : Math.sin(G.t * 3 + z.phase) * 0.6)); c.lineTo(5.2, 9);   // the beard
+  c.fillStyle = mid; c.fill();
+  c.fillStyle = deep; c.beginPath(); c.ellipse(12.6, 1.7, 1.5, 1.2, 0, 0, Math.PI * 2); c.fill();   // the nose
+  c.fillStyle = fl ? '#ffffff' : '#2a0f12'; c.fillRect(8.6, 3.4, 4.6, 1 + atk * 1.8);   // the mouth
+  goatHorn(c, fl ? '#ffffff' : '#3e362e', fl ? null : '#8a7a68');
+  if (!fl) { c.fillStyle = deep; c.beginPath(); c.moveTo(1.8, -4.3); c.lineTo(6.8, -3); c.lineTo(6.5, -1.9); c.lineTo(2.1, -3); c.fill(); }   // an angry brow
+  zEye(c, 4.4, -1, 1.35, z.eye, dead);
+  if (mode === 1 && !fl) {   // puffing steam in the cold, about to charge
+    c.fillStyle = '#eef0f4';
+    for (let i = 0; i < 2; i++) { const ph = (G.t * 2.4 + i * 0.5 + z.phase) % 1; c.globalAlpha = ga * (1 - ph) * 0.55; circle(c, 14 + ph * 6, 3 + ph * 3, 1.2 + ph * 3); }
+    c.globalAlpha = ga;
+  }
+  c.restore();
+  c.restore();
+}
+
+// A HUGE lumpy boulder centred on (0, 0) (the Boulder Giant's shield), r = its size. spin = how far it has rolled: its
+// lumps, specks, moss, frost and cracks turn with it, the light stays top left. broke 0..1 = how broken it is: hairline
+// cracks, then deep ones, then whole chunks knocked off it, until it's about to fall apart. flash = CLANG, a bullet just hit
+// it (white). Everything is drawn inside its outline (no clipping), so it stays cheap to draw.
+const BIG_ROCK = [1, 0.93, 1.02, 0.97, 0.9, 1.03, 0.98, 0.92, 1.05, 0.96, 0.91, 1.02, 0.97, 1.04, 0.94, 0.99];
+const BIG_ROCK_CRACKS = [   // [shows from broke, u, v, u, v, ...] in r units (sorted by when they show)
+  [0.08, 0.06, -0.97, 0.14, -0.62, 0.02, -0.4, 0.12, -0.12],
+  [0.2, -0.96, 0.12, -0.62, 0.08, -0.46, 0.3, -0.2, 0.36],
+  [0.32, 0.94, 0.28, 0.62, 0.2, 0.46, 0.42, 0.2, 0.4],
+  [0.44, 0.12, -0.12, 0.02, 0.14, 0.2, 0.4],
+  [0.56, -0.58, -0.78, -0.4, -0.48, -0.5, -0.22, -0.2, -0.02, 0.02, 0.14],
+  [0.66, 0.32, 0.95, 0.22, 0.7, 0.2, 0.4],
+  [0.76, 0.78, -0.62, 0.52, -0.42, 0.32, -0.36, 0.12, -0.12],
+  [0.86, -0.2, 0.36, -0.3, 0.68, -0.12, 0.98],
+  [0.93, -0.94, -0.3, -0.62, -0.22, -0.5, -0.22]];
+const BIG_ROCK_CHIPS = [[0.5, 14], [0.68, 6], [0.84, 10], [0.94, 2]];   // [shows from broke, the lump a chunk is knocked off]
+const BIG_ROCK_SPECKS = [[-0.5, -0.1, 0.05], [0.3, -0.3, 0.04], [0.5, 0.42, 0.05], [-0.15, 0.6, 0.04], [0.1, 0.15, 0.03], [-0.62, 0.38, 0.035], [0.65, -0.1, 0.03]];
+// Its outline, sc times as big and moved by (ox, oy) (the lit faces are smaller copies of it, moved towards the light).
+function bigRockPath(c, r, spin, sc = 1, ox = 0, oy = 0) {
+  const n = BIG_ROCK.length;
+  c.beginPath();
+  for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2 + spin, q = r * BIG_ROCK[i] * sc; if (i) c.lineTo(Math.cos(a) * q + ox, Math.sin(a) * q + oy); else c.moveTo(Math.cos(a) * q + ox, Math.sin(a) * q + oy); }
+  c.closePath();
+}
+function drawBigBoulder(c, r, spin, broke, flash) {
+  const n = BIG_ROCK.length;
+  c.lineJoin = 'round';
+  bigRockPath(c, r, spin); c.fillStyle = '#58565c'; c.fill();                                // the shady side (and its edge)...
+  bigRockPath(c, r, spin, 0.84, -r * 0.085, -r * 0.085); c.fillStyle = '#8e8b88'; c.fill();  // ...the rock...
+  bigRockPath(c, r, spin, 0.46, -r * 0.27, -r * 0.3); c.fillStyle = '#aba8a4'; c.fill();     // ...and the lit side
+  c.fillStyle = 'rgba(255,255,255,0.5)'; c.beginPath(); c.ellipse(-r * 0.42, -r * 0.48, r * 0.18, r * 0.09, -0.6, 0, Math.PI * 2); c.fill();
+  c.save(); c.rotate(spin);
+  c.fillStyle = 'rgba(40,36,40,0.45)'; c.beginPath(); for (const [u, v, q] of BIG_ROCK_SPECKS) { c.moveTo(u * r + q * r, v * r); c.arc(u * r, v * r, q * r, 0, Math.PI * 2); } c.fill();   // granite specks
+  c.fillStyle = '#6a8a3a'; c.beginPath(); c.ellipse(-0.36 * r, 0.46 * r, 0.24 * r, 0.11 * r, 0.5, 0, Math.PI * 2); c.fill();   // moss
+  c.fillStyle = 'rgba(236,246,255,0.85)'; c.beginPath(); c.ellipse(0.34 * r, -0.48 * r, 0.18 * r, 0.075 * r, -0.7, 0, Math.PI * 2);   // frost in the dips
+  c.moveTo(-0.52 * r, -0.16 * r); c.ellipse(-0.62 * r, -0.16 * r, 0.1 * r, 0.05 * r, 0, 0, Math.PI * 2); c.fill();
+  // chunks knocked off: a dark broken face in the corner of a lump, with a light fresh edge
+  for (const [at, i] of BIG_ROCK_CHIPS) {
+    if (broke < at) break;
+    const a = (i / n) * Math.PI * 2, q = BIG_ROCK[i] * r * 0.97, a0 = ((i - 1) / n) * Math.PI * 2, a1 = ((i + 1) / n) * Math.PI * 2;
+    const q0 = BIG_ROCK[(i + n - 1) % n] * r * 0.97, q1 = BIG_ROCK[(i + 1) % n] * r * 0.97, x = Math.cos(a) * q, y = Math.sin(a) * q;
+    const x0 = lerp(x, Math.cos(a0) * q0, 0.6), y0 = lerp(y, Math.sin(a0) * q0, 0.6), x1 = lerp(x, Math.cos(a1) * q1, 0.5), y1 = lerp(y, Math.sin(a1) * q1, 0.5);
+    const xm = Math.cos(a + 0.05) * q * 0.66, ym = Math.sin(a + 0.05) * q * 0.66;
+    c.fillStyle = '#4c4950'; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x, y); c.lineTo(x1, y1); c.lineTo(xm, ym); c.closePath(); c.fill();
+    c.strokeStyle = '#c4c0b8'; c.lineWidth = r * 0.03; c.beginPath(); c.moveTo(x0, y0); c.lineTo(xm, ym); c.lineTo(x1, y1); c.stroke();
+  }
+  // the cracks: a light edge, then the dark crack (they get deeper as it breaks)
+  if (broke >= BIG_ROCK_CRACKS[0][0]) {
+    const w = r * (0.025 + 0.05 * broke), k = r * 0.9;
+    for (let pass = 0; pass < 2; pass++) {
+      const o = pass ? 0 : -w * 0.45;
+      c.beginPath();
+      for (const C of BIG_ROCK_CRACKS) {
+        if (broke < C[0]) break;
+        c.moveTo(C[1] * k + o, C[2] * k + o);
+        for (let i = 3; i < C.length; i += 2) c.lineTo(C[i] * k + o, C[i + 1] * k + o);
+      }
+      c.strokeStyle = pass ? '#26262c' : '#c4c0b8'; c.lineWidth = w; c.stroke();
+    }
+  }
+  c.restore();
+  if (flash) { bigRockPath(c, r, spin); c.fillStyle = 'rgba(255,255,255,0.72)'; c.fill(); }
+  c.lineJoin = 'miter';
+}
+
+// The Boulder Giant (Mountain Peak's boss): about 160 tall standing up. A hulking zombie mountain giant: grey-green skin
+// (k.fur), a big hunched back, torn furs (k.two) over his shoulders and round his waist with a rope belt, rags wound round
+// his forearms, fur-wrapped legs and HUGE bare feet, a lumpy head with a heavy brow, small glowing eyes, an underbite with
+// tusks, a matted beard with icicles, snow on his shoulders and hair, rot patches with stitches and a hole with the ribs
+// showing. He pushes a HUGE boulder (BGIANT.r) up the mountain ahead of him: it's his shield (z.shield), drawn while
+// z.shield > 0, cracking more and more as it goes down (drawBigBoulder) and white while z.shieldFlash > 0. While he pushes,
+// the boulder is in front, from x -80 to +44 (+44 = the face of a wall he has stopped at), and he is behind it, to about
+// x -185. Poses:
+//   0 with the boulder = pushing it: bent forward, both hands on the rock, legs straining (it rolls as he walks);
+//   1 = HEAVE: he steps in under it and lifts it up over his head (0.7 s), then holds it there, shaking;
+//   2 = the slam: lunging, arms forward and down at the wall (the boulder has smashed into it and is gone: shield 0);
+//   0 without the boulder = walking upright with big fists; atk = a two-fisted smash (fists up high, then down at x +45).
+// While he pushes on the slope he leans into it (the picture turns with the slope); walking upright, his feet stand on it.
+// Changing pose is eased over a moment, so the picture keeps a little state on the zombie (z.bgS). Dead: he falls over
+// backwards about his own heel (not about z.x, which is under the boulder), and a boulder he still had stays where it was.
+// A capsule (a thick line with round ends) from (x0, y0) to (x1, y1), r = half its thickness, added to the current path.
+// Filling it is much cheaper than stroking a thick round-capped line.
+function capsule(c, x0, y0, x1, y1, r) {
+  const a = Math.atan2(y1 - y0, x1 - x0), nx = -Math.sin(a) * r, ny = Math.cos(a) * r;
+  c.moveTo(x0 + nx, y0 + ny); c.lineTo(x1 + nx, y1 + ny); c.arc(x1, y1, r, a + Math.PI / 2, a - Math.PI / 2, true);
+  c.lineTo(x0 - nx, y0 - ny); c.arc(x0, y0, r, a - Math.PI / 2, a + Math.PI / 2, true); c.closePath();
+}
+const BGIANT = { r: 62, rockX: -18, push: -136, heave: -62, slam: -42, stand: -14 };
+function drawBoulderGiant(c, z, k, atk) {
+  const dead = z.dead, fl = k.fl, B = BGIANT, R = B.r, F = col => (fl ? '#ffffff' : col);
+  const has = z.shield > 0, broke = 1 - clamp(z.shield / (z.maxShield || 1), 0, 1);
+  const mode = has ? (z.pose === 1 ? 1 : 0) : z.pose === 0 ? 3 : 2;   // 0 pushing, 1 heaving it up, 2 the slam, 3 no boulder
+  const S = z.bgS || (z.bgS = { mode, t0: -1e9, x: B.push, l: 0.75, th: 0, sp: 0, nx: 0, ny: -90, fx: 0, fy: -90, rx: B.rockX, ry: -R, x0: 0, l0: 0, th0: 0, nx0: 0, ny0: 0, fx0: 0, fy0: 0, rx0: 0, ry0: 0 });
+  if (S.mode !== mode && !dead) { S.mode = mode; S.t0 = G.t; S.x0 = S.x; S.l0 = S.l; S.th0 = S.th; S.nx0 = S.nx; S.ny0 = S.ny; S.fx0 = S.fx; S.fy0 = S.fy; S.rx0 = S.rx; S.ry0 = S.ry; }
+  const p = clamp((G.t - S.t0) / (mode === 1 ? 0.7 : mode === 2 ? 0.2 : 0.5), 0, 1), e = p * p * (3 - 2 * p);
+  const s = z.h / 160, gy = lx => (dead ? 0 : (groundAt(z.x + z.facing * lx * s) - z.y) / s);   // the ground under a point (on the slope)
+  const t = dead ? 0 : z.walkT * (mode === 0 ? 0.55 : 0.8);
+  // ---- Where everything goes: the hips (hx, hy), the body's lean, the feet (fn = near, ff = far; ln = how high it's
+  // lifted), the hands (n = near, f = far), the boulder (rx, ry), the head's tilt and how wide his mouth is open.
+  let hx, hy, lean, th = 0, fnx, fny, ffx, ffy, lnN = 0, lnF = 0, nx, ny, fx, fy, rx = 0, ry = 0, headA, open = 0, bend = 1;
+  if (mode === 0) {
+    th = dead ? S.th : slopeTilt(z);
+    hx = lerp(S.x0, B.push + Math.sin(t * 2) * 1.5, e); hy = -72 - Math.abs(Math.sin(t)) * 2; lean = lerp(S.l0, 0.75 + Math.sin(t * 2) * 0.025, e);   // (eased in when he was pushed away mid-heave)
+    fnx = hx + 24 + Math.sin(t) * 10; lnN = Math.max(0, Math.cos(t)); fny = -lnN * 7;
+    ffx = hx - 28 - Math.sin(t) * 9; lnF = Math.max(0, -Math.cos(t)); ffy = -lnF * 7;
+    rx = lerp(S.rx0, B.rockX, e); ry = lerp(S.ry0, -R, e); if (!dead) S.sp = z.walkT * 12 / R;   // it rolls as he pushes
+    const an = 3.62 + Math.sin(t) * 0.05, af = 3.38 - Math.sin(t) * 0.05;   // where his hands press on it (round the rock)
+    nx = rx + Math.cos(an) * R * 0.95; ny = ry + Math.sin(an) * R * 0.95; fx = rx + Math.cos(af) * R * 1.07; fy = ry + Math.sin(af) * R * 1.07;
+    headA = -0.55;
+  } else if (mode === 1) {
+    th = S.th0 * (1 - e); bend = -1;
+    hx = lerp(B.push, B.heave, e); hy = lerp(-72, -66, e) + Math.sin(Math.PI * p) * 8; lean = lerp(0.75, -0.14, e);
+    const e1 = clamp(e * 2, 0, 1), e2 = clamp(e * 2 - 1, 0, 1);   // he steps in under it: the near foot, then the far one
+    fnx = lerp(B.push + 24, B.heave + 30, e1); lnN = Math.sin(Math.PI * e1); fny = gy(fnx) - lnN * 12;
+    ffx = lerp(B.push - 28, B.heave - 30, e2); lnF = Math.sin(Math.PI * e2); ffy = gy(ffx) - lnF * 12;
+    rx = lerp(B.rockX, B.heave + 26, e); ry = lerp(-R, -222, e) - Math.sin(Math.PI * e) * 14;
+    if (p >= 1 && !dead) { rx += Math.sin(G.t * 23) * 1.2; ry += Math.sin(G.t * 31) * 0.8; }   // holding it up there, shaking
+    const an = lerp(3.62, 2.45, e), af = lerp(3.38, 1.45, e), qn = lerp(0.95, 0.97, e), qf = lerp(1.07, 0.97, e);   // (the near arm goes up behind his face)
+    nx = rx + Math.cos(an) * R * qn; ny = ry + Math.sin(an) * R * qn; fx = rx + Math.cos(af) * R * qf; fy = ry + Math.sin(af) * R * qf;
+    headA = lerp(-0.55, -0.45, e); open = e * 3;
+  } else if (mode === 2) {
+    th = S.th0 * (1 - e);
+    hx = lerp(S.x0, B.slam, e); hy = -64; lean = lerp(S.l0, 0.95, e);
+    fnx = hx + 36; fny = gy(fnx); ffx = hx - 40; ffy = gy(ffx);
+    nx = lerp(S.nx0, 42, e); ny = lerp(S.ny0, -38 + gy(42), e); fx = lerp(S.fx0, 34, e); fy = lerp(S.fy0, -26 + gy(34), e);
+    headA = -0.75; open = 5;
+  } else {
+    th = S.th0 * (1 - e);
+    const u = z.atkAnim > 0 && !dead ? 1 - z.atkAnim / 0.35 : -1;   // the smash: fists up high (to 0.45), DOWN (to 0.7), back
+    const up = u < 0 ? 0 : u < 0.45 ? u / 0.45 : u < 0.7 ? 1 - (u - 0.45) / 0.25 : 0, sm = u < 0.45 ? 0 : u < 0.7 ? (u - 0.45) / 0.25 : 1 - (u - 0.7) / 0.3;
+    hx = lerp(S.x0, B.stand, e) + sm * 8; lean = lerp(S.l0, 0.2, e) - up * 0.18 + sm * 0.4;
+    fnx = hx + 13 + Math.sin(t) * 16; lnN = Math.max(0, Math.cos(t)); ffx = hx - 15 - Math.sin(t) * 16; lnF = Math.max(0, -Math.cos(t));
+    fny = gy(fnx) - lnN * 9; ffy = gy(ffx) - lnF * 9;
+    hy = -76 - Math.abs(Math.sin(t)) * 2.5 + (gy(fnx) + gy(ffx)) / 2;
+    headA = -0.12 - up * 0.25 + sm * 0.1; open = 2 + up * 3 + sm * 4;
+    // the fists: hanging and swinging, up over his head, or smashed down in front (eased in from where they were)
+    const cl = Math.cos(lean), sl = Math.sin(lean), shx = hx + 6 * cl + 50 * sl, shy = hy + 6 * sl - 50 * cl;
+    let tnx = shx + 30 + Math.sin(t) * 9, tny = shy + 52, tfx = shx + 8 - Math.sin(t) * 9, tfy = shy + 60;
+    if (up > 0) { tnx = lerp(tnx, shx - 24, up); tny = lerp(tny, shy - 58, up); tfx = lerp(tfx, shx - 32, up); tfy = lerp(tfy, shy - 54, up); }
+    if (sm > 0) { tnx = lerp(tnx, 46, sm); tny = lerp(tny, -42 + gy(46), sm); tfx = lerp(tfx, 38, sm); tfy = lerp(tfy, -30 + gy(38), sm); }
+    nx = lerp(S.nx0, tnx, e); ny = lerp(S.ny0, tny, e); fx = lerp(S.fx0, tfx, e); fy = lerp(S.fy0, tfy, e);
+  }
+  if (!dead) { S.x = hx; S.l = lean; S.th = th; S.nx = nx; S.ny = ny; S.fx = fx; S.fy = fy; S.rx = rx; S.ry = ry; }
+  // ---- Colours, and little helpers
+  const skin = k.fur, dark = k.dark, furC = k.two, deep = F(shade(z.skin, -0.55)), furDk = F(shade(z.shirt, -0.38)), furLt = F(shade(z.shirt, 0.3));
+  const rope = F('#a8844e'), bone = F('#efe5cc'), hair = F('#3e3a3e'), snow = F('#f4f8fc'), rot = 'rgba(120,170,70,0.9)';
+  const cl = Math.cos(lean), sl = Math.sin(lean), TX = (x, y) => hx + x * cl - y * sl, TY = (x, y) => hy + x * sl + y * cl;   // the body's frame
+  const ell = (x, y, rx2, ry2, a = 0) => { c.moveTo(x + rx2 * Math.cos(a), y + rx2 * Math.sin(a)); c.ellipse(x, y, rx2, ry2, a, 0, Math.PI * 2); };
+  const fillAs = col => { c.fillStyle = col; c.fill(); };
+  // A leg: a thick thigh, a shin wrapped in fur and tied with rope, and a HUGE bare foot that tips up as it lifts.
+  const leg = (px, py, ftx, fty, lift, near) => {
+    const [kx, ky, ax, ay] = limbIK(px, py, ftx, fty - 10, 41, 41, -1), col = near ? skin : dark;
+    if (near) { c.beginPath(); capsule(c, px, py, kx, ky, 14.5); capsule(c, kx, ky, ax, ay, 13); fillAs(deep); }   // a dark edge, then the leg
+    c.beginPath(); capsule(c, px, py, kx, ky, 13); fillAs(col); c.beginPath(); capsule(c, kx, ky, ax, ay, 11.5); fillAs(near ? furC : furDk);
+    if (!fl) {
+      const dx = (ax - kx) / 41, dy = (ay - ky) / 41;
+      c.strokeStyle = rope; c.lineWidth = 2.6; c.beginPath();
+      for (let u = 12; u < 40; u += 15) { const mx = kx + dx * u, my = ky + dy * u; c.moveTo(mx - dy * 11, my + dx * 11); c.lineTo(mx + dy * 11, my - dx * 11); }
+      c.stroke();
+    }
+    c.save(); c.translate(ax, ay); c.rotate(-lift * 0.3);
+    fillRR(c, -15, -6, 41, 17, 8, deep); fillRR(c, -13.5, -4.5, 38, 14, 7, col);
+    c.beginPath(); c.arc(24, 4.5, 4.6, 0, Math.PI * 2); c.moveTo(22.8, 0.5); c.arc(19, 0.5, 3.8, 0, Math.PI * 2); c.moveTo(17, -2.5); c.arc(14, -2.5, 3, 0, Math.PI * 2); c.fill();   // big toes
+    if (!fl && near) { c.fillStyle = '#d8ceb0'; c.fillRect(25.5, 2.5, 2.6, 3); c.fillRect(20.5, -1.2, 2.2, 2.6); c.fillStyle = 'rgba(0,0,0,0.25)'; c.fillRect(-12, 7, 36, 2); }
+    c.restore();
+  };
+  // An arm: a huge shoulder, rags round the forearm and a big fist (or a flat hand pushing the boulder).
+  const arm = (sx, sy, tx, ty, near) => {
+    const [ex, ey, wx, wy] = limbIK(sx, sy, tx, ty, 37, 36, bend), col = near ? skin : dark;
+    if (near) { c.beginPath(); capsule(c, sx, sy, ex, ey, 14); capsule(c, ex, ey, wx, wy, 12.5); fillAs(deep); }
+    c.beginPath(); capsule(c, sx, sy, ex, ey, 12.5); capsule(c, ex, ey, wx, wy, 11); fillAs(col);
+    if (!fl) {   // the rags
+      const dx = (wx - ex) / 36, dy = (wy - ey) / 36;
+      c.strokeStyle = near ? '#cfc4a2' : '#a89e80'; c.lineWidth = 4.5; c.beginPath();
+      for (let u = 9; u < 25; u += 7) { const mx = ex + dx * u, my = ey + dy * u; c.moveTo(mx - dy * 10.5 + dx * 2, my + dx * 10.5 + dy * 2); c.lineTo(mx + dy * 10.5, my - dx * 10.5); }
+      c.stroke();
+    }
+    c.save(); c.translate(wx, wy); c.rotate(Math.atan2(wy - ey, wx - ex));
+    fillRR(c, -5, -13, 25, 26, 10, deep); fillRR(c, -3.5, -11.5, 22, 23, 9, col);
+    if (!fl) { c.strokeStyle = 'rgba(0,0,0,0.4)'; c.lineWidth = 1.4; c.beginPath(); for (let y = -6; y <= 6; y += 6) { c.moveTo(10, y); c.lineTo(17, y); } c.stroke(); }
+    c.restore();
+  };
+  c.save();
+  if (dead) c.rotate(Math.min(1, z.deadT * 3) * 1.45);   // undo drawAnimal's tip...
+  if (th) c.rotate(th);
+  if (has && dead) { c.save(); c.translate(B.rockX, -R); drawBigBoulder(c, R, S.sp, broke, false); c.restore(); }   // (he let go of it)
+  if (dead) { const a = Math.min(1, z.deadT * 3) * 1.45, px = ffx - 14; c.translate(px, 0); c.rotate(-a); c.translate(-px, 0); }   // ...and fall over backwards about his heel
+  // ---- Far leg and far arm (behind the body)
+  leg(TX(-6, -2), TY(-6, -2), ffx, ffy, lnF, false);
+  arm(TX(-4, -52), TY(-4, -52), fx, fy, false);
+  // ---- The body (in its own frame): a big barrel chest and a hunched back
+  c.save(); c.translate(hx, hy); c.rotate(lean);
+  c.beginPath(); ell(6, -27, 26.8, 30.8); ell(-6, -42, 25.8, 20.8); ell(10, -46, 19.8, 14.8); fillAs(deep);
+  c.beginPath(); ell(6, -27, 25, 29); ell(-6, -42, 24, 19); ell(10, -46, 18, 13); fillAs(skin);
+  if (!fl) {
+    c.fillStyle = 'rgba(0,0,0,0.2)'; c.beginPath(); c.ellipse(-8, -34, 10, 20, 0, 0, Math.PI * 2); c.fill();   // shady back
+    c.strokeStyle = 'rgba(255,250,235,0.22)'; c.lineWidth = 3; c.beginPath(); c.ellipse(-6, -42, 21, 16, 0, Math.PI * 1.05, Math.PI * 1.75); c.stroke();   // a light rim, so he shows at night
+    c.fillStyle = rot; c.beginPath(); c.ellipse(1, -30, 8.5, 11, 0.1, 0, Math.PI * 2); c.fill();   // a hole with the ribs showing
+    c.fillStyle = '#3a1418'; c.beginPath(); c.ellipse(1, -30, 7, 9.5, 0.1, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = '#e4d8bc'; c.lineWidth = 2; c.beginPath(); for (let i = -1; i <= 1; i++) { c.moveTo(i * 3.4 - 0.5, -36); c.quadraticCurveTo(i * 3.4 + 2.5, -30, i * 3.4, -24); } c.stroke();
+    rotPatch(c, 20, -12, 5.5, 4, 0.4, rot, fl);
+    c.strokeStyle = 'rgba(20,12,16,0.7)'; c.lineWidth = 1.4; c.beginPath(); c.moveTo(18, -50); c.lineTo(26, -32);   // a long stitched gash, his chest and belly
+    c.moveTo(14, -40); c.quadraticCurveTo(24, -36, 28, -42); c.moveTo(6, -20); c.quadraticCurveTo(18, -14, 28, -20);
+    for (let i = 0; i < 4; i++) { const u = (i + 0.5) / 4, x = lerp(18, 26, u), y = lerp(-50, -32, u); c.moveTo(x - 3, y + 1); c.lineTo(x + 3, y - 1.4); }
+    c.stroke();
+  }
+  c.restore();
+  // ---- Near leg, then the furs round his waist with a rope belt, and the torn fur cloak over his back and shoulders
+  leg(TX(5, -2), TY(5, -2), fnx, fny, lnN, true);
+  c.save(); c.translate(hx, hy); c.rotate(lean);
+  c.beginPath(); shagPath(c, 2, -2, 28.4, 13.9, 9, 0, 0.2); fillAs(deep); c.beginPath(); shagPath(c, 2, -2, 27, 12.5, 9, 0, 0.2); fillAs(furC);
+  c.strokeStyle = rope; c.lineWidth = 5.5; c.beginPath(); c.moveTo(-26, -11); c.quadraticCurveTo(2, -6, 30, -12); c.stroke();
+  if (!fl) {
+    c.strokeStyle = furDk; c.lineWidth = 1.5; c.beginPath(); for (let x = -20; x < 26; x += 7) { c.moveTo(x, -4); c.lineTo(x - 1, 6); } c.stroke();   // fur strands
+    c.strokeStyle = rope; c.lineWidth = 3; c.beginPath(); c.moveTo(24, -11); c.quadraticCurveTo(27, -2, 24, 6); c.moveTo(25, -11); c.quadraticCurveTo(31, -4, 31, 3); c.stroke();   // the knot's ends
+  }
+  c.beginPath(); shagPath(c, -10, -47, 25.4, 17.4, 8, -0.3, 0.2); shagPath(c, -22, -30, 10.4, 18.4, 5, 0.1, 0.18); fillAs(deep);
+  c.beginPath(); shagPath(c, -10, -47, 24, 16, 8, -0.3, 0.2); shagPath(c, -22, -30, 9, 17, 5, 0.1, 0.18); fillAs(furC);
+  if (!fl) {
+    c.strokeStyle = furLt; c.lineWidth = 1.5; c.beginPath(); for (let i = 0; i < 6; i++) { const x = -28 + i * 7; c.moveTo(x, -56 + i * 1.5); c.quadraticCurveTo(x - 2, -48, x - 1, -40 + i); } c.stroke();
+    c.fillStyle = furDk; c.beginPath(); c.ellipse(-8, -38, 14, 4, -0.3, 0, Math.PI * 2); c.fill();   // a fold
+    c.fillStyle = snow; c.beginPath(); c.arc(-16, -61, 5, 0, Math.PI * 2); c.moveTo(-3.6, -62); c.arc(-8, -62, 4.4, 0, Math.PI * 2); c.moveTo(1.6, -59); c.arc(-2, -59, 3.6, 0, Math.PI * 2); c.fill();   // snow on his shoulders
+  }
+  c.restore();
+  // ---- The head: matted hair with snow, a lumpy skull, a heavy brow, an underbite with tusks, a beard with icicles
+  c.save(); c.translate(TX(12, -60), TY(12, -60)); c.rotate(lean + headA + (dead ? 0.3 : Math.sin(G.t * 1.8 + z.phase) * 0.04)); c.translate(4, -10);
+  c.beginPath(); shagPath(c, -7, -3, 18.2, 18.2, 8, 0.3, 0.2); ell(3, -2, 16.7, 15.7); fillAs(deep);
+  c.beginPath(); shagPath(c, -7, -3, 17, 17, 8, 0.3, 0.2); fillAs(hair);
+  c.beginPath(); ell(3, -2, 15.5, 14.5); fillAs(skin);
+  circle(c, -8, 1, 4.5, dark);   // a ragged ear
+  c.beginPath(); shagPath(c, 9, 15, 13, 7, 6, 0, 0.35); c.fillStyle = hair; c.fill();   // the beard
+  if (!fl) { c.fillStyle = '#c2e8f8'; c.beginPath(); for (let x = 2; x < 20; x += 5.5) { c.moveTo(x - 1.6, 19); c.lineTo(x + 1.6, 19); c.lineTo(x, 25 + (x % 3)); } c.fill(); }   // icicles in it
+  fillRR(c, 0, 2, 26, 13, 6, deep); fillRR(c, 1.2, 3, 23.6, 11, 5.4, dark);   // the big jutting jaw
+  fillRR(c, 5, 5, 18, 2.5 + open, 1.4, F('#2a0f12'));   // the mouth
+  c.fillStyle = bone; c.beginPath(); c.moveTo(6.5, 8 + open); c.lineTo(10, 8 + open); c.lineTo(8.2, 0.5 + open * 0.3); c.moveTo(17, 8 + open); c.lineTo(20.5, 8 + open); c.lineTo(18.8, open * 0.3); c.fill();   // tusks
+  c.fillRect(11, 7.4 + open, 5, 1.6);
+  fillRR(c, 2, -12, 23, 7.5, 3.6, deep);   // the heavy brow
+  zEye(c, 11, -4, 2.6, z.eye, dead); zEye(c, 19.5, -4.3, 2.1, z.eye, dead);
+  c.fillStyle = F(shade(z.skin, -0.35)); c.beginPath(); c.ellipse(24, -0.5, 4, 3, 0.2, 0, Math.PI * 2); c.fill();   // a broad flat nose
+  if (!fl) {
+    rotPatch(c, -1, -6, 4.5, 3.5, 0.5, rot, fl);
+    c.strokeStyle = 'rgba(20,12,16,0.8)'; c.lineWidth = 1.2; c.beginPath(); c.moveTo(-6, -12); c.quadraticCurveTo(2, -17, 10, -15);   // a stitched scar
+    for (let i = 0; i < 4; i++) { const x = -4 + i * 4; c.moveTo(x, -16.5 + Math.abs(i - 1.5) * 0.6); c.lineTo(x + 1, -12.5 + Math.abs(i - 1.5) * 0.6); }
+    c.stroke();
+    c.fillStyle = snow; c.beginPath(); c.arc(-12, -15, 4, 0, Math.PI * 2); c.moveTo(-1.6, -18); c.arc(-5, -18, 3.4, 0, Math.PI * 2); c.moveTo(-14.2, -8); c.arc(-17, -8, 2.8, 0, Math.PI * 2); c.fill();   // snow in his hair
+  }
+  c.restore();
+  // ---- The boulder (in front of him), then the near arm on top of it
+  if (has && !dead) { c.save(); c.translate(rx, ry); drawBigBoulder(c, R, S.sp + (mode === 1 ? e * 0.5 : 0), broke, z.shieldFlash > 0); c.restore(); }
+  arm(TX(6, -50), TY(6, -50), nx, ny, true);
   c.restore();
 }

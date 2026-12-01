@@ -57,11 +57,11 @@ function updateShots(dt) {
       if (p.dead || Math.abs(p.x - q.x) > p.w / 2 + S.r || q.y < p.y - p.h - S.r || q.y > p.y + S.r) continue;
       hurtPlayer(p, S.dmg, Math.sign(q.vx) || 1, S.knock); hit = true; break;
     }
-    if (hit || q.y >= GROUND - 4 || q.life <= 0 || q.x < -50 || q.x > G.level.worldW + 50) { shotSplat(q); G.shots.splice(i, 1); }
+    if (hit || q.y >= groundAt(q.x) - 4 || q.life <= 0 || q.x < -50 || q.x > G.level.worldW + 50) { shotSplat(q); G.shots.splice(i, 1); }
   }
 }
 function shotSplat(q) {
-  const y = Math.min(q.y, GROUND - 4);
+  const y = Math.min(q.y, groundAt(q.x) - 4);
   if (q.kind === 'snow') {   // POOF
     smoke(q.x, y, 9, 10, '#f0f6ff'); sparks(q.x, y, 14, -Math.PI / 2, 1.3, '#ffffff', 320);
     Sound.play('crack', q.x);
@@ -269,8 +269,8 @@ function truckAI(z, touching, dt) {
 function unloadTroop(z) {
   z.carried = (z.carried || 0) + 1;
   const tr = z.T.troop, m = spawnZombie(tr[randi(0, tr.length - 1)]), x = clamp(z.x - z.facing * (z.w * 0.5 + 8) + rand(-10, 10), 20, G.level.worldW - 20);
-  Object.assign(m, { x, y: GROUND - 30, prevY: GROUND - 30, vy: -320, onGround: false, kbx: -z.facing * rand(40, 160), facing: z.facing });
-  dust(x, GROUND, 6);
+  Object.assign(m, { x, y: groundAt(x) - 30, prevY: groundAt(x) - 30, vy: -320, onGround: false, kbx: -z.facing * rand(40, 160), facing: z.facing });
+  dust(x, groundAt(x), 6);
 }
 // Wrecked with zombies still inside: they all jump out at once (so the kill counter stays exact).
 function bailOut(z) {
@@ -280,7 +280,7 @@ function bailOut(z) {
 // A shot-down helicopter hits the ground: a huge blast (zombies under it get it; your walls don't).
 function heliCrash(z) {
   z.crashed = true;
-  const y = Math.min(z.y, GROUND) - 20;
+  const y = Math.min(z.y, groundAt(z.x)) - 20;
   explode(z.x, y, HELI.crash);
   fireBurst(z.x, y, 40, 1.6); smoke(z.x, y - 20, 18, 24, '#2a2630');
   for (let i = 0; i < 14; i++) addPart({ type: 'shell', x: z.x + rand(-60, 60), y: y - rand(0, 40), vx: rand(-420, 420), vy: rand(-620, -200), g: 1500, life: 1.5, size: rand(3, 7), col: pick(['#3a3e2e', '#4e5a34', '#2a2a2a']), rot: rand(6), vr: rand(-16, 16), bounce: 0.3 });

@@ -52,10 +52,16 @@ const TRAPS = Object.assign(Object.create(null), {
     desc: 'Only at the base! Zaps every zombie that touches it and stuns it for a moment.' },
   quick: { name: 'Quicksand', price: 50, up: 90, w: [120, 150], dps: [8, 16], gulp: [2.5, 1.5], only: 'desert',
     desc: 'Only in the desert! Zombies sink in and get stuck, and small ones get swallowed whole. GULP!' },
+  // v0.16 Only on the mountain, and only at the edge (a trap spot past the outer wall): rolls a boulder down the slope every
+  // `every` seconds while zombies are climbing it (BOULDER, updateBoulders). It runs out of boulders (TRAP_WEAR).
+  rocks: { name: 'Boulder Pile', price: 50, up: 85, w: [80, 100], every: [6.5, 5], dmg: [130, 180], r: [17, 22], only: 'mountain', edge: true,
+    desc: 'Only on the mountain! Rolls big boulders down the slope, right through the climbing zombies. CRUNCH!' },
 });
 // Can this trap be built in this fort? (Quicksand only in the desert.)
 const hereOK = (T, L) => !!T && (!T.only || (!!L && L.theme === T.only));   // things with only: '<theme>' are built in that fort only
-const trapHere = (k, L) => hereOK(TRAPS[k], L);
+const trapHere = (k, L, p) => hereOK(TRAPS[k], L) && (!TRAPS[k].edge || !p || edgeSpot(p, L));
+// A trap spot past the outermost wall spot (Mountain Peak's boulder piles go only there, at the edge of the mountain top).
+const edgeSpot = (p, L) => !!(L && L.fort && p.x > Math.max(...L.fort.walls.map(([x]) => x)));
 // v0.12 Traps that HURT wear out; traps that SLOW keep slowing (the owner: "the quick sand can slow them down, the spikes do
 // a lot of damage and after a while would be filled with bodies anyways"). The damage they do runs them down: spikes fill
 // up with bodies (drawSpikeBodies; they still slow zombies climbing over them, but don't hurt), the fence runs out of
@@ -63,9 +69,9 @@ const trapHere = (k, L) => hereOK(TRAPS[k], L);
 // back. Slime never wears out. So a bigger horde wears them out sooner. Full at the start of every night, topped up at
 // every new wave (TRAP_WEAR_WAVE). By level 1, level 2 (mines: booms).
 // (In v0.11 traps hurt every zombie queuing on them all night: on INSANE a fort full of traps killed whole hordes.)
-const TRAP_WEAR = Object.assign(Object.create(null), { spike: [1000, 1700], fence: [900, 1500], quick: [600, 1000], mines: [3, 7] });
+const TRAP_WEAR = Object.assign(Object.create(null), { spike: [1000, 1700], fence: [900, 1500], quick: [600, 1000], mines: [3, 7], rocks: [7, 10] });   // (boulder piles: boulders)
 const TRAP_WEAR_WAVE = 0.35;
-const WORN_WORD = Object.assign(Object.create(null), { spike: 'FULL OF BODIES', fence: 'NO POWER', quick: 'NO MORE GULPS', mines: 'NO MINES LEFT' });
+const WORN_WORD = Object.assign(Object.create(null), { spike: 'FULL OF BODIES', fence: 'NO POWER', quick: 'NO MORE GULPS', mines: 'NO MINES LEFT', rocks: 'NO BOULDERS LEFT' });
 const trapWear = p => clamp(p.wear === undefined ? 1 : +p.wear || 0, 0, 1);
 const trapWorn = p => p.type === 'trap' && !!TRAP_WEAR[p.kind] && p.kind !== 'mines' && trapWear(p) <= 0;
 // How far a zombie has sunk into quicksand, in pixels (worked out from where it is, so Wi-Fi guests see it too).
@@ -120,7 +126,8 @@ function nestWeapon(wp, nb) {   // a copy of the gun with the nest's bonus (kept
 // How far the muzzle is from the gun's pivot (the barrels in js/fortart.js; level 3 guns are 15% bigger).
 const MUZZLE = { mg: 62, cannon: 38, flame: 45, missile: 40, minigun: 58, gl40: 40, xbow: 50 };
 // Every kind of thing, by number, for Wi-Fi (index 0 = empty).
-const FORT_KINDS = ['', ...WALL_ORDER, ...Object.keys(TURRETS), ...Object.keys(TRAPS), ...Object.keys(BARREL_PRICE), 'titan'];   // (new kinds at the end)
+const NEW_KINDS = ['titan', 'rocks'];   // (new kinds go at the end, so the older ones keep their numbers)
+const FORT_KINDS = ['', ...WALL_ORDER, ...Object.keys(TURRETS), ...Object.keys(TRAPS).filter(k => !NEW_KINDS.includes(k)), ...Object.keys(BARREL_PRICE), ...NEW_KINDS];
 const KIND_OK = { wall: k => !!WALLS[k], tower: k => !!TURRETS[k], trap: k => !!TRAPS[k], barrel: k => !!BARREL_PRICE[k] };
 
 // ---- Building the fort from the level --------------------------------------------------------
@@ -218,7 +225,7 @@ function loadFort(L, s) {
     const [kind, lv, paid] = Array.isArray(s.pads[i]) ? s.pads[i] : [];
     if (p.fixed) return;   // the Super Fortress's own guns and wall stay as they are
     if (kind === '' && !p.start) { p.kind = ''; p.lv = 0; }
-    else if (typeof kind === 'string' && KIND_OK[p.type](kind) && hereOK((p.type === 'trap' ? TRAPS : p.type === 'tower' ? TURRETS : {})[kind] || {}, L)) { p.kind = kind; p.lv = clamp(Math.floor(+lv || 1), 1, p.type === 'tower' ? 3 : p.type === 'trap' ? 2 : 1); }
+    else if (typeof kind === 'string' && KIND_OK[p.type](kind) && hereOK((p.type === 'trap' ? TRAPS : p.type === 'tower' ? TURRETS : {})[kind] || {}, L) && (p.type !== 'trap' || trapHere(kind, L, p))) { p.kind = kind; p.lv = clamp(Math.floor(+lv || 1), 1, p.type === 'tower' ? 3 : p.type === 'trap' ? 2 : 1); }
     p.paid = p.kind ? cleanPaid(p, paid) : {};
   });
   return F;
@@ -283,8 +290,8 @@ function buildOptions(p) {
         desc: auto ? 'A sensor box: it fires all by itself when nobody is up there (slower, weaker, and only as long as its battery lasts: stand on the tower to recharge it).' : '60% more damage, and it fires faster. The best there is!' });
     }
   } else if (p.type === 'trap') {
-    if (!p.kind) { for (const [k, T] of Object.entries(TRAPS)) if (trapHere(k, G.level)) out.push({ act: 'build', kind: k, name: T.name, price: T.price, desc: T.desc, icon: k }); }
-    else if (p.lv < 2) { const T = TRAPS[p.kind]; out.push({ act: 'up', kind: '', name: `Bigger ${T.name}`, price: T.up, icon: p.kind, desc: p.kind === 'mines' ? 'Bigger booms, and used mines re-arm themselves after 12 seconds (about 4 times a night).' : p.kind === 'slime' ? 'Wider and stickier.' : 'Wider, stronger, and it lasts longer before it wears out.' }); }
+    if (!p.kind) { for (const [k, T] of Object.entries(TRAPS)) if (trapHere(k, G.level, p)) out.push({ act: 'build', kind: k, name: T.name, price: T.price, desc: T.desc, icon: k }); }
+    else if (p.lv < 2) { const T = TRAPS[p.kind]; out.push({ act: 'up', kind: '', name: `Bigger ${T.name}`, price: T.up, icon: p.kind, desc: p.kind === 'mines' ? 'Bigger booms, and used mines re-arm themselves after 12 seconds (about 4 times a night).' : p.kind === 'slime' ? 'Wider and stickier.' : p.kind === 'rocks' ? `Bigger boulders, more often, and ${TRAP_WEAR.rocks[1]} a night instead of ${TRAP_WEAR.rocks[0]}.` : 'Wider, stronger, and it lasts longer before it wears out.' }); }
   } else if (p.type === 'barrel') {
     for (const k of Object.keys(BARREL_PRICE)) if (k !== p.kind) out.push({ act: 'build', kind: k, name: BARRELS[k].name, price: BARREL_PRICE[k], desc: BARREL_DESC[k], icon: 'barrel_' + k });
   }
@@ -461,6 +468,8 @@ function fortContact(z, target, dt) {
   if (!G.fort) return false;
   const w = wallFacing(z);
   if (w && (z.x - wallGap(z, w)) * w.side < 4) {
+    if (z.T.climb && z.onGround && !(z.sticky > 0) && !(z.sand > 0) && CLIMBABLE[w.kind]) { startClimb(z, w); return true; }   // a Zombie Climber goes up it (v0.16)
+    if (z.T.heave && z.shield > 0) { heave(z, w, dt); return true; }   // the Boulder Giant heaves his boulder at it (v0.16)
     if (z.onGround && z.jumpCd <= 0 && !(z.sticky > 0) && !(z.sand > 0) && ((wallJumper(z) && weakWall(w)) || (z.T.vault && (z.T.vault[w.kind] || weakWall(w))))) { wallJump(z, w); return false; }   // the gorilla vaults stone too (T.vault)
     if (z.T.ram && z.chargeT > 0) {   // the Zombie Bull (and the Troop Truck, js/bosses.js) rams it at full speed
       hitWall(w, z.T.ram, z); G.shake = Math.max(G.shake, 7); z.kbx += w.side * 240; z.rams = (z.rams || 0) + 1; z.ramT = 0.5;
@@ -476,6 +485,7 @@ function fortContact(z, target, dt) {
     return true;
   }
   if (target && target.gen && Math.abs(z.x - target.x) < z.w / 2 + 52 && z.y > GROUND - 40) {
+    if (z.T.heave && z.shield > 0) { heave(z, null, dt); return true; }
     if (z.T.bomb && !(z.fuse > 0)) { z.fuse = BOMB.fuse; z.pose = 1; Sound.play('fuse', z.x); }
     if (z.T.ram && z.chargeT > 0) { hitGen(z.T.ram * 0.5); G.shake = Math.max(G.shake, 7); z.kbx -= z.facing * 240; z.chargeT = 0; z.pose = 0; z.rams = (z.rams || 0) + 1; addText(z.x, z.y - z.h - 14, 'RAM!', '#ff9a4a', 15); Sound.play('thud', z.x); }   // a bull charging the generator
     if (z.atkCd <= 0 && !(z.fuse > 0)) { z.atkCd = z.atkRate; z.atkAnim = 0.35; Sound.zombie(z, 'attack'); hitGen(z.dmg * (z.T.boss ? 2 : 1) * (z.T.chew || 1)); }   // groundhogs chew the cables (T.chew)
@@ -542,6 +552,161 @@ function fortBlast(x, y, r, dmg) {
   if (!G.fort) return;
   for (const w of G.fort.pads) if (wallStanding(w) && Math.abs(w.x - x) < r + WALLS[w.kind].w / 2) hitWall(w, dmg, null);
   if (Math.abs(G.fort.gen.x - x) < r + 50 && y > GROUND - 140) hitGen(dmg * 0.5);
+}
+
+// ---- v0.16 MOUNTAIN PEAK: climbers, the Boulder Giant, boulders and avalanches ------------------------------------
+// Zombie Climbers (T.climb) go straight up the outside face of a wooden or stone wall (pose 4, drawClimber in js/specials.js)
+// and hop over the top, onto the wall and down inside. Steel is too smooth. A big hit (hurtZombie), a stun, a freeze, a
+// harpoon or the wall breaking knocks them off.
+const CLIMBABLE = Object.assign(Object.create(null), { wood: true, stone: true });
+const CLIMB = { speed: 46, hop: 300, over: 150 };
+function startClimb(z, w) {
+  Object.assign(z, { climbW: w, pose: 4, vx: 0, vy: 0, kbx: 0, onGround: false, chargeT: 0, windT: 0, facing: -w.side });
+  Sound.play('clink', z.x);
+}
+function climbWall(z, dt) {
+  const w = z.climbW;
+  if (!wallStanding(w)) { z.climbW = null; z.pose = 0; return; }   // the wall broke under it: down it falls
+  const top = GROUND - WALLS[w.kind].h;
+  Object.assign(z, { x: wallGap(z, w), facing: -w.side, vx: 0, vy: 0, kbx: 0, onGround: false, pose: 4 });
+  z.prevY = z.y; z.y -= CLIMB.speed * G.level.speed * dt; z.walkT += dt * CLIMB.speed * G.level.speed * Math.PI * 2 / (CLIMB_CYCLE * z.h / 62);   // (so the axes and boots grip the wall: js/specials.js)
+  if (Math.random() < dt * 4) sparks(w.x + w.side * WALLS[w.kind].w / 2, z.y - z.h * 0.8, 2, w.side > 0 ? 0 : Math.PI, 1, w.kind === 'wood' ? '#c8a060' : '#d8d8d8', 160);   // the ice axes biting in
+  if (z.y > top + 2) return;
+  z.climbW = null; z.pose = 0; z.y = z.prevY = top - 2; z.vy = -CLIMB.hop; z.kbx = -w.side * CLIMB.over;   // over the top!
+  if (!G.climbSaid || G.t - G.climbSaid > 12) { G.climbSaid = G.t; addText(z.x, top - 40, 'OVER THE WALL!', '#ff9a4a', 13); }
+}
+// The Boulder Giant (T.heave): at a wall (or the generator) with his boulder still whole, he lifts it over his head
+// (pose 1, HEAVE.wind seconds) and slams it down: T.heave damage, CRUNCH, and the boulder is gone (pose 2 for a moment).
+const HEAVE = { wind: 1.1, slam: 0.6 };
+function heave(z, w, dt) {
+  z.facing = w ? -w.side : G.fort.gen.x >= z.x ? 1 : -1; z.chargeT = z.windT = 0; z.heaveAt = G.t; z.pose = 1;
+  if (!(z.heaveT > 0)) { z.heaveT = HEAVE.wind; Sound.zombie(z, 'roar'); addText(z.x, z.y - z.h - 20, 'HEAVE!', '#ffb02e', 18); return; }
+  if ((z.heaveT -= dt) > 0) return;
+  const x = w ? w.x + w.side * WALLS[w.kind].w / 2 : z.x + z.facing * z.w * 0.6;
+  if (w) hitWall(w, z.T.heave, z); else hitGen(z.T.heave * 0.5);
+  smashBoulder(z, x, true);
+}
+function smashBoulder(z, x, slam) {   // slam = he heaved it; else it was shot to bits (shieldHit in js/specials.js made him faster already)
+  z.shield = 0; z.heaveT = 0;
+  if (slam) { z.pose = 2; z.slamT = HEAVE.slam; }
+  if (!z.angry) { z.angry = true; z.speed *= 1.35; }   // no boulder: now he's angry, and faster
+  for (let i = 0; i < 24; i++) addPart({ type: 'shell', x: x + rand(-46, 46), y: z.y - rand(10, 130), vx: rand(-340, 340), vy: rand(-640, -180), g: 1500, life: 1.4, size: rand(4, 10), col: pick(['#85858c', '#a8a8b0', '#5c5c64', '#6a8a3a']), rot: rand(6), vr: rand(-14, 14), bounce: 0.3, floor: true });
+  dust(x, groundAt(x), 22); smoke(x, z.y - 70, 10, 20, '#9a9aa2'); G.shake = Math.max(G.shake, 18); hitStop(0.08);
+  addText(z.x, z.y - z.h - 28, 'CRUNCH!', '#ffb02e', 22); Sound.play('bigboom', x); Sound.play('crack', x);
+}
+function boulderGiantAI(z, dt) {
+  if (z.slamT > 0 && (z.slamT -= dt) <= 0 && z.pose === 2) z.pose = 0;
+  if (z.heaveT > 0 && G.t - (z.heaveAt || 0) > 0.25) { z.heaveT = 0; if (z.pose === 1) z.pose = 0; }   // pushed away mid-heave
+  if (!(z.shield > 0) && z.maxShield && !z.angry) { z.angry = true; smashBoulder(z, z.x + z.facing * z.w * 0.6, false); }   // shot to bits
+}
+
+// BOULDER PILES (TRAPS.rocks): each one rolls a boulder down the slope (rollBoulder) that speeds up going down, CRUNCHES
+// every zombie it rolls through (hurtZombie, knocked on down the slope) and breaks on a big one or a boss.
+// G.boulders = [{ x, y, vx, r, rot, dmg, hit, t, n }]; Wi-Fi guests get [x, y, r, rot] (fortSnap: bo).
+const ROLL = { push: 170, g: 1300, flat: 70, max: 950, life: 9, cap: 16, big: 5, knock: 520 };
+function rollBoulder(x, r, dmg) {
+  if (G.boulders.length >= ROLL.cap) return;
+  G.boulders.push({ x, y: groundAt(x) - r, vx: ROLL.push, r, rot: 0, dmg, hit: new Set(), t: 0, n: 0 });
+  Sound.play('thud', x); dust(x, groundAt(x), 6);
+}
+function updateBoulders(dt) {
+  const bs = G.boulders;
+  for (let i = bs.length - 1; i >= 0; i--) {
+    const b = bs[i], sl = slopeAt(b.x);
+    b.t += dt;
+    b.vx = Math.min(ROLL.max, b.vx + (ROLL.g * sl / Math.sqrt(1 + sl * sl) - (sl ? 0 : ROLL.flat)) * dt);   // downhill it speeds up
+    b.x += b.vx * dt; b.rot += b.vx / b.r * dt; b.y = groundAt(b.x) - b.r;
+    if (Math.random() < dt * 10 * clamp(b.vx / 400, 0.3, 2)) addPart({ type: 'smoke', x: b.x - b.r * 0.6, y: b.y + b.r - 4, vx: rand(-40, 10), vy: rand(-60, -20), g: 0, life: 0.6, size: rand(5, 9), col: '#e8eef6' });
+    let stop = b.vx < 25 || b.t > ROLL.life || b.x > G.level.worldW + 40;
+    for (const z of G.zombies) {
+      if (stop) break;
+      if (z.dead || z.T.fly || b.hit.has(z) || Math.abs(z.x - b.x) > b.r + z.w * 0.4 || z.y < b.y - b.r * 0.6 || z.y - z.h > b.y + b.r) continue;
+      b.hit.add(z);
+      const k = clamp(b.vx / 450, 0.6, 1.8);
+      G.noShield = true; hurtZombie(z, b.dmg * k, ROLL.knock * k, -280 * k, true); G.noShield = false;   // (a riot shield doesn't stop a boulder)
+      goo(z.x, z.y - z.h * 0.5, 5, 1);
+      b.vx *= 1 - 0.2 * Math.min(z.mass, 3);   // every zombie it rolls through slows it down a bit (downhill it speeds up again)
+      if (Math.random() < 0.5) Sound.play('thud', z.x);
+      if (++b.n === 5) addText(b.x, b.y - b.r - 30, 'STRIKE!', '#FFD23F', 18);   // like bowling
+      if (z.T.boss || z.mass >= ROLL.big) stop = true;   // a big one stops it: it breaks
+    }
+    if (stop) { breakRock(b); bs.splice(i, 1); }
+  }
+}
+function breakRock(b) {
+  for (let i = 0; i < 10; i++) addPart({ type: 'shell', x: b.x + rand(-b.r, b.r), y: b.y + rand(-b.r, b.r * 0.5), vx: rand(-220, 260), vy: rand(-420, -140), g: 1500, life: 1.1, size: rand(3, 7), col: pick(['#85858c', '#a8a8b0', '#5c5c64']), rot: rand(6), vr: rand(-14, 14), bounce: 0.3, floor: true });
+  dust(b.x, b.y + b.r, 8); Sound.play('crack', b.x);
+}
+function drawBoulders(c) {
+  for (const b of G.boulders) {
+    if (b.x < G.camX - 60 || b.x > G.camX + VW + 60) continue;
+    c.save(); c.translate(b.x, b.y); drawBoulder(c, b.r, false, b.rot); c.restore();   // (js/creatures.js)
+  }
+}
+
+// THE AVALANCHE (a level with avalanche: true). G.snow = 0..1, how heavy the snow on the slope is: it builds up by itself
+// (full in AVAL.fill seconds) and much faster from explosions on the slope (explode in js/game.js: blast damage x
+// AVAL.blast). After an avalanche the slope is bare for AVAL.rest seconds (G.snow below 0: explosions don't count yet).
+// Full, with at least AVAL.min zombies on the slope: it breaks loose and sweeps down from the edge of the
+// mountain top (avalFront), burying every zombie it reaches (buryZombie: hurt, swept down the slope, stuck for a moment).
+// G.aval = { id, t }; everything else comes from t, so Wi-Fi guests only get [snow, t] (fortSnap: av).
+const AVAL = { fill: 120, blast: 1 / 20000, rest: 20, start: 0.3, min: 6, v0: 200, acc: 650, vmax: 1150, dmg: 240, knock: 900, push: 300, bury: 1.6, fade: 1.4 };
+function avalFront(t) {
+  const S = G.level.slope, tv = (AVAL.vmax - AVAL.v0) / AVAL.acc;
+  return S[0] + (t < tv ? AVAL.v0 * t + AVAL.acc * t * t / 2 : AVAL.v0 * tv + AVAL.acc * tv * tv / 2 + AVAL.vmax * (t - tv));
+}
+function avalEnd() {   // when the front has gone off the end of the map
+  const S = G.level.slope, tv = (AVAL.vmax - AVAL.v0) / AVAL.acc, dv = AVAL.v0 * tv + AVAL.acc * tv * tv / 2, d = G.level.worldW + 150 - S[0];
+  return d <= dv ? (-AVAL.v0 + Math.sqrt(AVAL.v0 * AVAL.v0 + 2 * AVAL.acc * d)) / AVAL.acc : tv + (d - dv) / AVAL.vmax;
+}
+const avalFade = A => clamp(1 - (A.t - avalEnd()) / AVAL.fade, 0, 1);
+function updateMountain(dt) {   // host
+  const L = G.level;
+  if (!L || !L.slope) return;
+  updateBoulders(dt);
+  if (!L.avalanche) return;
+  const A = G.aval;
+  if (A) {
+    A.t += dt;
+    const front = Math.min(avalFront(A.t), L.worldW + 150);
+    for (const z of G.zombies) if (!z.dead && !z.T.fly && z.aval !== A.id && z.x >= L.slope[0] - 20 && z.x <= front) buryZombie(z, A.id);
+    if (Math.random() < dt * 8) G.shake = Math.max(G.shake, 5 * avalFade(A));
+    if (A.t > avalEnd() + AVAL.fade) G.aval = null;
+    return;
+  }
+  if (G.state !== 'playing') return;
+  G.snow = Math.min(1, (G.snow || 0) + dt / AVAL.fill);
+  if (G.snow >= 0.5 && !G.snowSaid) { G.snowSaid = true; toast('The snow is getting heavy! Blow things up on the slope to set off an AVALANCHE!'); }
+  if (G.snow >= 1 && G.zombies.reduce((n, z) => n + (!z.dead && !z.T.fly && onSlope(z.x) ? 1 : 0), 0) >= AVAL.min) startAvalanche();
+}
+function snowLoad(x, dmg) {   // an explosion on the slope shakes the snow loose (explode in js/game.js)
+  if (G.level && G.level.avalanche && !G.aval && G.state === 'playing' && G.snow >= 0 && onSlope(x + 60)) G.snow = Math.min(1, (G.snow || 0) + dmg * AVAL.blast);
+}
+function startAvalanche() {
+  const x0 = G.level.slope[0];
+  G.aval = { id: (G.avalN = (G.avalN || 0) + 1), t: 0 };
+  G.snow = -AVAL.rest / AVAL.fill;   // the slope is bare for a while
+  banner('AVALANCHE!', 'WHOOSH! The snow sweeps them all down the mountain!', 2.2, '#bfe8ff');
+  G.shake = Math.max(G.shake, 18); Sound.play('bigboom', x0 + 300); Sound.play('stomp', x0 + 100);
+  for (let i = 0; i < 26; i++) addPart({ type: 'smoke', x: x0 + rand(-20, 120), y: GROUND - rand(0, 40), vx: rand(40, 260), vy: rand(-160, -30), g: 0, life: rand(0.8, 1.6), size: rand(10, 22), col: '#f2f6fb' });
+}
+function buryZombie(z, id) {
+  z.aval = id;
+  const hs = G.hitStop;   // (no hit-freeze: it hits dozens at once)
+  G.noShield = true; hurtZombie(z, AVAL.dmg * (z.T.boss ? 0.4 : 1), AVAL.knock, -220, true); G.noShield = false;
+  G.hitStop = hs;
+  if (z.dead) return;
+  z.kbx = Math.max(z.kbx, AVAL.push * (z.T.boss ? 0.5 : 1));   // swept down the slope (even the big ones, a bit)
+  z.chargeT = z.windT = 0; z.climbW = null;
+  if (!z.T.vehicle) z.buried = AVAL.bury * (z.T.boss ? 0.35 : z.T.big ? 0.6 : 1);
+}
+// Drawn in front of the zombies (they're under the snow): the buried ones' snow, the avalanche, and the boulders rolling.
+function drawMountain(c) {
+  const L = G.level;
+  if (!L || !L.slope) return;
+  drawBoulders(c);
+  if (typeof drawBuried === 'function') for (const z of G.zombies) if (!z.dead && z.buried > 0 && z.x > G.camX - 60 && z.x < G.camX + VW + 60) drawBuried(c, z);   // (js/fortart.js)
+  if (G.aval && typeof drawAvalanche === 'function') drawAvalanche(c, L.slope, Math.min(avalFront(G.aval.t), L.worldW + 150), G.aval.t, avalFade(G.aval));
 }
 
 // ---- Paratroopers (Military Base) ----------------------------------------------------------------------
@@ -719,6 +884,11 @@ function updateTrap(pad, dt) {
       addText(z.x, GROUND - 70, 'GULP!', '#ffd23f', 16);
       Sound.play('thud', z.x);
     }
+  } else if (pad.kind === 'rocks') {   // v0.16: a boulder down the slope now and then, while zombies are coming up it
+    pad.tick -= dt;
+    if (!live || pad.tick > 0 || !G.zombies.some(z => !z.dead && !z.T.fly && z.x > pad.x + 40 && z.x < pad.x + 1300)) return;
+    pad.tick = T.every[lv - 1]; wear(1);
+    rollBoulder(pad.x + 24, T.r[lv - 1], T.dmg[lv - 1]);
   } else if (pad.kind === 'mines') {
     for (let k = 0; k < 3; k++) {   // three mines, 50 apart (the picture in js/fortart.js)
       const mx = pad.x + (k - 1) * 50;
@@ -737,6 +907,7 @@ function drawFortBack(c) {
   if (!F) return;
   const n = G.night || 0;
   drawKeep(c, F.gen.x, n);
+  if (G.level.avalanche && typeof drawCornice === 'function') drawCornice(c, G.level.slope[0], G.aval ? 0 : clamp(G.snow || 0, 0, 1), G.t);   // the snow at the edge (js/fortart.js)
   if (F.plant) { drawSearchlights(c, F.plant[0], searchEnd(F), G.t, n, 'lamps'); drawPowerPlant(c, F.plant[0], F.plant[1], clamp(F.gen.hp / F.gen.maxHp, 0, 1), G.t, n, F.gen.hurt); }   // the Super Fortress (js/fortart.js)
   else drawGenerator(c, F.gen.x, clamp(F.gen.hp / F.gen.maxHp, 0, 1), G.t, n, F.gen.hurt);
   for (const [x, h, kind] of F.flags) if (x > G.camX - 120 && x < G.camX + VW + 120) drawFortFlag(c, x, GROUND, h, G.t, kind);
@@ -744,6 +915,7 @@ function drawFortBack(c) {
   for (const p of F.pads) {
     if (p.x < G.camX - 200 || p.x > G.camX + VW + 200) continue;
     if (p.type === 'tower' && p.mount === undefined) drawTower(c, p.x, GROUND - TOWER_H, TOWER_W);
+    else if (p.type === 'trap' && p.kind === 'rocks') { if (typeof drawBoulderPile === 'function') drawBoulderPile(c, p.x, p.lv, trapWear(p), G.t); }   // (js/fortart.js)
     else if (p.type === 'trap' && p.kind) {
       const worn = p.kind === 'fence' && trapWorn(p);   // a fence with no power: faded, until the next wave
       if (worn) { c.save(); c.globalAlpha = 0.35; }
@@ -870,6 +1042,7 @@ function fortSnap() {
     p: F.pads.map(p => [FORT_KINDS.indexOf(p.kind), p.lv, r2(p.maxHp ? clamp(p.hp / p.maxHp, 0, 1) : 1), (p.broken ? 1 : 0) | (p.manned ? 2 : 0), r2(p.aim), r2(p.recoil), r2(p.flash),
       p.mines.reduce((m, on, k) => m | (on ? 1 << k : 0), 0), Object.values(p.paid).reduce((a, b) => a + b, 0), paidMask(p), r2(p.battery === undefined ? 1 : p.battery), r2(trapWear(p))]),
     g: [r2(clamp(F.gen.hp / F.gen.maxHp, 0, 1)), r2(F.gen.hurt)], d: G.diggers.map(z => Math.round(z.x)), n: r2(G.night || 0), st: r2(G.storm || 0),
+    bo: G.boulders.map(b => [Math.round(b.x), Math.round(b.y), b.r, r2(b.rot)]), av: G.level && G.level.avalanche ? [r2(clamp(G.snow || 0, 0, 1)), G.aval ? r2(G.aval.t) : -1] : 0,   // Mountain Peak (v0.16)
   };
 }
 function applyFortSnap(s) {
@@ -890,6 +1063,12 @@ function applyFortSnap(s) {
     p.wear = clamp(Number.isFinite(+a[11]) ? +a[11] : 1, 0, 1);         // how worn the trap is (TRAP_WEAR)
   });
   if (Array.isArray(s.g)) { F.gen.maxHp = 1; F.gen.hp = clamp(+s.g[0] || 0, 0, 1); F.gen.hurt = +s.g[1] || 0; }
+  // Mountain Peak (v0.16): the boulders rolling down, and the snow and the avalanche (numbers only, every one checked)
+  G.boulders = (Array.isArray(s.bo) ? s.bo.slice(0, ROLL.cap) : []).filter(b => Array.isArray(b) && b.length >= 4 && b.slice(0, 4).every(v => Number.isFinite(+v)))
+    .map(b => ({ x: clamp(+b[0], -100, G.level.worldW + 100), y: clamp(+b[1], 0, GROUND + 600), r: clamp(+b[2], 4, 40), rot: +b[3] % 1000 }));
+  const av = Array.isArray(s.av) && G.level.avalanche && G.level.slope ? s.av : null;
+  G.snow = av ? clamp(+av[0] || 0, 0, 1) : 0;
+  G.aval = av && Number.isFinite(+av[1]) && +av[1] >= 0 ? { id: 0, t: clamp(+av[1], 0, 30) } : null;
   G.diggers = (Array.isArray(s.d) ? s.d.slice(0, 60) : []).filter(Number.isFinite).map((x, i) => ({ x, phase: i * 1.7 }));
   G.night = clamp(+s.n || 0, 0, 1);
   G.storm = clamp(+s.st || 0, 0, 1);   // a sandstorm

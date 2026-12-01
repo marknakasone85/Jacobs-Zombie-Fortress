@@ -1,17 +1,36 @@
 'use strict';
 // Shared constants, helpers, input, save data and world state for JACOB'S ZOMBIE FORTRESS (Part 2 of Jacob's Zombie Survival).
 
-const VERSION = '0.15';            // shown on the title screen; tools/make_release.py names the download after it
+const VERSION = '0.16';            // shown on the title screen; tools/make_release.py names the download after it
 const W = 960, H = 540;            // the game is always drawn at 960x540 (16:9), then scaled to fit
 // v0.15 VIEW (the owner: "show even more"): the world can be drawn zoomed out (save.view, VIEWS in js/game.js).
 // ZOOM = how big the world is drawn (1 = as before), VW = how much of the world fits across the screen, VY0 = the
 // highest world y on screen (the ground stays the same height above the bottom edge). The HUD always uses W x H.
-let ZOOM = 1, VW = W, VY0 = 0;
-function setZoom(z) { ZOOM = z; VW = W / z; VY0 = H - H / z; }
+// v0.16 Mountain Peak: a level with lift (L.lift) is drawn that much higher on screen, so you can see down the mountain
+// below the fort (LIFT = this view's lift in world pixels; VY1 = the lowest world y on screen).
+let ZOOM = 1, VW = W, VY0 = 0, VY1 = H, LIFT = 0;
+// (On a phone or tablet less: the day bar at the top would cover the towers.)
+const wantLift = z => (G.level && G.level.lift ? G.level.lift * (typeof IS_TOUCH !== 'undefined' && IS_TOUCH ? 0.45 : 1) / z : 0);
+function setZoom(z) { ZOOM = z; VW = W / z; LIFT = wantLift(z); VY0 = H - H / z + LIFT; VY1 = VY0 + H / z; }
 const mouseWX = () => G.camX + mouse.sx / ZOOM, mouseWY = () => VY0 + mouse.sy / ZOOM;   // where the mouse is in the world
 const RES = 2;                     // canvas pixels per game pixel (keeps everything sharp)
 const GROUND = 468;                // y of the ground everybody walks on
 const GRAV = 1900;                 // gravity, pixels per second per second
+// v0.16 THE MOUNTAIN SLOPE (Mountain Peak, L.slope = [x0, x1, drop]): the ground is flat up to x0 (the mountain top,
+// where the fort is), then falls away to the right, steep at the edge and gentler further down, drop px lower at x1
+// (and flat past it). Everything that lands, rolls or bounces on the ground asks groundAt(x); in every other fort it's GROUND.
+function groundAt(x) {
+  const S = G.level && G.level.slope;
+  if (!S || x <= S[0]) return GROUND;
+  const u = Math.min(1, (x - S[0]) / (S[1] - S[0]));
+  return GROUND + S[2] * (1 - (1 - u) * (1 - u));
+}
+function slopeAt(x) {   // how steep it is there (how much lower per pixel to the right; 0 on flat ground)
+  const S = G.level && G.level.slope;
+  if (!S || x <= S[0] || x >= S[1]) return 0;
+  return 2 * S[2] * (1 - (x - S[0]) / (S[1] - S[0])) / (S[1] - S[0]);
+}
+const onSlope = x => !!(G.level && G.level.slope && x > G.level.slope[0]);
 const FONT = "'Bungee', 'Arial Black', Impact, sans-serif";
 const SPOOKY = "'Creepster', 'Bungee', Impact, sans-serif";
 
@@ -115,6 +134,7 @@ const G = {
   camX: 0, shake: 0, hurtFlash: 0, coinPulse: 0,
   platforms: [], zombies: [], bullets: [], coins: [], particles: [], texts: [], beams: [], nades: [], pools: [], barrels: [], shots: [],
   diggers: [],                // zombies tunnelling under the walls (js/fort.js)
+  boulders: [], aval: null, snow: 0,   // Mountain Peak (v0.16): boulders rolling down the slope, the avalanche and the snow building up (js/fort.js)
   fort: null, night: 0, storm: 0, stormNight: false, fp: 1, fpNight: 1, diff: 0, buildFocus: null, hoverPad: -1, uiLock: false,   // the fort, how dark it is (0 day .. 1 night), the build spot being looked at
   queue: [], spawnT: 0, maxAlive: 8, every: 1.4, bossPending: false, bossAt: 0, boss: null,
   collectAll: false, clearT: 0, levelDone: false,
@@ -136,10 +156,11 @@ function land(e) {
       }
     }
   }
-  if (e.y >= GROUND) { e.y = GROUND; e.vy = 0; e.onGround = true; e.onPlat = null; }
+  const gy = groundAt(e.x);   // (on a mountain slope it sticks to the ground going downhill too, instead of hopping)
+  if (e.y >= gy || (gy > GROUND && e.vy < 300 && e.y > gy - 5)) { e.y = gy; e.vy = 0; e.onGround = true; e.onPlat = null; }
 }
 function surfaceBelow(x, y) {
-  let s = GROUND;
+  let s = groundAt(x);
   for (const p of G.platforms) if (p.top >= y - 1 && p.top < s && x > p.x - 6 && x < p.x + p.w + 6) s = p.top;
   return s;
 }
@@ -158,7 +179,7 @@ const MAX_PLAYERS = 2;
 const newProfile = () => ({ coins: 0, owned: ['pistol'], equipped: 'pistol', armors: [], armor: '', boost: 0, nades: { frag: 3, he: 0, acid: 0, cryo: 0 }, nade: 'frag' });
 // fort = the fort you are building and the next night (js/fort.js, saveFort). gifts = forts where you already found the supply crate.
 // v = which order the forts are in (SAVE_V; see loadSave).
-const SAVE_V = 4;
+const SAVE_V = 5;
 const save = { players: [newProfile(), newProfile()], unlocked: 1, beaten: [], muted: false, numPlayers: 1, fort: null, gifts: [], v: SAVE_V };
 // from = a save someone pasted as a save code (js/game.js, useSaveCode): it gets exactly the same checks as a saved one.
 function loadSave(from) {
@@ -187,8 +208,9 @@ function loadSave(from) {
       save.fort = f && typeof f === 'object' && Number.isInteger(f.lv) && f.lv >= 0 && f.lv < 64 && Number.isInteger(f.night) && f.night >= 0 && Array.isArray(f.pads) && f.pads.length <= 64
         ? { lv: f.lv, night: f.night, pads: f.pads.map(cleanPadSave) } : null;
       // A fort put in between moves the later ones along one: v2 = the Forest Fort came in as fort 2 (v0.2),
-      // v3 = the Desert Fort as fort 3 (v0.4). A fort you could already play stays open (and so does the new one before it).
-      for (const [v, at] of [[2, 1], [3, 2]]) {
+      // v3 = the Desert Fort as fort 3 (v0.4), v5 = Mountain Peak as fort 5 (v0.16). A fort you could already play stays
+      // open (and so does the new one before it).
+      for (const [v, at] of [[2, 1], [3, 2], [5, 4]]) {
         if (s.v >= v) continue;
         const move = i => (i >= at ? i + 1 : i);
         save.beaten = save.beaten.map(move); save.gifts = save.gifts.map(move);
@@ -207,6 +229,8 @@ function loadSave(from) {
         }
         save.fort.pads = [];
       }
+      // v5 (v0.16): the starter is an SMG now and the Scout Carbine (your old starter) costs 50: you keep yours.
+      if (!(s.v >= 5)) for (const p of save.players) { if (!p.owned.includes('carbine')) p.owned.push('carbine'); if (p.equipped === 'pistol') p.equipped = 'carbine'; }
       save.v = SAVE_V;
       if (s.numPlayers === 2) save.numPlayers = 2;
       save.muted = !!s.muted;

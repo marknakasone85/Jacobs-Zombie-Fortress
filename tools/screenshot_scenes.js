@@ -6,11 +6,11 @@
   window.onerror = (m, src, l) => { document.title = 'ERR ' + m + ' @' + l; };
   setTimeout(() => {
     try {
-      save.unlocked = LEVELS.length; save.numPlayers = 1; save.help = true; save.fort = null; save.gifts = [0, 1, 2, 3, 4, 5, 6];
-      save.view = sc === 'super' ? 2 : 0; applyView();   // (the pictures were set up for the CLOSE view; the Super Fortress is HUGE)
+      save.unlocked = LEVELS.length; save.numPlayers = 1; save.help = true; save.fort = null; save.gifts = [0, 1, 2, 3, 4, 5, 6, 7];
+      save.view = sc === 'super' || sc === 'mountain' ? 2 : 0; applyView();   // (the pictures were set up for the CLOSE view; the Super Fortress and Mountain Peak are HUGE)
       const suits = ['military', 'space'];
       save.players.forEach((pr, i) => { pr.owned = ['pistol', 'rifle', 'harpoon', 'saw', 'cryo', 'tesla', 'minigun', 'rocket', 'quad']; pr.coins = 9000; pr.armors = ARMORS.map(a => a.id); pr.armor = suits[i % 2]; });
-      const lvl = { night: 0, build: 0, wifi: 0, forest: 1, desert: 2, arctic: 3, city: 4, base: 5, big: 3, vehicles: 5, guns: 2, super: 6, journey: 4 }[sc];
+      const lvl = { night: 0, build: 0, wifi: 0, forest: 1, desert: 2, arctic: 3, mountain: 4, city: 5, base: 6, big: 3, vehicles: 6, guns: 2, super: 7, journey: 4 }[sc];
       startLevel(lvl, true);
       const p = G.players[0];
       const pad = (type, x) => G.fort.pads.findIndex(q => q.type === type && q.x === x);
@@ -18,7 +18,7 @@
       const run = (sec, f) => { for (let i = 0; i < Math.round(sec * 60); i++) { G.uiLock = false; for (const q of G.players) { q.hp = q.maxHp; q.inv = 1e9; } if (f) f(i); step(1 / 60); } };   // (uiLock: the title menu was open a moment ago)
       const place = (type, x, o = {}) => {   // tougher than usual, so they're still standing when the picture is taken
         const z = spawnZombie(type); z.x = x; z.hp = z.maxHp = z.maxHp * 4;
-        if (!z.T.fly && !z.T.drops && !z.T.dig) { z.y = GROUND; z.prevY = GROUND; }
+        if (!z.T.fly && !z.T.drops && !z.T.dig) { z.y = z.prevY = groundAt(x); }   // (down a mountain slope too)
         Object.assign(z, o); return z;
       };
       const onTower = (q, x) => { Object.assign(q, { x, y: GROUND - TOWER_H - 2, prevY: GROUND - TOWER_H - 4, vy: 0, onGround: false }); };
@@ -156,7 +156,7 @@
         bomb.fuse = 0.5; bomb.pose = 1;
         Object.assign(wb, { atkAnim: 0.17, facing: -1 });
         cam = 560;
-      } else if (sc === 'journey') {   // v0.15: the journey map after holding the City Stronghold (js/story.js)
+      } else if (sc === 'journey') {   // v0.15: the journey map (v0.16: after holding Mountain Peak, on to the City) (js/story.js)
         startJourney(4);
         for (let i = 0; i < Math.round((+extra || 6) * 60); i++) step(1 / 60);
       } else if (sc === 'super') {   // v0.15: THE SUPER FORTRESS (HUGE view): the Titan Wall, bunker guns, jets bombing the horde
@@ -204,6 +204,32 @@
         run(+extra || 0.45, hold); calm(); run(0.15, hold);
         keys[' '] = false;
         cam = 600;
+      } else if (sc === 'mountain') {   // v0.16: Mountain Peak (HUGE view): the horde climbs the mountain, an avalanche breaks loose, a boulder rolls, climbers scale the wall, a goat leaps it, The Boulder Giant; the Mortar and the Drone Swarm
+        build('wall', 860, 'wood'); build('wall', 860, 'stone'); build('wall', 1080, 'wood');
+        build('tower', 660, 'nest', 1); build('tower', 550, 'mg', 1); build('trap', 1170, 'rocks', 1); build('trap', 1260, 'rocks');
+        const p2 = makePlayer(1, 860, { ctrl: CONTROLS.remote, prof: save.players[1], remote: { fire: true } });
+        G.players.push(p2); applyGear(p2);
+        night();
+        onTower(p, 660); p.weapon = 'mortar'; p2.weapon = 'drones';
+        Object.assign(p2, { y: GROUND - WALLS.stone.h - 2, prevY: GROUND - WALLS.stone.h - 4, vy: 0, onGround: false });
+        const wall = G.fort.pads.find(q => q.x === 1080), tough = { hp: 1e5, maxHp: 1e5 };
+        const c1 = place('climber', 1110, tough); startClimb(c1, wall); c1.y = c1.prevY = GROUND - 48;
+        place('climber', 1112, tough); place('walker', 1150, tough);
+        const goat = place('goat', 1150, Object.assign({ facing: -1 }, tough));
+        const kinds = ['walker', 'climber', 'runner', 'goat', 'walker', 'runner'];
+        for (let i = 0; i < 16; i++) place(pick(kinds), 1300 + i * 34 + Math.random() * 10, Object.assign({ facing: -1 }, tough));
+        for (let i = 0; i < 6; i++) place(pick(kinds), 1640 + i * 30 + Math.random() * 10, Object.assign({ facing: -1 }, tough));
+        const giant = place('bgiant', 1770, { facing: -1 });
+        keys[' '] = true;
+        const hold = () => { p.facing = 1; p2.facing = 1; giant.x = 1770; c1.climbW = wall; c1.pose = 4; c1.y = Math.max(c1.y, GROUND - 60); };
+        run(+extra || 0.35, hold);
+        Object.assign(goat, { x: 1095, y: GROUND - 118, prevY: GROUND - 118, vy: -60, onGround: false });   // up and over the wooden wall
+        rollBoulder(1560, 22, 180); G.boulders[0].vx = 560; G.boulders[0].rot = 2;
+        calm(); run(0.05, hold);
+        keys[' '] = false;
+        G.aval = { id: 99, t: 0.45 }; G.snow = 0;   // the avalanche, just breaking loose at the edge of the mountain top
+        for (const z of G.zombies) if (!z.dead && z.x > 1310 && z.x < avalFront(0.45) - 20) { z.buried = 1.2; z.aval = 99; }
+        cam = 560;
       } else if (sc === 'wifi') {   // three friends: one at the machine gun, one on the wall, one in the Gunner's Nest
         build('tower', 670, 'mg', 1); build('trap', 940, 'spike'); build('wall', 760, 'stone'); build('tower', 550, 'nest', 1);
         const p2 = makePlayer(1, 760, { ctrl: CONTROLS.remote, prof: save.players[1], remote: { fire: true } });

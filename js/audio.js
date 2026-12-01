@@ -204,6 +204,45 @@ const Sound = (() => {
       osc(b, { type: 'sine', dur: 0.32, f0: 110, f1: 45, vol: 0.55 });
       nz(b, { dur: 0.14, type: 'highpass', f0: 3600, vol: 0.4 });
     },
+    // v0.16 guns
+    smg(x) {   // the starter SMG: a quick light rattle
+      const b = bus(x, 0.55, 0.15, 0.04), p = shaper(b, punch);
+      nz(p, { dur: 0.006, type: 'highpass', f0: 3400, vol: 0.7 });
+      nz(p, { dur: 0.05, f0: 5200, f1: 1400, vol: 0.55 });
+      osc(p, { dur: 0.05, f0: 190, f1: 90, vol: 0.45 });
+    },
+    brifle(x) {   // the 7.62 Battle Rifle: a heavy BANG
+      const b = bus(x, 1, 0.3, 0.2), p = shaper(b, punch);
+      nz(p, { dur: 0.012, type: 'highpass', f0: 2200, vol: 1.3 });
+      nz(p, { dur: 0.2, f0: 6500, f1: 300, vol: 1.1 });
+      osc(p, { dur: 0.2, f0: 120, f1: 36, vol: 1.15 });
+      if (Math.random() < 0.3) tink(b, 0.55, 0.03);
+    },
+    lmg(x) {   // the Light Machine Gun: heavier than the minigun's buzz, one shot at a time
+      const b = bus(x, 0.75, 0.2, 0.08), p = shaper(b, punch);
+      nz(p, { dur: 0.008, type: 'highpass', f0: 2800, vol: 0.95 });
+      nz(p, { dur: 0.08, f0: 5000, f1: 700, vol: 0.75 });
+      osc(p, { dur: 0.08, f0: 130, f1: 50, vol: 0.75 });
+    },
+    mortar(x) {   // THUNK: a shell dropped down the tube and away
+      const b = bus(x, 1, 0.35, 0.25), p = shaper(b, punch);
+      click(b, 0, 1200, 0.6);
+      osc(p, { at: 0.05, dur: 0.3, f0: 110, f1: 40, vol: 1.3 });
+      nz(p, { at: 0.05, dur: 0.22, f0: 1400, f1: 120, vol: 1 });
+    },
+    drone(x) {   // drones taking off: a buzz going up
+      const b = bus(x, 0.5, 0.2, 0.05);
+      osc(b, { type: 'sawtooth', dur: 0.4, f0: 180, f1: 420, vol: 0.18 });
+      osc(b, { type: 'square', dur: 0.4, f0: 360, f1: 840, vol: 0.06 });
+      nz(b, { dur: 0.3, type: 'bandpass', f0: 800, f1: 2000, q: 2, vol: 0.3 });
+    },
+    rail(x) {   // the Railgun: a sharp CRACK with an electric whine under it
+      const b = bus(x, 1.1, 0.4, 0.3), p = shaper(b, punch);
+      nz(p, { dur: 0.012, type: 'highpass', f0: 3000, vol: 1.5 });
+      osc(b, { type: 'sawtooth', dur: 0.35, f0: 2600, f1: 400, vol: 0.35 });
+      osc(b, { type: 'sine', dur: 0.5, f0: 140, f1: 40, vol: 1 });
+      nz(b, { dur: 0.5, type: 'bandpass', f0: 4000, f1: 900, q: 1.5, vol: 0.4 });
+    },
     crossbow(x) {   // string twang and the bolt whooshing away
       const b = bus(x, 0.8, 0.2, 0.05);
       osc(b, { type: 'triangle', dur: 0.18, f0: 190, f1: 90, vol: 0.6 });

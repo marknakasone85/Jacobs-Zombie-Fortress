@@ -668,6 +668,270 @@ function drawWreckingBall(c, hx, hy, ang, r) {
   return { x: bx, y: by };
 }
 
+// ==== MOUNTAIN PEAK (v0.16) =========================================================================================
+// The Boulder Pile trap, the snow cornice on the lip of the slope, THE AVALANCHE, and zombies buried in snow. The slope's
+// ground is groundAt(x) (js/util.js); its lip is L.slope[0]. mt* = little helpers for this section only.
+
+// BOULDER PILE (the trap 'rocks', only on the mountain, on the trap spots at the edge of the top): big boulders stacked on
+// a log cradle that tips towards the slope, held back by a wedge, a stake and a rope: ready to roll RIGHT, down the
+// mountain. Feet at (x, GROUND), about 80 wide (lv 1) or 100 (lv 2: bigger boulders, iron bands, a second rope).
+// left = 0..1 how many boulders are left tonight (fewer as it runs out, the top one first; 0 = an empty frame).
+// The rolling boulders are drawBoulder (js/creatures.js), the same as the ones in the pile.
+const MT_PILE = [[0, 0], [1, 0], [2, 0], [0.5, 1], [1.5, 1], [1, 2]];   // where the boulders sit: [across, row]
+function drawBoulderPile(c, x, lv, left, t) {
+  const g = GROUND, big = lv >= 2, w = big ? 100 : 80, hw = w / 2, r = big ? 15.5 : 12.4, sp = 2 * r - 1;
+  const wood = '#8a5a32', bark = '#5e3c1e', cut = '#d6ae76', snow = '#f2f7fd';
+  const n = clamp(Math.ceil(clamp(+left || 0, 0, 1) * MT_PILE.length - 1e-6), 0, MT_PILE.length);
+  const lx = x - hw, rx = x + hw, yl = g - 16, yr = g - 9, topAt = px => lerp(yl, yr, (px - lx) / w);   // the cradle's top: higher at the back
+  c.fillStyle = 'rgba(20,30,60,.25)'; c.beginPath(); c.ellipse(x + 4, g, hw + 12, 4, 0, 0, Math.PI * 2); c.fill();
+  const ph = big ? 62 : 52, bx = lx + 2;   // the back post and its brace (behind the boulders)
+  c.save(); c.translate(bx - 14, g); c.rotate(0.52); fillRR(c, -3, -40, 6, 42, 2, bark); c.restore();
+  fillRR(c, bx - 4.5, g - ph, 9, ph, 3, wood); c.fillStyle = bark; c.fillRect(bx + 1.5, g - ph + 3, 2, ph - 6);
+  c.fillStyle = cut; c.beginPath(); c.ellipse(bx, g - ph + 1, 4.5, 2.2, 0, 0, Math.PI * 2); c.fill();
+  if (big) for (const by of [g - ph + 12, g - 28]) { fillRR(c, bx - 5.5, by, 11, 4, 1, '#6a7078'); circle(c, bx, by + 2, 1.2, '#c8ccd4'); }
+  poly(c, [lx - 6, g, lx + 16, g, lx - 6, g - 8], '#a8784a');   // the wedge under the back end of the cradle
+  c.save(); c.translate(x, (yl + yr) / 2 + 4.5); c.rotate(Math.atan2(yr - yl, w));   // the cradle: one big log
+  fillRR(c, -hw - 6, -4.5, w + 12, 9, 4.5, wood); c.fillStyle = bark; c.fillRect(-hw, 0.5, w * 0.7, 1.4); c.fillRect(-hw * 0.3, -2.5, w * 0.5, 1.2);
+  circle(c, hw + 6, 0, 4.5, cut); c.strokeStyle = '#a8804e'; c.lineWidth = 1; c.beginPath(); c.arc(hw + 6, 0, 2.4, 0, Math.PI * 2); c.stroke();
+  c.restore();
+  let top = yl + 6;   // the boulders, bottom row first
+  for (let i = 0; i < n; i++) {
+    const [a, row] = MT_PILE[i], px = x + (a - 1) * sp, py = topAt(px) - r + 2 - row * r * 1.68, rr = r * (0.94 + 0.12 * hash(i * 2.9 + lv));
+    c.save(); c.translate(px, py);
+    if (typeof drawBoulder === 'function') drawBoulder(c, rr, false, hash(i * 3.7 + lv) * 6); else circle(c, 0, 0, rr, '#85858c');
+    c.restore();
+    c.fillStyle = snow; c.beginPath(); c.ellipse(px - rr * 0.1, py - rr * 0.74, rr * 0.62, rr * 0.27, -0.12, 0, Math.PI * 2); c.fill();
+    top = Math.min(top, py - rr);
+  }
+  if (!n) for (const [dx, pr] of [[-14, 3], [-3, 2.4], [9, 3.4]]) { circle(c, x + dx, topAt(x + dx) - pr + 1, pr, '#6c6c74'); circle(c, x + dx - 0.8, topAt(x + dx) - pr, pr * 0.45, '#9a9aa2'); }
+  const bxR = x + sp;   // the wedge against the bottom right boulder, and the stake that holds it all back
+  poly(c, [bxR + r * 0.55, yr + 2, rx + 10, yr + 2, rx + 8, yr - 4, bxR + r * 0.9, yr - r * 0.8], '#b07a44');
+  c.strokeStyle = bark; c.lineWidth = 1.2; c.beginPath(); c.moveTo(bxR + r * 0.9, yr - r * 0.8); c.lineTo(rx + 8, yr - 4); c.stroke();
+  const sh = big ? 48 : 40, ang = -0.16, sx = rx + 5, stx = sx + Math.sin(ang) * sh, sty = g + 2 - Math.cos(ang) * sh;
+  c.save(); c.translate(sx, g + 2); c.rotate(ang);
+  fillRR(c, -4.5, -sh, 9, sh, 3, wood); c.fillStyle = bark; c.fillRect(1.2, -sh + 3, 2, sh - 6);
+  c.fillStyle = cut; c.beginPath(); c.ellipse(0, -sh + 1, 4.5, 2.2, 0, 0, Math.PI * 2); c.fill();
+  if (big) { fillRR(c, -5.5, -sh + 10, 11, 4, 1, '#6a7078'); fillRR(c, -5.5, -16, 11, 4, 1, '#6a7078'); }
+  c.restore();
+  // The rope across the front of the pile, from the back post to the stake (lv 2: two, crossed); slack once it's empty.
+  const ropes = big ? [[g - ph * 0.62, sty + 5], [g - ph + 8, g - sh * 0.45]] : [[g - ph * 0.62, sty + 5]];
+  c.lineCap = 'round';
+  for (const [ay, ey] of ropes) {
+    const ax = bx + 2, ex = stx + (ey > sty + 10 ? 3 : -1), my = n ? Math.max(ay, ey) + 10 : g + 6;
+    c.strokeStyle = '#5e4220'; c.lineWidth = 3.6; c.beginPath(); c.moveTo(ax, ay); c.quadraticCurveTo(x, my, ex, ey); c.stroke();
+    c.strokeStyle = '#dcc088'; c.lineWidth = 2; c.stroke();
+    c.strokeStyle = '#a8884e'; c.lineWidth = 0.8; c.setLineDash([2, 3]); c.stroke(); c.setLineDash([]);   // the twist in it
+  }
+  c.lineCap = 'butt';
+  const fl = Math.sin(t * 6 + x) * 1.6;   // a little red pennant: ready to roll!
+  poly(c, [stx, sty + 1, stx + 14, sty + 4 + fl, stx, sty + 8], '#e0442f');
+  fillRR(c, bx - 6, g - ph - 3, 12, 5, 2.5, snow); fillRR(c, stx - 6, sty - 3, 12, 5, 2.5, snow);   // snow on the post tops
+  c.fillStyle = snow; c.beginPath(); c.ellipse(lx - 2, g - 2, 15, 5, 0, Math.PI, 0); c.fill();
+  c.beginPath(); c.ellipse(rx + 16, g - 1, 9, 3.5, 0, Math.PI, 0); c.fill();
+}
+
+// The heavy snow CORNICE on the lip of the slope at x0, and the snowpack down the top of the slope (world space, behind
+// the zombies). load = 0..1 how close it is to breaking loose: it grows fatter and hangs further out as it loads, cracks
+// appear from 0.4 and grow, and above 0.85 it trembles and puffs of snow fall off it. At 0 (just after an avalanche) it
+// is a thin layer.
+function drawCornice(c, x0, load, t) {
+  load = clamp(+load || 0, 0, 1);
+  const g = GROUND, th = 5 + 26 * load, ov = 8 + 50 * load, back = 18 + 34 * load, span = 140 + 260 * load;
+  const shake = load > 0.85 ? (load - 0.85) / 0.15 : 0, ck = clamp((load - 0.4) / 0.45, 0, 1);
+  const pack = x => (3 + 15 * load) * Math.pow(Math.max(0, 1 - (x - x0) / span), 0.6);   // how thick the snowpack is at x
+  c.save();
+  if (shake > 0) c.translate(Math.sin(t * 57) * 1.4 * shake, Math.cos(t * 43) * 0.7 * shake);
+  c.beginPath();   // the snowpack: a pale band down the top of the slope, with a shady underside
+  for (let x = x0; x <= x0 + span + 8; x += 16) c.lineTo(x, groundAt(x) - pack(x) * 0.6);
+  for (let x = x0 + span + 8; x >= x0; x -= 16) c.lineTo(Math.min(x, x0 + span + 8), groundAt(x) + 4 + pack(x) * 0.45);
+  c.closePath(); c.fillStyle = '#c3d3ea'; c.fill();
+  c.beginPath();
+  for (let x = x0; x <= x0 + span + 8; x += 16) c.lineTo(x, groundAt(x) - pack(x) * 0.6);
+  for (let x = x0 + span + 8; x >= x0; x -= 16) c.lineTo(x, groundAt(x) + pack(x) * 0.15);
+  c.closePath(); c.fillStyle = '#eef4fb'; c.fill();
+  // the cornice: a fat curl of snow at the lip, its nose rolling over and hanging out above the slope
+  const shape = (lift, pull) => {
+    c.moveTo(x0 - back, g + 2);
+    c.bezierCurveTo(x0 - back * 0.55, g - th * 0.7, x0 - back * 0.2, g - th, x0 + ov * 0.4, g - th);
+    c.bezierCurveTo(x0 + ov + 6 - pull, g - th, x0 + ov + 7 - pull, g - th * 0.42, x0 + ov - 2 - pull, g - th * 0.24 - lift);
+    c.quadraticCurveTo(x0 + ov * 0.5, g - th * 0.32 - lift, x0 + 2, g + 2 - lift * 0.4);
+  };
+  c.beginPath(); shape(0, 0); c.lineTo(x0 - back, g + 6); c.closePath(); c.fillStyle = '#a9bedd'; c.fill();
+  c.beginPath(); shape(th * 0.2 + 1, 3); c.lineTo(x0 - back, g + 6); c.closePath(); c.fillStyle = '#f4f8fd'; c.fill();
+  c.strokeStyle = 'rgba(110,138,186,.85)'; c.lineWidth = 1.3; c.beginPath(); shape(0, 0); c.stroke();
+  c.strokeStyle = 'rgba(176,198,230,.9)'; c.lineWidth = 1.2; c.beginPath();   // ripples the wind made on top
+  for (const f of [0.5, 0.72, 0.92]) { const ax = lerp(x0 - back, x0 + ov * 0.4, f), ay = g + 5 - (th + 2) * Math.sin(f * 1.5708), rw = 6 + th * 0.4; if (th > 9) { c.moveTo(ax, ay); c.quadraticCurveTo(ax + rw * 0.5, ay - 2, ax + rw, ay); } }
+  c.stroke();
+  if (load > 0.2) {   // icicles under the nose
+    c.fillStyle = '#cfe8ff';
+    for (let i = 0; i < 4; i++) {
+      const u = 0.25 + i * 0.2, ix = x0 + ov * u, iy = lerp(g + 2, g - th * 0.24, u) - th * 0.3 * 4 * u * (1 - u) * 0.5 + 1, len = (4 + 9 * hash(i * 3.1)) * load;
+      poly(c, [ix - 2, iy - 2, ix + 2, iy - 2, ix, iy + len]);
+    }
+  }
+  if (ck > 0) {   // cracks: across the cornice's root, and along the snowpack where the slab will break away
+    c.lineCap = 'round'; c.lineJoin = 'round';
+    for (const [col, lw, oy] of [['rgba(255,255,255,.75)', 1.2, 1.4], ['#3f5f92', 1.8, 0]]) {
+      c.strokeStyle = col; c.lineWidth = lw;
+      c.setLineDash([th * 1.5 * ck, 999]); c.beginPath();
+      c.moveTo(x0 - 6, g - th + 1 + oy); c.lineTo(x0 - 1, g - th * 0.72 + oy); c.lineTo(x0 - 8, g - th * 0.45 + oy); c.lineTo(x0 - 2, g - th * 0.18 + oy); c.lineTo(x0 - 7, g + 3 + oy);
+      c.stroke();
+      const run = (span - 40) * ck;
+      c.setLineDash([]); c.beginPath();
+      for (let x = x0 + 18, i = 0; x <= x0 + 18 + run; x += 12, i++) c.lineTo(x, groundAt(x) - pack(x) * 0.3 + (i % 2 ? 1.2 : -1.2) + oy);
+      for (const fx of [70, 140, 220, 300]) {   // little cracks up to the top of the snowpack
+        if (fx > run + 10) break;
+        const px = x0 + 18 + fx, py = groundAt(px) - pack(px) * 0.3;
+        c.moveTo(px, py + oy); c.lineTo(px + 3, py - pack(px) * 0.15 + oy); c.lineTo(px + 1, py - pack(px) * 0.3 + oy);
+      }
+      c.stroke();
+    }
+    c.setLineDash([]); c.lineCap = 'butt'; c.lineJoin = 'miter';
+  }
+  c.restore();
+  if (shake > 0) {   // little puffs of snow falling off the nose
+    for (let i = 0; i < 7; i++) {
+      const ph = (t * (0.9 + hash(i) * 0.7) + hash(i * 3.7)) % 1, px = x0 + ov * (0.35 + hash(i * 5.1) * 0.6) + ph * (8 + 18 * hash(i * 2.2));
+      const py = Math.min(groundAt(px) - 2, g - th * 0.3 + ph * ph * 70), pr = 1.4 + ph * 4.5;
+      circle(c, px, py, pr, `rgba(246,250,255,${((1 - ph) * 0.9 * shake).toFixed(3)})`);
+    }
+  }
+}
+
+// THE AVALANCHE (world space, drawn IN FRONT of the zombies: they get buried). S = the slope [x0, x1, drop]; front = the
+// world x of the wave's front (from x0 to past x1 in about 2.5 s); t = seconds since it broke loose; k = 1 -> 0 as it
+// fades out at the end. A huge churning wall of snow (90-140 tall, tallest at the front) rolling down the slope, a powder
+// cloud trailing back up to the lip, snow blocks and spray thrown ahead of it, and fresh smooth snow left behind.
+// Worked out from front, t and hashes: nothing to keep or send.
+const MT_AV = new Float32Array(3 * 40);   // the billows this frame: x, y, r (reused)
+function mtAvH(d, hf) {   // how tall the wall is at d px behind its front: a round nose, the crest, then a long tail
+  if (d < -10) return 0;
+  const nose = 1 - Math.pow(1 - Math.min(1, (d + 10) / 80), 2.2);
+  return hf * nose * (d < 240 ? 1 - 0.45 * Math.pow(d / 240, 1.2) : Math.max(0.28, 0.55 - (d - 240) / 1600));
+}
+function drawAvalanche(c, S, front, t, k) {
+  k = clamp(+k || 0, 0, 1);
+  if (!(k > 0) || !S) return;
+  const x0 = S[0], F = front, lo = G.camX - 160, hi = G.camX + VW + 160, few = typeof IS_TOUCH !== 'undefined' && IS_TOUCH;
+  const hf = (126 + 14 * Math.sin(t * 3.1)) * clamp(0.35 + t * 1.6, 0, 1) * (0.25 + 0.75 * k), solid = Math.min(1, k * 3);   // (as it fades it slumps down, then melts away)
+  const tail = F - x0, taper = x => clamp((x - x0) / 110, 0, 1);   // (it thins out to nothing at the lip, where it broke away)
+  c.save();
+  // 1. fresh smooth snow left on the slope, from the lip to the front
+  const fa = Math.max(x0, lo), fb = Math.min(F - 20, hi);
+  if (fb > fa) {
+    c.globalAlpha = 0.95 * k; c.beginPath();
+    const th = x => 0.25 + 0.75 * taper(x + 60);
+    for (let x = fa; x < fb; x += 20) c.lineTo(x, groundAt(x) - 10 * th(x));
+    c.lineTo(fb, groundAt(fb) - 10);
+    for (let x = fb; x > fa; x -= 20) c.lineTo(x, groundAt(x) + 12 * th(x));
+    c.lineTo(fa, groundAt(fa) + 12 * th(fa)); c.closePath(); c.fillStyle = '#f6faff'; c.fill();
+    c.strokeStyle = '#ffffff'; c.lineWidth = 2.5; c.beginPath();
+    for (let x = fa; x < fb; x += 20) c.lineTo(x, groundAt(x) - 9 * th(x));
+    c.stroke();
+    c.strokeStyle = '#b7cbe8'; c.lineWidth = 3; c.beginPath();
+    for (let x = fa; x < fb; x += 20) c.lineTo(x, groundAt(x) + 11 * th(x));
+    c.stroke();
+  }
+  // 2. the powder cloud trailing back up the slope (soft and see-through)
+  c.globalAlpha = 1;
+  for (let i = 0, nt = few ? 7 : 12; i < nt; i++) {
+    const u = (i + hash(i * 1.3)) / nt, x = F - 140 - u * Math.max(0, tail - 140) + Math.sin(t * 1.3 + i) * 8;
+    if (x < x0 - 30 || x < lo || x > hi) continue;
+    const h = mtAvH(F - x, hf) * taper(x), r = 30 + h * 0.6 + hash(i * 4.1) * 18, y = groundAt(x) - h * 0.7 - 8 - Math.sin(t * 1.7 + i * 2) * 5;
+    const gr = c.createRadialGradient(x, y, 0, x, y, r), a = (0.62 * k * (1 - u * 0.6)).toFixed(3);
+    gr.addColorStop(0, `rgba(244,248,255,${a})`); gr.addColorStop(0.55, `rgba(236,243,253,${(a * 0.55).toFixed(3)})`); gr.addColorStop(1, 'rgba(236,243,253,0)');
+    c.fillStyle = gr; c.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  for (let i = 0; i < 4; i++) {   // and a big powder plume boiling up over the head
+    const d = 40 + i * 70 + Math.sin(t * 1.1 + i) * 10, x = F - d;
+    if (x < x0 || x < lo || x > hi) continue;
+    const h = mtAvH(d, hf), r = 60 + 22 * i + Math.sin(t * 2 + i * 1.7) * 8, y = groundAt(x) - h * (1.05 + 0.12 * i) - 10;
+    const gr = c.createRadialGradient(x, y, 0, x, y, r), a = (0.5 * k * clamp(t * 2, 0, 1)).toFixed(3);
+    gr.addColorStop(0, `rgba(246,250,255,${a})`); gr.addColorStop(0.6, `rgba(236,243,253,${(a * 0.5).toFixed(3)})`); gr.addColorStop(1, 'rgba(236,243,253,0)');
+    c.fillStyle = gr; c.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  // 3. the wall itself: a solid core (so there are no gaps), then billows rolling up and over its top, leaning forward
+  // at the crest like a breaking wave, with a big rolling ball of snow at the nose. Drawn in passes: a dark blue outline,
+  // the shady side, the snow, the light.
+  const ca = Math.max(x0, lo), cb = Math.min(F + 12, hi), cs = Math.max(12, (cb - ca) / 150);
+  if (cb > ca) {   // (the river of snow behind the head: its top churns)
+    const top = x => groundAt(x) - mtAvH(F - x, hf) * 0.78 * taper(x) + (Math.sin(x * 0.045 + t * 5) * 3 + Math.sin(x * 0.11 - t * 7) * 2) * taper(x);
+    c.globalAlpha = solid; c.fillStyle = '#d6e2f3'; c.beginPath();
+    for (let x = ca; x < cb; x += cs) c.lineTo(x, top(x));
+    c.lineTo(cb, top(cb));
+    for (let x = cb; x > ca; x -= cs * 1.5) c.lineTo(x, groundAt(x) + 12);
+    c.lineTo(ca, groundAt(ca) + 12); c.closePath(); c.fill();
+    c.lineJoin = 'round';
+    for (const [col, lw, oy] of [['#7f98c2', 3.2, 0], ['#ffffff', 2, 2]]) {
+      c.strokeStyle = col; c.lineWidth = lw; c.beginPath();
+      for (let x = ca; x < Math.min(cb, F - 60); x += cs) c.lineTo(x, top(x) + oy);
+      c.stroke();
+    }
+    c.lineJoin = 'miter';
+  }
+  c.globalAlpha = solid;
+  let nb = 0;
+  const nh = few ? 22 : 36;
+  for (let i = 0; i < nh; i++) {
+    const ph = (t * (0.7 + 0.5 * hash(i * 2.3)) + hash(i * 7.1)) % 1, reach = 30 + 240 * Math.pow(hash(i * 1.7), 1.4);
+    const d = Math.min(-4 + ph * reach, tail + 10);
+    const h = mtAvH(d, hf) * taper(F - d), r = (15 + 22 * hash(i * 9.1)) * (0.65 + 0.45 * Math.sin(Math.min(1, ph * 1.6) * 1.5708)) * (0.5 + 0.5 * Math.min(1, h / hf * 1.5));
+    const vf = clamp(hash(i * 5.3) * 0.8 + ph * 0.35, 0, 1), x = F - d + vf * Math.min(h, 120) * 0.16;
+    if (x < lo || x > hi || x < x0 - 10) continue;
+    MT_AV[nb * 3] = x; MT_AV[nb * 3 + 1] = groundAt(x) - r * 0.55 - Math.max(0, h - r * 1.1) * vf; MT_AV[nb * 3 + 2] = r; nb++;
+  }
+  const big = Math.min(hf * 0.36, 50), nx = F - big * 0.5, ny = groundAt(nx) - big * 0.85;   // the big rolling ball at the nose
+  if (nx > lo && nx < hi + 60 && nb < 40) { MT_AV[nb * 3] = nx; MT_AV[nb * 3 + 1] = ny; MT_AV[nb * 3 + 2] = big; nb++; }
+  for (const [col, ox, oy, s, add] of [['#6f88b6', 0.05, 0.08, 1, 2.6], ['#9db3d6', 0.13, 0.17, 1, 0], ['#f3f7fd', 0, 0, 0.98, 0], ['#ffffff', -0.3, -0.34, 0.48, 0]]) {
+    c.fillStyle = col; c.beginPath();
+    for (let j = 0; j < nb; j++) { const r = MT_AV[j * 3 + 2] * s + add, px = MT_AV[j * 3] + MT_AV[j * 3 + 2] * ox, py = MT_AV[j * 3 + 1] + MT_AV[j * 3 + 2] * oy; c.moveTo(px + r, py); c.arc(px, py, r, 0, Math.PI * 2); }
+    c.fill();
+  }
+  c.strokeStyle = '#a6bbdd'; c.lineWidth = 2.4; c.lineCap = 'round'; c.beginPath();   // curls of snow churning round
+  for (let j = 0; j < nb; j += 4) { const r = MT_AV[j * 3 + 2], a = t * 5 + j; c.moveTo(MT_AV[j * 3] + Math.cos(a) * r * 0.55, MT_AV[j * 3 + 1] + Math.sin(a) * r * 0.55); c.arc(MT_AV[j * 3], MT_AV[j * 3 + 1], r * 0.55, a, a + 1.9); }
+  if (nx > lo && nx < hi + 60) { const a = t * 7; c.moveTo(nx + Math.cos(a) * big * 0.62, ny + Math.sin(a) * big * 0.62); c.arc(nx, ny, big * 0.62, a, a + 2.6); }
+  c.stroke(); c.lineCap = 'butt';
+  const hy = groundAt(F) - hf * 0.45;   // a little snow dust hanging round the head
+  if (F > lo - 200 && F - 300 < hi) glow(c, F - 40, hy, hf * 1.6, '240,246,255', 0.28);
+  if (F > lo - 160 && F < hi + 160) {
+    // 4. snow blocks (and a few rocks) thrown ahead of it, tumbling
+    for (let i = 0, nn = few ? 5 : 9; i < nn; i++) {
+      const ph = (t * (1 + 0.5 * hash(i * 4.4)) + hash(i * 6.2)) % 1, x = F + 6 + ph * (50 + 110 * hash(i * 2.6));
+      const y0 = hf * (0.3 + 0.45 * hash(i * 2.1)), y = groundAt(x) - Math.max(5, y0 * (1 + 1.2 * ph - 2.4 * ph * ph)), s = 4 + 6 * hash(i * 8.3);
+      c.save(); c.translate(x, y); c.rotate(t * 7 * (hash(i * 3.9) - 0.5) * 2 + i);
+      if (i % 4 === 3) { c.fillStyle = '#6c6c78'; c.beginPath(); c.moveTo(-s, -s * 0.3); c.lineTo(-s * 0.2, -s); c.lineTo(s, -s * 0.4); c.lineTo(s * 0.7, s * 0.8); c.lineTo(-s * 0.6, s * 0.7); c.closePath(); c.fill(); }
+      else { fillRR(c, -s, -s * 0.8, s * 2, s * 1.6, s * 0.35, '#b2c6e2'); fillRR(c, -s, -s * 0.8, s * 1.7, s * 1.25, s * 0.35, '#f4f8fd'); }
+      c.restore();
+    }
+    // 5. spray flying off the crest
+    c.fillStyle = '#ffffff';
+    for (let i = 0, nn = few ? 14 : 30; i < nn; i++) {
+      const ph = (t * (1.5 + hash(i * 5.5)) + hash(i * 6.7)) % 1, d0 = 10 + 120 * hash(i), sx = F - d0, sy = groundAt(sx) - mtAvH(d0, hf) * 0.95;
+      const x = sx + ph * (50 + 120 * hash(i * 3.3)), y = sy - ph * (30 + 50 * hash(i * 5.1)) + ph * ph * 80, r = 1.2 + 2.4 * hash(i * 7.7) * (1 - ph * 0.4);
+      c.globalAlpha = (1 - ph) * 0.9 * k; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill();
+    }
+  }
+  c.restore();
+}
+
+// A zombie BURIED by the avalanche: a snow mound over the lower half of it (z.x, z.y = its feet, z.w, z.h = its size).
+// z.buried = seconds left: it shrinks away in the last 0.3 s. Draw it after the zombie.
+function drawBuried(c, z) {
+  const s = clamp((+z.buried || 0) / 0.3, 0, 1);
+  if (!(s > 0)) return;
+  const hw = ((z.w || 30) * 0.5 + 12) * (0.8 + 0.2 * s), h = ((z.h || 56) * 0.56 + 4) * s, x = z.x, y = z.y + 3, k = slopeAt(x);
+  const by = dx => y + k * dx;   // the ground under it (on the slope the left side is higher)
+  c.fillStyle = '#a9bedc'; c.beginPath(); c.moveTo(x - hw - 3, by(-hw - 3) + 2);   // its shady side
+  c.bezierCurveTo(x - hw * 0.9, y - h * 1.25 + 3, x + hw * 1.05, y - h * 1.25 + 4, x + hw + 6, by(hw + 6) + 2); c.closePath(); c.fill();
+  c.fillStyle = '#f1f6fc'; c.beginPath(); c.moveTo(x - hw - 2, by(-hw - 2));
+  c.bezierCurveTo(x - hw * 0.95, y - h * 1.3, x + hw * 0.85, y - h * 1.3, x + hw + 1, by(hw + 1) - 2); c.closePath(); c.fill();
+  const lump = Math.min(hw, h);   // lumpy top
+  circle(c, x - hw * 0.38, y - h * 0.72, lump * 0.3); circle(c, x + hw * 0.12, y - h * 0.86, lump * 0.33); circle(c, x + hw * 0.5, y - h * 0.55, lump * 0.26);
+  c.fillStyle = 'rgba(255,255,255,.95)'; c.beginPath(); c.ellipse(x - hw * 0.25, y - h * 0.8, hw * 0.28, Math.max(1, h * 0.1), -0.25, 0, Math.PI * 2); c.fill();
+  c.fillStyle = '#e4edf8';   // clumps thrown round it
+  for (const [dx, r] of [[-hw - 9, 3.2], [hw + 10, 3.8], [hw + 17, 2.4]]) { c.beginPath(); c.arc(x + dx, by(dx) - r * 0.4, r * s, 0, Math.PI * 2); c.fill(); }
+}
+
 // ---- Shop pictures (240x96, the same size as the gun pictures) --------------------------------------
 function makeFortIcons() {
   const make = (id, draw) => {
@@ -678,6 +942,7 @@ function makeFortIcons() {
   for (const k of ['wood', 'stone', 'steel']) make(k, c => { onGround(c, 0.72); drawWall(c, 0, k, 56, 104, 1, -1, 0, 0); });
   for (const k of ['mg', 'xbow', 'gl40', 'minigun', 'cannon', 'missile', 'nest', 'flame']) make(k, c => { onGround(c, 1.55); fillRR(c, -32, GROUND - 6, 64, 8, 3, '#a8784a'); drawTurret(c, 0, GROUND - 6, k, 1, -0.12, 0, false, 0.3); });
   for (const k of ['spike', 'slime', 'mines', 'quick', 'fence']) make(k, c => { onGround(c, k === 'mines' || k === 'fence' ? 1.35 : 1.6); c.translate(0, k === 'slime' || k === 'quick' ? -8 : k === 'fence' ? -2 : 0); drawTrap(c, 0, k, 1, null, 0.4); });
+  make('rocks', c => { onGround(c, 1.02); drawBoulderPile(c, 0, 1, 1, 0.4); });   // the Boulder Pile (Mountain Peak)
   make('auto', c => {
     c.translate(120, 48); c.scale(2.6, 2.6);
     fillRR(c, -14, -9, 28, 18, 4, '#22262c'); c.fillStyle = '#22262c'; c.fillRect(-9, -17, 2.5, 8);

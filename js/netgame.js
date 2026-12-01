@@ -10,7 +10,7 @@
 // Between waves everyone shops together: you see your teammates' wallets, buy for yourself and press READY.
 
 const WEAPON_IDS = WEAPONS.map(w => w.id);
-const BULLET_KINDS = ['pellet', 'bullet', 'slug', 'flame', 'rocket', 'bolt', 'shrap', 'gl', 'hrocket', 'ball', 'harpoon', 'saw', 'ice'];   // ball = cannonballs (js/fort.js); harpoon, saw, ice = v0.14 guns
+const BULLET_KINDS = ['pellet', 'bullet', 'slug', 'flame', 'rocket', 'bolt', 'shrap', 'gl', 'hrocket', 'ball', 'harpoon', 'saw', 'ice', 'mortar', 'drone'];   // ball = cannonballs (js/fort.js); harpoon, saw, ice = v0.14 guns
 const r1 = v => Math.round(v * 10) / 10, r2 = v => Math.round(v * 100) / 100;
 const ownedMask = prof => WEAPON_IDS.reduce((m, id, i) => m | (prof.owned.includes(id) ? 1 << i : 0), 0);
 const maskOwned = m => WEAPON_IDS.filter((id, i) => m & (1 << i));
@@ -166,7 +166,7 @@ const NetGame = {
       ARMOR_IDS.indexOf(p.armorId) + 1, Math.ceil(p.armor || 0), p.maxArmor || 0, armorMask(p.prof), p.prof.boost || 0,
       NADE_IDS.map(id => nadeCount(p.prof, id)), Math.max(0, NADE_IDS.indexOf(p.prof.nade)), r2(p.throwT || 0), p.manning ? 1 : 0]);
     s.zs = G.zombies.map(z => [z.uid, ZTYPE_NAMES.indexOf(z.type), r1(z.x), r1(z.y), z.facing, z.flash > 0 ? 1 : 0, z.dead ? 1 : 0, r2(z.deadT), r2(z.walkT), r2(z.atkAnim), r2(clamp(z.hp / z.maxHp, 0, 1)), z.ci[0], z.ci[1], z.ci[2], r1(z.phase), z.sz || 1, z.pose || 0, z.onGround ? 1 : 0, z.frozen > 0 ? 1 : 0, z.sticky > 0 ? 1 : 0, z.shocked > 0 ? 1 : 0,
-      z.shield > 0 ? Math.max(0.01, r2(z.shield / z.maxShield)) : 0, z.rage > 0 ? 1 : 0, z.pinned > 0 ? (z.pinDir < 0 ? -1 : 1) : 0]);
+      z.shield > 0 ? Math.max(0.01, r2(z.shield / z.maxShield)) : 0, z.rage > 0 ? 1 : 0, z.pinned > 0 ? (z.pinDir < 0 ? -1 : 1) : 0, z.buried > 0 ? r2(z.buried) : 0]);   // (24: buried in snow, v0.16)
     s.bu = G.bullets.filter(q => q.dist >= q.hide * 0.7).map(q => [BULLET_KINDS.indexOf(q.kind), Math.round(q.x), Math.round(q.y), Math.round(q.vx), Math.round(q.vy), r2(q.life / q.max)]);
     s.gr = G.nades.map(g => [NADE_IDS.indexOf(g.type), Math.round(g.x), Math.round(g.y), r1(g.rot), g.stuck ? 1 : 0, r2(g.fuse)]);
     s.po = G.pools.map(q => [Math.round(q.x), Math.round(q.y), q.w, r2(q.t / q.max), Math.max(0, POOL_KINDS.indexOf(q.kind))]);
@@ -180,7 +180,7 @@ const NetGame = {
     s.sw = [G.subWave || 0, G.subWaves || 1, r1(Math.max(0, G.waveBreak || 0)), G.fp || 1, G.diff || 0];   // which wave of the night, the break before the next, FIREPOWER and difficulty
     s.ba = G.barrels.map(b => [BARREL_IDS.indexOf(b.kind), r1(b.fly ? b.cx : b.x), r1(b.fly ? b.cy : b.y), r2(b.rot), (b.gone ? 1 : 0) | (b.fly ? 2 : 0) | (b.armed ? 4 : 0),
       r2(clamp(b.hp / b.T.hp, 0, 1)), r2(b.drop), r2(b.wob), r2(b.flash)]);
-    s.bm = G.beams.map(m => [Math.round(m.x1), Math.round(m.y1), Math.round(m.x2), Math.round(m.y2), r2(m.t)]);
+    s.bm = G.beams.map(m => [Math.round(m.x1), Math.round(m.y1), Math.round(m.x2), Math.round(m.y2), r2(m.t), m.rail ? 1 : 0]);   // (5: the Railgun's, v0.16)
     s.co = G.coins.map(c => [c.kind === 'heart' ? 1 : 0, c.val, Math.round(c.x), Math.round(c.float ? c.baseY : c.y), c.float ? 1 : 0, r1(c.t), c.pull ? 1 : 0, Math.round(c.vx || 0), Math.round(c.vy || 0)]);
     if (G.state === 'shop' || G.state === 'day') s.shop = { next: G.state === 'day' ? { level: G.levelIndex, wave: G.waveIndex, day: true } : G.next, ready: this.readyIds() };
     if (G.state === 'over' || G.state === 'win') s.run = G.run;
@@ -252,11 +252,12 @@ const NetGame = {
       if (!z) { z = makeZombieBody(pickOf(ZTYPE_NAMES, a[1], 'walker'), [int(a[11], 0, 9), int(a[12], 0, 9), int(a[13], 0, 9)], num(a[15], 0.5, 2, 1)); z.uid = uid; }
       z.x = num(a[2], -XY, XY); z.y = num(a[3], -XY, XY); z.facing = a[4] === -1 ? -1 : 1;
       z.flash = a[5] ? 0.05 : 0; z.dead = !!a[6]; z.deadT = num(a[7], 0, 1e4); z.walkT = num(a[8], -1e6, 1e6); z.atkAnim = num(a[9], 0, 2); z.hp = num(a[10], 0, 1); z.maxHp = 1; z.phase = num(a[14], -1e4, 1e4);
-      z.pose = int(a[16], 0, 3); z.onGround = a[17] !== 0;   // a charging sheep, a hopping kangaroo...
+      z.pose = int(a[16], 0, 4); z.onGround = a[17] !== 0;   // a charging sheep, a hopping kangaroo...
       z.frozen = a[18] ? 1 : 0;                          // stuck in a block of ice
       z.sticky = a[19] ? 1 : 0; z.shocked = a[20] ? 1 : 0;   // stuck in slime, zapped by lightning (js/barrels.js)
       z.shield = num(a[21], 0, 1); z.maxShield = 1; z.rage = a[22] ? 1 : 0;   // a riot shield (how much is left), gone wild after a scream (js/specials.js)
       z.pinned = a[23] ? 1 : 0; z.pinDir = a[23] === -1 ? -1 : 1;   // a harpoon through it, and which way it points (v0.14)
+      z.buried = num(a[24], 0, 5);   // under the avalanche's snow (Mountain Peak, v0.16)
       return z;
     });
     const bossUid = num(s.boss, 0, 1e12);
@@ -272,7 +273,7 @@ const NetGame = {
       return { kind, T, w: T.w, h: T.h, x, y, cx: x, cy: y, rot: num(a[3], -1e4, 1e4), gone: !!(f & 1), fly: !!(f & 2), armed: !!(f & 4),
         hpK: num(a[5], 0, 1), drop: num(a[6], 0, 1), wob: num(a[7], 0, 1), flash: num(a[8], 0, 1) };
     });
-    G.beams = list(s.bm, 50).map(a => ({ x1: num(a[0], -XY, XY), y1: num(a[1], -XY, XY), x2: num(a[2], -XY, XY), y2: num(a[3], -XY, XY), t: num(a[4], 0, 0.16), max: 0.16 }));
+    G.beams = list(s.bm, 50).map(a => { const rail = a[5] === 1, max = rail ? RAIL_BEAM : 0.16; return { x1: num(a[0], -XY, XY), y1: num(a[1], -XY, XY), x2: num(a[2], -XY, XY), y2: num(a[3], -XY, XY), t: num(a[4], 0, max), max, rail }; });
     G.coins = list(s.co, 600).map(a => { const y = num(a[3], -XY, XY); return { kind: a[0] ? 'heart' : 'coin', val: int(a[1], 0, 100), x: num(a[2], -XY, XY), y, baseY: y, float: !!a[4], t: num(a[5], 0, 1e4), spin: 0, pull: !!a[6], vx: num(a[7], -1e4, 1e4), vy: num(a[8], -1e4, 1e4) }; });
     for (const item of list(s.fx, 500)) {   // the effects and sounds the host made since the last snapshot
       const args = FX_NAMES.has(item[0]) && Array.isArray(item[1]) ? cleanFx(item[0], item[1]) : null;

@@ -53,9 +53,9 @@ function shieldHit(z, dmg, kx) {
   Sound.play('clang', sx);
   if (z.shield > 0) return;
   z.shield = 0; z.speed *= 1.35;   // no shield: now it's angry, and faster
-  const shell = z.T.body === 'beetle', armor = z.type === 'juggernaut';   // a Giant Beetle's shell (v0.8) and the Juggernaut's armor (v0.13) break the same way
-  for (let i = 0; i < 12; i++) addPart({ type: 'goo', x: sx, y: z.y - z.h * rand(0.15, 0.85), vx: z.facing * rand(60, 260), vy: rand(-320, -80), g: 1400, life: rand(0.5, 0.9), size: rand(2, 4), col: pick(shell ? [z.skin, z.dark, '#7CFC4A'] : armor ? ['#5a6a3a', '#3e4a30', '#e8c838'] : ['#a8c4dc', '#d8e8f4', '#6a8aa8']), floor: true });
-  addText(z.x, z.y - z.h - 18, shell ? 'SHELL CRACKED!' : armor ? 'ARMOR BROKEN!' : 'SHIELD BROKEN!', shell ? '#7CFC4A' : armor ? '#ffd23f' : '#bfe0ff', 13);
+  const shell = z.T.body === 'beetle', armor = z.type === 'juggernaut', rock = z.T.body === 'bgiant';   // a Giant Beetle's shell (v0.8), the Juggernaut's armor (v0.13) and the Boulder Giant's boulder (v0.16) break the same way
+  for (let i = 0; i < 12; i++) addPart({ type: 'goo', x: sx, y: z.y - z.h * rand(0.15, 0.85), vx: z.facing * rand(60, 260), vy: rand(-320, -80), g: 1400, life: rand(0.5, 0.9), size: rand(2, 4), col: pick(shell ? [z.skin, z.dark, '#7CFC4A'] : armor ? ['#5a6a3a', '#3e4a30', '#e8c838'] : rock ? ['#8e8b88', '#58565c', '#aba8a4'] : ['#a8c4dc', '#d8e8f4', '#6a8aa8']), floor: true });
+  if (!rock) addText(z.x, z.y - z.h - 18, shell ? 'SHELL CRACKED!' : armor ? 'ARMOR BROKEN!' : 'SHIELD BROKEN!', shell ? '#7CFC4A' : armor ? '#ffd23f' : '#bfe0ff', 13);   // (the boulder's CRUNCH! is smashBoulder in js/fort.js)
   Sound.play('crack', sx);
 }
 
@@ -152,6 +152,8 @@ function gearBody(c, z, tw, fl) {
     fillRR(c, -tw - 4, -11, 6, 9, 2.5, '#4a5236'); c.fillStyle = '#2a2e20'; c.fillRect(-tw - 2.5, -13, 3, 2.5);   // canteen
   } else if (z.type === 'mummy' || z.type === 'mummyking') {   // old bandages wound round and round (js/specials.js, mummyWraps)
     mummyWraps(c, z, tw);
+  } else if (z.type === 'climber') {   // a puffy jacket, a climbing harness and a coil of rope over the shoulder (climberBody)
+    climberBody(c, z, tw);
   } else if (z.type === 'mannequin') {   // a joint at the waist, and a price tag on a string
     c.fillStyle = 'rgba(0,0,0,0.25)'; c.fillRect(-tw, -3, tw * 2, 1.5);
     c.strokeStyle = '#ddd'; c.lineWidth = 0.8; c.beginPath(); c.moveTo(tw * 0.6, -4); c.lineTo(tw * 0.9, 4); c.stroke();
@@ -201,6 +203,8 @@ function gearHead(c, z, fl) {
     }
   } else if (z.type === 'mummy' || z.type === 'mummyking') {   // a wrapped-up head, eyes glowing through a gap (and the King's crown)
     mummyHead(c, z, fl);
+  } else if (z.type === 'climber') {   // a climbing helmet with a headlamp, and snow goggles (climberHead)
+    climberHead(c, z, fl);
   } else if (z.type === 'mannequin' && z.pose !== 3 && !fl) {   // moving: cracks in its plastic face
     c.strokeStyle = 'rgba(60,40,30,0.7)'; c.lineWidth = 0.8; c.beginPath(); c.moveTo(-4, -8); c.lineTo(-1, -3); c.lineTo(-3, 1); c.moveTo(7, -7); c.lineTo(5, -4); c.stroke();
   } else if (z.type === 'screamer') {   // long stringy hair, and a HUGE mouth when it screams
@@ -244,6 +248,7 @@ function gearHand(c, z, bw, a, fl) {
   } else if (z.type === 'breaker') drawWreckingBall(c, hx, hy, Math.sin(G.t * 2.2 + z.phase) * 0.35 - a * 0.5, 7);   // js/fortart.js
   else if (z.type === 'mummy') mummyStrip(c, hx - 1, hy + 2, z, 4, fl);   // a loose end of bandage dangling from the hand
   else if (z.type === 'mummyking') mummyStaff(c, hx, hy, z, fl);
+  else if (z.type === 'climber') { iceAxe(c, hx, hy, a - 1.5, fl); circle(c, hx, hy, 3.1 * bw, fl ? '#ffffff' : z.skin); }   // an ice axe in its fist
   else if (z.type === 'lumberjack') {   // a big woodcutter's axe: resting on the shoulder, swung blade-first in a chop
     const k = lumberSwing(z);
     c.save(); c.translate(hx, hy); c.rotate(a - (k >= 0 ? lerp(1.55, 0.35, clamp((k - 0.3) / 0.5, 0, 1)) : 1.55));
@@ -650,5 +655,141 @@ function juggerArm(c, z, bw, a, fl) {
     for (const [x, y, r] of [[-3, -2, 2.4], [1, -4, 2.8], [4.5, -1.5, 2.2]]) circle(c, x, y, r, K.pad);
     c.strokeStyle = K.dk; c.lineWidth = 1.6; c.beginPath(); c.moveTo(-2, 2); c.quadraticCurveTo(-4, 6, -3, 10 + Math.sin(G.t * 3 + z.phase)); c.stroke();
   }
+  c.restore();
+}
+
+// ---- The Zombie Climber (v0.16, Mountain Peak) --------------------------------------------------------------------------
+// A zombie mountaineer: a puffy quilted jacket (z.shirt) with a tear and stuffing poking out, a climbing harness with
+// carabiners, a coil of rope over the shoulder, a climbing helmet with a headlamp that shines ahead, snow goggles with the
+// eyes glowing through them, and an ice axe in its fist. At a wooden or stone wall it climbs straight up the face (pose 4):
+// drawClimber below draws that instead of the normal body.
+const CLIMB_HELM = ['#f2f2ee', '#5ab0e8', '#f2c21b', '#f2f2ee'], CLIMB_RIM = ['#c4c4bc', '#3a84b8', '#c89810', '#c4c4bc'];   // by shirt colour
+const CLIMB_ROPE = '#b8d034';
+const CLIMB_COLS = {};   // a darker and a lighter jacket colour, made once per jacket colour
+const climbCols = shirt => CLIMB_COLS[shirt] || (CLIMB_COLS[shirt] = { dk: shade(shirt, -0.32), lt: shade(shirt, 0.28) });
+// In the body's frame (gearBody; not while it flashes): the puffy jacket, the harness, a coil of rope over the shoulder.
+function climberBody(c, z, tw) {
+  const K = climbCols(z.shirt);
+  fillRR(c, -tw - 1.6, -28, tw * 2 + 3.2, 26.5, 6, z.shirt);   // the puffy jacket (bigger than the body)
+  c.fillStyle = K.lt; c.beginPath(); c.rect(-tw, -25.5, tw * 2, 2.2); c.rect(-tw - 1, -18.5, tw * 2 + 2, 2.2); c.rect(-tw - 1, -11.5, tw * 2 + 2, 2.2); c.fill();   // shiny puffs
+  c.fillStyle = K.dk; c.beginPath(); c.rect(-tw - 1.5, -21, tw * 2 + 3, 1.4); c.rect(-tw - 1.5, -14, tw * 2 + 3, 1.4); c.rect(-tw - 1.5, -7, tw * 2 + 3, 1.4);   // quilted seams,
+  c.rect(tw - 0.6, -27, 1.2, 23); c.rect(-tw + 1, -31, tw * 2 - 1, 5); c.fill();   // the zip and the collar
+  c.fillStyle = '#f2eee4'; c.beginPath(); c.arc(-tw * 0.45, -16, 2.2, 0, Math.PI * 2); c.moveTo(-tw * 0.2 + 1.6, -14.4); c.arc(-tw * 0.2, -14.4, 1.6, 0, Math.PI * 2); c.fill();   // stuffing out of a tear
+  c.fillStyle = '#26282e'; c.beginPath(); c.rect(-tw - 1.6, -5, tw * 2 + 3.2, 3.6); c.rect(-tw * 0.85, 0, tw * 0.75, 2.6); c.rect(tw * 0.1, 0, tw * 0.8, 2.6); c.fill();   // the harness and its leg loops
+  c.fillStyle = '#c8ccd4'; c.fillRect(tw * 0.15, -5.8, 4.4, 5);   // its buckle
+  c.lineWidth = 1.1; c.strokeStyle = '#e0b83a'; c.beginPath(); c.ellipse(-tw * 0.5, 0.4, 1.3, 2.3, 0.2, 0, Math.PI * 2); c.stroke();   // a carabiner
+  c.lineWidth = 2.6; c.strokeStyle = CLIMB_ROPE; c.beginPath(); c.ellipse(-1.5, -15, 5, 14.5, 0.42, 0, Math.PI * 2); c.stroke();   // the rope
+}
+// In the head's frame (gearHead): a climbing helmet with a headlamp (it shines ahead), and snow goggles over the eyes.
+function climberHead(c, z, fl) {
+  const W = fl ? '#ffffff' : null, hi = ((z.ci && z.ci[1]) || 0) % CLIMB_HELM.length, ga = c.globalAlpha;
+  c.fillStyle = W || CLIMB_HELM[hi]; c.beginPath(); c.ellipse(0.5, -6.5, 10.5, 8.8, 0, Math.PI, 0); c.fill();   // the helmet
+  fillRR(c, -10, -8, 21.5, 2.8, 1.4, W || CLIMB_RIM[hi]);
+  if (!fl) { c.fillStyle = '#26282e'; c.fillRect(-10.2, -10.6, 17, 2); }   // the headlamp's strap
+  fillRR(c, 6, -13.6, 5.6, 5.6, 1.6, W || '#2e3038'); circle(c, 10.8, -10.8, 2, W || '#fff6b0');   // the headlamp
+  if (!z.dead && !fl) {   // its beam
+    c.globalAlpha = ga * 0.22; c.fillStyle = '#fff6b0';
+    c.beginPath(); c.moveTo(11.5, -13); c.lineTo(34, -21); c.lineTo(34, -1); c.lineTo(11.5, -8.6); c.fill();
+    c.globalAlpha = ga;
+  }
+  if (!fl) { c.fillStyle = '#26282e'; c.fillRect(-8.6, -5.2, 9, 2.2); }   // the goggles' strap
+  fillRR(c, -0.8, -6.6, 12.6, 6.4, 3, W || '#1e2026');   // the goggles
+  if (fl) return;
+  c.fillStyle = '#b8601e'; c.beginPath(); c.arc(2.4, -3.4, 2.5, 0, Math.PI * 2); c.moveTo(10.9, -3.4); c.arc(8.4, -3.4, 2.5, 0, Math.PI * 2); c.fill();   // dark orange lenses
+  if (z.dead) { zEye(c, 2.4, -3.4, 1.1, z.eye, true); zEye(c, 8.4, -3.4, 1.1, z.eye, true); }
+  else {   // the eyes glowing through them
+    c.fillStyle = z.eye; c.globalAlpha = ga * 0.55; c.beginPath(); c.arc(2.4, -3.4, 2.4, 0, Math.PI * 2); c.moveTo(10.8, -3.4); c.arc(8.4, -3.4, 2.4, 0, Math.PI * 2); c.fill();
+    c.globalAlpha = ga; c.beginPath(); c.arc(2.4, -3.4, 1.2, 0, Math.PI * 2); c.moveTo(9.6, -3.4); c.arc(8.4, -3.4, 1.2, 0, Math.PI * 2); c.fill();
+  }
+}
+// An ice axe held at (x, y) (the grip), its shaft pointing at angle a from the hand to its head: a pick that curves down
+// in front, a flat adze behind, and a spike at the bottom.
+function iceAxe(c, x, y, a, fl) {
+  c.save(); c.translate(x, y); c.rotate(a + Math.PI / 2);   // now -y runs up the shaft to the head, +x is the pick's side
+  c.fillStyle = fl ? '#ffffff' : '#2e3240'; c.fillRect(-1.25, -17, 2.5, 23);   // the shaft
+  c.fillStyle = fl ? '#ffffff' : '#c8ccd4'; c.beginPath();
+  c.moveTo(-1.3, 6); c.lineTo(1.3, 6); c.lineTo(0, 9.5); c.closePath();   // the spike
+  c.moveTo(1, -19.4); c.quadraticCurveTo(8, -18.4, 12.5, -12); c.quadraticCurveTo(7, -15.2, 1, -15.4); c.closePath();   // the pick
+  c.rect(-8.5, -19.8, 9.5, 4.4);   // the adze and the head
+  c.fill();
+  c.restore();
+}
+// The Zombie Climber climbing a wall (pose 4): drawn INSTEAD of the normal body by drawZombie (js/zombies.js), in its frame
+// (feet at (0, 0), facing right, s = z.h / 62). The wall's face is the line x = 0.38 * z.w / s (about +11). It hugs the
+// face, swinging its two ice axes into the wall in turn and kicking its crampons in, its rope trailing down below it.
+// A planted axe or boot slides down the picture as the zombie goes up, so it stays put on the wall: one climbing cycle
+// (2 pi of z.walkT) = CLIMB_CYCLE px up the wall in this frame. Dead (shot off the wall): it lets go, arms flung up.
+const CLIMB_CYCLE = 26, CLIMB_PLANT = 0.62, CLIMB_IK = [0, 0, 0, 0];
+// A two-part limb from (sx, sy) reaching for (tx, ty), like limbIK (js/creatures.js) but into CLIMB_IK (no new array).
+function climbIK(sx, sy, tx, ty, l1, l2, bend) {
+  const dx = tx - sx, dy = ty - sy, d = clamp(Math.hypot(dx, dy), Math.abs(l1 - l2) + 0.5, l1 + l2 - 0.5);
+  const a = Math.atan2(dy, dx), b = Math.acos(clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1)) * bend;
+  const ex = sx + Math.cos(a + b) * l1, ey = sy + Math.sin(a + b) * l1, ha = Math.atan2(ty - ey, tx - ex);
+  CLIMB_IK[0] = ex; CLIMB_IK[1] = ey; CLIMB_IK[2] = ex + Math.cos(ha) * l2; CLIMB_IK[3] = ey + Math.sin(ha) * l2;
+}
+function drawClimber(c, z, fl) {
+  const s = z.h / 62, wx = 0.38 * z.w / s, dead = z.dead, D = CLIMB_CYCLE * CLIMB_PLANT;
+  const skin = fl ? '#ffffff' : z.skin, dark = fl ? '#eeeeee' : z.dark, shirt = fl ? '#ffffff' : z.shirt, pants = fl ? '#eeeeee' : z.pants;
+  const K = climbCols(z.shirt), sleeveF = fl ? '#eeeeee' : K.dk, boot = fl ? '#ffffff' : '#2e2a2e', metal = fl ? '#ffffff' : '#c8ccd4';
+  const u = ((z.walkT / (Math.PI * 2)) % 1 + 1) % 1, bob = dead ? 0 : Math.sin(z.walkT * 2) * 0.7;
+  const bx = -5, by = -26 + bob, tl = dead ? -0.2 : 0.1, ct = Math.cos(tl), st = Math.sin(tl);
+  const BX = (x, y) => bx + x * ct - y * st, BY = (x, y) => by + x * st + y * ct;   // the body's frame (y up from the hips)
+  // the rope, from the harness down the wall (lying on the ground at the bottom)
+  if (!fl) {
+    const hang = clamp((groundAt(z.x) - z.y) / s, 0, 60), end = Math.min(hang, 40), sw = dead ? 0 : Math.sin(G.t * 1.7 + z.phase) * 3;
+    c.strokeStyle = CLIMB_ROPE; c.lineWidth = 2; c.beginPath(); c.moveTo(BX(-4, -3), BY(-4, -3));
+    c.quadraticCurveTo(-15 + sw, (by + end) / 2, -10 + sw * 1.5, end);
+    if (hang < 40) c.lineTo(-26, hang);
+    c.stroke();
+  }
+  // An arm with its ice axe. v = how far through its cycle: planted in the wall (sliding down the picture as it climbs),
+  // then pulled out, swung back over the shoulder and hacked in again, higher up.
+  const arm = (shx, shy, v, near) => {
+    let gx, gy, a;
+    if (dead) { gx = shx - 6 - (near ? 0 : 5); gy = shy - 20; a = -2.5 - (near ? 0 : 0.3); }
+    else if (v < CLIMB_PLANT) { gx = wx - 13.75; gy = -70 + (v / CLIMB_PLANT) * D; a = -1.42; }
+    else {
+      const w = (v - CLIMB_PLANT) / (1 - CLIMB_PLANT), sm = w * w * (3 - 2 * w);
+      gx = wx - 13.75 - Math.sin(Math.PI * w) * 6; gy = -70 + D * (1 - sm); a = -1.42 - 1.5 * (w < 0.7 ? Math.sin(w / 0.7 * Math.PI / 2) : Math.cos((w - 0.7) / 0.3 * Math.PI / 2));
+    }
+    climbIK(shx, shy, gx, gy, 11.5, 13, -1);
+    const ex = CLIMB_IK[0], ey = CLIMB_IK[1], hx = CLIMB_IK[2], hy = CLIMB_IK[3];
+    c.beginPath(); capsule(c, shx, shy, ex, ey, 4.2); c.fillStyle = near ? shirt : sleeveF; c.fill();   // the puffy sleeve
+    c.beginPath(); capsule(c, ex, ey, hx, hy, 2.9); c.fillStyle = near ? skin : dark; c.fill();          // the forearm
+    iceAxe(c, hx, hy, a, fl);
+    circle(c, hx, hy, 3.2, near ? skin : dark);   // the fist round the grip
+  };
+  // A leg with a boot and crampons, its toe spikes kicked into the wall (planted, then lifted and kicked in higher up).
+  const leg = (hpx, hpy, v, near) => {
+    let ax, ay, ba;
+    if (dead) { ax = hpx + 3 + (near ? 0 : -5); ay = hpy + 22; ba = 0.6; }
+    else if (v < CLIMB_PLANT) { ax = wx - 10.5; ay = -19 + (v / CLIMB_PLANT) * D; ba = 0.12; }
+    else { const w = (v - CLIMB_PLANT) / (1 - CLIMB_PLANT), sm = w * w * (3 - 2 * w); ax = wx - 10.5 - Math.sin(Math.PI * w) * 5; ay = -19 + D * (1 - sm); ba = 0.12 + Math.sin(Math.PI * w) * 0.6; }
+    climbIK(hpx, hpy, ax, ay, 12.5, 12.5, -1);
+    c.beginPath(); capsule(c, hpx, hpy, CLIMB_IK[0], CLIMB_IK[1], 3.7); capsule(c, CLIMB_IK[0], CLIMB_IK[1], CLIMB_IK[2], CLIMB_IK[3], 3.4); c.fillStyle = pants; c.fill();
+    c.save(); c.translate(CLIMB_IK[2], CLIMB_IK[3]); c.rotate(ba);
+    fillRR(c, -4, -3, 12.5, 6.5, 2.6, near ? boot : '#1e1a1e');   // the boot
+    if (!fl) { c.fillStyle = '#5a4e4a'; c.fillRect(-3.5, 2.2, 11.5, 1.2); }   // its sole
+    c.fillStyle = metal; c.beginPath();   // crampons: spikes under the sole and two front points
+    for (let i = 0; i < 3; i++) { c.moveTo(-2.5 + i * 4, 3.4); c.lineTo(-0.5 + i * 4, 3.4); c.lineTo(-1.5 + i * 4, 6); }
+    c.moveTo(8, -0.5); c.lineTo(11, 0.6); c.lineTo(8, 1.6); c.moveTo(8, 1.8); c.lineTo(10.6, 3); c.lineTo(8, 3.4);
+    c.fill();
+    c.restore();
+  };
+  arm(BX(-1, -21), BY(-1, -21), (u + 0.5) % 1, false);
+  leg(BX(-3, -1), BY(-3, -1), (u + 0.15) % 1, false);
+  // the body (the jacket, harness and rope coil), the near leg and arm, and the head looking up the wall (drawn last, so the
+  // arm reaching up doesn't hide its face)
+  c.save(); c.translate(bx, by); c.rotate(tl);
+  if (fl) fillRR(c, -10.6, -28, 21.2, 26.5, 6, shirt); else climberBody(c, z, 9);
+  c.restore();
+  leg(BX(3, -1), BY(3, -1), (u + 0.65) % 1, true);
+  arm(BX(2, -21), BY(2, -21), u, true);
+  c.save(); c.translate(BX(3, -34), BY(3, -34)); c.rotate(tl + (dead ? 0.3 : -0.32 + Math.sin(G.t * 3 + z.phase) * 0.05));
+  fillRR(c, -8, -9, 17, 18, 7, skin);
+  c.fillStyle = dark; c.fillRect(-7, -9, 9, 4); c.fillRect(-8, -3, 3, 5);
+  c.fillStyle = '#2a0f12'; c.fillRect(1, 3, 7, 3 + (dead ? 0 : Math.max(0, Math.sin(z.walkT * 2)) * 1.5));   // grunting with the effort
+  c.fillStyle = '#e8e0c8'; c.fillRect(2, 3, 1.5, 1.5); c.fillRect(5, 3, 1.5, 1.5);
+  climberHead(c, z, fl);
   c.restore();
 }

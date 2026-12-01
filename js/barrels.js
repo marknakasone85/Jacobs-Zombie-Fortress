@@ -92,7 +92,7 @@ function flyBarrel(b, dt) {
   const ww = G.level.worldW;
   if (b.cx < 20 || b.cx > ww - 20) { b.cx = clamp(b.cx, 20, ww - 20); b.vx = -b.vx * 0.6; b.vr = -b.vr; }
   if (b.cy < 40) { b.cy = 40; b.vy = Math.abs(b.vy) * 0.4; }
-  if (b.cy > GROUND - 13) { b.cy = GROUND - 13; b.vy = -Math.abs(b.vy) * 0.55 - 120; b.vx *= 0.8; Sound.play('clang', b.cx); dust(b.cx, GROUND, 4); }
+  if (b.cy > groundAt(b.cx) - 13) { b.cy = groundAt(b.cx) - 13; b.vy = -Math.abs(b.vy) * 0.55 - 120; b.vx *= 0.8; Sound.play('clang', b.cx); dust(b.cx, GROUND, 4); }
   b.trail -= dt;
   if (b.trail <= 0) {   // gas and fire shooting out of the broken valve
     b.trail = 0.035;

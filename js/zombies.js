@@ -217,6 +217,23 @@ const ZTYPES = {
   truck: { name: 'Zombie Troop Truck', body: 'truck', vehicle: true, big: true, pop: 'ZOMBIE TROOP TRUCK!', popLine: 'It rams your wall and unloads zombies!', carry: 8, troop: ['walker', 'walker', 'runner', 'riot'],
     ram: 150, wallDmg: 2, knock: 2, w: 200, h: 100, hp: 800, speed: [140, 160], dmg: 30, coins: [30, 40], jump: 0, mass: 20, atk: 1.2, eye: '#ff3a2e', heart: 0.5,
     skins: ['#4e5a34', '#5a5638', '#465236'], shirts: ['#8a7a58'] },
+  // ---- v0.16 MOUNTAIN PEAK (the owner picked "Mountain Peak: zombies climb a slope; boulders and avalanches"). news = like
+  // pop for a big one: a toast the first time one comes each night (spawnZombie). sure = sure-footed: it doesn't slow down
+  // climbing the slope (CLIMB_SLOW).
+  // The Zombie Climber: a mountaineer with ice axes. At a wooden or stone wall it CLIMBS straight up the face (pose 4,
+  // climbWall in js/fort.js) and over the top, instead of smashing it. Steel is too smooth to climb. Shoot it off the wall!
+  climber: { name: 'Zombie Climber', gear: true, climb: true, sure: true, news: true, pop: 'ZOMBIE CLIMBERS!', popLine: 'They climb right up wooden and stone walls!', w: 28, h: 60, hp: 44, speed: [64, 78], dmg: 11, coins: [3, 5], jump: 520, mass: 1, atk: 0.85, eye: '#7fe8ff', heart: 0.06,
+    skins: ['#7fae6a', '#8cb874', '#6f9e5e'], shirts: ['#d8442e', '#e8862a', '#2e6ab8', '#c8302a'], pants: ['#2a2e3a', '#3a3a46', '#2e3a2e'] },
+  // The Zombie Goat: quick and tough-headed. It headbutts (lunge) and JUMPS wooden and stone walls (vault), like a goat
+  // on a cliff. Steel stops it.
+  goat: { name: 'Zombie Goat', body: 'goat', sure: true, news: true, pop: 'ZOMBIE GOATS!', popLine: 'They jump right over wood and stone!', vault: { wood: 1, stone: 1 }, lunge: [0.45, 0.8, 380, 300], knock: 1.6,
+    w: 40, h: 40, hp: 36, speed: [90, 108], dmg: 10, coins: [3, 4], jump: 640, mass: 0.8, atk: 0.8, eye: '#ffe14a', heart: 0.04,
+    skins: ['#e8e4d8', '#d8d0c0', '#bfb8aa'], shirts: ['#9ab07a'] },
+  // The Boulder Giant (Mountain Peak's boss): he pushes a HUGE boulder up the mountain in front of him. The boulder is his
+  // shield (bullets from the front hit the rock; explosions go round it). At your wall he heaves it: CRUNCH (heave damage),
+  // and it breaks. Then he smashes with his fists (wallDmg).
+  bgiant: { name: 'The Boulder Giant', body: 'bgiant', boss: true, shield: 2000, heave: 900, wallDmg: 4, knock: 2, w: 110, h: 160, hp: 2600, speed: [34, 40], dmg: 32, coins: [80, 90], jump: 0, mass: 14, atk: 1.3, eye: '#ff3a2e', heart: 1,
+    skins: ['#7a8e6a', '#6e8460'], shirts: ['#6a4e3a'] },
 };
 // How hard each kind of animal knocks you back when it hits you.
 const KNOCK = { sheep: 1.4, roo: 1.9, bear: 1.5, mower: 1.8, rat: 1.4, yeti: 1.6, gator: 1.8, ztank: 2 };
@@ -225,6 +242,9 @@ const PANTS = ['#3a3f5a', '#4a4038', '#2f3a2f', '#50463a', '#3a2f3f'];
 // v0.3 sends 2.5x the zombies (HORDE in js/game.js), so 1.5x each still pays more per fort than v0.2 did.
 const COIN_MULT = 1.1;   // v0.10: about 2x as many zombies again, so a little less each (a fort still pays more than before)
 const ZTYPE_NAMES = Object.keys(ZTYPES);
+// v0.16 Mountain Peak: how much the slope slows them down climbing it (speed / (1 + CLIMB_SLOW x steepness); big ones
+// (mass 3+) 1.4x as much). At the steep edge a walker goes about 60% as fast. Sure-footed ones (T.sure) don't slow down.
+const CLIMB_SLOW = 1.1;
 // How many kills one zombie of this kind is worth in the end: itself, plus whatever pops out of it
 // (a slime blob = 3: itself and two little blobs). The kill counter uses it (waveSize in js/game.js).
 const brood = type => { const T = ZTYPES[type]; return T ? 1 + (T.minis || 0) * (T.mini ? brood(T.mini) : 1) + (T.raise || 0) + (T.carry || 0) : 1; };   // (troops in a vehicle: v0.14)
@@ -243,7 +263,7 @@ function spawnZombie(type) {
   // v0.10: in a one-sided fort they appear just past the right edge of the screen (never nearer than G.fort.edge, past the
   // last build spot), so there's no long wait while they cross the whole map.
   const x = one && G.fort ? clamp(G.camX + VW + rand(30, 260), G.fort.edge, L.worldW - 20) : side < 0 ? rand(20, 60) : L.worldW - rand(20, 60);
-  const y = T.fly ? GROUND - rand(150, 230) : GROUND;   // crows fly in
+  const y = T.fly ? GROUND - rand(150, 230) : groundAt(x);   // crows fly in (and on Mountain Peak they start down the slope)
   const crowd = 1 + 0.35 * (Math.max(1, G.players.length) - 1);    // tougher with more players
   const ci = [randi(0, T.skins.length - 1), randi(0, T.shirts.length - 1), randi(0, PANTS.length - 1)];
   const sz = T.boss ? 1 : +rand(0.88, 1.14).toFixed(2);   // a bit bigger or smaller (bigger ones are tougher)
@@ -263,7 +283,7 @@ function spawnZombie(type) {
   if (T.drops) spiderStart(z);   // spiders come down from above (js/creatures.js)
   if (T.chute && G.fort) paraStart(z);   // paratroopers float down over the fort (js/fort.js)
   if (T.boss) G.boss = z;
-  if (T.big && T.pop && G.bigSeen && !G.bigSeen[type]) { G.bigSeen[type] = 1; toast(`${T.pop} ${T.popLine || 'Here comes a big one!'}`); }   // v0.13 BIG zombies
+  if ((T.big || T.news) && T.pop && G.bigSeen && !G.bigSeen[type]) { G.bigSeen[type] = 1; toast(`${T.pop} ${T.popLine || 'Here comes a big one!'}`); }   // v0.13 BIG zombies (v0.16: and new ones)
   if (T.dig && G.fort) { z.y = GROUND; G.diggers.push(z); return z; }   // underground: out of reach until it pops up (js/fort.js)
   G.zombies.push(z);
   if ((type === 'runner' || type === 'leaper') && Math.random() < 0.5) Sound.zombie(z, 'screech');
@@ -277,6 +297,7 @@ function updateZombies(dt) {
     z.flash = Math.max(0, z.flash - dt);
     if (z.dead) {
       z.deadT += dt; z.vy += GRAV * dt; z.prevY = z.y; z.y += z.vy * dt; z.x += z.kbx * dt; z.kbx *= Math.exp(-5 * dt); land(z);
+      if (z.onGround && onSlope(z.x)) z.kbx = Math.max(z.kbx, 300 * slopeAt(z.x));   // (Mountain Peak: they slide down the slope)
       if (z.boomT > 0 && (z.boomT -= dt) <= 0) bombieBlast(z);   // a Bomb Carrier's bomb goes off (js/specials.js)
       if (z.T.body === 'heli' && !z.crashed && (z.onGround || z.deadT > 1)) heliCrash(z);   // KABOOM (js/bosses.js)
       continue;
@@ -291,9 +312,12 @@ function updateZombies(dt) {
     if (z.fuse > 0 && burnFuse(z, dt)) continue;   // the Bomb Carrier's fuse ran out: BOOM
     if (z.T.body === 'heli') { heliAI(z, dt); zombieGroan(z, dt); continue; }   // flies over the field and drops paratroopers (js/bosses.js)
     if (z.pinned > 0) z.pinned = Math.max(0, z.pinned - dt);   // a harpoon through it (pinZombie in js/game.js)
-    // Frozen solid by a Cryo Grenade or the Cryo Cannon, zapped by an electric barrel or the Tesla Gun, or pinned to the
-    // ground by a harpoon: no walking, no biting (crows fall out of the sky).
-    if (z.frozen > 0 || z.shocked > 0 || z.pinned > 0) {
+    if (z.buried > 0) z.buried = Math.max(0, z.buried - dt);   // under the avalanche's snow (buryZombie in js/fort.js)
+    if (z.T.heave) boulderGiantAI(z, dt);   // the Boulder Giant's heave (js/fort.js)
+    // Frozen solid by a Cryo Grenade or the Cryo Cannon, zapped by an electric barrel or the Tesla Gun, pinned to the
+    // ground by a harpoon, or buried by an avalanche: no walking, no biting (crows fall out of the sky, climbers off the wall).
+    if (z.frozen > 0 || z.shocked > 0 || z.pinned > 0 || z.buried > 0) {
+      if (z.climbW) { z.climbW = null; z.pose = 0; }
       if (z.frozen > 0) {
         z.frozen -= dt;
         if (z.frozen <= 0) { z.frozen = 0; sparks(z.x, z.y - z.h * 0.5, 12, -Math.PI / 2, Math.PI, '#dff8ff', 260); Sound.play('crack', z.x); }
@@ -303,6 +327,7 @@ function updateZombies(dt) {
       land(z); fortClamp(z);
       continue;
     }
+    if (z.climbW) { climbWall(z, dt); zombieGroan(z, dt); continue; }   // a Zombie Climber going up a wall (js/fort.js)
     if (z.dropping) { spiderDrop(z, dt); continue; }   // still coming down on its thread (js/creatures.js)
     if (z.T.burrow && G.fort && z.onGround && (z.upT = (z.upT === undefined ? 4 : z.upT) - dt) <= 0) { z.dive = true; continue; }   // a mole dives back down (burrowDown in js/fort.js)
     if (z.chute) { paraDrop(z, dt); continue; }        // still floating down on its parachute (js/fort.js)
@@ -312,6 +337,7 @@ function updateZombies(dt) {
     let sp = z.speed * (0.8 + 0.25 * Math.sin(G.t * 3 + z.phase)) * (z.rage > 0 ? SCREAM.fast : 1);
     if (z.T.scuttle) sp *= Math.sin(G.t * 5 + z.phase * 3) > -0.2 ? 1.5 : 0.1;   // crabs: quick bursts, then a stop
     if (z.spiked > 0) sp *= z.T.boss ? 0.8 : 0.55;   // spikes slow them down
+    if (!z.T.sure && onSlope(z.x)) sp /= 1 + CLIMB_SLOW * slopeAt(z.x) * (z.mass >= 3 ? 1.4 : 1);   // Mountain Peak: a hard climb up the slope
     if (target) {
       const dx = target.x - z.x, adx = Math.abs(dx), dir = dx >= 0 ? 1 : -1;
       const charging = z.chargeT > 0;
@@ -360,7 +386,7 @@ function updateZombies(dt) {
           const big = body === 'rat' && z.T.boss ? 1 : 0;   // the Rat King's pounce is HUGE (little sewer rats pounce like dogs)
           z.vy = -360 - big * 160; z.kbx += dir * (430 + big * 520); z.onGround = false; z.jumpCd = rand(1.6, 2.6) + big;   // POUNCE
           Sound.zombie(z, 'screech');
-        } else if (z.T.boss && body !== 'sheep' && body !== 'mower' && body !== 'gator' && body !== 'ztank' && !z.T.lunge) {
+        } else if (z.T.boss && body !== 'sheep' && body !== 'mower' && body !== 'gator' && body !== 'ztank' && body !== 'bgiant' && !z.T.lunge) {
           z.stompCd -= dt;
           if (z.stompCd <= 0 && adx < 600) { z.vy = -520; z.onGround = false; z.stomping = true; z.stompCd = rand(4, 6); }
         }
@@ -368,7 +394,7 @@ function updateZombies(dt) {
     } else { z.vx = Math.sin(G.t + z.phase) * z.speed * 0.3; z.chargeT = z.windT = 0; z.pose = 0; }   // nobody left: shamble around
     z.vy = Math.min(z.vy + GRAV * dt, 1400);
     z.x = clamp(z.x + (z.vx + z.kbx) * dt, 10, G.level.worldW - 10);
-    z.kbx *= Math.exp(-7 * dt);
+    z.kbx *= Math.exp(-(z.kbx > 0 && onSlope(z.x) ? 2.5 : 7) * dt);   // knocked back down a mountain slope, it tumbles a long way
     z.prevY = z.y; z.y += z.vy * dt;
     land(z);
     fortClamp(z);   // walls stop them (js/fort.js)
@@ -499,6 +525,7 @@ function hurtZombie(z, dmg, kx, ky, showNum = true, flash = true) {
   z.hp -= dmg;
   if (flash) z.flash = 0.07;
   z.kbx += kx / z.mass;
+  if (z.climbW && Math.abs(kx) / z.mass > 140) { z.climbW = null; z.pose = 0; }   // a big hit knocks a climber off the wall
   if (ky && !z.T.boss) z.vy += ky / z.mass;
   if (showNum) hitNum(z.uid, z.x, z.y - z.h - 8, dmg);   // js/fx.js: hits close together add up
   if (dmg >= 200) hitStop(0.06);
@@ -579,8 +606,10 @@ function drawZombie(c, z) {
   const fl = z.flash > 0;
   const skin = fl ? '#ffffff' : z.skin, dark = fl ? '#eeeeee' : z.dark, shirt = fl ? '#ffffff' : z.shirt, pants = fl ? '#eeeeee' : z.pants;
   c.save(); c.translate(z.x, z.y);
+  if (z.onGround && onSlope(z.x)) c.rotate(Math.atan(slopeAt(z.x)) * (z.dead ? 1 : -0.3));   // Mountain Peak: leaning into the climb (lying on the slope)
   if (z.dead) { c.rotate(-z.facing * Math.min(1, z.deadT * 3) * 1.45); c.globalAlpha = clamp((1.7 - z.deadT) / 0.6, 0, 1); }
   c.scale(z.facing * s, s);
+  if (z.pose === 4 && z.type === 'climber') { drawClimber(c, z, fl); c.restore(); return; }   // clinging to a wall (js/specials.js)
   if (z.T.chute && z.pose === 3 && !z.dead) drawParachute(c, z, fl);   // a Paratrooper floating down (js/specials.js)
   const walk = z.dead ? 0 : Math.sin(z.walkT);
   zLeg(c, -3 * bw, -26, walk * 0.45, pants, dark, bw);
@@ -647,7 +676,7 @@ function drawZombieBars(c) {
 // Each one is drawn facing right with its feet at (0, 0), at its normal size (BASE_H tall), then scaled.
 const BASE_H = { dog: 30, sheep: 42, roo: 78, crow: 22, bear: 66, mower: 100, rat: 70, yeti: 146, gator: 64, bat: 20, slime: 36,
   penguin: 34, snake: 14, spider: 26, crab: 22, gull: 22, mascot: 160, catfish: 66, scorpion: 24, ztank: 110, mole: 26, groundhog: 36, worm: 120, beetle: 58,
-  bull: 74, bigfoot: 120, mammoth: 110, gorilla: 96, heli: 80, truck: 100 };
+  bull: 74, bigfoot: 120, mammoth: 110, gorilla: 96, heli: 80, truck: 100, goat: 40, bgiant: 160 };
 function zEye(c, x, y, r, col, dead) {
   if (dead) {
     c.strokeStyle = '#1a1a1a'; c.lineWidth = 1.1;
@@ -667,6 +696,7 @@ function drawAnimal(c, z) {
   const b = z.T.body, s = z.h / BASE_H[b], fl = z.flash > 0;
   const col = { fur: fl ? '#ffffff' : z.skin, dark: fl ? '#eeeeee' : z.dark, two: fl ? '#ffffff' : z.shirt, fl };
   c.save(); c.translate(z.x, z.y);
+  if (z.onGround && onSlope(z.x) && !z.T.fly && b !== 'goat' && b !== 'bgiant') c.rotate(Math.atan(slopeAt(z.x)));   // Mountain Peak: standing along the slope (the goat and the Boulder Giant do it themselves: slopeTilt in js/creatures.js)
   if (z.dead) {   // (a tank, the worm and the truck don't fall over; a helicopter nose-dives)
     if (b === 'heli') c.rotate(-z.facing * Math.min(0.7, z.deadT * 1.6));
     else if (b !== 'ztank' && b !== 'worm' && b !== 'truck') c.rotate(-z.facing * Math.min(1, z.deadT * 3) * 1.45);
@@ -676,7 +706,7 @@ function drawAnimal(c, z) {
   const atk = z.atkAnim > 0 ? Math.sin((1 - z.atkAnim / 0.35) * Math.PI) : 0;
   ({ dog: drawDog, sheep: drawSheep, roo: drawRoo, crow: drawCrow, bear: drawBear, mower: drawMower, rat: drawRat, yeti: drawYeti, gator: drawGator, bat: drawBat, slime: drawSlimeBlob,
     penguin: drawPenguin, snake: drawSnake, spider: drawSpider, crab: drawCrab, gull: drawGull, mascot: drawMascot, catfish: drawCatfish, scorpion: drawScorpion, ztank: drawZombieTank, mole: drawMole, groundhog: drawGroundhog, worm: drawWorm, beetle: drawBeetle,
-    bull: drawBull, bigfoot: drawBigfoot, mammoth: drawMammoth, gorilla: drawGorilla, heli: drawZombieHeli, truck: drawZombieTruck })[b](c, z, col, atk);
+    bull: drawBull, bigfoot: drawBigfoot, mammoth: drawMammoth, gorilla: drawGorilla, heli: drawZombieHeli, truck: drawZombieTruck, goat: drawGoat, bgiant: drawBoulderGiant })[b](c, z, col, atk);
   c.restore();
 }
 function dogLeg(c, x, y, ang, color, len = 14) {
