@@ -3785,3 +3785,74 @@ function drawZombieBlimp(c, z, k, atk) {
   }
   c.restore();
 }
+
+// ---- v0.22 LAS VEGAS: the Zombie Bunny (ZTYPES.bunny) -------------------------------------------------------------------
+// The Great Zombini pulls them out of his hat by the dozen. A scruffy zombie rabbit (z.skin = its fur: white, sandy or grey;
+// z.shirt = the pink of its nose and the insides of its ears): one tall ear with a bite out of the tip, one floppy one, a
+// glowing red eye, big yellow buck teeth, a cotton tail, a rotten patch and stitches. It only moves in hops (rooHop in
+// js/zombies.js), so it squashes and stretches: squashed flat just after it lands (z.hopCd counts down to the next hop),
+// stretched out springing up (back legs kicked out, ears streaming back), feet forward coming down (ears flying up). A
+// bite: the head lunges and the teeth snap. Dead (drawAnimal tips it over): stiff legs, tongue out. A Wi-Fi guest doesn't
+// get z.vy or z.hopCd: there it's drawn tucked in through the whole hop, and standing on the ground.
+const LVZ_BUN_COLS = {};
+const lvzBunCols = (skin, pink) => LVZ_BUN_COLS[skin + pink] || (LVZ_BUN_COLS[skin + pink] = { lite: shade(skin, 0.1), mid: shade(skin, -0.14), pinkDk: shade(pink, -0.25) });
+const LVZ_BUN_EAR = [-2.6, 0.5, -3.6, -8, -1, -13.5, 0.2, -11.2, 1.4, -12.8, 3.6, -7, 2.6, 0.5];   // the tall ear (a bite out of its tip): from its root, up
+function drawZombieBunny(c, z, k, atk) {
+  const dead = z.dead, air = !z.onGround && !dead, fl = k.fl, W = col => (fl ? '#ffffff' : col), C = lvzBunCols(z.skin, z.shirt);
+  const vy = air && Number.isFinite(z.vy) ? z.vy : 0, up = clamp(-vy / 300, -1, 1), U = Math.max(0, up), D = Math.max(0, -up);
+  const squash = air || dead ? 0 : clamp((z.hopCd || 0) / 0.3, 0, 1);
+  const sy = air ? 1 + U * 0.2 - D * 0.05 : 1 - squash * 0.13 + (dead ? 0 : Math.sin(G.t * 10 + z.phase) * 0.015), sx = 1 - (sy - 1) * 0.7;
+  const fur = k.fur, dk = k.dark, pink = W(z.shirt), lite = W(C.lite), mid = W(C.mid);
+  c.save(); c.scale(sx, sy);
+  if (air) { c.translate(-2, -12); c.rotate(-0.38 * up); c.translate(2, 12); }   // nose up springing, nose down landing
+  c.lineCap = 'round';
+  circle(c, -11.2, -14.6, 3.6, lite); circle(c, -13, -16.4, 1.9, lite);   // the cotton tail
+  const leg = (ox, col) => {   // a big haunch and a long back foot: flat on the ground, kicked out behind going up
+    c.fillStyle = col; c.beginPath(); c.ellipse(-6 + ox, -8, 6.6, 6.2, 0, 0, Math.PI * 2); c.fill();
+    c.save(); c.translate(-9 + ox - U + D * 2.2, -2.2 - U * 1.6); c.rotate(dead ? -0.7 : U * 2.05 - D * 0.3);
+    c.beginPath(); c.ellipse(5, 0, 6.8, 2.1, 0, 0, Math.PI * 2); c.fill();
+    c.restore();
+  };
+  leg(2.6, dk);
+  c.fillStyle = fur; c.beginPath(); c.ellipse(-2, -12.5, 10.2, 8.6, -0.32, 0, Math.PI * 2); c.fill();   // the body
+  c.fillStyle = lite; c.beginPath(); c.ellipse(3.6, -10.6, 4.6, 6, -0.3, 0, Math.PI * 2); c.fill();   // the tummy
+  rotPatch(c, -6, -14.5, 3.4, 2.4, -0.35, '#94b07a', fl);
+  if (!fl) {   // stitches down its tummy
+    c.strokeStyle = '#3a2228'; c.lineWidth = 0.75; c.beginPath(); c.moveTo(1, -16.5); c.lineTo(5.2, -7.5);
+    for (let i = 0; i < 4; i++) { const x = 1.6 + i * 1.05, y = -15 + i * 2.2; c.moveTo(x - 1.2, y + 0.4); c.lineTo(x + 1.2, y - 0.4); }
+    c.stroke();
+  }
+  leg(0, fur);
+  c.fillStyle = mid; c.beginPath(); c.ellipse(-6.5, -9.5, 3.4, 2.4, -0.5, 0, Math.PI * 2); c.fill();   // a bald, sore patch on the haunch
+  const px = 6.5 + D * 2.6 - U * 0.6 + atk * 2.5, py = -2.2 - U * 6.4 - D * 1.2;   // the front paws: tucked in going up, reaching down to land
+  c.fillStyle = dk; c.beginPath(); c.ellipse(px - 2.6, py - 0.4, 2.5, 1.7, 0.2, 0, Math.PI * 2); c.fill();
+  c.fillStyle = fur; c.beginPath(); c.ellipse(px, py, 2.8, 1.8, 0.2, 0, Math.PI * 2); c.fill();
+  // the head (it lunges on a bite)
+  c.save(); c.translate(7.5 + atk * 2.6, -20.5 + atk * 0.8 + squash * 0.9); c.rotate((dead ? 0.35 : 0.08 + Math.sin(G.t * 2.5 + z.phase) * 0.05) + atk * 0.18);
+  // the floppy ear, behind: up, then flopping over backwards (it streams out going up, flies up coming down)
+  const flop = dead ? 3 : -U * 2.5 + D * 3.5 + Math.sin(G.t * 5 + z.phase) * 0.8 + atk * 1.5;
+  c.strokeStyle = dk; c.lineWidth = 3.6; c.beginPath(); c.moveTo(-1.5, -4.5); c.quadraticCurveTo(-1, -12.5 + D * 1.5, -7.5 - U * 2, -9 + flop); c.stroke();
+  if (!fl) { c.strokeStyle = C.pinkDk; c.lineWidth = 1.2; c.beginPath(); c.moveTo(-1.6, -8.5); c.quadraticCurveTo(-1.6, -11.2 + D * 1.5, -6.2 - U * 2, -8.8 + flop); c.stroke(); }
+  c.fillStyle = fur; c.beginPath(); c.ellipse(0, 0, 7.2, 6.4, 0, 0, Math.PI * 2); c.fill();
+  c.fillStyle = lite; c.beginPath(); c.ellipse(4.6, 1.8, 3.9, 3.3, 0, 0, Math.PI * 2); c.fill();   // the muzzle
+  c.fillStyle = pink; c.beginPath(); c.ellipse(8.3, 0, 1.5, 1.15, 0, 0, Math.PI * 2); c.fill();   // the nose
+  if (!fl) {
+    c.fillStyle = 'rgba(40,16,24,0.55)'; c.beginPath(); c.ellipse(2.8, -1.9, 2.7, 2.4, 0, 0, Math.PI * 2); c.fill();   // a sunken eye
+    c.strokeStyle = 'rgba(60,40,40,0.55)'; c.lineWidth = 0.5; c.beginPath(); c.moveTo(7.6, 1.6); c.lineTo(12.5, 0.6); c.moveTo(7.6, 2.4); c.lineTo(12.2, 2.8); c.stroke();   // whiskers
+    c.strokeStyle = '#3a2228'; c.lineWidth = 0.7; c.beginPath(); c.moveTo(-4.6, -3.6); c.lineTo(-2.4, -0.6); c.moveTo(-4.4, -1.4); c.lineTo(-2.8, -2.6); c.stroke();   // a stitched cut
+  }
+  zEye(c, 3, -1.9, 1.5, z.eye, dead);
+  const open = dead ? 0.6 : atk;   // big yellow buck teeth; the jaw drops on a bite
+  c.fillStyle = '#2a0f12'; c.fillRect(4.3, 3.9, 4, 0.8 + open * 2.8);
+  fillRR(c, 4.9, 3.4, 1.5, 3.4, 0.5, W('#f2e2a0')); fillRR(c, 6.6, 3.4, 1.5, 3.4, 0.5, W('#e8d48a'));
+  if (dead && !fl) { c.fillStyle = '#e8708a'; c.beginPath(); c.ellipse(6.2, 7.2, 1.3, 2, 0.3, 0, Math.PI * 2); c.fill(); }   // tongue out
+  // the tall ear, in front (one bite out of it): back when it springs up, flicking now and then
+  c.save(); c.translate(-0.8, -5); c.rotate(dead ? -1.15 : -0.22 - 0.5 * U + 0.25 * D - atk * 0.4 + Math.sin(G.t * 3 + z.phase) * 0.06 + (Math.sin(G.t * 1.7 + z.phase * 3) > 0.9 ? 0.3 : 0));
+  poly(c, LVZ_BUN_EAR, fur);
+  c.fillStyle = pink; c.beginPath(); c.ellipse(0.3, -5.6, 1.1, 4.2, 0.05, 0, Math.PI * 2); c.fill();
+  if (!fl) { c.strokeStyle = '#3a2228'; c.lineWidth = 0.6; c.beginPath(); c.moveTo(-2.8, -8.6); c.lineTo(2.6, -7.6); c.moveTo(-1.4, -9.4); c.lineTo(-1, -7.2); c.moveTo(1, -9); c.lineTo(1.4, -6.8); c.stroke(); }
+  c.restore();
+  c.restore();
+  c.lineCap = 'butt';
+  c.restore();
+}

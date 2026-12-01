@@ -118,6 +118,8 @@ function gearBody(c, z, tw, fl) {
   if (z.type === 'drummer') { drummerBody(c, z, tw, fl); return; }   // spats and shoes, gold braid, the collar and the big bass drum (flashes white too)
   if (z.type === 'statue') { marbleBody(c, z, tw, fl); return; }    // a stone cape and long coat, moss, a chip and glowing cracks
   if (z.type === 'cgiant') { cgiantBody(c, z, tw, fl); return; }   // work boots, a hi-vis vest over a torn T-shirt, a tool belt (flashes white too)
+  if (z.type === 'magician' || z.type === 'zombini') { lvzMagicBody(c, z, tw, fl); return; }   // a cape, a tailcoat's front, a bow tie, a white glove (flashes white too)
+  if (z.type === 'strongman') { lvzStrongBody(c, z, tw, fl); return; }   // a leopard leotard over one shoulder, a belt, lace-up boots (flashes white too)
   if (fl) return;
   if (z.type === 'riot') {   // a police uniform: belt, badge and shoulder patch
     c.fillStyle = '#16192a'; c.fillRect(-tw, -6, tw * 2, 3);
@@ -177,6 +179,8 @@ function gearHead(c, z, fl) {
   else if (z.type === 'drummer') drummerHat(c, z, fl);   // a tall marching-band shako with a plume
   else if (z.type === 'statue') marbleHead(c, z, fl);    // curly stone hair and beard, a laurel wreath, a crack across its face
   else if (z.type === 'cgiant') cgiantHat(c, z, fl);     // a yellow hard hat with a headlamp, a pencil behind the ear
+  else if (z.type === 'magician' || z.type === 'zombini') lvzTopHat(c, z, fl);   // a top hat (a bunny inside), a curled moustache
+  else if (z.type === 'strongman') lvzStrongHead(c, z, fl);   // bald and shiny, with a HUGE curly moustache
   else if (z.type === 'riot') {   // a riot helmet with a see-through visor
     c.fillStyle = W1 || '#1e2438'; c.beginPath(); c.ellipse(0.5, -6, 10, 7.5, 0, Math.PI, 0); c.fill();
     c.fillRect(-9.5, -6.5, 19.5, 3);
@@ -236,6 +240,7 @@ function gearHead(c, z, fl) {
 function gearArm(z, atk) {
   const walk = -0.06 + Math.sin(z.walkT) * 0.08 - atk * 1.15;
   if (z.type === 'cgiant') return cgGrip(z, atk)[3];   // the near hand on the jackhammer (dead ones too: they fall with it)
+  if (z.type === 'strongman') return lvzLift(z)[0];     // the barbell up over his head (dead ones too), or SMASHED down in front of him
   if (z.dead) return walk;
   if (z.type === 'bombie') return z.pose === 1 ? -1.55 + Math.sin(G.t * 30) * 0.05 : 0.15;
   if (z.type === 'thrower' && z.pose === 1) return -2.5;
@@ -252,6 +257,8 @@ function gearArm(z, atk) {
   if (z.type === 'drummer') return lerp(-0.35, 0.35, drumrHit(z)) + Math.sin(z.walkT) * 0.05;   // the mallet up, then DOWN on the drum at every beat
   if (z.type === 'statue') return 0.15 + Math.sin(z.walkT * 0.5) * 0.04 - atk * 1.6;   // stiff: the sword held up in front, then a heavy chop
   if (z.type === 'mummyking') return z.pose === 1 ? -2.5 + Math.sin(G.t * 3) * 0.06 : 0.45 + Math.sin(z.walkT) * 0.05 - atk * 1.6;   // the staff held high while he raises mummies
+  if (z.type === 'magician') return -0.14 + Math.sin(z.walkT) * 0.07 - atk * 0.55;   // the wand held out in front, flicked at you
+  if (z.type === 'zombini') return z.pose === 1 ? -2.35 + Math.sin(G.t * 9) * 0.14 : -0.25 + Math.sin(z.walkT) * 0.06 - atk * 0.6;   // the wand up high while he pulls bunnies out of his hat
   return walk;
 }
 function gearHand(c, z, bw, a, fl) {
@@ -261,6 +268,8 @@ function gearHand(c, z, bw, a, fl) {
   if (z.type === 'drummer') { drummerArm(c, z, bw, a, fl); return; }  // a jacket sleeve with a gold cuff, an epaulette, a white glove and the mallet
   if (z.type === 'statue') { marbleArm(c, z, bw, a, fl); return; }    // a stone coat sleeve, and a chipped stone sword
   if (z.type === 'cgiant') { cgiantArm(c, z, bw, a, fl); return; }    // a torn T-shirt sleeve and the JACKHAMMER (dead ones too)
+  if (z.type === 'magician' || z.type === 'zombini') { lvzMagicArm(c, z, bw, a, fl); return; }   // a tailcoat sleeve, a white glove and the magic wand
+  if (z.type === 'strongman') { lvzStrongArm(c, z, bw, a, fl); return; }   // a bulging bare arm, a wrist cuff and the GIANT barbell (dead ones too)
   if (z.dead) return;
   const hx = 2 * bw + Math.cos(a) * 24, hy = -21 + Math.sin(a) * 24;
   if (z.type === 'bombie') drawBombieBomb(c, hx + 2, hy + 4, z.pose === 1, fl);
@@ -1817,4 +1826,322 @@ function cgiantArm(c, z, bw, a, fl) {
     c.stroke();
     c.globalAlpha = ga;
   }
+}
+
+// ---- v0.22 LAS VEGAS: the Zombie Magician, THE GREAT ZOMBINI and the Zombie Strongman (pictures) --------------------------
+// The Zombie Magician (ZTYPES.magician): a tall black top hat with a red band (a bunny's ear twitching out of the top), a
+// tailcoat (z.shirt) over a white shirt front with satin lapels and a red bow tie, a cape with a red lining and a stand-up
+// collar that flaps as it walks, white gloves, shiny shoes, a thin curled moustache and a pointy little beard, and a magic
+// wand with a white tip that sparkles when it strikes (z.atkAnim). THE GREAT ZOMBINI (ZTYPES.zombini) is the same act, only
+// grander: an extra-tall hat with a gold star on its band, a purple cape full of gold stars with gold trim, a sequinned pink
+// waistcoat with a watch chain, a gold bow tie, a rose, white spats, a monocle, a big curly moustache and a BIG wand.
+// Casting (z.pose 1: mummyKingAI/raiseMummies in js/bosses.js, while he pulls bunnies out of his hat) he holds the wand up
+// high in a cloud of sparkles and tips his hat back... and a zombie bunny peeks out of it, in a beam of light.
+// The Zombie Strongman (ZTYPES.strongman, always big: bw 1.4): bald and shiny, a huge curly moustache, a leopard-print
+// leotard (z.shirt) over one shoulder, black tights (z.pants), a wide belt with a gold buckle, studded wrist cuffs, lace-up
+// boots, and a GIANT black barbell with round weights held up over his head in one hand. When he hits (z.atkAnim) he brings
+// it CRASHING down in front of him, then heaves it back up (lvzLift: drawZombie's near arm, and the bar, follow it).
+// gearBody/gearHead/gearArm/gearHand call these (bw = tw / 9). Nothing here is a real show, brand or person.
+const LVZ = { hat: '#17151d', hatRim: '#5e5674', band: '#c8203a', zBand: '#7a2aa8', white: '#f2efe6', glove: '#f7f5ef', gloveFar: '#d2cfc6', shoe: '#0e0c12',
+  cape: '#14111b', capeRim: '#5a4e76', lining: '#c8203a', gold: '#ffd23f', goldDk: '#b8860b', wand: '#121216', spark: '#fff6c8', magic: '#e8b8ff',
+  zCape: '#5a2488', vest: '#d0307a', vestDk: '#8a1a50', tache: '#1a120e', boot: '#241e1e', bootFar: '#161212', belt: '#3a2416',
+  cuff: '#2a1a12', stud: '#d8d8d0', ball: '#1c1c22', ballRim: '#6a6a84', bar: '#8a8e98', barDk: '#4a4e58', pink: '#ffb0c0', bun: '#ece8e0' };
+const LVZ_COLS = {};
+const lvzCols = (shirt, skin) => LVZ_COLS[shirt + skin] || (LVZ_COLS[shirt + skin] = { lapel: shade(shirt, 0.6), dk: shade(shirt, -0.3), spot: shade(shirt, -0.66), mid: shade(shirt, -0.3), skinDk: shade(skin, -0.3) });
+const lvzAtk = z => (z.atkAnim > 0 && !z.dead ? Math.sin((1 - z.atkAnim / 0.35) * Math.PI) : 0);   // (drawZombie's atk; 0 for the dead)
+// A 5-pointed star and a 4-pointed twinkle (r = how far its points reach), added to the current path.
+const LVZ_STAR = []; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 0.45 : 1; LVZ_STAR.push(Math.cos(a) * r, Math.sin(a) * r); }
+function lvzStar(c, x, y, r) { c.moveTo(x + LVZ_STAR[0] * r, y + LVZ_STAR[1] * r); for (let i = 2; i < 20; i += 2) c.lineTo(x + LVZ_STAR[i] * r, y + LVZ_STAR[i + 1] * r); c.closePath(); }
+function lvzTwinkle(c, x, y, r) { const q = r * 0.26; c.moveTo(x, y - r); c.lineTo(x + q, y - q); c.lineTo(x + r, y); c.lineTo(x + q, y + q); c.lineTo(x, y + r); c.lineTo(x - q, y + q); c.lineTo(x - r, y); c.lineTo(x - q, y - q); c.closePath(); }
+// Magic sparkles round (x, y): a soft glow (when k > 0.3) and n twinkles turning about it. k = how strong (0..1), R = how far out.
+function lvzSparkles(c, x, y, n, R, size, k, t, col) {
+  if (k <= 0.02) return;
+  const ga = c.globalAlpha;
+  c.globalCompositeOperation = 'lighter';
+  if (k > 0.3) { c.globalAlpha = ga * 0.1 * k; c.fillStyle = col; c.beginPath(); c.arc(x, y, R * 1.1, 0, Math.PI * 2); c.fill(); c.beginPath(); c.arc(x, y, R * 0.7, 0, Math.PI * 2); c.fill(); c.beginPath(); c.arc(x, y, R * 0.38, 0, Math.PI * 2); c.fill(); }
+  c.globalAlpha = ga * Math.min(1, k * 1.5); c.fillStyle = LVZ.spark; c.beginPath();
+  for (let i = 0; i < n; i++) {
+    const a = t * 2.3 + i * 2.4, rr = R * (0.4 + 0.6 * ((i * 0.37 + t * 0.9) % 1));
+    lvzTwinkle(c, x + Math.cos(a) * rr, y + Math.sin(a) * rr, size * (0.55 + 0.45 * Math.sin(t * 9 + i * 1.7)) * k);
+  }
+  lvzTwinkle(c, x, y, size * 1.25 * k);
+  c.fill();
+  c.globalAlpha = ga; c.globalCompositeOperation = 'source-over';
+}
+// In the body's frame: shiny black shoes (and the Great Zombini's white spats) that swing with the legs.
+function lvzShoes(c, z, bw, fl, spats) {
+  const W = col => (fl ? '#ffffff' : col), walk = z.dead ? 0 : Math.sin(z.walkT), bodyA = 0.08 + Math.sin(G.t * 2 + z.phase) * 0.03;
+  for (let i = 0; i < 2; i++) {
+    const lx = (i ? 3 : -3) * bw, la = (i ? -walk : walk) * 0.45 - bodyA;
+    c.translate(lx, -1); c.rotate(la);   // (undone at the end: cheaper than save and restore)
+    fillRR(c, -3.5 * bw - 0.4, 18.8, 7 * bw + 4.8, 5.4, 2.2, W(LVZ.shoe));
+    if (spats) {
+      fillRR(c, -3.5 * bw - 0.3, 13.8, 7 * bw + 0.8, 6.4, 1.4, W(i ? LVZ.white : '#c4c0b4'));
+      if (!fl) { c.fillStyle = '#8a8478'; c.fillRect(3.5 * bw - 1.8, 15.2, 1.1, 1.1); c.fillRect(3.5 * bw - 1.8, 17.6, 1.1, 1.1); }
+    }
+    if (!fl && i) { c.fillStyle = 'rgba(255,255,255,0.45)'; c.fillRect(2 * bw, 20, 3.6 * bw, 0.9); }
+    c.rotate(-la); c.translate(-lx, 1);
+  }
+}
+// Where the Great Zombini's cape stars sit: [how far back across the cape (0 = its front edge, 1 = its back edge), y, size].
+const LVZ_CAPE_STARS = [[0.55, -19, 2.4], [0.3, -10, 1.6], [0.8, -5, 2.9], [0.45, 3, 2], [0.85, 9, 2.3], [0.35, 13.5, 1.5], [0.65, 17, 2.6]];
+// In the body's frame (gearBody): shoes, the cape and its stand-up collar, the shirt front, lapels and bow tie (and the
+// Great Zombini's waistcoat), and the far arm's sleeve, cuff and white glove (drawZombie draws a bare zombie arm there).
+function lvzMagicBody(c, z, tw, fl) {
+  const W = col => (fl ? '#ffffff' : col), boss = z.type === 'zombini', bw = tw / 9, dead = z.dead, K = lvzCols(z.shirt, z.skin);
+  lvzShoes(c, z, bw, fl, boss);
+  // the cape: the red lining shows along its front edge and under the hem; it flares out behind as it walks
+  const f = dead ? 0.6 : 2.6 + Math.sin(z.walkT * 2 + 0.7) * 1.5 + Math.sin(G.t * 3.3 + z.phase) * 0.7;
+  const hem = boss ? 20 : 12.5, b = -tw, cape = W(boss ? LVZ.zCape : LVZ.cape), lin = W(LVZ.lining), top = boss ? -45 : -38;
+  c.fillStyle = lin; c.beginPath();
+  c.moveTo(tw * 0.3, -27.5); c.quadraticCurveTo(-tw * 0.15, -12, -tw * 0.3, hem - 2.6);
+  c.lineTo(b - 2.4 - f, hem + 1.6); c.lineTo(b - 1.5 - f * 0.5, -10); c.lineTo(-tw * 0.85, -27.5); c.closePath(); c.fill();
+  c.fillStyle = cape; c.beginPath();
+  c.moveTo(tw * 0.2, -28); c.quadraticCurveTo(-tw * 0.4, -29.6, b + 0.4, -26.2);
+  c.quadraticCurveTo(b - 2.4 - f * 0.5, -8, b - 3 - f, hem);
+  c.quadraticCurveTo(-tw * 0.95 - f * 0.4, hem - 2, -tw * 0.48, hem - 3.6);
+  c.quadraticCurveTo(-tw * 0.42, -13, tw * 0.02, -25.4); c.closePath(); c.fill();
+  // the stand-up collar behind the head (drawZombie draws the head after this)
+  poly(c, [-tw * 0.62, -25.5, -tw - 2.5 * bw, top, -tw * 0.3, top + 2.4, tw * 0.15, -27.5], cape);
+  poly(c, [-tw * 0.42, -26.2, -tw * 0.85 - 1.8 * bw, top + 2.8, -tw * 0.28, top + 4.4, tw * 0.1, -27.5], lin);
+  if (!fl) {
+    c.strokeStyle = boss ? LVZ.gold : LVZ.capeRim; c.lineWidth = boss ? 1.3 : 1; c.beginPath();   // a light edge (gold trim on his), so it shows at night
+    c.moveTo(b + 0.4, -26.2); c.quadraticCurveTo(b - 2.4 - f * 0.5, -8, b - 3 - f, hem);
+    if (boss) c.quadraticCurveTo(-tw * 0.95 - f * 0.4, hem - 2, -tw * 0.48, hem - 3.6);
+    c.moveTo(-tw * 0.62, -25.5); c.lineTo(-tw - 2.5 * bw, top); c.lineTo(-tw * 0.3, top + 2.4);
+    c.stroke();
+    if (boss) {   // gold stars all over it (they ride along as it flares)
+      c.fillStyle = LVZ.gold; c.beginPath();
+      for (const [u, y, r] of LVZ_CAPE_STARS) {
+        const v = (y + 26) / (hem + 26), xb = b + 0.4 - (3.4 + f) * v, xf = lerp(tw * 0.02, -tw * 0.48, v);
+        lvzStar(c, lerp(xf, xb, u), y, r);
+      }
+      c.fill();
+    }
+  }
+  // the front: a white shirt front with satin lapels (his: a sequinned waistcoat), and a bow tie
+  const sh = boss ? -18.5 : -12;
+  poly(c, [tw * 0.4, -26, tw, -26, tw, sh, tw * 0.62, sh + 2.5], W(LVZ.white));
+  if (boss) {
+    poly(c, [tw * 0.36, -19.5, tw + 0.2, -19.5, tw + 0.2, -3.5, tw * 0.8, 0.6, tw * 0.56, -3.5], W(LVZ.vest));
+    if (!fl) {
+      c.fillStyle = LVZ.vestDk; c.fillRect(tw * 0.36, -19.5, 1.6, 16);
+      const tk = Math.floor(G.t * 7);   // sequins glinting
+      c.fillStyle = 'rgba(255,236,248,0.85)'; c.beginPath();
+      for (let i = 0; i < 6; i++) c.rect(tw * (0.45 + 0.5 * hash(tk * 6.1 + i * 3.7)), -18.5 + 15 * hash(tk * 2.3 + i * 5.3), 0.9, 0.9);
+      c.fill();
+      c.fillStyle = LVZ.gold; c.beginPath(); for (let i = 0; i < 3; i++) { c.moveTo(tw * 0.88 + 1, -15.5 + i * 4.4); c.arc(tw * 0.88, -15.5 + i * 4.4, 1, 0, Math.PI * 2); } c.fill();
+      c.strokeStyle = LVZ.gold; c.lineWidth = 0.7; c.beginPath(); c.moveTo(tw * 0.88, -11.1); c.quadraticCurveTo(tw * 0.62, -5.5, tw * 0.48, -8.4); c.stroke();   // a watch chain
+      circle(c, tw * 0.47, -8.2, 1.5, LVZ.gold);
+    }
+  } else if (!fl) { c.fillStyle = '#6a6280'; c.beginPath(); for (let i = 0; i < 2; i++) { c.moveTo(tw * 0.84 + 0.9, -8 + i * 4); c.arc(tw * 0.84, -8 + i * 4, 0.9, 0, Math.PI * 2); } c.fill(); }   // buttons
+  if (!fl) poly(c, [tw * 0.22, -26, tw * 0.42, -26, tw * 0.66, sh + 2.5, tw * 0.5, sh + 3.5], K.lapel);
+  if (boss && !fl) { circle(c, tw * 0.36, -22.5, 1.9, '#d8203a'); circle(c, tw * 0.33, -23, 0.9, '#8a0c1e'); poly(c, [tw * 0.36, -21, tw * 0.5, -19.4, tw * 0.3, -19.8], '#3a8a3a'); }   // a red rose
+  // the far arm: its sleeve, a white cuff and a white glove (in the shade)
+  const fa = -0.04 + Math.sin(z.walkT + 1) * 0.08 - lvzAtk(z) * 0.9;
+  c.translate(-bw, -21); c.rotate(fa);
+  fillRR(c, 6, -3.5 * bw, 13, 7 * bw, 2.5, W(K.dk));
+  fillRR(c, 17.6, -3.7 * bw, 2.8, 7.4 * bw, 1, W('#cfcac0'));
+  circle(c, 23.4, 0.2, 3.1 * bw, W(LVZ.gloveFar));
+  fillRR(c, 22, -3.1 * bw, 5.6, 2.2 * bw, 1 * bw, W(LVZ.gloveFar));
+  c.rotate(-fa); c.translate(bw, 21);
+}
+// In the head's frame (gearHead): the face (moustache, beard, eyebrows; his monocle and gold tooth) and the top hat.
+function lvzTopHat(c, z, fl) {
+  const W = col => (fl ? '#ffffff' : col), boss = z.type === 'zombini', dead = z.dead, cast = boss && z.pose === 1 && !dead;
+  c.strokeStyle = W(LVZ.tache); c.lineCap = 'round';
+  if (boss) {   // a big curly moustache, bushy eyebrows (up high when he casts), a pointy beard, a monocle and a gold tooth
+    const lift = cast ? 1.8 : 0;
+    c.lineWidth = 2.1; c.beginPath(); c.moveTo(0.6, 2.4); c.quadraticCurveTo(5.2, 0.4, 10, 2.1); c.stroke();
+    c.lineWidth = 1.3; c.beginPath(); c.arc(10.7, 0.3, 1.8, 1.9, -2.8, true); c.moveTo(-0.1 + 1.6 * Math.cos(1.2), 0.9 + 1.6 * Math.sin(1.2)); c.arc(-0.1, 0.9, 1.6, 1.2, 6.2); c.stroke();
+    c.lineWidth = 1.7; c.beginPath(); c.moveTo(2.6, -5.4 - lift); c.quadraticCurveTo(5.8, -8.6 - lift, 9, -5.8 - lift * 0.6); c.moveTo(-2.2, -5.4 - lift * 0.6); c.quadraticCurveTo(-0.5, -7.2 - lift, 1.2, -5.8 - lift); c.stroke();
+    poly(c, [3, 8.2, 7, 8.4, 4.4, 14.5], W(LVZ.tache));
+    if (!fl) {
+      c.fillStyle = LVZ.gold; c.fillRect(5, 3, 1.5, 1.5);
+      c.strokeStyle = LVZ.gold; c.lineWidth = 0.9; c.beginPath(); c.arc(5, -2, 3.3, 0, Math.PI * 2); c.stroke();
+      c.lineWidth = 0.6; c.beginPath(); c.moveTo(5, 1.3); c.quadraticCurveTo(4, 9, -3, 9.5); c.stroke();   // its chain
+      c.strokeStyle = 'rgba(255,255,255,0.7)'; c.lineWidth = 0.7; c.beginPath(); c.arc(5, -2, 2.3, -2.4, -1.5); c.stroke();
+    }
+  } else {   // a thin moustache curled up at the end, a sly eyebrow and a pointy little beard
+    c.lineWidth = 1; c.beginPath(); c.moveTo(1.8, 2); c.quadraticCurveTo(5.5, 3.2, 9, 1.7); c.quadraticCurveTo(10.8, 1, 10.2, -0.5);
+    c.moveTo(2.6, -5.3); c.quadraticCurveTo(5.4, -7.6, 8.4, -5.2); c.stroke();
+    poly(c, [3.4, 8.2, 6.6, 8.4, 5, 12.6], W(LVZ.tache));
+  }
+  c.lineCap = 'butt';
+  // the top hat: its back edge sits on the back of the head and it tips back from there
+  const H = boss ? 27 : 18, wt = boss ? 9.6 : 9.2;
+  c.save(); c.translate(-10, -8.4);
+  c.rotate(cast ? -0.5 + Math.sin(G.t * 10) * 0.05 : dead ? -0.3 : -0.04); c.translate(10, cast ? -1 : 0);
+  if (cast) {   // ABRACADABRA: a beam of light out of the hat, and a zombie bunny bobbing up out of it
+    const bob = Math.sin(G.t * 7) * 1.4, ga = c.globalAlpha;
+    if (!fl) { c.globalCompositeOperation = 'lighter'; c.globalAlpha = ga * 0.22; poly(c, [-wt + 1, -H, wt, -H, 17, -H - 24, -16, -H - 24], '#fff0a0'); c.globalAlpha = ga; c.globalCompositeOperation = 'source-over'; }
+    const hy = -H - 1.5 + bob;
+    c.fillStyle = W(LVZ.bun); c.beginPath(); c.ellipse(-2.2, hy - 6, 1.6, 4.4, -0.25, 0, Math.PI * 2); c.ellipse(1.8, hy - 6.2, 1.6, 4.4, 0.3, 0, Math.PI * 2); c.ellipse(0, hy, 4.6, 4, 0, 0, Math.PI * 2); c.fill();
+    if (!fl) { c.fillStyle = LVZ.pink; c.beginPath(); c.ellipse(-2, hy - 6, 0.6, 3, -0.25, 0, Math.PI * 2); c.ellipse(1.7, hy - 6.2, 0.6, 3, 0.3, 0, Math.PI * 2); c.fill(); circle(c, -1.6, hy - 0.5, 0.9, '#ff3a2e'); circle(c, 1.8, hy - 0.5, 0.9, '#ff3a2e'); c.fillStyle = '#f4e8b0'; c.fillRect(-0.9, hy + 1.8, 0.8, 1.6); c.fillRect(0.2, hy + 1.8, 0.8, 1.6); }
+  } else if (!boss && !dead) {   // the magician's bunny: an ear twitching out of the top of the hat
+    c.save(); c.translate(-2.4, -H + 1.6); c.rotate(-0.3 + Math.sin(G.t * 4 + z.phase) * 0.18 + (Math.sin(G.t * 1.3 + z.phase * 2) > 0.8 ? 0.4 : 0));
+    c.fillStyle = W(LVZ.bun); c.beginPath(); c.ellipse(0, -4.2, 1.9, 4.6, 0, 0, Math.PI * 2); c.fill();
+    if (!fl) { c.fillStyle = LVZ.pink; c.beginPath(); c.ellipse(0.4, -4, 0.8, 3.2, 0, 0, Math.PI * 2); c.fill(); }
+    c.restore();
+  }
+  fillRR(c, -12, -1.6, 25, 3.2, 1.6, W(LVZ.hat));   // the brim
+  poly(c, [-8, -0.5, 8.6, -0.5, wt, -H, -wt + 0.6, -H], W(LVZ.hat));   // the crown
+  c.fillStyle = W(boss ? LVZ.zBand : LVZ.band); c.fillRect(-8.1, -6, 16.8, 4.6);   // the band
+  if (!fl) {
+    if (boss) { c.fillStyle = LVZ.gold; c.beginPath(); lvzStar(c, 3, -3.8, 4); c.fill(); c.fillStyle = 'rgba(255,255,255,0.5)'; c.beginPath(); lvzStar(c, 2.6, -4.3, 1.4); c.fill(); }
+    c.strokeStyle = LVZ.hatRim; c.lineWidth = 0.9; c.beginPath(); c.moveTo(-8, -1.6); c.lineTo(-wt + 0.6, -H); c.lineTo(wt, -H); c.stroke();   // a light edge, so it shows at night
+    c.fillStyle = 'rgba(255,255,255,0.13)'; c.fillRect(4, -H + 1.5, 1.8, H - 8.5);
+    c.fillStyle = LVZ.hatRim; c.fillRect(-11, -1.6, 22, 0.7);
+  }
+  c.restore();
+  if (cast) lvzSparkles(c, -1, -H - 14, 5, 9, 3, 0.9, G.t, LVZ.magic);
+}
+// The near arm (gearHand): the tailcoat's sleeve and white cuff, the bow tie (drawn after the sleeve, so it always shows),
+// the wand (white at both ends) and a white glove round it.
+// Its tip sparkles when it strikes; the Great Zombini's sparkles all the time he's casting.
+function lvzMagicArm(c, z, bw, a, fl) {
+  const W = col => (fl ? '#ffffff' : col), boss = z.type === 'zombini', cast = boss && z.pose === 1 && !z.dead, atk = lvzAtk(z);
+  c.save(); c.translate(2 * bw, -21); c.rotate(a);
+  fillRR(c, -3, -3.7 * bw, 21.5, 7.4 * bw, 3, W(z.shirt));
+  fillRR(c, 17.5, -3.9 * bw, 3, 7.8 * bw, 1.2, W(LVZ.white));
+  if (boss && !fl) { c.fillStyle = LVZ.gold; c.fillRect(14.6, -3.7 * bw, 1.4, 7.4 * bw); }   // gold braid
+  c.restore();
+  const bx = 9 * bw - 0.3, by = -25.3, bs = 2.4 * bw, tie = W(boss ? LVZ.gold : LVZ.band);
+  c.fillStyle = tie; c.beginPath();
+  c.moveTo(bx, by); c.lineTo(bx - bs, by - bs * 0.7); c.lineTo(bx - bs, by + bs * 0.7); c.closePath();
+  c.moveTo(bx, by); c.lineTo(bx + bs, by - bs * 0.7); c.lineTo(bx + bs, by + bs * 0.7); c.closePath(); c.fill();
+  circle(c, bx, by, bs * 0.36, W(boss ? LVZ.goldDk : '#8a1426'));
+  const hx = 2 * bw + Math.cos(a) * 24, hy = -21 + Math.sin(a) * 24, L = boss ? 23 : 15, ws = boss ? 1.5 : 1;
+  const wa = cast ? -1.75 + Math.sin(G.t * 9) * 0.25 : z.dead ? a - 0.9 : -1.15 + atk * 1.05 + (boss ? 0.15 : 0);
+  c.save(); c.translate(hx, hy); c.rotate(wa);
+  fillRR(c, -4.5 * ws, -0.9 * ws, L + 4.5 * ws, 1.8 * ws, 0.9 * ws, W(LVZ.wand));
+  c.fillStyle = W(LVZ.white); c.fillRect(L - 3.4 * ws, -0.9 * ws, 3.4 * ws, 1.8 * ws); c.fillRect(-4.5 * ws, -0.9 * ws, 2.2 * ws, 1.8 * ws);
+  if (!fl) { c.fillStyle = 'rgba(255,255,255,0.28)'; c.fillRect(0, -0.9 * ws, L - 4 * ws, 0.5 * ws); }
+  c.restore();
+  circle(c, hx, hy, 3.3 * bw, W(LVZ.glove));   // the gloved fist
+  circle(c, hx + Math.cos(a - 1.2) * 2.4 * bw, hy + Math.sin(a - 1.2) * 2.4 * bw, 1.5 * bw, W('#e4e1da'));   // its thumb
+  if (z.dead || fl) return;
+  const tx = hx + Math.cos(wa) * L, ty = hy + Math.sin(wa) * L;
+  if (cast) lvzSparkles(c, tx, ty, 7, 15, 4.5, 1, G.t, LVZ.magic);
+  else {
+    const glint = boss ? 0.35 + Math.max(0, Math.sin(G.t * 3 + z.phase)) * 0.3 : Math.max(0, Math.sin(G.t * 2.2 + z.phase) - 0.7) * 2;   // a twinkle now and then
+    lvzSparkles(c, tx, ty, boss ? 5 : 4, boss ? 10 : 6, boss ? 3.4 : 2.4, Math.max(atk, glint * 0.5), G.t + z.phase, LVZ.magic);
+  }
+}
+// ---- the Zombie Strongman ------------------------------------------------------------------------------------------------
+const LVZ_SPOTS = [[-0.8, -22.5, 1], [-0.3, -24.2, 0.8], [0.15, -21, 0.9], [-0.6, -15.5, 1.1], [-0.05, -12, 0.8], [0.5, -9.8, 1], [-0.78, -9.5, 0.9],
+  [0.05, -5.5, 1.1], [0.72, -4.6, 0.8], [-0.45, -3.6, 0.8], [0.7, -17.2, 0.8], [-0.92, -16.5, 0.7], [-0.3, -19.5, 0.7]];   // [x (x tw), y, size]: leopard rosettes
+const LVZ_LIFT = [0, 0];   // lvzLift's answer: [the near arm's angle, how far down the barbell is (0 = up over his head, 1 = SMASHED down)]
+function lvzLift(z) {
+  const u = z.atkAnim > 0 && !z.dead ? 1 - z.atkAnim / 0.35 : -1, rest = -1.95 + (z.dead ? 0 : Math.sin(z.walkT * 2) * 0.05);
+  let k = 0;
+  if (u >= 0) { if (u < 0.28) k = (u / 0.28) ** 2; else if (u < 0.42) k = 1; else { const t = (u - 0.42) / 0.58; k = 1 - t * t * (3 - 2 * t); } }   // down fast, a moment on the wall, heaved back up
+  LVZ_LIFT[0] = lerp(rest, 0.45, k); LVZ_LIFT[1] = k;
+  return LVZ_LIFT;
+}
+// In the body's frame (gearBody): the leotard's legs, black tights and lace-up boots, leopard spots, the bare shoulder and
+// chest, the wide belt, and a studded cuff on the far wrist.
+function lvzStrongBody(c, z, tw, fl) {
+  const W = col => (fl ? '#ffffff' : col), K = lvzCols(z.shirt, z.skin), bw = tw / 9, walk = z.dead ? 0 : Math.sin(z.walkT), bodyA = 0.08 + Math.sin(G.t * 2 + z.phase) * 0.03;
+  for (let i = 0; i < 2; i++) {   // (they swing with the legs)
+    const lx = (i ? 3 : -3) * bw, la = (i ? -walk : walk) * 0.45 - bodyA;
+    c.translate(lx, -1); c.rotate(la);
+    fillRR(c, -3.5 * bw - 0.4, -1, 7 * bw + 0.8, 5.6, 1.6, W(i ? z.shirt : K.mid));   // the leotard over the top of the leg
+    if (!fl) { c.fillStyle = K.spot; c.beginPath(); c.ellipse(-1.2, 1.6, 1.5, 1.1, 0, 0, Math.PI * 2); c.moveTo(3.8, 2.8); c.ellipse(2.7, 2.8, 1.1, 0.9, 0, 0, Math.PI * 2); c.fill(); }
+    const boot = W(i ? LVZ.boot : LVZ.bootFar);
+    fillRR(c, -3.5 * bw - 0.6, 12.4, 7 * bw + 1.2, 8, 2, boot);
+    fillRR(c, -3.5 * bw - 0.6, 18.4, 7 * bw + 5.6, 6, 2.4, boot);
+    fillRR(c, -3.5 * bw - 1, 23.2, 7 * bw + 6.6, 1.8, 0.8, W('#0a0808'));   // the sole
+    if (!fl && i) {
+      c.strokeStyle = '#e8e0cc'; c.lineWidth = 0.7; c.beginPath();   // laces
+      for (let j = 0; j < 3; j++) { const y = 13.6 + j * 2.2, x = 3.5 * bw; c.moveTo(x - 2.8, y); c.lineTo(x - 0.4, y + 1.4); c.moveTo(x - 0.4, y); c.lineTo(x - 2.8, y + 1.4); }
+      c.stroke();
+      c.fillStyle = 'rgba(255,255,255,0.22)'; c.fillRect(-3.5 * bw + 0.6, 13, 1.2, 9); c.fillRect(2 * bw, 19.2, 4 * bw, 0.9);
+    }
+    c.rotate(-la); c.translate(-lx, 1);
+  }
+  if (!fl) {   // leopard rosettes: a dark ring with a darker gold middle
+    c.fillStyle = K.spot; c.beginPath();
+    for (const [x, y, s] of LVZ_SPOTS) { c.moveTo(x * tw + 2.2 * s, y); c.ellipse(x * tw, y, 2.2 * s, 1.7 * s, 0, 0, Math.PI * 2); }
+    c.fill();
+    c.fillStyle = K.mid; c.beginPath();
+    for (const [x, y, s] of LVZ_SPOTS) { c.moveTo(x * tw + 1.15 * s, y); c.ellipse(x * tw, y, 1.15 * s, 0.85 * s, 0, 0, Math.PI * 2); }
+    c.fill();
+  }
+  // one shoulder bare (the leotard only goes over the far one): the chest, with a little chest hair
+  poly(c, [-tw * 0.1, -26.3, tw + 0.2, -26.3, tw + 0.2, -15, tw * 0.6, -13.6], W(z.skin));
+  if (!fl) {
+    c.strokeStyle = K.spot; c.lineWidth = 1.3; c.beginPath(); c.moveTo(-tw * 0.1, -26.3); c.lineTo(tw * 0.6, -13.6); c.lineTo(tw + 0.2, -15); c.stroke();
+    c.strokeStyle = K.skinDk; c.lineWidth = 0.9; c.beginPath(); c.moveTo(tw * 0.42, -19.5); c.quadraticCurveTo(tw * 0.78, -16, tw + 0.2, -18.6); c.stroke();
+    c.strokeStyle = 'rgba(30,26,18,0.75)'; c.lineWidth = 0.6; c.beginPath();
+    for (const [x, y] of [[0.62, -22.5], [0.78, -21], [0.7, -24], [0.86, -23.2]]) { c.moveTo(x * tw, y); c.quadraticCurveTo(x * tw + 0.8, y - 1, x * tw + 0.2, y - 1.8); }
+    c.stroke();
+  }
+  // a wide strongman's belt with a big gold buckle
+  fillRR(c, -tw - 0.6, -8.6, tw * 2 + 1.2, 5.2, 1.2, W(LVZ.belt));
+  fillRR(c, tw * 0.28, -9.8, 7.6, 7.6, 1.8, W(LVZ.gold));
+  if (!fl) {
+    fillRR(c, tw * 0.28 + 1.8, -8, 4, 4, 0.8, LVZ.belt);
+    c.fillStyle = LVZ.goldDk; c.fillRect(tw * 0.28, -3, 7.6, 0.8);
+    c.fillStyle = LVZ.stud; c.beginPath(); for (let x = -tw + 2; x < tw * 0.2; x += 4) { c.moveTo(x + 0.75, -6); c.arc(x, -6, 0.75, 0, Math.PI * 2); } c.fill();
+  }
+  const fa = -0.04 + Math.sin(z.walkT + 1) * 0.08 - lvzAtk(z) * 0.9;   // a studded leather cuff on the far wrist
+  c.translate(-bw, -21); c.rotate(fa);
+  fillRR(c, 14, -3.4 * bw, 5, 6.8 * bw, 1.2, W(LVZ.cuff));
+  c.rotate(-fa); c.translate(bw, 21);
+}
+// In the head's frame (gearHead): bald and shiny, a stitched scar, a scowl and a HUGE curly moustache.
+function lvzStrongHead(c, z, fl) {
+  const W = col => (fl ? '#ffffff' : col);
+  c.fillStyle = W(z.skin); c.fillRect(-7, -9, 9, 4);   // (drawZombie gave it hair)
+  if (!fl) {
+    c.fillStyle = 'rgba(255,255,255,0.32)'; c.beginPath(); c.ellipse(-1.8, -6.6, 3.4, 1.3, -0.25, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = 'rgba(40,24,24,0.8)'; c.lineWidth = 0.7; c.beginPath(); c.moveTo(-6, -4.5); c.lineTo(-1.5, -8);
+    for (let i = 0; i < 3; i++) { const x = -5 + i * 1.5, y = -5.3 - i * 1.15; c.moveTo(x - 0.8, y - 0.9); c.lineTo(x + 0.8, y + 0.9); }
+    c.stroke();
+  }
+  c.strokeStyle = W(LVZ.tache); c.lineCap = 'round';
+  c.lineWidth = 1.6; c.beginPath(); c.moveTo(0.5, -5.2); c.lineTo(8.6, -4.4); c.stroke();   // a scowl
+  c.lineWidth = 2.8; c.beginPath(); c.moveTo(0, 2.3); c.quadraticCurveTo(5.2, 0.2, 10.6, 2.3); c.stroke();
+  c.lineWidth = 1.6; c.beginPath(); c.arc(11.6, 0.2, 2.2, 1.95, -2.7, true);   // the ends curl right up and over
+  c.moveTo(-0.6 + 2.2 * Math.cos(1.15), 0.2 + 2.2 * Math.sin(1.15)); c.arc(-0.6, 0.2, 2.2, 1.15, 6.4); c.stroke();
+  c.lineCap = 'butt';
+}
+// The near arm (gearHand): a bare, bulging arm, a studded cuff, the GIANT barbell and his fist round it.
+function lvzStrongArm(c, z, bw, a, fl) {
+  const W = col => (fl ? '#ffffff' : col), k = lvzLift(z)[1], K = lvzCols(z.shirt, z.skin);
+  c.save(); c.translate(2 * bw, -21); c.rotate(a);
+  fillRR(c, -2.4, -3.6 * bw, 10, 7.2 * bw, 3, W(z.skin));   // (no sleeve: the leotard is off this shoulder)
+  c.fillStyle = W(z.skin); c.beginPath(); c.ellipse(8, -1.4 * bw, 6.6, 3.9 * bw, 0, 0, Math.PI * 2); c.fill();   // what a bicep
+  if (!fl) {   // an outline, so the arm stands out against his head
+    c.strokeStyle = K.skinDk; c.lineWidth = 0.8; c.beginPath(); c.moveTo(3.5, 1.8 * bw); c.quadraticCurveTo(9, 2.6 * bw, 13.6, 0.8 * bw);
+    c.moveTo(2, -3.4 * bw); c.ellipse(8, -1.4 * bw, 6.6, 3.9 * bw, 0, -2.6, -0.45); c.lineTo(23, -3 * bw); c.moveTo(14, 3 * bw); c.lineTo(23, 3 * bw); c.stroke();
+  }
+  fillRR(c, 15, -3.5 * bw, 5, 7 * bw, 1.2, W(LVZ.cuff));
+  if (!fl) { c.fillStyle = LVZ.stud; c.beginPath(); for (const [x, y] of [[16.4, -1.7], [18.6, -1.7], [16.4, 1.7], [18.6, 1.7]]) { c.moveTo(x + 0.75, y * bw); c.arc(x, y * bw, 0.75, 0, Math.PI * 2); } c.fill(); }
+  c.restore();
+  const hx = 2 * bw + Math.cos(a) * 24, hy = -21 + Math.sin(a) * 24, r = a + lerp(1.95, 1.15, k);
+  c.save(); c.translate(hx, hy); c.rotate(r);
+  lvzBarbell(c, fl);
+  c.restore();
+  circle(c, hx, hy, 3.5 * bw, W(z.skin));   // the fist round the bar
+  if (!fl) { c.strokeStyle = K.skinDk; c.lineWidth = 0.6; c.beginPath(); for (let i = -1; i <= 1; i++) { c.moveTo(hx + Math.cos(r) * i * 1.7 * bw, hy + Math.sin(r) * i * 1.7 * bw); c.lineTo(hx + Math.cos(r) * i * 1.7 * bw + Math.cos(a) * 2.6, hy + Math.sin(r) * i * 1.7 * bw + Math.sin(a) * 2.6); } c.stroke(); }
+  if (k > 0.65 && !z.dead && !fl) {   // WHAM: impact lines off the weight that hit
+    const s = Math.sin(r) > 0 ? 1 : -1, wx = hx + Math.cos(r) * 25 * s, wy = hy + Math.sin(r) * 25 * s, ga = c.globalAlpha;
+    c.globalAlpha = ga * (k - 0.65) / 0.35; c.strokeStyle = '#fff4c8'; c.lineWidth = 1.2; c.beginPath();
+    for (let i = 0; i < 5; i++) { const an = -0.3 + i * 0.55 + Math.sin(G.t * 30 + i) * 0.1; c.moveTo(wx + Math.cos(an) * 11, wy + Math.sin(an) * 11); c.lineTo(wx + Math.cos(an) * 17, wy + Math.sin(an) * 17); }
+    c.stroke(); c.globalAlpha = ga;
+  }
+}
+// The barbell, along x and centred on his fist: a thick bar, collars, and a big round black weight at each end.
+function lvzBarbell(c, fl) {
+  const W = col => (fl ? '#ffffff' : col), L = 25, R = 8.6;
+  fillRR(c, -L, -1.3, L * 2, 2.6, 1.2, W(LVZ.bar));
+  if (!fl) { c.fillStyle = 'rgba(255,255,255,0.35)'; c.fillRect(-L + 5, -1.1, L * 2 - 10, 0.7); }
+  c.fillStyle = W(LVZ.barDk); c.beginPath(); c.rect(-L + 9, -3, 3, 6); c.rect(L - 12, -3, 3, 6); c.fill();   // the collars
+  c.fillStyle = W(LVZ.ball); c.beginPath(); c.moveTo(-L + R, 0); c.arc(-L, 0, R, 0, Math.PI * 2); c.moveTo(L + R, 0); c.arc(L, 0, R, 0, Math.PI * 2); c.fill();
+  if (fl) return;
+  c.strokeStyle = LVZ.ballRim; c.lineWidth = 1.3; c.beginPath(); c.arc(-L, 0, R - 0.8, -2.7, -0.9); c.moveTo(L + (R - 0.8) * Math.cos(-2.7), (R - 0.8) * Math.sin(-2.7)); c.arc(L, 0, R - 0.8, -2.7, -0.9); c.stroke();   // a light edge, so they show at night
+  c.strokeStyle = 'rgba(255,255,255,0.16)'; c.lineWidth = 1; c.beginPath(); c.arc(-L, 0, R * 0.58, 0, Math.PI * 2); c.moveTo(L + R * 0.58, 0); c.arc(L, 0, R * 0.58, 0, Math.PI * 2); c.stroke();
+  c.fillStyle = 'rgba(255,255,255,0.42)'; c.beginPath(); c.moveTo(-L - 1.2, -3.6); c.arc(-L - 3, -3.6, 1.8, 0, Math.PI * 2); c.moveTo(L - 1.2, -3.6); c.arc(L - 3, -3.6, 1.8, 0, Math.PI * 2); c.fill();
 }

@@ -77,6 +77,27 @@ const LEVELS = [
     ],
   },
   {
+    // Fort 4 (v0.22, the owner's list, built in auto): LAS VEGAS, between the Desert and the Dam. The big show on the neon
+    // Strip, and the zombies came to watch. signs = [[x, kind], ...]: GIANT NEON SIGNS on tall poles out on the field
+    // (js/neon.js). Blow up a sign's pole and it topples onto the horde (TIMBER!), then the neon shorts out through them.
+    // They're back up every night. Zombie Magicians vanish and pop up closer, Zombie Strongmen, The Mummy King on night 4...
+    // and the boss, THE GREAT ZOMBINI, who pulls zombie bunnies out of his hat. (The first sign stands more than SIGN.len
+    // past the outer wall, so a sign never lands on your walls.)
+    name: 'Las Vegas', blurb: 'The neon Strip in the desert, the night of the big show. Giant NEON SIGNS stand out on the field: blow up their poles and they come crashing down on the horde! Zombie magicians, strongmen... and THE GREAT ZOMBINI. 6 nights.', theme: 'vegas',
+    horde: 1.75, worldW: 2500, hp: 1.48, speed: 1.06, dark: 0.25, boss: 'The Great Zombini', bossType: 'zombini', bossLine: 'He pulls zombie bunnies out of his hat... and vanishes!',
+    signs: [[1460, 'cowboy'], [1760, 'guitar'], [2060, 'star']],
+    platforms: [], coins: [],
+    fort: { gen: 300, walls: [[860, 'wood'], [1120]], towers: [550, 660, 770], traps: [1000, 1210], barrels: [920, 1170] },
+    waves: [
+      { mix: { walker: 16, runner: 6, magician: 2, dog: 4, crow: 3 }, every: 1.0, max: 16 },
+      { mix: { walker: 16, runner: 8, magician: 3, scorpion: 4, snake: 3, strongman: 1, crow: 3 }, every: 0.95, max: 18 },
+      { mix: { walker: 18, runner: 8, magician: 3, bombie: 3, leaper: 4, strongman: 1, heli: 1, truck: 1 }, every: 0.9, max: 20 },
+      { mix: { walker: 18, runner: 10, magician: 4, mummy: 6, scorpion: 6, strongman: 2, brute: 1, truck: 1 }, boss: 'mummyking', every: 0.85, max: 22 },
+      { mix: { walker: 20, runner: 10, magician: 4, riot: 4, bombie: 4, leaper: 5, strongman: 2, giant: 1, heli: 1, truck: 1 }, every: 0.8, max: 24 },
+      { mix: { walker: 22, runner: 12, magician: 5, screamer: 2, bombie: 4, strongman: 2, brute: 2, giant: 1, heli: 1, truck: 1 }, boss: true, every: 0.75, max: 26 },
+    ],
+  },
+  {
     // Fort 4 since v0.18 (the owner: "Yes, The Dam"; offered as "open the floodgates once a night"). The fort stands on the
     // river bank below a giant dam; the field is the riverbed. flood = { lever, at }: once a night a player who stands at the
     // FLOODGATE LEVER (x lever) for FLOOD.hold seconds opens the floodgates: water bursts out of the spillway at x at, a wave
@@ -303,6 +324,9 @@ const FORT_TIPS = {
   'New York City': { tip: 'Stand at the SIGNAL LEVER inside the fort to call the EXPRESS TRAIN: it flattens every zombie on the tracks. Wait for a big crowd!',
     tips: ['The train comes again 45 seconds after you call it. Watch the TRAIN bar at the top.', 'Zombie Taxis ram your wall and the zombies pile out: the train wrecks them too!',
       'Construction Giants smash walls four times as fast: build steel!', 'The Zombie Blimp drops paratroopers, then bombs: shoot it down and it crashes on the horde.'] },
+  'Las Vegas': { tip: 'See the giant NEON SIGNS out on the field? Blow up a pole (rockets, grenades, cannonballs) and the sign crashes down on the horde!',
+    tips: ['A fallen sign shorts out: lightning jumps through every zombie close by.', 'The signs are back up every night. Wait for a big crowd under one!',
+      'Zombie Magicians vanish when they get hurt and pop up closer: finish them fast!', 'The Great Zombini pulls zombie bunnies out of his hat, and vanishes when you hurt him.'] },
   'The Super Fortress': { tip: 'More than 20 maxed-out guns fire on their own here. Climb up on a bunker and fire one yourself, or up onto the TITAN WALL!',
     tips: ['Jets, bombers and gunships come to help: watch them bomb the horde!', 'The guns run on the power plant: if the zombies wreck it, the fortress falls.', 'Diggers and paratroopers still get inside. Hunt them down!', 'The last night: EVERY boss, all at once.'] },
 };

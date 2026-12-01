@@ -318,6 +318,26 @@ const ZTYPES = {
   blimp: { name: 'The Zombie Blimp', body: 'blimp', boss: true, fly: true, vehicle: true, alt: [300, 340], carry: 16, troop: ['para'], bombs: 3,
     crash: { radius: 300, dmg: 600, knock: 700, blast: 600 }, w: 280, h: 110, hp: 4600, speed: [44, 52], dmg: 0, coins: [100, 110], jump: 0, mass: 30, atk: 1, eye: '#7CFC4A', heart: 1,
     skins: ['#8a8a7a', '#7a7a6c'], shirts: ['#c83a2a'] },
+  // ---- v0.22 LAS VEGAS (the owner's list; built in auto). The big show on the Strip, and the zombies came to watch.
+  // The Zombie Magician (top hat, cape, wand): hurt badly, it vanishes in a puff of smoke and pops up further on, ABRACADABRA!
+  // (T.blink = { d, at }, magicBlink in js/neon.js: never past the face of your outermost wall.)
+  magician: { name: 'Zombie Magician', gear: true, blink: { d: 240, at: [0.6] }, news: true, pop: 'ZOMBIE MAGICIANS!', popLine: 'Hurt them and they vanish... and pop up closer. Finish them fast!',
+    w: 30, h: 64, hp: 70, speed: [40, 50], dmg: 11, coins: [4, 6], jump: 420, mass: 1, atk: 0.9, eye: '#e8b8ff', heart: 0.05,
+    skins: ['#7fae6a', '#8cb874', '#6f9e5e'], shirts: ['#2a2238', '#3a1a3a'], pants: ['#1e1a28', '#2a2230'] },
+  // The Zombie Strongman (Las Vegas's big one): a circus strongman in a leopard leotard with a curly moustache and a giant
+  // barbell. Smashes walls three times as hard.
+  strongman: { name: 'Zombie Strongman', gear: true, big: true, pop: 'ZOMBIE STRONGMAN!', popLine: 'He bends steel bars... and smashes walls three times as hard!', wallDmg: 3, knock: 1.8,
+    w: 54, h: 100, hp: 640, speed: [28, 34], dmg: 30, coins: [16, 20], jump: 0, mass: 8, atk: 1.3, eye: '#ff3a2e', heart: 0.5,
+    skins: ['#7fae6a', '#6f9e5e'], shirts: ['#e8b830', '#d8a020'], pants: ['#2a2a2a'] },
+  // Zombie Bunnies: The Great Zombini pulls them out of his hat. Small, fast hoppers.
+  bunny: { name: 'Zombie Bunny', body: 'bunny', hop: [280, 340], hopGap: [0.12, 0.3], w: 26, h: 30, hp: 30, speed: [120, 150], dmg: 6, coins: [1, 2], jump: 520, mass: 0.5, atk: 0.6, eye: '#ff3a2e', heart: 0.02,
+    skins: ['#e8e4dc', '#c8b8a8', '#a89888'], shirts: ['#ffb0c0'] },
+  // THE GREAT ZOMBINI (Las Vegas's boss): a giant zombie stage magician in a top hat and a starry cape. Every few seconds he
+  // stops, waves his wand and pulls ZOMBIE BUNNIES out of his hat (T.raise, like the Mummy King: raiseMummies with raiseType),
+  // and when he's hurt he vanishes and reappears further back (T.blink with d < 0: catch him if you can!).
+  zombini: { name: 'The Great Zombini', boss: true, gear: true, raise: 14, raiseType: 'bunny', raiseText: 'ABRACADABRA!', blink: { d: -320, at: [0.75, 0.5, 0.25] },
+    w: 84, h: 150, hp: 3200, speed: [40, 46], dmg: 30, coins: [80, 90], jump: 0, mass: 13, atk: 1.2, eye: '#e8b8ff', heart: 1,
+    skins: ['#7fae6a'], shirts: ['#2a1a3a'], pants: ['#1a1428'] },
   dragon: { name: 'The Zombie Dragon', body: 'dragon', boss: true, fly: true, fireproof: true, cold: 2, w: 200, h: 110, hp: 2600, speed: [120, 140], dmg: 20, coins: [90, 100], jump: 0, mass: 20, atk: 1, eye: '#ffd23f', heart: 1,
     skins: ['#4a5a3a', '#52603e'], shirts: ['#c8b890'] },
 };
@@ -401,6 +421,7 @@ function updateZombies(dt) {
     if (z.sand > 0) z.sand -= dt;       // sinking in quicksand (js/fort.js)
     if (z.fuse > 0 && burnFuse(z, dt)) continue;   // the Bomb Carrier's fuse ran out: BOOM
     if (z.T.drum) drumBeat(z, dt);   // Washington DC's Zombie Drummer (js/mech.js)
+    if (z.T.blink) magicBlink(z);   // Las Vegas's magicians vanish and pop up somewhere else when hurt (js/neon.js)
     if (z.T.body === 'heli' || z.T.body === 'blimp') { heliAI(z, dt); zombieGroan(z, dt); continue; }   // flies over the field and drops paratroopers (js/bosses.js)
     if (z.T.body === 'dragon' && !(z.frozen > 0 || z.shocked > 0)) { dragonAI(z, dt); zombieGroan(z, dt); continue; }   // hovers and breathes fire (v0.17; frozen or zapped, it drops)
     if (z.T.body === 'kraken') {   // the Oil Rig's Kraken: in the sea, slamming its tentacles (v0.19, js/bosses.js; frozen or zapped, it can't)
@@ -469,7 +490,7 @@ function updateZombies(dt) {
       if (z.sand > 0) z.vx *= z.T.boss ? 0.75 : 0.7;   // quicksand holds them even tighter than slime
       if (z.lava > 0) { z.lava -= dt; z.vx *= MOAT.slow; }   // wading through the Volcano's lava moat (js/fort.js)
       if (z.wet > 0) { z.wet -= dt; z.vx *= z.T.floor ? 1 : z.T.swim ? FLOOD.swim : FLOOD.slow; }   // the Dam's flood or the sea: a slow wade (swimmers go faster; T.floor walks the sea floor at his own pace, js/fort.js)
-      if (z.T.raise) mummyKingAI(z, dt);   // stops and raises mummies from the sand (js/bosses.js)
+      if (z.T.raise) mummyKingAI(z, dt);   // stops and raises mummies from the sand (js/bosses.js; The Great Zombini pulls bunnies out of his hat)
       if (z.T.shell) tankAI(z, dt);        // parks out of reach and shells your walls (js/bosses.js)
       if ((body === 'sheep' || body === 'mower' || body === 'gator' || z.T.lunge) && !stuck) sheepCharge(z, target, z.T.ram ? ramRange(z, adx) : adx, dir, dt);   // Mr. Mower, gators, penguins, snakes and Captain Crab charge like a sheep (the Zombie Bull charges at walls: js/fort.js)
       if (z.T.throws && !stuck) {   // snowballs, goo, junk and rocks (js/bosses.js); in a fort only at a player in reach, not at the generator
@@ -478,7 +499,7 @@ function updateZombies(dt) {
       }
       if (z.T.bomb) bombieAI(z, target, adx);         // lights the fuse when it's close (js/specials.js)
       if (z.T.scream) screamAI(z, target, adx, dir, dt);   // stops and SCREAMS now and then
-      if ((body === 'roo' || body === 'slime' || body === 'mascot' || body === 'catfish') && !stuck) rooHop(z, target, adx, dir, sp, dt);   // slime blobs and the Mega Mascot hop too
+      if ((body === 'roo' || body === 'slime' || body === 'mascot' || body === 'catfish' || body === 'bunny') && !stuck) rooHop(z, target, adx, dir, sp, dt);   // slime blobs, the Mega Mascot and Las Vegas's zombie bunnies hop too
       else if (!stuck && z.onGround && !(z.chargeT > 0) && !(z.windT > 0) && !(z.throwT > 0) && !(z.fuse > 0) && !(z.screamT > 0) && !(z.raiseT > 0)) {
         if (target.y < z.y - 24 && adx < 170 && z.jumpCd <= 0) {
           // You're up on something: try to jump up after you.
@@ -708,7 +729,7 @@ function zArm(c, x, y, ang, skin, sleeve, bw) {
 function drawZombie(c, z) {
   if (z.rage > 0 && !z.dead) drawRage(c, z);   // a Screamer made it go wild (js/specials.js)
   if (z.T.body) { drawAnimal(c, z); return; }
-  const s = z.h / 62, king = z.type === 'kingbloat', road = z.type === 'roadhulk', big = z.type === 'brute' || z.type === 'boss' || z.type === 'giant' || z.type === 'breaker' || z.type === 'mummyking' || z.type === 'juggernaut' || z.type === 'deepdiver' || z.type === 'statue' || z.type === 'drummer' || z.type === 'cgiant' || road;
+  const s = z.h / 62, king = z.type === 'kingbloat', road = z.type === 'roadhulk', big = z.type === 'brute' || z.type === 'boss' || z.type === 'giant' || z.type === 'breaker' || z.type === 'mummyking' || z.type === 'juggernaut' || z.type === 'deepdiver' || z.type === 'statue' || z.type === 'drummer' || z.type === 'cgiant' || z.type === 'strongman' || z.type === 'zombini' || road;
   const gear = z.T.gear;   // the Sewer update's zombies have extra things to draw (js/specials.js)
   const bw = king ? 1.6 : road ? 1.5 : big ? 1.4 : z.type === 'bloater' ? 1.5 : z.type === 'runner' ? 0.85 : z.type === 'tiny' ? 0.95 : 1;
   const fl = z.flash > 0;
@@ -784,7 +805,7 @@ function drawZombieBars(c) {
 // Each one is drawn facing right with its feet at (0, 0), at its normal size (BASE_H tall), then scaled.
 const BASE_H = { dog: 30, sheep: 42, roo: 78, crow: 22, bear: 66, mower: 100, rat: 70, yeti: 146, gator: 64, bat: 20, slime: 36,
   penguin: 34, snake: 14, spider: 26, crab: 22, gull: 22, mascot: 160, catfish: 66, scorpion: 24, ztank: 110, mole: 26, groundhog: 36, worm: 120, beetle: 58,
-  bull: 74, bigfoot: 120, mammoth: 110, gorilla: 96, heli: 80, truck: 100, goat: 40, bgiant: 160, golem: 120, dragon: 110, hippo: 80, boat: 60, shark: 34, kraken: 160, mech: 170, taxi: 56, blimp: 110 };
+  bull: 74, bigfoot: 120, mammoth: 110, gorilla: 96, heli: 80, truck: 100, goat: 40, bgiant: 160, golem: 120, dragon: 110, hippo: 80, boat: 60, shark: 34, kraken: 160, mech: 170, taxi: 56, blimp: 110, bunny: 30 };
 function zEye(c, x, y, r, col, dead) {
   if (dead) {
     c.strokeStyle = '#1a1a1a'; c.lineWidth = 1.1;
@@ -814,7 +835,7 @@ function drawAnimal(c, z) {
   const atk = z.atkAnim > 0 ? Math.sin((1 - z.atkAnim / 0.35) * Math.PI) : 0;
   ({ dog: drawDog, sheep: drawSheep, roo: drawRoo, crow: drawCrow, bear: drawBear, mower: drawMower, rat: drawRat, yeti: drawYeti, gator: drawGator, bat: drawBat, slime: drawSlimeBlob,
     penguin: drawPenguin, snake: drawSnake, spider: drawSpider, crab: drawCrab, gull: drawGull, mascot: drawMascot, catfish: drawCatfish, scorpion: drawScorpion, ztank: drawZombieTank, mole: drawMole, groundhog: drawGroundhog, worm: drawWorm, beetle: drawBeetle,
-    bull: drawBull, bigfoot: drawBigfoot, mammoth: drawMammoth, gorilla: drawGorilla, heli: drawZombieHeli, truck: drawZombieTruck, goat: drawGoat, bgiant: drawBoulderGiant, golem: drawGolem, dragon: drawDragon, hippo: drawHippo, boat: drawZombieBoat, shark: drawShark, kraken: drawKraken, mech: drawZombieMech, taxi: drawZombieTaxi, blimp: drawZombieBlimp })[b](c, z, col, atk);
+    bull: drawBull, bigfoot: drawBigfoot, mammoth: drawMammoth, gorilla: drawGorilla, heli: drawZombieHeli, truck: drawZombieTruck, goat: drawGoat, bgiant: drawBoulderGiant, golem: drawGolem, dragon: drawDragon, hippo: drawHippo, boat: drawZombieBoat, shark: drawShark, kraken: drawKraken, mech: drawZombieMech, taxi: drawZombieTaxi, blimp: drawZombieBlimp, bunny: drawZombieBunny })[b](c, z, col, atk);
   c.restore();
 }
 function dogLeg(c, x, y, ang, color, len = 14) {

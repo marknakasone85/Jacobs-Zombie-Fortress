@@ -1165,6 +1165,7 @@ function drawFortBack(c) {
   if (G.level.moat && typeof drawLavaMoat === 'function') drawLavaMoat(c, G.level.moat[0], G.level.moat[1], G.t, eruptSurge(), 'back');   // the Volcano (js/fortart.js)
   if (G.level.oil && G.oil && typeof drawOilSlick === 'function') drawOilSlick(c, G.level.oil[0], G.level.oil[1], G.oil.burnT > 0 ? 0 : G.oil.thick, G.t);   // the Oil Rig's slick (v0.19)
   if (G.level.subway) drawSubwayBack(c);   // New York: the subway tracks, the tunnel and the signal lever (js/subway.js)
+  if (G.signs) drawNeonSigns(c, false);   // Las Vegas: the neon signs still standing (js/neon.js)
   if (G.level.flood) {   // the Dam: the floodgate lever, the water and the spillway (js/fortart.js)
     const FL = G.level.flood, fd = G.flood, on = floodOn();
     if (typeof drawFloodLever === 'function') drawFloodLever(c, FL.lever, !!(fd && fd.ready), fd ? fd.hold / FLOOD.hold : 0, on, G.t);
@@ -1211,6 +1212,7 @@ function drawFortFront(c) {
   }
   if (floodOn() && typeof drawFlood === 'function') drawFlood(c, G.level.flood.at, G.level.worldW, floodFront(G.flood.t), floodLevel(), G.t, 'front');   // the Dam's wave and water (v0.18)
   if (G.level.subway) drawSubwayFront(c);   // New York's express train, in front of the zombies it hits (v0.21, js/subway.js)
+  if (G.signs) drawNeonSigns(c, true);   // Las Vegas: a sign falling onto the horde, or lying there (v0.22, js/neon.js)
   if (typeof drawWallFire === 'function') for (const p of F.pads) if (p.fire > 0 && wallStanding(p) && p.x > G.camX - 100 && p.x < G.camX + VW + 100) drawWallFire(c, p.x, WALLS[p.kind].w, WALLS[p.kind].h, G.t);   // burning wooden walls
   F.pads.forEach((p, i) => {
     if (p.x < G.camX - 200 || p.x > G.camX + VW + 200) return;
@@ -1320,6 +1322,7 @@ function fortSnap() {
     fl: floodSnap(),   // the Dam's floodgates (v0.18)
     me: mechSnap(),    // Washington DC's Guardian Mech (v0.20, js/mech.js)
     tr: trainSnap(),   // New York's subway train (v0.21, js/subway.js)
+    sg: signSnap(),    // Las Vegas's neon signs (v0.22, js/neon.js)
     oi: oilSnap(), kr: G.krak ? [Math.round(G.krak.x), Math.round(G.krak.t * 100) / 100] : 0,   // the Oil Rig's slick and the Kraken's tentacle (v0.19)
     bo: G.boulders.map(b => [Math.round(b.x), Math.round(b.y), b.r, r2(b.rot)]), av: G.level && G.level.avalanche ? [r2(clamp(G.snow || 0, 0, 1)), G.aval ? r2(G.aval.t) : -1] : 0,   // Mountain Peak (v0.16)
   };
@@ -1349,6 +1352,7 @@ function applyFortSnap(s) {
   applyOilSnap(s.oi);     // the Oil Rig (v0.19)
   applyMechSnap(s.me);    // Washington DC (v0.20)
   applyTrainSnap(s.tr);   // New York (v0.21)
+  applySignSnap(s.sg);    // Las Vegas (v0.22)
   G.krak = Array.isArray(s.kr) && Number.isFinite(+s.kr[0]) && Number.isFinite(+s.kr[1]) ? { x: clamp(+s.kr[0], 0, G.level.worldW), t: clamp(+s.kr[1], 0, 5) } : null;
   G.erupt = G.level.volcano && Number.isFinite(+s.er) && +s.er >= 0 ? { t: clamp(+s.er, 0, eruptLen), next: 0, bombs: [] } : null;   // the Volcano (v0.17)
   const av = Array.isArray(s.av) && G.level.avalanche && G.level.slope ? s.av : null;

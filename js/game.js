@@ -54,6 +54,7 @@ function clearWorld() {
   G.oil = null; G.krak = null;   // (the Oil Rig, js/fort.js)
   G.mech = null; G.mechSaid = false;   // (Washington DC's Guardian Mech, js/mech.js)
   G.train = null;   // (New York's subway, js/subway.js)
+  G.signs = null;   // (Las Vegas's neon signs, js/neon.js)
   G.boss = null; G.banner = null; G.shake = 0; G.hurtFlash = 0; G.hitStop = 0; G.hitStopCd = 0; G.buildFocus = null; G.hoverPad = -1;
   G.waves = []; G.subWave = 0; G.subWaves = 1; G.waveBreak = 0;   // the waves of tonight (startWave)
   G.air = null; G.airCd = null;   // (js/air.js)
@@ -219,6 +220,7 @@ function updateBullets(dt) {
     const stepLen = Math.hypot(b.vx, b.vy) * dt, steps = Math.max(1, Math.ceil(stepLen / 10));
     for (let s = 0; s < steps && !dead; s++) {
       b.x += b.vx * dt / steps; b.y += b.vy * dt / steps; b.dist += stepLen / steps;
+      if (G.signs) neonChip(b);   // Las Vegas: bullets flying past a neon sign's pole chip it (js/neon.js)
       for (const z of G.zombies) {
         if (z.dead || b.hit.has(z) || (isFlame(b.kind) && !burnK(z))) continue;   // (flames go right through fireproof zombies, v0.17)
         if (b.x > z.x - z.w / 2 && b.x < z.x + z.w / 2 && b.y > z.y - z.h && b.y < z.y) {
@@ -309,10 +311,13 @@ function blastDiggers(x, y, radius) {
     addText(z.x, GROUND - 80, 'BLOWN UP!', '#ffb02e', 14);
   }
 }
+// A blast shakes the world too (explode, hand grenades in js/grenades.js, exploding barrels in js/barrels.js): Mountain Peak's
+// snow on the slope (snowLoad), the Oil Rig's oil slick (igniteOil), Las Vegas's neon sign poles (neonBlast). (v0.22: hand
+// grenades and barrels used to skip these, so a grenade never lit the oil or loaded the snow, as the README says it does.)
+function worldBlast(x, y, dmg) { snowLoad(x, dmg); igniteOil(x, y); neonBlast(x, y, dmg); }
 function explode(x, y, wp) {
   blastZombies(x, y, wp.radius, wp.blast || wp.dmg, wp.knock);
-  snowLoad(x, wp.blast || wp.dmg || 0);   // Mountain Peak: a blast on the slope shakes the snow loose (js/fort.js)
-  igniteOil(x, y);   // the Oil Rig: a blast on the oil slick sets the sea on fire (js/fort.js)
+  worldBlast(x, y, wp.blast || wp.dmg || 0);
   blastBarrels(x, y, wp.radius);
   const s = wp.radius / 130;   // crossbow bolts make a smaller boom than rockets
   flashAt(x, y, 150 * s); fireBurst(x, y, Math.round(34 * s), 1.2 * s); smoke(x, y, Math.round(14 * s), 18 * s, '#3e3846'); ring(x, y, wp.radius, '#ffd27a', 0.4);
@@ -588,6 +593,7 @@ function startLevel(i, fresh = false) {
   G.talk = null;
   G.fort = loadFort(G.level, saved);
   mechSetup(G.level);   // Washington DC: the Guardian Mech in its bay (js/mech.js)
+  neonSetup();   // Las Vegas: the neon signs standing (js/neon.js)
   G.numPlayers = Net.isHost ? 1 : save.numPlayers;
   G.run = { kills: 0, coins: [0, 0, 0, 0] };
   const sx = G.fort.gen.x - 40;
@@ -680,7 +686,7 @@ const wavesIn = (k, wv) => Math.min(4, (k === 0 ? 2 : 3) + (wv.boss ? 1 : 0));
 //    host at the start of every night (G.fp; the HUD shows it), the day shows what it would be now.
 //  * DIFFICULTY: NORMAL / HARD / INSANE on the title screen (save.diff; the host's counts in a Wi-Fi game, G.diff).
 // HORDE_MAX = the most the night's ramp, firepower and difficulty may multiply a night by together.
-const FP_GUN = [50, 120, 300, 380, 450, 480, 520, 600, 700, 750, 800, 850], FP_TOWER = [90, 150, 250, 320, 400, 450, 500, 600, 700, 750, 800, 850], FP_MAX = 2.2, HORDE_MAX = 34;   // v0.13: 34 (the forts' own horde, L.horde, and INSANE go further)
+const FP_GUN = [50, 120, 300, 340, 380, 450, 480, 520, 600, 700, 750, 800, 850], FP_TOWER = [90, 150, 250, 285, 320, 400, 450, 500, 600, 700, 750, 800, 850], FP_MAX = 2.2, HORDE_MAX = 34;   // v0.13: 34 (the forts' own horde, L.horde, and INSANE go further)
 const DIFFS = [
   { name: 'NORMAL', horde: 1, hp: 1, speed: 1, alive: 100, every: 1, desc: 'The game as it was made.' },
   { name: 'HARD', horde: 1.6, hp: 1.2, speed: 1.05, alive: 130, every: 0.9, desc: 'About 1.6x the zombies, tougher and a bit faster.' },
@@ -736,6 +742,7 @@ function startWave(k) {
   G.erupt = null; G.eruptCd = null;   // the Volcano: the first eruption comes a little way into the night (js/fort.js)
   if (L.oil) { G.oil = { thick: 0.8, burnT: 0, burnMax: 0 }; G.krak = null; }   // the Oil Rig: the slick leaked back in the day
   mechNight();   // Washington DC: the Guardian Mech repaired and charged (js/mech.js)
+  if (L.signs) neonSetup();   // Las Vegas: the neon signs back up, good as new (js/neon.js)
   if (L.subway) { G.train = null; if (!G.trainTip) { G.trainTip = true; setTimeout(() => toast('Stand at the SIGNAL LEVER inside the fort to call the EXPRESS TRAIN!'), 3200); } }   // New York: the first train is ready (js/subway.js)
   if (L.flood) { G.flood = { t: -1, ready: true, hold: 0, id: (G.flood && G.flood.id) || 0 }; if (!G.leverTip) { G.leverTip = true; setTimeout(() => toast('The FLOODGATES are ready! Stand at the red lever inside the fort to open them.'), 3200); } }   // the Dam: one flood a night
   G.bigSeen = Object.create(null);   // which BIG zombies have come tonight (their name pops up the first time: spawnZombie)
@@ -878,7 +885,7 @@ function update(dt) {
   updateDiggers(dt);   // js/fort.js
   updateFort(dt);      // fixed weapons and traps (js/fort.js)
   updateAir(dt);       // the Super Fortress's jets, bombers and gunships (js/air.js)
-  if (!Net.isGuest) { updateMountain(dt); updateMoat(dt); updateEruption(dt); updateFlood(dt); updateSea(dt); updateMech(dt); updateSubway(dt); }   // Mountain Peak's boulders and avalanches, the Volcano's lava moat and eruptions, the Dam's floodgates, the Oil Rig's sea (js/fort.js)
+  if (!Net.isGuest) { updateMountain(dt); updateMoat(dt); updateEruption(dt); updateFlood(dt); updateSea(dt); updateMech(dt); updateSubway(dt); updateNeon(dt); }   // Mountain Peak's boulders and avalanches, the Volcano's lava moat and eruptions, the Dam's floodgates, the Oil Rig's sea (js/fort.js)
   updateBullets(dt);
   updateShots(dt);   // snowballs and goo thrown by bosses (js/bosses.js)
   updateNades(dt);
@@ -1232,7 +1239,7 @@ function toTitle(mode) {
   G.levelIndex = show; G.level = LEVELS[show];
   clearWorld();
   G.players = [];
-  G.fort = loadFort(G.level, fortSaved(show)); mechSetup(G.level); refreshFort(true); G.night = 0.75;
+  G.fort = loadFort(G.level, fortSaved(show)); mechSetup(G.level); neonSetup(); refreshFort(true); G.night = 0.75;
   writeSave();
   $('netErr').textContent = '';
   renderTitle(); showOverlay('title');

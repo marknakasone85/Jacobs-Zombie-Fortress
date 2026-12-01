@@ -3210,3 +3210,356 @@ function drawSubwayTrain(c, frontX, groundY, len, tunnelX, moving, night, t) {
     c.fill();
   }
 }
+
+// ---- Las Vegas (v0.22): the GIANT NEON SIGNS out on the field (the logic is in js/neon.js) ------------------------------
+// drawNeonSign(c, x, kind, fall, hpK, night, t): a giant neon sign on a tall steel pole standing at world x on GROUND (about
+// SIGN.h tall): 'cowboy' (a cowboy waving his hand, HOWDY!), 'guitar' (a giant guitar, its strings humming, music notes
+// popping out, LIVE MUSIC) or 'star' (a big smiling star, its rays flashing, bulbs chasing round their tips). Bulbs chase
+// up the pole. night 0..1: the glow it throws round itself (the tubes are lit in the day too, just softer).
+//   hpK  0..1 = what the pole has left: cracks in its concrete foot, dents, bulbs going out, sparks from the fuse box, the
+//        neon flickering more and more; below 0.3 it leans towards the fort and sways, smoke at its foot.
+//   fall -1 = standing; 0..1 = toppling over to the LEFT (towards the fort) about its foot (x, GROUND): slow, then fast, the
+//        sign turning face-up as it comes down; 1 = lying flat on the road from about x - 290 to x (two little bounces as
+//        it lands: NS_LAND remembers when), broken: most tubes dark, a few still flickering, sparks, smoke, glass on the road.
+// The painted parts are drawn once into little canvases (the pole, each sign: nsCanvas); the neon tubes are Path2D shapes
+// (made once) stroked three times: a wide soft glow, a narrower one, then the bright core.
+const NS = { top: -165, sq: 0.36, tilt: 0.2 };   // the pole's top (the sign sits on it), how flat a fallen sign looks, the guitar's tilt
+const NS_RGB = { cyan: '90,230,255', pink: '255,84,190', yellow: '255,210,60', white: '210,200,255', green: '110,255,150', orange: '255,150,50' };
+const NS_CSS = {}, NS_CORE = { cyan: '#e0fcff', pink: '#ffdcf2', yellow: '#fff6c8', white: '#ffffff', green: '#e2ffe8', orange: '#ffe8cc' };
+for (const k in NS_RGB) NS_CSS[k] = `rgb(${NS_RGB[k]})`;
+const NS_ART = {}, NS_SEEN = {}, NS_LAND = {}, NS_ON = [];
+const NS_RAYS = Array.from({ length: 11 }, (_, i) => -Math.PI / 2 + i * Math.PI * 2 / 11);   // the star's rays (none straight down: its mast)
+let NS_POLE = null;
+const NS_GL = {};
+let NS_GLC = null;
+function nsGlow(c, x, y, rx, ry, a, rgb) {   // a soft light (one cached radial gradient per colour, scaled; 'lighter' is the caller's)
+  if (NS_GLC !== c) { NS_GLC = c; for (const k in NS_GL) delete NS_GL[k]; }
+  let gr = NS_GL[rgb];
+  if (!gr) { gr = NS_GL[rgb] = c.createRadialGradient(0, 0, 0, 0, 0, 1); gr.addColorStop(0, `rgba(${rgb},0.9)`); gr.addColorStop(0.45, `rgba(${rgb},0.3)`); gr.addColorStop(1, `rgba(${rgb},0)`); }
+  c.save(); c.translate(x, y); c.scale(rx, ry); c.globalAlpha = a; c.fillStyle = gr; c.fillRect(-1, -1, 2, 2); c.restore();
+}
+function nsCanvas(x0, y0, w, h, draw) {   // a picture drawn once at twice the size; (x0, y0, w, h) = its box in the sign's own coordinates
+  const cv = document.createElement('canvas'); cv.width = Math.ceil(w * 2); cv.height = Math.ceil(h * 2);
+  const g = cv.getContext('2d'); g.scale(2, 2); g.translate(-x0, -y0); draw(g);
+  return { cv, x0, y0, w, h };
+}
+const nsBlit = (c, s) => c.drawImage(s.cv, s.x0, s.y0, s.w, s.h);
+function nsRR(P, x, y, w, h, r) { P.moveTo(x + r, y); P.arcTo(x + w, y, x + w, y + h, r); P.arcTo(x + w, y + h, x, y + h, r); P.arcTo(x, y + h, x, y, r); P.arcTo(x, y, x + w, y, r); P.closePath(); }
+function nsStarPath(P, cx, cy, R, r) {
+  for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, d = i % 2 ? r : R; if (i) P.lineTo(cx + Math.cos(a) * d, cy + Math.sin(a) * d); else P.moveTo(cx + Math.cos(a) * d, cy + Math.sin(a) * d); }
+  P.closePath();
+}
+function nsBoardBulbs(x, y, w, h, step) {   // bulbs all round a board's edge, in order
+  const out = [], per = 2 * (w + h), n = Math.round(per / step);
+  for (let i = 0; i < n; i++) {
+    let d = i * per / n;
+    if (d < w) out.push([x + d, y]); else if ((d -= w) < h) out.push([x + w, y + d]); else if ((d -= h) < w) out.push([x + w - d, y + h]); else out.push([x, y + h - (d - w)]);
+  }
+  return out;
+}
+function nsGuitarBody(P) {   // a double-cutaway guitar body (origin = its middle, the neck pointing up)
+  P.moveTo(0, 30);
+  P.bezierCurveTo(-22, 32, -36, 26, -35, 12);
+  P.bezierCurveTo(-34, 2, -24, 0, -25, -8);
+  P.bezierCurveTo(-26, -16, -34, -22, -30, -31);
+  P.bezierCurveTo(-26, -38, -16, -32, -12, -25);
+  P.bezierCurveTo(-9, -20, -6, -21, -5, -24);
+  P.lineTo(5, -24);
+  P.bezierCurveTo(6, -21, 10, -20, 13, -23);
+  P.bezierCurveTo(18, -29, 29, -30, 30, -21);
+  P.bezierCurveTo(31, -12, 24, -7, 25, 0);
+  P.bezierCurveTo(26, 6, 36, 6, 35, 15);
+  P.bezierCurveTo(34, 28, 20, 32, 0, 30);
+  P.closePath();
+}
+
+// The painted parts (drawn once). The pole: dark steel with collars, a fuse box (its cable into the ground), a bracket on top.
+function nsPaintPole(g) {
+  const T = NS.top;
+  g.fillStyle = '#464a5e'; g.fillRect(-6, T, 12, -T);
+  g.fillStyle = '#6a7088'; g.fillRect(-4.5, T, 2.5, -T);
+  g.fillStyle = '#30334a'; g.fillRect(3.5, T, 2.5, -T);
+  for (const y of [-56, -110, T + 14]) {
+    g.fillStyle = '#5a5e74'; g.fillRect(-8, y - 3, 16, 6); g.fillStyle = '#7e849c'; g.fillRect(-8, y - 3, 16, 1.5);
+    g.fillStyle = '#2a2c3c'; g.fillRect(-6.5, y, 1.6, 1.6); g.fillRect(4.9, y, 1.6, 1.6);
+  }
+  g.strokeStyle = '#1e1e28'; g.lineWidth = 2; g.beginPath(); g.moveTo(12, -30); g.quadraticCurveTo(15, -12, 10, 2); g.stroke();
+  fillRR(g, 6, -50, 13, 20, 2, '#7c8092'); g.fillStyle = '#9a9eae'; g.fillRect(7, -49, 11, 2);
+  poly(g, [13.5, -46, 10, -39.5, 12.6, -39.5, 11, -33.5, 16, -41.5, 13.2, -41.5, 15, -46], '#ffd23f');   // a lightning sticker
+  g.strokeStyle = '#3a3e52'; g.lineWidth = 3; g.beginPath(); g.moveTo(-4, T + 36); g.lineTo(-30, T + 1); g.moveTo(4, T + 36); g.lineTo(30, T + 1); g.stroke();
+  fillRR(g, -36, T - 3, 72, 6, 2, '#3a3e52'); g.fillStyle = '#5a5e74'; g.fillRect(-35, T - 3, 70, 1.5);
+}
+function nsBoard(g, x, y, w, h) {   // the board a sign's words are on: a steel frame, a dark face
+  fillRR(g, x, y, w, h, 6, '#3a3e52'); fillRR(g, x + 3, y + 3, w - 6, h - 6, 4, '#1a1434');
+}
+// The cowboy (B = the pole's top): pointy boots, jeans, a big gold buckle, a checked shirt and a vest with a star, a
+// bandana, a handlebar moustache and a big smile, a ten-gallon hat. His waving arm is drawn live (nsCowboyArm).
+function nsPaintCowboy(g) {
+  const B = NS.top, skin = '#f2c08a';
+  nsBoard(g, -44, B - 24, 88, 24);
+  g.fillStyle = '#7a4420'; poly(g, [-4, B - 24, -4, B - 34, -15, B - 34, -15, B - 29, -23, B - 24]); poly(g, [4, B - 24, 4, B - 34, 15, B - 34, 15, B - 29, 23, B - 24]);
+  g.fillStyle = '#4a2810'; g.fillRect(-7, B - 27, 3, 3); g.fillRect(4, B - 27, 3, 3);
+  g.fillStyle = '#e8c060'; g.fillRect(-15, B - 34, 11, 2); g.fillRect(4, B - 34, 11, 2);
+  fillRR(g, -14, B - 58, 12, 26, 3, '#3a5ab0'); fillRR(g, 2, B - 58, 12, 26, 3, '#3a5ab0');
+  g.fillStyle = '#5a7ad0'; g.fillRect(-12, B - 56, 2, 21); g.fillRect(4, B - 56, 2, 21);
+  g.fillStyle = '#4a2a14'; g.fillRect(-15, B - 61, 30, 5);
+  fillRR(g, -6, B - 63, 12, 9, 2, '#ffd23f'); g.fillStyle = '#c8961e'; g.fillRect(-3, B - 60, 6, 3);
+  fillRR(g, -17, B - 86, 34, 27, 6, '#d8383a');
+  g.strokeStyle = 'rgba(110,10,20,0.4)'; g.lineWidth = 1; g.beginPath();
+  for (let k = -12; k <= 12; k += 6) { g.moveTo(k, B - 84); g.lineTo(k, B - 60); }
+  for (let y = B - 80; y < B - 60; y += 6) { g.moveTo(-15, y); g.lineTo(15, y); }
+  g.stroke();
+  poly(g, [-17, B - 82, -7, B - 84, -9, B - 59, -17, B - 59], '#a8742e'); poly(g, [17, B - 82, 7, B - 84, 9, B - 59, 17, B - 59], '#a8742e');
+  g.beginPath(); nsStarPath(g, -12.5, B - 74, 3.6, 1.5); g.fillStyle = '#ffe27a'; g.fill();
+  poly(g, [-8, B - 86, 8, B - 86, 0, B - 77], '#2a66d8');
+  g.strokeStyle = '#d8383a'; g.lineWidth = 7; g.lineCap = 'round'; g.lineJoin = 'round';   // the arm on his hip
+  g.beginPath(); g.moveTo(-15, B - 81); g.lineTo(-26, B - 70); g.lineTo(-17, B - 62); g.stroke(); g.lineCap = 'butt'; g.lineJoin = 'miter';
+  circle(g, -16, B - 62, 4, skin);
+  g.fillStyle = skin; g.fillRect(-4, B - 91, 8, 6);
+  circle(g, -11.5, B - 98, 3.5, '#e0a878'); circle(g, 11.5, B - 98, 3.5, '#e0a878');
+  circle(g, 0, B - 98, 11.5, skin);
+  circle(g, -6.5, B - 93, 2.6, 'rgba(255,110,110,0.45)'); circle(g, 6.5, B - 93, 2.6, 'rgba(255,110,110,0.45)');
+  g.fillStyle = '#1e1a2a'; g.beginPath(); g.ellipse(-4, B - 100, 1.7, 2.5, 0, 0, Math.PI * 2); g.ellipse(4, B - 100, 1.7, 2.5, 0, 0, Math.PI * 2); g.fill();
+  circle(g, -3.4, B - 101, 0.7, '#fff'); circle(g, 4.6, B - 101, 0.7, '#fff');
+  g.strokeStyle = '#7a2a20'; g.lineWidth = 1.6; g.beginPath(); g.arc(0, B - 94, 5, 0.25, Math.PI - 0.25); g.stroke();
+  g.fillStyle = '#6a3a1a'; g.beginPath();   // the moustache
+  g.moveTo(0, B - 95.5); g.quadraticCurveTo(-5, B - 98, -9, B - 94); g.quadraticCurveTo(-5, B - 95, 0, B - 94); g.quadraticCurveTo(5, B - 95, 9, B - 94); g.quadraticCurveTo(5, B - 98, 0, B - 95.5); g.fill();
+  g.fillStyle = '#b8803a'; g.beginPath();   // the hat: a brim turned up at the ends, a dented crown, a band
+  g.moveTo(-27, B - 112); g.quadraticCurveTo(-20, B - 104, 0, B - 105); g.quadraticCurveTo(20, B - 104, 27, B - 112); g.quadraticCurveTo(18, B - 107, 0, B - 109); g.quadraticCurveTo(-18, B - 107, -27, B - 112); g.fill();
+  g.fillStyle = '#c8904a'; g.beginPath();
+  g.moveTo(-12, B - 108); g.lineTo(-13, B - 122); g.quadraticCurveTo(-6, B - 128, 0, B - 123); g.quadraticCurveTo(6, B - 128, 13, B - 122); g.lineTo(12, B - 108); g.closePath(); g.fill();
+  g.fillStyle = '#5a2a14'; g.fillRect(-12.5, B - 113, 25, 4);
+  g.fillStyle = 'rgba(255,240,200,0.3)'; g.fillRect(-10, B - 121, 3, 8);
+}
+const NS_WAVE = [[15, -81, 26, -93, 30, -109], [15, -81, 30, -87, 42, -99]];   // his waving arm: shoulder, elbow, hand (from B), two frames
+function nsCowboyArm(c, t, fall) {   // the waving arm (painted), the frame the neon shows
+  const B = NS.top, w = NS_WAVE[fall >= 0 ? 0 : Math.floor(t * 2.2) % 2];
+  c.strokeStyle = '#d8383a'; c.lineWidth = 7; c.lineCap = 'round'; c.lineJoin = 'round';
+  c.beginPath(); c.moveTo(w[0], B + w[1]); c.lineTo(w[2], B + w[3]); c.lineTo(w[4], B + w[5]); c.stroke(); c.lineCap = 'butt'; c.lineJoin = 'miter';
+  circle(c, w[4], B + w[5] - 2, 4.6, '#f2c08a');
+}
+// The guitar (tilted a little): a red body with a cream scratch plate, pickups and gold knobs, a fretted neck, a headstock.
+function nsPaintGuitar(g) {
+  const B = NS.top;
+  nsBoard(g, -42, B - 20, 84, 20);
+  g.fillStyle = '#3a3e52'; g.fillRect(-4, B - 40, 8, 22);
+  g.save(); g.translate(0, B - 48); g.rotate(NS.tilt);
+  fillRR(g, -5.5, -78, 11, 58, 2, '#8a5a2a'); g.fillStyle = '#3a2414'; g.fillRect(-3.8, -78, 7.6, 56);
+  g.fillStyle = '#c8ccd4'; for (let y = -74; y < -26; y += 5.5) g.fillRect(-3.8, y, 7.6, 0.8);
+  for (const y of [-63, -52, -41]) circle(g, 0, y, 1.1, '#f2ead8');
+  poly(g, [-5.5, -78, -8.5, -95, 7.5, -98, 6, -78], '#2a1a10');
+  for (let k = 0; k < 3; k++) { circle(g, -9.5, -82 - k * 5, 2.1, '#c8ccd4'); circle(g, 9, -83 - k * 5, 2.1, '#c8ccd4'); }
+  g.beginPath(); nsGuitarBody(g); g.fillStyle = '#a81c36'; g.fill();
+  g.save(); g.scale(0.8, 0.82); g.beginPath(); nsGuitarBody(g); g.fillStyle = '#d83450'; g.fill(); g.restore();
+  g.save(); g.scale(0.45, 0.5); g.beginPath(); nsGuitarBody(g); g.fillStyle = '#f0606e'; g.fill(); g.restore();
+  poly(g, [6, -16, 20, -14, 27, 6, 18, 22, 4, 20, 8, 4], '#f2ead8');
+  fillRR(g, -8, -15, 16, 5, 1.5, '#1e1a22'); fillRR(g, -8, -4, 16, 5, 1.5, '#1e1a22');
+  g.fillStyle = '#8a8e98'; for (const y of [-12.5, -1.5]) for (let k = -6; k <= 6; k += 4) g.fillRect(k - 0.6, y - 0.6, 1.2, 1.2);
+  fillRR(g, -9, 10, 18, 4, 1, '#c8ccd4');
+  for (const [kx, ky] of [[17, 8], [21, 15], [13, 17]]) circle(g, kx, ky, 2.6, '#ffd23f');
+  g.strokeStyle = 'rgba(240,240,250,0.8)'; g.lineWidth = 0.6; g.beginPath();
+  for (let k = -3; k <= 3; k += 2) { g.moveTo(k, 12); g.lineTo(k * 0.55, -78); }
+  g.stroke();
+  g.restore();
+}
+// The star: a big yellow star with an orange heart and a happy face, on a mast, its rays on metal arms with bulb sockets.
+function nsPaintStar(g) {
+  const B = NS.top, cx = 0, cy = B - 66;
+  g.fillStyle = '#3a3e52'; g.fillRect(-4, cy, 8, B - cy + 1);
+  g.strokeStyle = '#3a3e52'; g.lineWidth = 3; g.beginPath();
+  for (const a of NS_RAYS) { g.moveTo(cx + Math.cos(a) * 40, cy + Math.sin(a) * 40); g.lineTo(cx + Math.cos(a) * 66, cy + Math.sin(a) * 66); }
+  g.stroke();
+  for (const a of NS_RAYS) circle(g, cx + Math.cos(a) * 68, cy + Math.sin(a) * 68, 3.4, '#2a2c3c');
+  g.beginPath(); nsStarPath(g, cx, cy, 48, 21); g.fillStyle = '#e8a020'; g.fill();
+  g.beginPath(); nsStarPath(g, cx, cy, 44, 19); g.fillStyle = '#ffd23f'; g.fill();
+  g.beginPath(); nsStarPath(g, cx, cy, 28, 12.5); g.fillStyle = '#ffb630'; g.fill();
+  g.fillStyle = 'rgba(255,250,220,0.55)'; g.beginPath(); g.moveTo(cx - 3, cy - 40); g.lineTo(cx - 8, cy - 22); g.lineTo(cx - 4, cy - 22); g.closePath(); g.fill();
+  g.fillStyle = '#3a1a10'; g.beginPath(); g.ellipse(cx - 7, cy - 3, 2.6, 3.8, 0, 0, Math.PI * 2); g.ellipse(cx + 7, cy - 3, 2.6, 3.8, 0, 0, Math.PI * 2); g.fill();
+  circle(g, cx - 6, cy - 4.5, 1, '#fff'); circle(g, cx + 8, cy - 4.5, 1, '#fff');
+  circle(g, cx - 12, cy + 3, 3, 'rgba(255,90,90,0.4)'); circle(g, cx + 12, cy + 3, 3, 'rgba(255,90,90,0.4)');
+  g.strokeStyle = '#6a2a10'; g.lineWidth = 2.2; g.lineCap = 'round'; g.beginPath(); g.arc(cx, cy + 2, 7, 0.25, Math.PI - 0.25); g.stroke(); g.lineCap = 'butt';
+}
+// Each sign, made the first time it's drawn: its picture, its glow colour, its tubes (col = colour; f/fr = which frame of
+// an animation, at fr frames a second; seq(t) = lit in a sequence; keep = still flickers once it has crashed; txt = words)
+// and its bulbs.
+const NS_MAKE = {
+  cowboy(B) {
+    const hat = new Path2D(), body = new Path2D(), arms = [new Path2D(), new Path2D()];
+    hat.moveTo(-14, B - 108); hat.lineTo(-15, B - 124); hat.quadraticCurveTo(-7, B - 131, 0, B - 126); hat.quadraticCurveTo(7, B - 131, 15, B - 124); hat.lineTo(14, B - 108);
+    hat.moveTo(-30, B - 113); hat.quadraticCurveTo(-21, B - 102, 0, B - 103); hat.quadraticCurveTo(21, B - 102, 30, B - 113);
+    body.arc(0, B - 98, 14, Math.PI * 0.62, Math.PI * 2.38); nsRR(body, -20, B - 88, 40, 31, 8);
+    body.moveTo(-16, B - 57); body.lineTo(-16, B - 36); body.lineTo(-25, B - 26); body.moveTo(16, B - 57); body.lineTo(16, B - 36); body.lineTo(25, B - 26);
+    NS_WAVE.forEach((w, i) => { const P = arms[i]; P.moveTo(w[0] + 3, B + w[1] + 4); P.lineTo(w[2] + 4, B + w[3] + 3); P.lineTo(w[4] + 4, B + w[5] + 6); P.moveTo(w[4] + 7.5, B + w[5] - 2); P.arc(w[4], B + w[5] - 2, 7.5, 0, Math.PI * 2); });
+    return {
+      pic: nsCanvas(-50, B - 132, 100, 134, nsPaintCowboy), rgb: NS_RGB.cyan, live: nsCowboyArm,
+      tubes: [{ p: hat, col: 'yellow', keep: true }, { p: body, col: 'cyan' }, { p: arms[0], col: 'pink', f: 0, fr: 2.2 }, { p: arms[1], col: 'pink', f: 1, fr: 2.2 },
+        { txt: ['HOWDY!', 0, B - 11.5, 12], col: 'pink', keep: true }],
+      bulbs: nsBoardBulbs(-44, B - 24, 88, 24, 7.5),
+    };
+  },
+  guitar(B) {
+    const m = new DOMMatrix().translate(0, B - 48).rotate(NS.tilt * 180 / Math.PI);
+    const body = new Path2D(), neck = new Path2D(), strings = [new Path2D(), new Path2D()], notes = [new Path2D(), new Path2D(), new Path2D()];
+    const rb = new Path2D(); nsGuitarBody(rb); body.addPath(rb, m.scale(1.1, 1.08));
+    const rn = new Path2D(); rn.moveTo(-7, -22); rn.lineTo(-7, -78); rn.lineTo(-11, -99); rn.lineTo(9.5, -102); rn.lineTo(8, -78); rn.lineTo(7, -22); neck.addPath(rn, m);
+    strings.forEach((P, i) => { const r = new Path2D(); for (let k = -3; k <= 3; k += 2) { r.moveTo(k, 12); r.quadraticCurveTo(k + (i ? -2 : 2), -34, k * 0.55, -78); } P.addPath(r, m); });
+    [[-50, B - 62], [50, B - 78], [-36, B - 112]].forEach(([nx, ny], i) => { const P = notes[i]; P.ellipse(nx, ny, 5, 3.6, -0.4, 0, Math.PI * 2); P.moveTo(nx + 4.6, ny - 1.5); P.lineTo(nx + 4.6, ny - 18); P.quadraticCurveTo(nx + 12, ny - 14, nx + 10, ny - 6); });
+    const note = i => t => Math.floor(t * 2.6) % 4 > i;
+    return {
+      pic: nsCanvas(-46, B - 140, 92, 142, nsPaintGuitar), rgb: NS_RGB.pink,
+      tubes: [{ p: body, col: 'pink', keep: true }, { p: neck, col: 'yellow' }, { p: strings[0], col: 'cyan', f: 0, fr: 14 }, { p: strings[1], col: 'cyan', f: 1, fr: 14 },
+        { p: notes[0], col: 'green', seq: note(0) }, { p: notes[1], col: 'green', seq: note(1), keep: true }, { p: notes[2], col: 'green', seq: note(2) },
+        { txt: ['LIVE MUSIC', 0, B - 9.5, 9], col: 'yellow' }],
+      bulbs: nsBoardBulbs(-42, B - 20, 84, 20, 7.5),
+    };
+  },
+  star(B) {
+    const cy = B - 66, outer = new Path2D(), inner = new Path2D(), rays = [new Path2D(), new Path2D()];
+    nsStarPath(outer, 0, cy, 53, 24); nsStarPath(inner, 0, cy, 33, 14.5);
+    NS_RAYS.forEach((a, i) => { const P = rays[i % 2]; P.moveTo(Math.cos(a) * 44, cy + Math.sin(a) * 44); P.lineTo(Math.cos(a) * 62, cy + Math.sin(a) * 62); });
+    const blink = k => t => Math.floor(t * 3.2) % 2 === k;
+    return {
+      pic: nsCanvas(-74, cy - 74, 148, B - cy + 76, nsPaintStar), rgb: NS_RGB.yellow, ring: true,
+      tubes: [{ p: outer, col: 'yellow', keep: true }, { p: inner, col: 'orange' }, { p: rays[0], col: 'cyan', seq: blink(0) }, { p: rays[1], col: 'pink', seq: blink(1), keep: true }],
+      bulbs: NS_RAYS.map(a => [Math.cos(a) * 68, cy + Math.sin(a) * 68]),
+    };
+  },
+};
+function nsArt(kind) {
+  if (NS_ART[kind] !== undefined) return NS_ART[kind];
+  if (!NS_POLE) NS_POLE = nsCanvas(-38, NS.top - 6, 60, -NS.top + 8, nsPaintPole);
+  const make = Object.prototype.hasOwnProperty.call(NS_MAKE, kind) ? NS_MAKE[kind] : null;
+  return (NS_ART[kind] = make ? make(NS.top) : null);
+}
+// The tubes: which are lit this frame (a flicker now and then, more when it's hurt or falling; a crashed sign only a few,
+// and only now and then), then all the glows (two wide soft strokes, 'lighter'), then the cores (dark glass when unlit).
+function nsTubes(c, A, x, hp, fall, t, glow) {
+  const L = A.tubes, on = NS_ON, tk = Math.floor(t * 12), off = fall >= 0 ? 0.3 : 0.015 + (1 - hp) * 0.18, tk2 = Math.floor(t * 9);
+  for (let i = 0; i < L.length; i++) {
+    const tb = L[i];
+    if (tb.f !== undefined && (fall >= 0 ? 0 : Math.floor(t * tb.fr) % 2) !== tb.f) { on[i] = -1; continue; }   // (an animation frame not showing; frozen once it falls)
+    let lit = hash(tk * 0.37 + i * 3.71 + x * 0.013) > off && (!tb.seq || tb.seq(t));
+    if (fall >= 1) lit = !!tb.keep && hash(tk2 * 0.29 + i * 5.3 + x * 0.07) > 0.5;
+    on[i] = lit ? 1 : 0;
+  }
+  c.lineJoin = 'round'; c.lineCap = 'round';
+  c.globalCompositeOperation = 'lighter';
+  for (let pass = 0; pass < 2; pass++) {
+    const lw = pass ? 5 : 11;
+    c.globalAlpha = (pass ? 0.34 : 0.13) * glow;
+    for (let i = 0; i < L.length; i++) {
+      if (on[i] !== 1) continue;
+      const tb = L[i];
+      c.strokeStyle = NS_CSS[tb.col];
+      if (tb.txt) { c.font = `${tb.txt[3]}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineWidth = lw * 0.8; c.strokeText(tb.txt[0], tb.txt[1], tb.txt[2]); }
+      else { c.lineWidth = lw; c.stroke(tb.p); }
+    }
+  }
+  c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1; c.lineWidth = 2.2;
+  for (let i = 0; i < L.length; i++) {
+    if (on[i] < 0) continue;
+    const tb = L[i], col = on[i] ? NS_CORE[tb.col] : '#4a3e5a';
+    if (tb.txt) { c.font = `${tb.txt[3]}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = on[i] ? col : '#5a4a66'; c.fillText(tb.txt[0], tb.txt[1], tb.txt[2]); }
+    else { c.strokeStyle = col; c.stroke(tb.p); }
+  }
+  c.lineCap = 'butt'; c.lineJoin = 'miter';
+}
+// Bulbs (pts = [[x, y], ...] in the sign's coordinates): every third one lit, the lit ones moving along (a chase); some
+// blown (more as it gets hurt; nearly all once it has crashed).
+function nsBulbs(c, pts, x, hp, fall, t, glow, speed, seed) {
+  const k = Math.floor(t * speed), dead = fall >= 1 ? 0.8 : fall >= 0 ? 0.3 : (1 - hp) * 0.55;
+  c.fillStyle = '#2e2838'; c.beginPath();
+  for (let i = 0; i < pts.length; i++) if (hash(i * 3.17 + seed + x * 0.011) < dead) c.rect(pts[i][0] - 1.5, pts[i][1] - 1.5, 3, 3);
+  c.fill();
+  c.fillStyle = '#7a6444'; c.beginPath();
+  for (let i = 0; i < pts.length; i++) if (hash(i * 3.17 + seed + x * 0.011) >= dead && (i + k) % 3) c.rect(pts[i][0] - 1.5, pts[i][1] - 1.5, 3, 3);
+  c.fill();
+  c.beginPath();
+  for (let i = 0; i < pts.length; i++) if (hash(i * 3.17 + seed + x * 0.011) >= dead && !((i + k) % 3)) c.rect(pts[i][0] - 1.7, pts[i][1] - 1.7, 3.4, 3.4);
+  c.fillStyle = '#fff4c4'; c.fill();
+  c.globalCompositeOperation = 'lighter'; c.globalAlpha = 0.5 * glow; c.lineWidth = 4; c.strokeStyle = '#ffc860'; c.stroke(); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
+}
+const NS_POLEBULBS = Array.from({ length: 14 }, (_, i) => [0, -16 - i * 10.4]);
+// Its concrete foot (it stays put): cracks as the pole gets hurt, a chunk gone and the steel bars showing, and once it has
+// gone over the jagged stump of the pole.
+function nsFoot(c, x, hp, gone) {
+  const g = GROUND;
+  if (gone) {
+    poly(c, [x - 6, g - 14, x - 5, g - 22, x - 2, g - 17, x + 1, g - 25, x + 3, g - 18, x + 6, g - 21, x + 6, g - 14], '#3a3e52');
+    c.fillStyle = '#6a7088'; c.fillRect(x - 5, g - 20, 1.5, 6);
+  }
+  fillRR(c, x - 21, g - 15, 42, 17, 2, '#8a8494'); c.fillStyle = '#a49eae'; c.fillRect(x - 20, g - 15, 40, 2.5);
+  c.fillStyle = '#5a5664'; c.fillRect(x - 16, g - 9, 3, 3); c.fillRect(x + 13, g - 9, 3, 3);
+  if (hp > 0.8 && !gone) return;
+  const k = gone ? 1 : clamp((0.8 - hp) / 0.6, 0, 1);
+  c.strokeStyle = '#4a4654'; c.lineWidth = 1.1; c.beginPath();
+  c.moveTo(x - 5, g - 15); c.lineTo(x - 9, g - 10); c.lineTo(x - 6, g - 5); c.lineTo(x - 11, g);
+  if (k > 0.35) { c.moveTo(x + 6, g - 15); c.lineTo(x + 9, g - 9); c.lineTo(x + 7, g - 3); c.moveTo(x + 9, g - 9); c.lineTo(x + 15, g - 7); }
+  if (k > 0.7) { c.moveTo(x - 21, g - 6); c.lineTo(x - 13, g - 8); c.lineTo(x - 9, g - 10); }
+  c.stroke();
+  if (k > 0.55) {   // a chunk knocked out of the corner, the steel bars inside showing
+    poly(c, [x + 21, g - 15, x + 12, g - 15, x + 15, g - 9, x + 21, g - 6], '#4e4858');
+    c.strokeStyle = '#8a5a3a'; c.lineWidth = 1.2; c.beginPath(); c.moveTo(x + 14, g - 13); c.lineTo(x + 20, g - 12); c.moveTo(x + 16, g - 10); c.lineTo(x + 21, g - 9); c.stroke();
+  }
+}
+function drawNeonSign(c, x, kind, fall, hpK, night, t) {
+  const A = nsArt(kind);
+  if (!A) return;
+  const g = GROUND, hp = clamp(+hpK || 0, 0, 1), n = clamp(+night || 0, 0, 1), glow = 0.5 + 0.5 * n, down = fall >= 1, f = Number.isFinite(fall) ? fall : -1;
+  // How far it's over: below 0.3 health it leans towards the fort and sways; falling, slow then fast; then two little bounces.
+  const prev = NS_SEEN[x]; NS_SEEN[x] = f;
+  if (f < 0) delete NS_LAND[x]; else if (down && prev !== undefined && prev >= 0 && prev < 1) NS_LAND[x] = t;
+  const weak = clamp((0.3 - hp) / 0.3, 0, 1), lean = 0.06 * weak;
+  let a = lean + Math.sin(t * 2.3 + x) * 0.014 * weak, sq = 1;
+  if (f >= 0) {
+    a = lean + (Math.PI / 2 - lean) * (down ? 1 : Math.pow(f, 2.4));
+    const d = NS_LAND[x] === undefined ? 9 : t - NS_LAND[x];
+    if (d >= 0 && d < 0.6) a -= Math.abs(Math.sin(d * Math.PI / 0.3)) * 0.12 * (1 - d / 0.6);
+    sq = 1 - (1 - NS.sq) * clamp((a - 0.8) / (Math.PI / 2 - 0.8), 0, 1);
+  }
+  const ca = Math.cos(a), sa = Math.sin(a);   // (a point (lx, ly) of the sign is at x + lx*ca + ly*sa, g - lx*sa + ly*ca)
+  if (!down) { c.fillStyle = 'rgba(12,8,24,0.28)'; c.beginPath(); c.ellipse(x - sa * 70, g + 2, 26 + sa * 70, 4, 0, 0, Math.PI * 2); c.fill(); }
+  c.save(); c.globalCompositeOperation = 'lighter';   // the light it throws round itself
+  if (!down) { const my = NS.top - 62; nsGlow(c, x + my * sa, g + my * ca, 120, 108, (0.14 + 0.32 * n) * (f >= 0 ? 0.6 : 1) * (hp < 0.3 && hash(Math.floor(t * 12) + x) < 0.3 ? 0.5 : 1), A.rgb); }
+  else if (hash(Math.floor(t * 9) * 0.31 + x) > 0.45) nsGlow(c, x - 215, g - 4, 110, 26, 0.08 + 0.14 * n, A.rgb);
+  c.restore();
+  c.save(); c.translate(x, g); c.rotate(-a);
+  nsBlit(c, NS_POLE);
+  if (hp < 0.6 || f >= 0) {   // dents near the bottom of the pole
+    c.fillStyle = 'rgba(18,16,30,0.55)'; c.beginPath(); c.ellipse(-2, -26, 3, 5, 0.3, 0, Math.PI * 2); if (hp < 0.35 || f >= 0) c.ellipse(3, -14, 2.6, 4, -0.2, 0, Math.PI * 2); c.fill();
+  }
+  nsBulbs(c, NS_POLEBULBS, x, hp, f, t, glow, 9, 0.5);
+  c.scale(sq, 1);
+  nsBlit(c, A.pic);
+  if (A.live) A.live(c, t, f);
+  nsBulbs(c, A.bulbs, x, hp, f, t, glow, A.ring ? 6 : 8, 7.7);
+  nsTubes(c, A, x, hp, f, t, glow);
+  c.restore();
+  nsFoot(c, x, hp, f >= 0);
+  // Sparks from the fuse box as it gets hurt, smoke at its foot when it's about to go, a shower of them as it tears off its
+  // foot; on the ground: sparks, smoke and broken glass.
+  const tk = Math.floor(t * 18);
+  const sparks = (sx, sy, k, len, up) => {
+    c.beginPath();
+    for (let i = 0; i < 6; i++) { const an = (up ? -Math.PI : -Math.PI * 1.1) + hash(k * 1.3 + i * 2.7) * Math.PI * (up ? 1 : 1.2), l = len * (0.4 + hash(k * 0.7 + i * 1.9)); c.moveTo(sx, sy); c.lineTo(sx + Math.cos(an) * l, sy + Math.sin(an) * l); }
+    c.strokeStyle = '#ffe38a'; c.lineWidth = 1.3; c.stroke();
+    c.save(); c.globalCompositeOperation = 'lighter'; nsGlow(c, sx, sy, 14, 14, 0.7, '255,220,120'); c.restore();
+  };
+  if (f < 0 && hp < 0.55 && hash(tk * 0.71 + x) < (0.62 - hp) * 1.3) sparks(x + 12 * ca - 40 * sa, g - 12 * sa - 40 * ca, tk, 14, false);
+  if (f >= 0 && f < 1) sparks(x - 2, g - 16, tk, 22, true);
+  if (f < 0 && hp < 0.3 || down) {
+    const spots = down ? [[x - 225, -6], [x - 120, -4]] : [[x - 2, -16]];
+    c.fillStyle = '#5a5664';
+    for (let s = 0; s < spots.length; s++) for (let i = 0; i < 2; i++) {
+      const ph = faFrac(t * 0.45 + i * 0.5 + s * 0.27);
+      c.globalAlpha = 0.32 * (1 - ph) * Math.min(1, ph * 5); circle(c, spots[s][0] + ph * 14 + Math.sin(t + i) * 3, g + spots[s][1] - ph * 60, 5 + ph * 11);
+    }
+    c.globalAlpha = 1;
+  }
+  if (down) {
+    if (hash(tk * 0.53 + x) < 0.35) sparks(x - 250 + hash(tk + x) * 200, g - 4, tk, 12, true);
+    c.beginPath();   // broken glass on the road
+    for (let i = 0; i < 12; i++) { const sx = x - 280 + hash(i * 4.1 + x) * 270, sy = g + 3 + hash(i * 2.3 + x) * 11, s = 1.5 + hash(i * 7.7) * 2; c.moveTo(sx, sy); c.lineTo(sx + s * 1.6, sy - s * 0.4); c.lineTo(sx + s * 0.6, sy + s * 0.9); c.closePath(); }
+    c.fillStyle = 'rgba(200,236,255,0.75)'; c.fill();
+  }
+}

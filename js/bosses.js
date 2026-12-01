@@ -188,14 +188,14 @@ function mummyKingAI(z, dt) {
   if (z.raised === undefined) { z.raised = 0; z.raiseCd = rand(RAISE.first[0], RAISE.first[1]); }
   if (z.raiseT > 0) {
     z.vx = 0; z.pose = 1;
-    if (Math.random() < dt * 25) addPart({ type: 'spark', x: z.x + z.facing * 40 + rand(-10, 10), y: z.y - z.h - rand(0, 20), vx: rand(-40, 40), vy: rand(-120, -40), g: 0, life: 0.5, size: 3, col: '#7affd8' });
+    if (Math.random() < dt * 25) addPart({ type: 'spark', x: z.x + z.facing * 40 + rand(-10, 10), y: z.y - z.h - rand(0, 20), vx: rand(-40, 40), vy: rand(-120, -40), g: 0, life: 0.5, size: 3, col: z.T.raiseType === 'bunny' ? '#e8b8ff' : '#7affd8' });   // (The Great Zombini's magic is lilac)
     if ((z.raiseT -= dt) <= 0) { z.raiseT = 0; z.pose = 0; raiseMummies(z, RAISE.n); z.raiseCd = rand(RAISE.every[0], RAISE.every[1]); }
     return;
   }
   if (z.raised >= z.T.raise || !z.onGround || z.stomping) return;
   if ((z.raiseCd -= dt) <= 0) {
     z.raiseT = RAISE.wind; z.pose = 1;
-    addText(z.x, z.y - z.h - 30, 'RISE, MY MUMMIES!', '#7affd8', 15);
+    addText(z.x, z.y - z.h - 30, z.T.raiseText || 'RISE, MY MUMMIES!', '#7affd8', 15);   // (The Great Zombini: ABRACADABRA!, v0.22)
     Sound.zombie(z, 'screech');
   }
 }
@@ -203,9 +203,12 @@ function raiseMummies(z, n) {
   n = Math.min(n, z.T.raise - (z.raised || 0));
   for (let i = 0; i < n; i++) {
     z.raised = (z.raised || 0) + 1;
-    const m = spawnZombie('mummy'), x = clamp(z.x - z.facing * (60 + i * 55) + rand(-15, 15), 30, G.level.worldW - 30);
-    Object.assign(m, { x, y: GROUND, prevY: GROUND, vy: -360, onGround: false, kbx: 0, facing: z.facing });
-    dust(x, GROUND, 14); smoke(x, GROUND - 10, 5, 10, '#c8a070'); ring(x, GROUND - 8, 44, '#e8c080', 0.35);
+    const hat = z.T.raiseType === 'bunny';   // The Great Zombini (v0.22): bunnies jump out of his hat, not out of the sand
+    const m = spawnZombie(z.T.raiseType || 'mummy'), x = clamp(hat ? z.x + rand(-10, 10) : z.x - z.facing * (60 + i * 55) + rand(-15, 15), 30, G.level.worldW - 30);
+    const y = hat ? z.y - z.h * 1.2 : GROUND;
+    Object.assign(m, { x, y, prevY: y, vy: hat ? -rand(300, 420) : -360, onGround: false, kbx: hat ? z.facing * rand(60, 200) : 0, facing: z.facing });
+    if (hat) { smoke(x, y, 6, 10, '#d8c8f0'); sparks(x, y, 8, -Math.PI / 2, 1.2, '#e8b8ff', 260); }
+    else { dust(x, GROUND, 14); smoke(x, GROUND - 10, 5, 10, '#c8a070'); ring(x, GROUND - 8, 44, '#e8c080', 0.35); }
   }
   if (n > 0) Sound.play('thud', z.x);
 }

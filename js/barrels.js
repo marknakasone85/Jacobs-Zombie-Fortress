@@ -112,6 +112,7 @@ function burstBarrel(b) {
   b.gone = true; b.armed = false; b.fly = false; b.back = BARREL_BACK;
   const onHit = T.freeze ? z => freezeZombie(z, T.freeze) : T.sticky ? z => { if (!z.T.fly) z.sticky = Math.max(z.sticky || 0, T.sticky); } : null;
   if (T.arcs) zapChain(x, y, T, b.chain + 1); else blastZombies(x, y, T.radius, T.dmg, T.knock, onHit);
+  if (!T.arcs && !T.freeze && !T.sticky && T.dmg >= 140) worldBlast(x, y, T.dmg);   // a real blast (explosive, oil and gas; not the toxic one): the snow, the oil slick, a neon pole (js/game.js)
   if (T.hurt) for (const p of G.players) if (!p.dead && Math.hypot(p.x - x, (p.y - 32) - y) < T.radius * 0.55) hurtPlayer(p, T.hurt, Math.sign(p.x - x) || 1, 1.3);
   if (T.chain) blastBarrels(x, y, T.radius, b.chain + 1);
   if (T.pool) { const P = T.pool; G.pools.push({ kind: P.kind, x, y: b.y, w: P.w, t: P.t, max: P.t, dps: P.dps, tick: 0 }); }

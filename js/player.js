@@ -109,6 +109,7 @@ function updateAim(p, dt) {
     if (wp.lob && d < bd && lobAim(sh, z, wp) === null) continue;   // a lobbed gun only picks one its arc can reach (it used to lob short)
     if (d < bd) { bd = d; best = z; }
   }
+  if (wp.lob && G.signs) { const rs = ripeSign(sh.x, p.facing, range); if (rs && lobAim(sh, signTarget(rs), wp) !== null) best = signTarget(rs); }   // Las Vegas: a crowd under a neon sign? Lob it at the pole (js/neon.js)
   const lob = wp.lob && best ? lobAim(sh, best, wp) : null;   // the grenade launcher aims up so its arc lands on them
   const target = best ? (lob !== null ? lob : Math.atan2((best.y - best.h * 0.5) - sh.y, best.x - sh.x)) : (p.facing > 0 ? 0 : Math.PI);
   if (Math.cos(p.aim) * p.facing < 0) p.aim = target; else p.aim = angLerp(p.aim, target, Math.min(1, dt * 16));

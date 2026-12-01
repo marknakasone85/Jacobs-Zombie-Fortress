@@ -6,11 +6,11 @@
   window.onerror = (m, src, l) => { document.title = 'ERR ' + m + ' @' + l; };
   setTimeout(() => {
     try {
-      save.unlocked = LEVELS.length; save.numPlayers = 1; save.help = true; save.fort = null; save.gifts = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
-      save.view = sc === 'super' || sc === 'mountain' || sc === 'dam' || sc === 'rig' || sc === 'nyc' ? 2 : sc === 'dc' ? 1 : 0; applyView();   // (the pictures were set up for the CLOSE view; the Super Fortress, Mountain Peak, the Dam and the Oil Rig are HUGE, Washington DC WIDE)
+      save.unlocked = LEVELS.length; save.numPlayers = 1; save.help = true; save.fort = null; save.gifts = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
+      save.view = sc === 'super' || sc === 'mountain' || sc === 'dam' || sc === 'rig' || sc === 'nyc' ? 2 : sc === 'dc' || sc === 'vegas' ? 1 : 0; applyView();   // (the pictures were set up for the CLOSE view; the Super Fortress, Mountain Peak, the Dam and the Oil Rig are HUGE, Washington DC WIDE)
       const suits = ['military', 'space'];
       save.players.forEach((pr, i) => { pr.owned = ['pistol', 'rifle', 'harpoon', 'saw', 'cryo', 'tesla', 'minigun', 'rocket', 'quad']; pr.coins = 9000; pr.armors = ARMORS.map(a => a.id); pr.armor = suits[i % 2]; });
-      const lvl = { night: 0, build: 0, wifi: 0, forest: 1, desert: 2, dam: 3, arctic: 4, volcano: 5, mountain: 6, city: 7, base: 8, rig: 9, dc: 10, nyc: 11, big: 4, vehicles: 8, guns: 2, super: 12, journey: 3 }[sc];
+      const lvl = { night: 0, build: 0, wifi: 0, forest: 1, desert: 2, vegas: 3, dam: 4, arctic: 5, volcano: 6, mountain: 7, city: 8, base: 9, rig: 10, dc: 11, nyc: 12, big: 5, vehicles: 9, guns: 2, super: 13, journey: 4 }[sc];
       startLevel(lvl, true);
       const p = G.players[0];
       const pad = (type, x) => G.fort.pads.findIndex(q => q.type === type && q.x === x);
@@ -220,6 +220,25 @@
         fireTesla(p, p.x + 10, p.y - 44, p.x + 30, p.y - 44, Math.atan2(GROUND - 40 - (p.y - 44), 1480 - p.x), WMAP.tesla);   // lightning through the water
         calm(); run(0.03, hold);
         cam = 470;
+      } else if (sc === 'vegas') {   // v0.22: Las Vegas (WIDE view): a giant neon sign crashing down on the horde, a magician vanishing, a Strongman, The Great Zombini pulling bunnies out of his hat
+        build('tower', 660, 'nest', 1); build('tower', 770, 'cannon'); build('wall', 1120, 'wood'); build('wall', 1120, 'stone'); build('trap', 1210, 'spike');
+        night();
+        onTower(p, 660); p.weapon = 'glauncher';
+        const tough = { hp: 1e5, maxHp: 1e5 };
+        for (let i = 0; i < 4; i++) place(pick(['walker', 'runner', 'walker']), 1146 + i * 20, Object.assign({ facing: -1, atkCd: rand(0, 0.9) }, tough));   // at the outer wall
+        for (let i = 0; i < 8; i++) place(pick(['walker', 'runner', 'magician', 'walker']), 1260 + i * 24 + Math.random() * 8, Object.assign({ facing: -1 }, tough));   // under the cowboy sign
+        place('strongman', 1520, Object.assign({ facing: -1 }, tough));
+        const zb = place('zombini', 1760, Object.assign({ facing: -1, raiseCd: 99 }, tough));
+        for (let i = 0; i < 3; i++) place('bunny', 1660 + i * 26, Object.assign({ facing: -1 }, tough));
+        const hold = () => { p.facing = 1; zb.x = 1760; zb.raiseCd = 99; zb.raiseT = 0.6; zb.pose = 1; };
+        keys[' '] = true;
+        run(+extra || 0.35, hold);
+        keys[' '] = false;
+        G.signs[0].hp = 0; G.signs[0].fall = 0.62;   // TIMBER!
+        calm(); run(0.02, hold);
+        G.signs[0].fall = 0.62;
+        for (const z of G.zombies) if (!z.dead) z.hp = z.maxHp;   // (no health bars)
+        cam = 700;
       } else if (sc === 'nyc') {   // v0.21: New York (HUGE view): the express train roaring out of the tunnel, zombies on the tracks flying, a Zombie Taxi racing at the wall, The Zombie Blimp over the skyscrapers
         build('tower', 660, 'nest', 1); build('wall', 1100, 'wood'); build('wall', 1100, 'stone'); build('trap', 1180, 'spike');
         night();

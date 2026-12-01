@@ -42,6 +42,7 @@ SCENES = {
     'rig': ('oil-rig', 4000),
     'dc': ('washington-dc', 4000),
     'nyc': ('new-york', 4000),
+    'vegas': ('las-vegas', 4000),
 }
 
 

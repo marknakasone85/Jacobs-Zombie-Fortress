@@ -42,7 +42,8 @@ function throwNade(p) {
   let tx, ty, z = null;
   if (p.aimMode === 'mouse') { tx = p.remote ? p.remote.mx : mouseWX(); ty = p.remote ? p.remote.my : mouseWY(); }
   else {
-    z = p.target && !p.target.dead ? p.target : null;
+    const rs = G.signs && ripeSign(p.x, p.facing, NADE_RANGE);   // Las Vegas: a crowd under a neon sign? Throw it at the pole (js/neon.js)
+    z = rs ? signTarget(rs) : p.target && !p.target.dead ? p.target : null;
     if (!z) {
       let bd = Infinity;
       for (const q of G.zombies) {
@@ -127,6 +128,7 @@ function nadeBoom(g, on) {
   if (!T) return;
   blastZombies(x, y, T.radius, T.dmg, T.knock, T.freeze ? z => freezeZombie(z, T.freeze) : null);
   blastBarrels(x, y, T.radius);   // js/barrels.js
+  if (T.id === 'frag' || T.id === 'he') worldBlast(x, y, T.dmg);   // the snow, the oil slick, a neon pole (js/game.js)
   if (T.id === 'frag') {
     flashAt(x, y, 150); fireBurst(x, y, 22, 1); smoke(x, y, 12, 16, '#4a4450'); ring(x, y, T.radius, '#ffd27a', 0.4);
     sparks(x, y, 26, -Math.PI / 2, Math.PI, '#e8e0c0', 620);
