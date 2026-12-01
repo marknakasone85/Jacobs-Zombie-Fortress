@@ -26,7 +26,7 @@ function makePlayer(i, x, o = {}) {
   return p;
 }
 const alivePlayers = () => G.players.filter(p => !p.dead);
-function shoulder(p) { return { x: p.x + p.facing * 3, y: p.y - 44 }; }
+function shoulder(p) { return p.mech ? { x: p.x + p.facing * MECH.gunX, y: p.y - MECH.gunY } : { x: p.x + p.facing * 3, y: p.y - 44 }; }   // (the mech's cannon arm is way up high, js/mech.js)
 // The arm angle as the (possibly mirrored) body sees it.
 function localAim(p) { return p.facing > 0 ? p.aim : Math.atan2(Math.sin(Math.PI - p.aim), Math.cos(Math.PI - p.aim)); }
 function nearestPlayer(x, y) {
@@ -37,6 +37,7 @@ function nearestPlayer(x, y) {
 
 // Walking, jumping and dropping off platforms.
 function walk(p, dt) {
+  if (p.mech) { mechWalk(p, dt); return; }   // in the Guardian Mech (Washington DC, js/mech.js)
   const move = (held(p, 'right') ? 1 : 0) - (held(p, 'left') ? 1 : 0);
   p.vx = approach(p.vx, move * P_SPEED, (p.onGround ? 2600 : 1500) * dt);
   // Holding fire with a zombie in your sights keeps you facing it, so you can walk backwards while shooting.
@@ -87,7 +88,7 @@ function updatePlayer(p, dt) {
 
 // Mouse players aim at the mouse. Keyboard players auto-aim at the closest zombie in front of them.
 function updateAim(p, dt) {
-  const wp = WMAP[p.weapon], sh = shoulder(p);
+  const wp = mechGun(p), sh = shoulder(p);   // (the mech's cannon in the Guardian Mech, js/mech.js)
   p.target = null;
   if (p.aimMode === 'mouse') {
     const wx = p.remote ? p.remote.mx : mouseWX(), wy = p.remote ? p.remote.my : mouseWY();
@@ -104,7 +105,7 @@ function updateAim(p, dt) {
     if (z.dead) continue;
     const dx = z.x - sh.x; if (dx * p.facing < -4) continue;
     const dy = (z.y - z.h * 0.5) - sh.y, d = Math.hypot(dx, dy);
-    if (d > range || Math.abs(Math.atan2(dy, Math.abs(dx))) > (z.T.fly || !p.onGround || p.onPlat ? 1.45 : 0.8)) continue;   // crows can be high up; from a wall or tower you shoot down
+    if (d > range || Math.abs(Math.atan2(dy, Math.abs(dx))) > (z.T.fly || !p.onGround || p.onPlat || p.mech ? 1.45 : 0.8)) continue;   // crows can be high up; from a wall or tower you shoot down
     if (wp.lob && d < bd && lobAim(sh, z, wp) === null) continue;   // a lobbed gun only picks one its arc can reach (it used to lob short)
     if (d < bd) { bd = d; best = z; }
   }
@@ -124,6 +125,7 @@ function lobAim(sh, z, wp) {
 }
 function hurtPlayer(p, dmg, dir, knock = 1) {   // knock = how far you get thrown (kangaroo punches send you flying)
   if (p.dead || p.inv > 0 || G.state === 'cleared' || G.state === 'day') return;
+  if (mechOn(p)) { mechHurt(p, dmg); return; }   // in the Guardian Mech: its armor takes it (js/mech.js)
   const nb = nestBonus(p);
   if (nb && nb.guard < 1) { dmg = Math.max(1, Math.round(dmg * nb.guard)); knock *= 0.5; }   // behind the Gunner's Nest sandbags
   // Armor takes the hit first (it's repaired at the start of every wave).
@@ -157,7 +159,7 @@ function revive(p, x, hp) {
 }
 
 function tryShoot(p) {
-  const nb = nestBonus(p), wp = nb ? nestWeapon(WMAP[p.weapon], nb) : WMAP[p.weapon];   // up in a Gunner's Nest: harder, further (js/fort.js)
+  const nb = nestBonus(p), wp = nb ? nestWeapon(WMAP[p.weapon], nb) : mechGun(p);   // up in a Gunner's Nest: harder, further (js/fort.js); in the Guardian Mech, its cannon (js/mech.js)
   if (p.cd > 0) return;
   p.cd = wp.cd;
   const sh = shoulder(p), a = p.aim, L = 14 + wp.len;
@@ -209,7 +211,7 @@ function muzzleFlash(c, x, y, kind) {
   else { poly(c, [0, -5 * s, 9 * s, -1.5 * s, 18 * s, 0, 9 * s, 1.5 * s, 0, 5 * s, 4 * s, 0], '#ffd36b'); circle(c, 3 * s, 0, 4.5 * s, '#fff4c0'); }
   c.restore();
 }
-function drawPlayer(c, p) { drawCivilian(c, p); }
+function drawPlayer(c, p) { if (p.mech && !p.dead) drawPilotMech(c, p); else drawCivilian(c, p); }   // (in the Guardian Mech, js/mech.js)
 function drawCivilian(c, p) {
   const wp = WMAP[p.weapon], k = p.look, A = ARMOR_LOOK[p.armorId] || null;   // A = the armor you're wearing (js/gear.js)
   const shirtD = A ? A.bodyD : k.shirtD, sleeve = A ? A.sleeve : k.skin, hand = (A && A.glove) || k.skin;

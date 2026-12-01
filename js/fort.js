@@ -1160,6 +1160,8 @@ function drawFortBack(c) {
   if (!F) return;
   const n = G.night || 0;
   drawKeep(c, F.gen.x, n);
+  if (G.level.mech && typeof drawMechBay === 'function') drawMechBay(c, G.level.mech.bay, n, G.t);   // Washington DC: the mech's bay (js/fortart.js)
+  if (G.mech) drawParkedMech(c);   // ...and the Guardian Mech waiting in it (js/mech.js)
   if (G.level.moat && typeof drawLavaMoat === 'function') drawLavaMoat(c, G.level.moat[0], G.level.moat[1], G.t, eruptSurge(), 'back');   // the Volcano (js/fortart.js)
   if (G.level.oil && G.oil && typeof drawOilSlick === 'function') drawOilSlick(c, G.level.oil[0], G.level.oil[1], G.oil.burnT > 0 ? 0 : G.oil.thick, G.t);   // the Oil Rig's slick (v0.19)
   if (G.level.flood) {   // the Dam: the floodgate lever, the water and the spillway (js/fortart.js)
@@ -1314,6 +1316,7 @@ function fortSnap() {
     g: [r2(clamp(F.gen.hp / F.gen.maxHp, 0, 1)), r2(F.gen.hurt)], d: G.diggers.map(z => Math.round(z.x)), n: r2(G.night || 0), st: r2(G.storm || 0),
     er: G.erupt ? r2(G.erupt.t) : -1,   // the Volcano erupting (v0.17)
     fl: floodSnap(),   // the Dam's floodgates (v0.18)
+    me: mechSnap(),    // Washington DC's Guardian Mech (v0.20, js/mech.js)
     oi: oilSnap(), kr: G.krak ? [Math.round(G.krak.x), Math.round(G.krak.t * 100) / 100] : 0,   // the Oil Rig's slick and the Kraken's tentacle (v0.19)
     bo: G.boulders.map(b => [Math.round(b.x), Math.round(b.y), b.r, r2(b.rot)]), av: G.level && G.level.avalanche ? [r2(clamp(G.snow || 0, 0, 1)), G.aval ? r2(G.aval.t) : -1] : 0,   // Mountain Peak (v0.16)
   };
@@ -1341,6 +1344,7 @@ function applyFortSnap(s) {
     .map(b => ({ x: clamp(+b[0], -100, G.level.worldW + 100), y: clamp(+b[1], 0, GROUND + 600), r: clamp(+b[2], 4, 40), rot: +b[3] % 1000 }));
   applyFloodSnap(s.fl);   // the Dam (v0.18)
   applyOilSnap(s.oi);     // the Oil Rig (v0.19)
+  applyMechSnap(s.me);    // Washington DC (v0.20)
   G.krak = Array.isArray(s.kr) && Number.isFinite(+s.kr[0]) && Number.isFinite(+s.kr[1]) ? { x: clamp(+s.kr[0], 0, G.level.worldW), t: clamp(+s.kr[1], 0, 5) } : null;
   G.erupt = G.level.volcano && Number.isFinite(+s.er) && +s.er >= 0 ? { t: clamp(+s.er, 0, eruptLen), next: 0, bombs: [] } : null;   // the Volcano (v0.17)
   const av = Array.isArray(s.av) && G.level.avalanche && G.level.slope ? s.av : null;

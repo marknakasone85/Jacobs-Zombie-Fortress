@@ -115,6 +115,8 @@ function gearBody(c, z, tw, fl) {
   if (z.type === 'juggernaut') { juggerSuit(c, z, tw, fl); return; }   // (drawn white while it flashes: the suit is bigger than the body)
   if (z.type === 'diver') { diverBody(c, z, tw, fl); return; }   // an air tank, a hose and a weight belt (the tank flashes white too)
   if (z.type === 'deepdiver') { deepSuit(c, z, tw, fl); return; }   // a brass collar, lead weights and boots, and the air hose (flashes white too)
+  if (z.type === 'drummer') { drummerBody(c, z, tw, fl); return; }   // spats and shoes, gold braid, the collar and the big bass drum (flashes white too)
+  if (z.type === 'statue') { marbleBody(c, z, tw, fl); return; }    // a stone cape and long coat, moss, a chip and glowing cracks
   if (fl) return;
   if (z.type === 'riot') {   // a police uniform: belt, badge and shoulder patch
     c.fillStyle = '#16192a'; c.fillRect(-tw, -6, tw * 2, 3);
@@ -171,6 +173,8 @@ function gearHead(c, z, fl) {
   if (z.type === 'juggernaut') juggerHelmet(c, z, fl);   // a heavy round bomb-suit helmet with a visor slit
   else if (z.type === 'diver') diverHead(c, z, fl);      // a neoprene hood, a diving mask (eyes glowing behind the glass) and a snorkel
   else if (z.type === 'deepdiver') deepHelmet(c, z, fl);   // a big round brass diving helmet with portholes (its glass cracks as the shield goes)
+  else if (z.type === 'drummer') drummerHat(c, z, fl);   // a tall marching-band shako with a plume
+  else if (z.type === 'statue') marbleHead(c, z, fl);    // curly stone hair and beard, a laurel wreath, a crack across its face
   else if (z.type === 'riot') {   // a riot helmet with a see-through visor
     c.fillStyle = W1 || '#1e2438'; c.beginPath(); c.ellipse(0.5, -6, 10, 7.5, 0, Math.PI, 0); c.fill();
     c.fillRect(-9.5, -6.5, 19.5, 3);
@@ -242,6 +246,8 @@ function gearArm(z, atk) {
   if (z.type === 'mummy') return -0.24 + Math.sin(z.walkT * 0.5) * 0.04 - atk * 1.0;   // stiff and straight out in front, then a clubbing swipe
   if (z.type === 'diver') return -0.3 + Math.sin(z.walkT * 2) * 0.16 - atk * 1.1;   // waddling: arms up a little, flapping for balance
   if (z.type === 'deepdiver') return 0.32 + Math.sin(z.walkT) * 0.1 - atk * 1.6;   // a heavy arm hanging forward with the wrench, then a big clubbing swing
+  if (z.type === 'drummer') return lerp(-0.35, 0.35, drumrHit(z)) + Math.sin(z.walkT) * 0.05;   // the mallet up, then DOWN on the drum at every beat
+  if (z.type === 'statue') return 0.15 + Math.sin(z.walkT * 0.5) * 0.04 - atk * 1.6;   // stiff: the sword held up in front, then a heavy chop
   if (z.type === 'mummyking') return z.pose === 1 ? -2.5 + Math.sin(G.t * 3) * 0.06 : 0.45 + Math.sin(z.walkT) * 0.05 - atk * 1.6;   // the staff held high while he raises mummies
   return walk;
 }
@@ -249,6 +255,8 @@ function gearHand(c, z, bw, a, fl) {
   if (z.type === 'juggernaut') { juggerArm(c, z, bw, a, fl); return; }   // a padded sleeve and a shoulder plate (dead ones too)
   if (z.type === 'magma') { magmaArm(c, z, bw, a, fl); return; }   // a bare charred arm, dripping lava, and smoke and embers rising off it
   if (z.type === 'deepdiver') { deepArm(c, z, bw, a, fl); return; }   // a canvas sleeve with a rubber cuff, and a big rusty wrench (dead ones too)
+  if (z.type === 'drummer') { drummerArm(c, z, bw, a, fl); return; }  // a jacket sleeve with a gold cuff, an epaulette, a white glove and the mallet
+  if (z.type === 'statue') { marbleArm(c, z, bw, a, fl); return; }    // a stone coat sleeve, and a chipped stone sword
   if (z.dead) return;
   const hx = 2 * bw + Math.cos(a) * 24, hy = -21 + Math.sin(a) * 24;
   if (z.type === 'bombie') drawBombieBomb(c, hx + 2, hy + 4, z.pose === 1, fl);
@@ -1162,3 +1170,482 @@ function deepArm(c, z, bw, a, fl) {
   c.restore();
   circle(c, hx, hy, 3.4 * bw, fl ? '#ffffff' : z.skin);   // the fist round it
 }
+
+// ---- v0.20 WASHINGTON DC: the Guardian Mech, the Zombie Drummer and the Marble Statue (pictures) ------------------------
+// THE GUARDIAN MECH: drawMech(c, x, y, o). js/mech.js has the contract and calls it (drawParkedMech, drawPilotMech, and
+// drawZombieMech for THE ZOMBIE MECH: the same robot, rusty and patched with junk, a zombie at the controls). (x, y) = the
+// ground between its feet. It's drawn facing right and mirrored by o.facing (o.aim is in that facing-right frame).
+// Everything above the legs is drawn in the "hull frame": origin at the waist (0, MC.hip), leaning a little as it walks
+// (slumped when wrecked). The cannon arm turns about (MC.gx, MC.gy) in it = (MECH.gunX, -MECH.gunY) from (x, y), and its
+// barrel ends MC.tip px along the aim (the bullets come out there: 14 + MECH_GUN.len in tryShoot). The missile pod's top
+// tube is at about (-18, -182) (updateMech fires from there). About 190 px from the ground to the top of the pod.
+// o.moving (optional: true/false or 0..1) = walking. Without it a pilot's mech works it out from o.walkT changing (MC_WALK)
+// and a zombie one always shuffles. Fixed shapes (MC_*), glows made once (mcGlow): about 0.05-0.1 ms a call.
+const MC = { hip: -84, gx: 30, gy: -64, tip: 66, thigh: 35, shin: 34, ankle: 16, foot: [12, -12], stride: [28, 18], lift: 12 };
+const MC_PAL = {   // plate = armor, lt/dk = lit and shaded armor, far = the far side, joint = dark metal, accent = hazard yellow
+  guard: { plate: '#6f8aa6', lt: '#a8c2da', dk: '#526880', far: '#46596e', farLt: '#5d7289', joint: '#333a44', jointLt: '#6c7682', accent: '#f2b632',
+    stripe: '#26262a', frame: '#232930', cab: '#121a24', glass: 'rgba(150,215,255,0.24)', shine: 'rgba(235,248,255,0.6)', barrel: '#2a2f36', barrelLt: '#7c8590',
+    light: '#5ab8ff', eye: '#9fe4ff', glow: 'blue', rust: null },
+  zombie: { plate: '#6e6a44', lt: '#8c885a', dk: '#504c30', far: '#433f2a', farLt: '#555036', joint: '#3a3430', jointLt: '#6a5e4c', accent: '#a8892e',
+    stripe: '#2a2418', frame: '#26221c', cab: '#14180e', glass: 'rgba(170,215,120,0.2)', shine: 'rgba(230,255,210,0.32)', barrel: '#322f2a', barrelLt: '#6e6656',
+    light: '#7CFC4A', eye: '#7CFC4A', glow: 'green', rust: 'rgba(128,66,26,0.62)' },
+};
+function mcMix(hex, k) {   // a colour mixed k of the way to white
+  const n = parseInt(hex.slice(1), 16), f = v => Math.round(v + (255 - v) * k);
+  return `rgb(${f((n >> 16) & 255)},${f((n >> 8) & 255)},${f(n & 255)})`;
+}
+function mcTint(P, k) { const o = {}; for (const key in P) o[key] = typeof P[key] === 'string' && P[key][0] === '#' ? mcMix(P[key], k) : P[key]; return o; }
+MC_PAL.hit = mcTint(MC_PAL.guard, 0.5);      // the pilot's mech taking a hit: lighter (hits come often: all white would blink)
+MC_PAL.white = mcTint(MC_PAL.zombie, 0.9);   // the Zombie Mech flashes white on a hit, like every zombie
+MC_PAL.white.rust = 'rgba(235,235,235,0.6)';
+const MC_GLOW = {}, MC_GLOW_RGB = { blue: '90,184,255', green: '124,252,74', fire: '255,196,90', red: '255,80,60' };
+function mcGlow(c, x, y, r, key, a) {   // a soft round glow: one gradient per colour, made once and scaled
+  let g = MC_GLOW[key];
+  if (!g) {
+    const rgb = MC_GLOW_RGB[key];
+    g = MC_GLOW[key] = c.createRadialGradient(0, 0, 0, 0, 0, 1);
+    g.addColorStop(0, `rgba(${rgb},1)`); g.addColorStop(0.35, `rgba(${rgb},0.4)`); g.addColorStop(1, `rgba(${rgb},0)`);
+  }
+  c.save(); c.globalAlpha *= a; c.globalCompositeOperation = 'lighter'; c.translate(x, y); c.scale(r, r); c.fillStyle = g; c.fillRect(-1, -1, 2, 2); c.restore();
+}
+// The shapes (hull frame unless it says otherwise).
+const MC_HULL = [-40, -4, -47, -22, -47, -68, -38, -82, 22, -84, 40, -76, 50, -52, 49, -28, 40, -8, 12, -1];
+const MC_HULL_LO = [-40, -4, -47, -22, -47, -27, 49, -27, 49, -28, 40, -8, 12, -1];
+const MC_HULL_HI = [-47, -66, -38, -82, 22, -84, 40, -76, 42, -71, 21, -79, -36, -77, -44, -63];
+const MC_POD = [-48, -80, -48, -100, -42, -106, -20, -106, -6, -86, -6, -80];
+const MC_POD_FACE = [-20, -106, -6, -86, -11, -83, -25, -103];
+const MC_BADGE = [-36, -45, -24, -45, -24, -37, -30, -32, -36, -37];   // a shield with a lightning bolt (made up)
+const MC_BOLT = [-29, -44, -33, -38.5, -30.2, -38.5, -31.5, -34, -27, -40, -29.8, -40];
+const MC_SHINE = [10, -47, 17, -53.5, 22, -53.5, 12.5, -44];
+const MC_FOOT = [-20, 0, 30, 0, 31, -5, 24, -11, 10, -17, -8, -17, -18, -12, -21, -5];   // (foot frame: the sole at 0, the ankle at (0, -16))
+const MC_KNEE = [1, -11, 8, -10, 13, -3, 12, 5, 6, 10, 1, 8];   // (a knee pad: +y down the shin, +x forwards)
+const MC_TOE = [17, -1, 30, -1, 31, -5, 24, -11, 19, -8];
+const MC_TOE_S = [21, -1, 24.5, -1, 26.6, -9.5, 24.3, -10.6, 27, -1, 30, -1, 30.6, -4, 28.8, -6.6];
+const MC_FLASH = [0, -7, 12, -2.5, 27, 0, 12, 2.5, 0, 7, 5, 0];   // (arm frame, at the barrel's tip)
+const MC_TUBES = [-19.6, -100.5, -15.6, -94.8, -11.6, -89];   // the missile tubes (the top one is where they come out)
+const MC_DRIP = [-31, -5, -9, -1.5, 22, -3.5, 44, -19];   // where slime drips off the Zombie Mech
+const MC_K = [0, 0];
+// A pilot's mech: look -> { w: last walkT, mt: when it last changed, t: time, k: how much it's walking (eased) }. Walking =
+// walkT changed in the last 0.25 s (a Wi-Fi guest gets a new walkT only every few frames).
+const MC_WALK = new Map();
+function mcMoving(o) {
+  if (o.moving !== undefined) return clamp(+o.moving, 0, 1);
+  if (o.wreck) return 0;
+  if (!o.look) return o.zombie ? 1 : 0;
+  let m = MC_WALK.get(o.look);
+  if (!m) { m = { w: o.walkT, mt: -9, t: o.t, k: 0 }; MC_WALK.set(o.look, m); }
+  if (o.t < m.t) { m.mt = -9; m.t = o.t; }   // (a new game: the clock started again)
+  if (o.walkT !== m.w) { m.w = o.walkT; m.mt = o.t; }
+  const dt = clamp(o.t - m.t, 0, 0.1); m.t = o.t;
+  m.k = clamp(m.k + (o.t - m.mt < 0.25 ? 1 : -1) * dt * 7, 0, 1);
+  return m.k;
+}
+function mcPoly(c, pts, n0, n1) {   // part of a fixed shape list (points n0..n1-1) as its own polygon, in the current path
+  c.moveTo(pts[n0 * 2], pts[n0 * 2 + 1]);
+  for (let i = n0 + 1; i < n1; i++) c.lineTo(pts[i * 2], pts[i * 2 + 1]);
+  c.closePath();
+}
+function mcKnee(hx, hy, ax, ay, l1, l2) {   // two-bone IK, the knee bending forwards: into MC_K
+  const dx = ax - hx, dy = ay - hy, d = clamp(Math.hypot(dx, dy), Math.abs(l1 - l2) + 0.5, l1 + l2 - 0.5);
+  const a = Math.atan2(dy, dx), b = Math.acos(clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1));
+  MC_K[0] = hx + Math.cos(a - b) * l1; MC_K[1] = hy + Math.sin(a - b) * l1;
+}
+function mcBone(c, x0, y0, x1, y1, w, col, lt) {   // a thick armored limb piece from (x0, y0) to (x1, y1); lt = its lit edge
+  const L = Math.hypot(x1 - x0, y1 - y0);
+  c.save(); c.translate(x0, y0); c.rotate(Math.atan2(y1 - y0, x1 - x0));
+  fillRR(c, -w * 0.3, -w / 2, L + w * 0.6, w, w * 0.4, col);
+  if (lt) { c.fillStyle = lt; c.fillRect(w * 0.05, w / 2 - 5, L - w * 0.1, 3); }
+  c.restore();
+}
+// A leg: the hip (hx, hy), the foot's middle on the ground at fx, lifted lift px.
+function mcLeg(c, P, hx, hy, fx, lift, near) {
+  const ay = -lift - MC.ankle, col = near ? P.plate : P.far, lt = near ? P.lt : P.farLt;
+  mcKnee(hx, hy, fx, ay, MC.thigh, MC.shin);
+  const kx = MC_K[0], ky = MC_K[1];
+  c.save(); c.translate(fx, -lift); c.rotate(-lift * 0.012);   // the big foot (toes up a little as it swings)
+  poly(c, MC_FOOT, col);
+  c.fillStyle = P.joint; c.fillRect(-21, -3.5, 52, 3.5);
+  if (near) {
+    poly(c, MC_TOE, P.accent); c.fillStyle = P.stripe; c.beginPath(); mcPoly(c, MC_TOE_S, 0, 4); mcPoly(c, MC_TOE_S, 4, 8); c.fill();
+    c.fillStyle = lt; c.fillRect(-9, -16.5, 18, 2.5);
+  }
+  c.restore();
+  circle(c, fx, ay, 6.5, P.joint);   // the ankle, then the shin with a piston at the back
+  mcBone(c, kx, ky, fx, ay, 22, col, lt);
+  c.strokeStyle = P.jointLt; c.lineWidth = 3; c.beginPath(); c.moveTo(kx - 8, ky + 4); c.lineTo(fx - 9, ay - 6); c.stroke();
+  mcBone(c, hx, hy, kx, ky, 27, col, lt);   // the thigh
+  if (near && P.rust) { c.fillStyle = P.rust; c.beginPath(); c.ellipse((hx + kx) / 2 + 3, (hy + ky) / 2, 6, 4, 0.6, 0, Math.PI * 2); c.fill(); }
+  circle(c, kx, ky, 10, P.joint);   // the knee and its pad
+  c.save(); c.translate(kx, ky); c.rotate(Math.atan2(ay - ky, fx - kx) - Math.PI / 2);
+  poly(c, MC_KNEE, near ? P.lt : P.farLt);
+  c.fillStyle = near ? P.dk : P.far; c.fillRect(5, -2, 7, 2);
+  c.restore();
+}
+// The far arm (hull frame, drawn behind the hull): a grabber claw reaching out in front of it, below the cannon.
+function mcClaw(c, P, sw, wk, t) {
+  const ex = 58 + sw * 3 - wk * 8, ey = -38 + wk * 22, wx = 64 + sw * 5 - wk * 16, wy = -10 + wk * 26;
+  mcBone(c, 30, -58, ex, ey, 18, P.far, P.farLt);
+  mcBone(c, ex, ey, wx, wy, 16, P.far, P.farLt);
+  circle(c, ex, ey, 6, P.joint);
+  const open = wk ? 0.15 : 0.3 + Math.sin(t * 1.3) * 0.15;
+  c.save(); c.translate(wx, wy); c.rotate(Math.atan2(wy - ey, wx - ex) - 0.5);
+  fillRR(c, -3, -8, 11, 16, 4, P.joint);   // the wrist, and two big fingers (the third is behind them)
+  c.fillStyle = P.far; c.beginPath();
+  for (let i = -1; i <= 1; i += 2) {
+    const a = i * open, ca = Math.cos(a), sa = Math.sin(a), bx = 7, by = i * 4.5;   // (each finger turned by a about its root)
+    c.moveTo(bx - sa * -3, by + ca * -3);
+    c.lineTo(bx + ca * 12 - sa * (-3 * i - 1), by + sa * 12 + ca * (-3 * i - 1));
+    c.lineTo(bx + ca * 18 - sa * (i * 3), by + sa * 18 + ca * (i * 3));
+    c.lineTo(bx + ca * 11 - sa * (i * 1.5), by + sa * 11 + ca * (i * 1.5));
+    c.lineTo(bx - sa * 3, by + ca * 3); c.closePath();
+  }
+  c.fill();
+  c.restore();
+}
+// The pilot in the cockpit (hull frame): a player (o.look, the same face as drawCivilian, a bit smaller) with a headset,
+// or a zombie with red eyes.
+function mcPilot(c, o, zom, ga) {
+  const k = o.look, skin = zom ? '#7fae6a' : k.skin;
+  fillRR(c, 13, -31, 25, 15, 6, zom ? '#4a5446' : k.shirt);   // shoulders
+  c.fillStyle = '#1c222a'; c.fillRect(37, -27, 3, 9);           // the control stick, and a hand on it
+  circle(c, 38.5, -27, 3, skin);
+  c.save(); c.translate(26, -31); c.scale(0.82, 0.82);
+  circle(c, 0, -7, 10, skin);
+  if (zom) {
+    c.fillStyle = '#5a7e4a'; c.fillRect(-7, -14, 8, 4); c.fillRect(-9, -6, 3, 6);
+    c.strokeStyle = '#2a2a22'; c.lineWidth = 1.6; c.beginPath(); c.moveTo(-8, -13); c.lineTo(-4, -19); c.moveTo(-3, -15); c.lineTo(1, -20); c.moveTo(2, -16); c.lineTo(7, -19); c.stroke();
+    c.globalAlpha = ga * 0.45; circle(c, 6, -7, 3.6, '#ff3a2a'); c.globalAlpha = ga; circle(c, 6, -7, 1.7, '#ff4a3a');
+    c.fillStyle = '#2a0f12'; c.fillRect(3, -1.5, 7, 3.4); c.fillStyle = '#e8e0c8'; c.fillRect(4, -1.5, 1.5, 1.5); c.fillRect(7, -1.5, 1.5, 1.5);
+  } else {
+    circle(c, -3.5, -6, 2.6, k.skinD);
+    c.fillStyle = k.hair; c.beginPath(); c.arc(0, -8, 10.6, Math.PI * 0.92, Math.PI * 2.08); c.closePath(); c.fill();
+    c.fillRect(-10, -9, 5, 7);
+    if (k.cap) { fillRR(c, -10, -19, 20, 8, 4, k.cap); fillRR(c, 4, -13.5, 12, 3.5, 1.5, k.cap); }
+    circle(c, 6, -7, 1.5, '#1d1d24');
+    c.fillStyle = k.hair; c.fillRect(3.5, -11.5, 5, 1.6);
+    c.fillStyle = '#9a4a3a'; c.fillRect(5, -2.5, 3.5, 1.4);
+    c.strokeStyle = '#1e232a'; c.lineWidth = 2; c.beginPath(); c.arc(0, -7, 11.2, Math.PI * 1.1, Math.PI * 1.75); c.stroke();   // the headset
+    fillRR(c, -4.5, -10, 5, 7, 2, '#1e232a');
+    c.lineWidth = 1.2; c.beginPath(); c.moveTo(-1, -4); c.quadraticCurveTo(2, 1, 6, 0.5); c.stroke();   // its microphone
+  }
+  c.restore();
+}
+function mcSmoke(c, x, y, n, big, t, ga) {   // smoke puffs rising from (x, y), worked out from the time (no particles)
+  for (let i = 0; i < n; i++) {
+    const u = (t * (0.5 + big * 0.15) + i / n) % 1;
+    c.globalAlpha = ga * (1 - u) * (0.45 + big * 0.15);
+    circle(c, x - u * 16 + Math.sin(t * 2 + i * 2.1) * 4, y - u * (38 + big * 34), 4 + u * (8 + big * 9), big ? '#2c2a2a' : '#5a5a60');
+  }
+  c.globalAlpha = ga;
+}
+function drawMech(c, x, y, o) {
+  const zom = !!o.zombie, parked = !o.look && !zom, t = o.t || 0;
+  const P = o.hurt > 0 ? (zom ? MC_PAL.white : MC_PAL.hit) : zom ? MC_PAL.zombie : MC_PAL.guard;
+  const wk = o.wreck ? (zom ? clamp((o.deadT || 0) * 2.5, 0, 1) : 1) : 0;   // how far it has slumped
+  const mv = mcMoving(o) * (1 - wk), w = o.walkT || 0, sw = Math.sin(w), cw = Math.cos(w);
+  const A = MC.stride[zom ? 1 : 0] * mv, lift = MC.lift * mv;
+  const bob = -Math.abs(sw) * 3 * mv + (parked ? 5 : 0) + wk * 16;   // (+ = lower)
+  const tilt = mv * (0.03 + Math.sin(w * 2) * 0.012) + (parked ? 0.03 : 0) + wk * 0.2;
+  const hipY = MC.hip + bob, hp = clamp(o.hp === undefined ? 1 : o.hp, 0, 1), power = clamp(o.power === undefined ? 1 : o.power, 0, 1);
+  const aim = lerp(o.aim || 0, 1.25, wk), kick = (o.recoil || 0) * 5, on = !parked && !o.wreck, ga = c.globalAlpha;
+  c.save(); c.translate(x, y); if (o.facing < 0) c.scale(-1, 1);
+  c.lineJoin = 'round'; c.lineCap = 'round';
+  // Behind: the far missile pod and the far arm's claw.
+  c.save(); c.translate(0, hipY); c.rotate(tilt);
+  c.save(); c.translate(-7, -5); poly(c, MC_POD, P.far); c.restore();
+  mcClaw(c, P, sw * mv, wk, t);
+  c.restore();
+  // The legs: one step per PI of walkT (a foot lands at every multiple of PI, when mechWalk thuds).
+  mcLeg(c, P, -10, hipY + 2, MC.foot[1] + A * cw, Math.max(0, -sw) * lift, false);
+  fillRR(c, -25, hipY - 8, 46, 18, 7, P.joint);   // the pelvis
+  mcLeg(c, P, 6, hipY + 2, MC.foot[0] - A * cw, Math.max(0, sw) * lift, true);
+  // The hull.
+  c.save(); c.translate(0, hipY); c.rotate(tilt);
+  poly(c, MC_POD, P.plate);   // the missile pod on its back, its tubes facing up and forwards
+  c.fillStyle = P.lt; c.fillRect(-42, -106, 22, 2.5);
+  poly(c, MC_POD_FACE, P.lt);
+  c.fillStyle = P.accent; c.fillRect(-48, -92, 37, 4.5);
+  c.fillStyle = P.stripe; c.beginPath(); for (let i = 0; i < 5; i++) { const sx = -46 + i * 7; c.moveTo(sx, -87.5); c.lineTo(sx + 3, -87.5); c.lineTo(sx + 5, -92); c.lineTo(sx + 2, -92); c.closePath(); } c.fill();
+  c.fillStyle = P.joint; c.beginPath(); for (let i = 0; i < 3; i++) { c.moveTo(MC_TUBES[i * 2] + 3, MC_TUBES[i * 2 + 1]); c.arc(MC_TUBES[i * 2], MC_TUBES[i * 2 + 1], 3, 0, Math.PI * 2); } c.fill();
+  if (on || zom) { c.fillStyle = zom ? '#9a4a24' : '#e04a32'; c.beginPath(); for (let i = 0; i < 3; i++) { c.moveTo(MC_TUBES[i * 2] + 1.6, MC_TUBES[i * 2 + 1]); c.arc(MC_TUBES[i * 2], MC_TUBES[i * 2 + 1], 1.6, 0, Math.PI * 2); } c.fill(); }   // the missiles' noses
+  poly(c, MC_HULL, P.plate); poly(c, MC_HULL_LO, P.dk); poly(c, MC_HULL_HI, P.lt);
+  c.strokeStyle = P.dk; c.lineWidth = 1.5; c.beginPath(); c.moveTo(-20, -79); c.lineTo(-20, -28); c.moveTo(-46, -50); c.lineTo(-20, -50); c.stroke();   // panel seams
+  c.fillStyle = P.joint; c.beginPath(); for (let i = 0; i < 3; i++) c.rect(-44, -73 + i * 6, 12, 3); c.fill();   // vents
+  poly(c, MC_BADGE, P.accent); poly(c, MC_BOLT, P.stripe);
+  if (zom) {   // rust, junk patched on with rivets, a plank, a hazard plate, green slime over the badge
+    c.fillStyle = P.rust; c.beginPath(); c.ellipse(-34, -18, 9, 5, 0.2, 0, Math.PI * 2); c.moveTo(38, -12); c.ellipse(30, -12, 8, 4, -0.3, 0, Math.PI * 2); c.moveTo(-6, -71); c.ellipse(-12, -71, 6, 3.5, 0, 0, Math.PI * 2); c.fill();
+    fillRR(c, -16, -66, 18, 15, 2, P === MC_PAL.white ? '#f4f4f4' : '#8c8c80'); fillRR(c, -8, -34, 24, 6, 1, P === MC_PAL.white ? '#f4f4f4' : '#7a5a34');
+    c.fillStyle = P.stripe; c.beginPath(); c.arc(-14, -64, 1, 0, Math.PI * 2); c.moveTo(1, -64); c.arc(0, -64, 1, 0, Math.PI * 2); c.moveTo(-13, -53); c.arc(-14, -53, 1, 0, Math.PI * 2); c.moveTo(1, -53); c.arc(0, -53, 1, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#6fbf3a'; c.beginPath(); c.ellipse(-29, -38, 6, 4, 0.5, 0, Math.PI * 2); c.fill();
+  }
+  // The light bar: how much power is left (blue; red and flickering when it's nearly out; dim when it's parked).
+  fillRR(c, -40, -21.5, 38, 8.5, 2, P.frame);
+  const n = o.wreck ? (Math.sin(t * 7) > 0.3 ? 1 : 0) : Math.ceil(power * 5 - 0.001), low = o.wreck || power < 0.2, blink = Math.sin(t * 19) > -0.3;
+  for (let i = 0; i < 5; i++) {
+    c.globalAlpha = ga * (i < n && parked && !o.wreck ? 0.45 : 1);
+    c.fillStyle = i < n ? (low ? (blink ? '#ff4a3a' : '#6a1a14') : P.light) : '#11161c';
+    c.fillRect(-38 + i * 7, -19.5, 5.5, 4.5);
+  }
+  c.globalAlpha = ga;
+  if (on && n) mcGlow(c, -21, -17, 24, low ? 'red' : P.glow, low && !blink ? 0.12 : 0.3);
+  // The head: a sensor visor (the eyes) and an antenna with a light.
+  c.strokeStyle = P.jointLt; c.lineWidth = 1.6; c.beginPath(); c.moveTo(-1, -96); if (zom) { c.lineTo(-4, -104); c.lineTo(2, -110); } else c.lineTo(-5, -111); c.stroke();
+  circle(c, zom ? 2 : -5, zom ? -110 : -111, 2.1, on && Math.sin(t * 4) > 0 ? P.light : P.jointLt);
+  fillRR(c, -6, -97, 28, 17, 6, P.plate); c.fillStyle = P.lt; c.fillRect(-2, -97, 18, 2.5);
+  if (zom) {
+    fillRR(c, 5, -93, 17, 7, 2.5, '#141410');
+    if (!o.wreck) { circle(c, 11, -89.5, 2.2, P.eye); circle(c, 18, -89.5, 2, P.eye); mcGlow(c, 14.5, -89.5, 12, 'green', 0.6); }
+  } else {
+    c.globalAlpha = ga * (on ? 1 : 0.4); fillRR(c, 5, -92.5, 17, 6, 2.5, o.wreck ? '#2a3a44' : P.eye); c.globalAlpha = ga;
+    if (on) mcGlow(c, 14, -89.5, 14, 'blue', 0.45);
+  }
+  // The cockpit: dark inside, the seat, the pilot, then the glass (parked: the glass is tipped open and the seat is empty).
+  c.beginPath(); c.moveTo(6, -20); c.lineTo(6, -48); c.quadraticCurveTo(8, -56, 24, -56); c.quadraticCurveTo(44, -55, 48, -40); c.quadraticCurveTo(50, -24, 42, -20); c.closePath();
+  c.fillStyle = parked ? '#2a3442' : P.cab; c.fill(); c.strokeStyle = P.frame; c.lineWidth = 4; c.stroke();
+  fillRR(c, 8, -50, 8, 31, 3, parked ? '#46505e' : '#2a323e');
+  if (parked) { fillRR(c, 9, -27, 24, 6, 3, '#46505e'); c.fillStyle = '#1c222a'; c.fillRect(37, -29, 3, 10); circle(c, 38.5, -30, 2.6, '#c83a2a'); }   // the empty seat, the stick
+  if (o.look || zom) mcPilot(c, o, zom, ga);
+  if (parked && !o.wreck) {   // tipped open on a hinge at the top of the window
+    c.save(); c.translate(7, -52); c.rotate(-0.5); c.translate(-7, 52);
+    c.beginPath(); c.moveTo(6, -24); c.lineTo(6, -48); c.quadraticCurveTo(8, -56, 24, -56); c.quadraticCurveTo(44, -55, 48, -40); c.quadraticCurveTo(50, -28, 43, -24); c.closePath();
+    c.fillStyle = 'rgba(170,225,255,0.45)'; c.fill(); c.strokeStyle = P.frame; c.lineWidth = 3; c.stroke();
+    poly(c, MC_SHINE, P.shine);
+    c.restore();
+  } else {
+    c.beginPath(); c.moveTo(6, -20); c.lineTo(6, -48); c.quadraticCurveTo(8, -56, 24, -56); c.quadraticCurveTo(44, -55, 48, -40); c.quadraticCurveTo(50, -24, 42, -20); c.closePath();
+    c.fillStyle = P.glass; c.fill();
+    poly(c, MC_SHINE, P.shine);
+    if (zom || o.wreck) {   // cracked glass (and slime on the Zombie Mech's)
+      if (zom) { c.fillStyle = 'rgba(111,191,58,0.5)'; c.beginPath(); c.ellipse(36, -24, 9, 3.5, -0.2, 0, Math.PI * 2); c.fill(); }
+      c.strokeStyle = 'rgba(230,245,255,0.85)'; c.lineWidth = 1; c.beginPath();
+      c.moveTo(40, -45); c.lineTo(44, -50); c.moveTo(40, -45); c.lineTo(47, -42); c.moveTo(40, -45); c.lineTo(37, -36); c.lineTo(39, -29);
+      c.moveTo(40, -45); c.lineTo(33, -49); c.lineTo(28, -47); c.moveTo(37, -36); c.lineTo(31, -33);
+      if (o.wreck) { c.moveTo(18, -52); c.lineTo(22, -44); c.lineTo(17, -37); c.moveTo(22, -44); c.lineTo(29, -41); }
+      c.stroke();
+    }
+  }
+  fillRR(c, -6, -10, 28, 19, 6, P.plate); c.fillStyle = P.lt; c.fillRect(-3, -10, 22, 2.5);   // the hip plate over the near thigh
+  // Damage: dents, and sparks and smoke worked out from the time.
+  if (hp < 0.5 || o.wreck) {
+    c.fillStyle = 'rgba(20,24,30,0.4)'; c.beginPath(); c.ellipse(-30, -60, 5, 3.5, 0.4, 0, Math.PI * 2); c.moveTo(14, -14); c.ellipse(10, -14, 4, 3, 0, 0, Math.PI * 2);
+    if (hp < 0.25 || o.wreck) { c.moveTo(-6, -40); c.ellipse(-10, -40, 4, 5, 0, 0, Math.PI * 2); c.moveTo(-36, -30); c.ellipse(-40, -30, 3, 4, 0, 0, Math.PI * 2); }
+    c.fill();
+    c.strokeStyle = 'rgba(255,255,255,0.35)'; c.lineWidth = 1; c.beginPath(); c.arc(-30, -60, 5, 3.6, 5.2); c.moveTo(6, -16); c.arc(10, -14, 4, 3.6, 5.2); c.stroke();
+  }
+  // The cannon arm: a rotary 30mm on the shoulder, turned to the aim; it kicks back as it fires.
+  c.save(); c.translate(MC.gx - Math.cos(aim) * kick, MC.gy - Math.sin(aim) * kick); c.rotate(aim);
+  circle(c, 0, 0, 13, P.joint); circle(c, 0, 0, 5, P.jointLt);
+  fillRR(c, -3, -12, 35, 24, 8, P.plate); c.fillStyle = P.lt; c.fillRect(3, -12, 25, 3);
+  c.fillStyle = P.dk; c.fillRect(3, 6, 25, 3);
+  fillRR(c, 4, -20, 21, 9, 3, P.dk); c.fillStyle = P.accent; c.fillRect(8, -18.5, 3, 6); c.fillRect(14, -18.5, 3, 6);   // the ammo box on top
+  if (zom) { c.fillStyle = P === MC_PAL.white ? '#ffffff' : '#8a8a84'; c.fillRect(16, -12.5, 5, 25); c.fillStyle = P.rust; c.beginPath(); c.ellipse(6, 2, 5, 3, 0, 0, Math.PI * 2); c.fill(); }   // duct tape and rust
+  fillRR(c, 28, -10, 16, 20, 4, P.joint);   // the rotary housing
+  const bk = kick * 0.6, spin = o.firing ? Math.floor(t * 50) % 3 : 0;
+  c.fillStyle = P.barrel; c.fillRect(42 - bk, -7, 22, 13);
+  c.fillStyle = P.barrelLt; c.beginPath(); for (let i = 0; i < 3; i++) c.rect(42 - bk, -6.2 + ((i + spin) % 3) * 4.3, 22, 1.3); c.fill();
+  fillRR(c, 51 - bk, -8.5, 4, 16, 1.5, P.joint);
+  fillRR(c, 60 - bk, -8.5, 6, 16, 2, P.joint);   // the muzzle (its end is MC.tip from the shoulder)
+  if (o.firing && (!zom || Math.floor(t * 24) % 2 === 0)) {
+    c.save(); c.translate(MC.tip + 1, -1); c.globalCompositeOperation = 'lighter';
+    poly(c, MC_FLASH, '#ffd36b'); circle(c, 4, 0, 6, '#fff4c0');
+    c.restore();
+    mcGlow(c, MC.tip + 6, -1, 34, 'fire', 0.8);
+  }
+  c.restore();
+  // The shoulder plate over the arm's joint.
+  fillRR(c, 11, -89, 40, 27, 11, P.plate); c.fillStyle = P.lt; c.fillRect(18, -89, 26, 3);
+  c.fillStyle = P.accent; c.fillRect(13, -78, 36, 4);
+  c.fillStyle = P.stripe; c.beginPath(); for (let i = 0; i < 5; i++) { const sx = 15 + i * 7; c.moveTo(sx, -74); c.lineTo(sx + 3, -74); c.lineTo(sx + 5, -78); c.lineTo(sx + 2, -78); c.closePath(); } c.fill();
+  circle(c, 17, -68, 1.6, P.dk); circle(c, 45, -68, 1.6, P.dk);
+  if (zom) {
+    c.fillStyle = P.rust; c.beginPath(); c.ellipse(38, -84, 7, 3.5, 0, 0, Math.PI * 2); c.fill();
+    if (P !== MC_PAL.white && !o.wreck) {   // slime dripping off it
+      c.fillStyle = '#86c84a';
+      for (let i = 0; i < 4; i++) { const dx = MC_DRIP[i * 2], dy = MC_DRIP[i * 2 + 1], L = 3 + 6 * (0.5 + 0.5 * Math.sin(t * 1.7 + i * 1.9)); c.fillRect(dx - 1.2, dy, 2.4, L); circle(c, dx, dy + L, 1.9); }
+    }
+  }
+  if (hp < 0.5 || o.wreck) {   // sparks from torn wires, smoke from the back
+    for (let i = 0; i < 2; i++) {
+      if ((t * 3.1 + i * 0.47) % 1 > 0.3) continue;
+      const sx = i ? 44 : -40, sy = i ? -30 : -44, s = Math.floor(t * 20 + i * 7) % 3;
+      c.strokeStyle = '#fff2a8'; c.lineWidth = 1.4; c.beginPath();
+      c.moveTo(sx, sy); c.lineTo(sx + (i ? 8 : -8), sy - 5 - s * 2); c.moveTo(sx, sy); c.lineTo(sx + (i ? 5 : -5), sy + 6 - s); c.moveTo(sx, sy); c.lineTo(sx + (i ? 9 : -9), sy + 1 + s);
+      c.stroke();
+      mcGlow(c, sx, sy, 9, 'fire', 0.7);
+    }
+    mcSmoke(c, -36, -82, o.wreck ? 5 : hp < 0.25 ? 4 : 3, o.wreck ? 1 : 0, t, ga);
+    if (o.wreck) mcSmoke(c, 30, -58, 3, 1, t + 0.37, ga);
+  }
+  c.restore();
+  c.restore();
+}
+
+// ---- The Zombie Drummer (ZTYPES.drummer) ---------------------------------------------------------------------------
+// A marching-band zombie: a tall shako with a plume, a jacket (z.shirt: red or blue) with gold braid, a high collar and an
+// epaulette, white trousers with a stripe, spats, white gloves, and a big bass drum on its chest beaten with two mallets.
+// Its beat (drumBeat in js/mech.js) sets z.atkAnim: the near mallet comes DOWN on the drum (drumrHit), then goes back up.
+const DRUMR = { gold: '#e8c048', goldDk: '#a8842a', head: '#f2ede0', felt: '#e4e0d4', hat: '#1c1c26', white: '#f4f4ee' };
+const DRUMR_COLS = {};
+const drumrCols = shirt => DRUMR_COLS[shirt] || (DRUMR_COLS[shirt] = { dk: shade(shirt, -0.38), lt: shade(shirt, 0.3) });
+const DRUMR_LUGS = []; for (let i = 0; i < 8; i++) DRUMR_LUGS.push(Math.cos(i * Math.PI / 4 + 0.39), Math.sin(i * Math.PI / 4 + 0.39));
+const DRUMR_HAT = [-8.5, -8, 9.5, -8, 10.8, -28, -9.6, -28];
+const DRUMR_BADGE = [-2.6, -23.5, 4, -23.5, 4, -17.5, 0.7, -14.5, -2.6, -17.5];
+const DRUMR_VISOR = [8, -9.2, 17, -7, 16, -5.2, 8, -6.4];
+const drumrHit = z => (z.atkAnim > 0 && !z.dead ? clamp(z.atkAnim / 0.25, 0, 1) : 0);   // 1 = the mallet just hit the drum, 0 = up and ready
+function drumrMallet(c, x, y, a, fl) {   // held at (x, y), the felt head 12 px along a
+  const ex = x + Math.cos(a) * 12, ey = y + Math.sin(a) * 12;
+  c.strokeStyle = fl ? '#ffffff' : '#c8a878'; c.lineWidth = 1.8; c.lineCap = 'round';
+  c.beginPath(); c.moveTo(x - Math.cos(a) * 3, y - Math.sin(a) * 3); c.lineTo(ex, ey); c.stroke(); c.lineCap = 'butt';
+  circle(c, ex, ey, 3.7, fl ? '#ffffff' : DRUMR.felt); if (!fl) circle(c, ex - 0.9, ey - 1, 1.5, '#ffffff');
+}
+// In the body's frame (gearBody): shoes and spats, the far mallet, the cross-belt and braid, the collar, the drum.
+function drummerBody(c, z, tw, fl) {
+  const W = col => (fl ? '#ffffff' : col), K = drumrCols(z.shirt), bw = tw / 9, dead = z.dead;
+  const walk = dead ? 0 : Math.sin(z.walkT), bodyA = 0.08 + Math.sin(G.t * 2 + z.phase) * 0.03;
+  for (let i = 0; i < 2; i++) {   // a stripe down each trouser leg, white spats and shiny black shoes (they swing with the legs)
+    c.save(); c.translate((i ? 3 : -3) * bw, -1); c.rotate((i ? -walk : walk) * 0.45 - bodyA);
+    if (!fl) { c.fillStyle = i ? z.shirt : K.dk; c.fillRect(-1.1, 3, 2.2, 12); }
+    fillRR(c, -3.5 * bw - 0.5, 18.5, 7 * bw + 5, 6, 2, W('#16161c'));
+    fillRR(c, -3.5 * bw, 14.5, 7 * bw, 5.5, 1.5, W(i ? DRUMR.white : '#d8d8d0'));
+    if (!fl && i) { c.fillStyle = 'rgba(255,255,255,0.35)'; c.fillRect(3 * bw, 20, 4, 1.2); }
+    c.restore();
+  }
+  const atk = z.atkAnim > 0 ? Math.sin((1 - z.atkAnim / 0.35) * Math.PI) : 0;   // (drawZombie's far arm goes up with this)
+  const fa = -0.04 + Math.sin(z.walkT + 1) * 0.08 - atk * 0.9;
+  if (!dead) drumrMallet(c, -bw + Math.cos(fa) * 24, -21 + Math.sin(fa) * 24, 0.64 - atk * 2.2, fl);   // the far mallet: on the far drum head (it pops up on the beat)
+  if (!fl) {
+    c.fillStyle = DRUMR.white; c.beginPath(); c.moveTo(-tw * 0.8, -26); c.lineTo(-tw * 0.35, -26); c.lineTo(tw * 0.75, -3); c.lineTo(tw * 0.3, -3); c.closePath(); c.fill();   // the white cross-belt
+    c.fillStyle = DRUMR.gold; c.fillRect(-tw, -4.2, tw * 2, 1.8);   // gold braid on the hem and across the back
+    c.beginPath(); for (let i = 0; i < 3; i++) { c.rect(-tw, -21.5 + i * 5, tw * 0.55, 1.4); c.moveTo(-tw * 0.45 + 1.3, -20.8 + i * 5); c.arc(-tw * 0.45, -20.8 + i * 5, 1.3, 0, Math.PI * 2); } c.fill();
+  }
+  // The bass drum on its chest, the head facing us; it jumps a little on the beat.
+  const hit = drumrHit(z), R = 8.6 * bw, dx = tw + 3, dy = -12 + (hit > 0.8 ? 0.8 : 0);
+  c.strokeStyle = W(DRUMR.white); c.lineWidth = 2; c.beginPath(); c.moveTo(-tw * 0.15, -26); c.lineTo(dx - R * 0.7, dy - R * 0.7); c.moveTo(tw * 0.55, -26); c.lineTo(dx - R * 0.1, dy - R); c.stroke();   // the straps
+  circle(c, dx - 2.8, dy + 0.4, R, W(K.dk));   // the shell (a little of its side shows)
+  circle(c, dx, dy, R, W(z.shirt));            // the hoop
+  circle(c, dx, dy, R - 2.3, W(DRUMR.head));   // the drum head
+  if (!fl) {
+    c.fillStyle = DRUMR.gold; c.beginPath();
+    for (let i = 0; i < 8; i++) { const lx = dx + DRUMR_LUGS[i * 2] * (R - 1.1), ly = dy + DRUMR_LUGS[i * 2 + 1] * (R - 1.1); c.moveTo(lx + 0.95, ly); c.arc(lx, ly, 0.95, 0, Math.PI * 2); }
+    c.fill();
+    c.strokeStyle = z.shirt; c.lineWidth = 1.2; c.beginPath(); c.arc(dx, dy, R * 0.62, 0, Math.PI * 2); c.stroke();   // a ring painted on it, and a big music note
+    c.fillStyle = z.shirt; c.beginPath(); c.ellipse(dx - 1.6, dy + 3, 2.4, 1.8, -0.4, 0, Math.PI * 2); c.fill();
+    c.fillRect(dx + 0.3, dy - 5.5, 1.3, 8.6); c.beginPath(); c.moveTo(dx + 1.6, dy - 5.5); c.quadraticCurveTo(dx + 5, dy - 4, dx + 3.6, dy - 0.8); c.quadraticCurveTo(dx + 3.4, dy - 3, dx + 1.6, dy - 3.2); c.fill();
+    c.strokeStyle = 'rgba(70,30,30,0.6)'; c.lineWidth = 0.9; c.beginPath(); c.moveTo(dx + R * 0.15, dy - R * 0.75); c.lineTo(dx + R * 0.32, dy - R * 0.45); c.lineTo(dx + R * 0.18, dy - R * 0.3); c.stroke();   // a rip
+    if (hit > 0.45) {   // BOOM: it shakes
+      c.strokeStyle = 'rgba(255,236,170,0.9)'; c.lineWidth = 1.2; c.beginPath();
+      c.arc(dx, dy, R + 2.5, -1.2, -0.2); c.moveTo(dx + (R + 5.5) * Math.cos(0.3), dy + (R + 5.5) * Math.sin(0.3)); c.arc(dx, dy, R + 5.5, 0.3, 0.9); c.stroke();
+    }
+  }
+}
+// In the head's frame (gearHead): the tall shako with its plume, gold bands, a badge, a shiny visor and a chin strap.
+function drummerHat(c, z, fl) {
+  const W = col => (fl ? '#ffffff' : col), sway = z.dead ? 0 : Math.sin(G.t * 3 + z.phase) * 1.6 + Math.sin(z.walkT) * 1.3;
+  if (!fl) { c.strokeStyle = DRUMR.gold; c.lineWidth = 1.2; c.beginPath(); c.moveTo(-6.5, -8); c.quadraticCurveTo(-2.5, 9, 7, 7.5); c.stroke(); }   // chin strap
+  c.fillStyle = W('#f8f6f0'); c.beginPath(); c.moveTo(0, -27); c.quadraticCurveTo(-7 + sway * 0.3, -37, -2 + sway, -48); c.quadraticCurveTo(7 + sway * 0.5, -37, 5, -27); c.closePath(); c.fill();   // the plume
+  if (!fl) { c.fillStyle = z.shirt; c.beginPath(); c.moveTo(0.3, -27); c.quadraticCurveTo(-2.5, -32, -0.5, -35); c.quadraticCurveTo(4, -32, 4.7, -27); c.closePath(); c.fill(); }
+  poly(c, DRUMR_HAT, W(DRUMR.hat));
+  if (!fl) { c.fillStyle = 'rgba(255,255,255,0.1)'; c.fillRect(-7, -26, 3, 16); }
+  c.fillStyle = W(DRUMR.gold); c.fillRect(-9.8, -29.6, 20.8, 2.6); c.fillRect(-8.8, -11, 18.6, 2.4);   // gold bands
+  poly(c, DRUMR_BADGE, W(DRUMR.gold)); if (!fl) circle(c, 0.7, -19.5, 1.7, z.shirt);
+  poly(c, DRUMR_VISOR, W('#0c0c10'));
+  if (!fl) { c.fillStyle = 'rgba(255,255,255,0.4)'; c.fillRect(9.5, -8.6, 5, 0.9); }
+}
+// After the near arm (gearHand): a long jacket sleeve with a gold cuff, an epaulette, a white glove and the mallet.
+function drummerArm(c, z, bw, a, fl) {
+  const W = col => (fl ? '#ffffff' : col);
+  c.save(); c.translate(2 * bw, -21); c.rotate(a);
+  fillRR(c, -3, -3.8 * bw, 21, 7.6 * bw, 3, W(z.shirt));
+  c.fillStyle = W(DRUMR.gold); c.fillRect(15, -3.8 * bw, 3, 7.6 * bw);
+  fillRR(c, -4, -3.8 * bw - 2, 11, 4, 2, W(DRUMR.gold));   // a gold epaulette on the shoulder, with a fringe
+  if (!fl) { c.fillStyle = DRUMR.goldDk; c.beginPath(); for (let i = 0; i < 4; i++) c.rect(-3 + i * 2.6, -3.8 * bw + 1.5, 1, 2.6); c.fill(); }
+  c.restore();
+  if (z.dead) return;
+  const hx = 2 * bw + Math.cos(a) * 24, hy = -21 + Math.sin(a) * 24;
+  drumrMallet(c, hx, hy, lerp(-1.0, -3.1, drumrHit(z)), fl);   // up and forwards, then flat on the drum head
+  circle(c, hx, hy, 2.6 * bw, W(DRUMR.white));   // a white glove
+}
+
+// ---- The Marble Statue (ZTYPES.statue) -----------------------------------------------------------------------------
+// A park statue come alive: an old-time hero (nobody real) in a long stone coat with a short cape, curly stone hair and
+// beard, a laurel wreath and a stone sword. Cyan light glows through its cracks (and its eyes: z.eye), moss grows on it
+// and chips are missing. Its skin, shirt and pants colours are marble already. Stiff, heavy arm swings (gearArm).
+const MARBLE = { glow: '#36d8ff', halo: 'rgba(70,220,255,0.38)', moss: '#7c9a52', mossDk: '#5a7a3c', leaf: '#a9b89a', leafDk: '#86977a' };
+const MARBLE_COLS = {};
+const marbleCols = col => MARBLE_COLS[col] || (MARBLE_COLS[col] = { dk: shade(col, -0.13), dk2: shade(col, -0.3), lt: shade(col, 0.05) });
+// (The statue is always big: bw 1.4, so tw = 12.6 in drawZombie. Shapes in the body's frame:)
+const MARBLE_COAT = [-12.6, -6, 12.6, -6, 15.6, 13, 6, 15.5, 2.5, 12.5, -1, 15, -15.6, 15];
+const MARBLE_CRACK = [-4, -25, 1, -19, -2, -14, 3, -8, 1, -3, 5, 4, 3, 10];
+const MARBLE_CRACK2 = [-12.6, -14, -8, -12, -9, -8];
+const MARBLE_CHIP = [8.6, -26, 12.6, -26, 12.6, -20.5, 10.4, -22.4];   // a chip off its shoulder
+const MARBLE_FACE = [3.5, -9, 1.5, -5, 3, -3.5, 1, 1];   // (head frame)
+const MARBLE_CURLS = [-7, -8.5, 3.2, -3.5, -10, 3.4, 1.5, -10.3, 3, -9.5, -4, 3, -8.8, 0.5, 2.6, 5.5, -9.6, 2.6];   // x, y, r (head frame)
+const MARBLE_BEARD = [0.5, 7.5, 3, 4.5, 8.8, 2.8, 8.5, 6.5, 2.5, -2.5, 6, 2.6];
+const MARBLE_LEAVES = [-8.8, -4, -1.9, -7, -7, -1.2, -5, -9.8, -0.9, -3, -8.2, -2.2, -1, -11, -0.6, 1.5, -9, -2.6, 4, -11, -0.3, 6.5, -9, 2.4];   // x, y, angle
+const MARBLE_BLADE = [3, -2.2, 25, -2.6, 30, 0, 25, 2.6, 3, 2.2];   // (sword frame: along the blade from the hilt)
+const MARBLE_NOTCH = [15, -2.5, 18.5, -2.55, 16.8, -0.6];
+const MARBLE_SCRACK = [8, 0.5, 11, -1, 13, 1, 16, 0];
+function marbleCrack(c, pts, fl) {   // a crack with cyan light glowing out of it
+  if (fl) return;
+  c.beginPath(); c.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) c.lineTo(pts[i], pts[i + 1]);
+  c.lineJoin = 'round'; c.strokeStyle = MARBLE.halo; c.lineWidth = 3.4; c.stroke();
+  c.strokeStyle = MARBLE.glow; c.lineWidth = 1.1; c.stroke(); c.lineJoin = 'miter';
+}
+// In the body's frame (gearBody): the cape, the long coat with its folds and buttons, a chip, moss and the glowing crack.
+function marbleBody(c, z, tw, fl) {
+  const W = col => (fl ? '#ffffff' : col), K = marbleCols(z.shirt), sw = z.dead ? 0 : Math.sin(z.walkT * 0.5) * 1.5;
+  c.fillStyle = W(K.dk); c.beginPath(); c.moveTo(-tw + 3, -26); c.quadraticCurveTo(-tw - 9, -15, -tw - 7 - sw, 7); c.lineTo(-tw - 1, 4); c.lineTo(-tw, -10); c.closePath(); c.fill();   // the cape
+  poly(c, MARBLE_COAT, W(z.shirt));   // the coat's tails, down over the legs
+  if (fl) return;
+  c.fillStyle = 'rgba(70,70,80,0.13)'; c.fillRect(-tw, -26, tw * 0.55, 41);   // shade on the back
+  c.strokeStyle = K.dk2; c.lineWidth = 1; c.beginPath();   // carved folds, the lapel and the coat's edge
+  c.moveTo(-tw * 0.45, -4); c.lineTo(-tw * 0.65, 14); c.moveTo(tw * 0.15, -4); c.lineTo(tw * 0.1, 12); c.moveTo(tw * 0.65, -5); c.lineTo(tw * 0.95, 12.5);
+  c.moveTo(tw * 0.15, -26); c.lineTo(tw * 0.62, -13); c.lineTo(tw * 0.85, -6); c.stroke();
+  c.fillStyle = K.dk2; c.beginPath(); c.arc(tw * 0.8, -18, 1.2, 0, Math.PI * 2); c.moveTo(tw * 0.85 + 1.2, -11); c.arc(tw * 0.85, -11, 1.2, 0, Math.PI * 2); c.fill();   // buttons
+  c.fillStyle = K.dk; c.fillRect(-tw, -7.5, tw * 2, 2.6);   // a belt
+  poly(c, MARBLE_CHIP, K.dk2);
+  c.fillStyle = MARBLE.moss; c.beginPath(); c.ellipse(-tw * 0.45, -25.5, 5.5, 2.4, 0, 0, Math.PI * 2); c.moveTo(-tw * 0.3 + 4, 14); c.ellipse(-tw * 0.3, 14, 4, 1.8, 0, 0, Math.PI * 2); c.fill();   // moss
+  c.fillStyle = MARBLE.mossDk; c.beginPath(); c.arc(-tw * 0.6, -25, 1.1, 0, Math.PI * 2); c.moveTo(-tw * 0.3 + 1, -24.6); c.arc(-tw * 0.3, -24.6, 1, 0, Math.PI * 2); c.fill();
+  marbleCrack(c, MARBLE_CRACK, fl); marbleCrack(c, MARBLE_CRACK2, fl);
+}
+// In the head's frame (gearHead): curly hair and beard, the laurel wreath, a chip off the top, the crack across its face.
+function marbleHead(c, z, fl) {
+  const W = col => (fl ? '#ffffff' : col), K = marbleCols(z.skin);
+  c.fillStyle = W(K.dk); c.beginPath();
+  for (let i = 0; i < MARBLE_CURLS.length; i += 3) { c.moveTo(MARBLE_CURLS[i] + MARBLE_CURLS[i + 2], MARBLE_CURLS[i + 1]); c.arc(MARBLE_CURLS[i], MARBLE_CURLS[i + 1], MARBLE_CURLS[i + 2], 0, Math.PI * 2); }
+  for (let i = 0; i < MARBLE_BEARD.length; i += 3) { c.moveTo(MARBLE_BEARD[i] + MARBLE_BEARD[i + 2], MARBLE_BEARD[i + 1]); c.arc(MARBLE_BEARD[i], MARBLE_BEARD[i + 1], MARBLE_BEARD[i + 2], 0, Math.PI * 2); }
+  c.fill();
+  if (!fl) { c.fillStyle = '#2a0f12'; c.fillRect(1.5, 3, 7, 2.6); }   // (its mouth shows through the beard)
+  c.strokeStyle = W(MARBLE.leafDk); c.lineWidth = 1.2; c.beginPath(); c.moveTo(-9, -3); c.quadraticCurveTo(-3, -11, 7, -9); c.stroke();   // the wreath
+  c.fillStyle = W(MARBLE.leaf); c.beginPath();
+  for (let i = 0; i < MARBLE_LEAVES.length; i += 3) { const x = MARBLE_LEAVES[i], y = MARBLE_LEAVES[i + 1], a = MARBLE_LEAVES[i + 2]; c.moveTo(x + Math.cos(a) * 3.4, y + Math.sin(a) * 3.4); c.ellipse(x, y, 3.4, 1.5, a, 0, Math.PI * 2); }
+  c.fill();
+  if (fl) return;
+  c.fillStyle = MARBLE.moss; c.beginPath(); c.ellipse(-4, -10, 3, 1.4, 0.2, 0, Math.PI * 2); c.fill();
+  poly(c, MARBLE_CHIP_HEAD, K.dk2);
+  marbleCrack(c, MARBLE_FACE, fl);
+}
+const MARBLE_CHIP_HEAD = [5, -9.4, 8.8, -8.4, 7, -6.5];
+// After the near arm (gearHand): the coat sleeve with a cuff, and a stone sword in its fist (chipped, cracked).
+function marbleArm(c, z, bw, a, fl) {
+  const W = col => (fl ? '#ffffff' : col), K = marbleCols(z.shirt);
+  c.save(); c.translate(2 * bw, -21); c.rotate(a);
+  fillRR(c, -3, -3.9 * bw, 20, 7.8 * bw, 3, W(z.shirt));
+  if (!fl) { c.fillStyle = K.dk; c.fillRect(14, -3.9 * bw, 2.6, 7.8 * bw); marbleCrack(c, MARBLE_ACRACK, fl); }
+  c.restore();
+  if (z.dead) return;
+  const hx = 2 * bw + Math.cos(a) * 24, hy = -21 + Math.sin(a) * 24;
+  c.save(); c.translate(hx, hy); c.rotate(a - 1.25);
+  poly(c, MARBLE_BLADE, W(K.lt));
+  if (!fl) {
+    c.strokeStyle = K.dk; c.lineWidth = 0.9; c.beginPath(); c.moveTo(4, 0); c.lineTo(27, 0); c.stroke();
+    poly(c, MARBLE_NOTCH, K.dk2);
+    marbleCrack(c, MARBLE_SCRACK, fl);
+  }
+  fillRR(c, 1, -6.5, 3.2, 13, 1.2, W(K.dk));   // the crossguard, the grip and the pommel
+  c.fillStyle = W(K.dk2); c.fillRect(-6, -1.5, 7, 3);
+  circle(c, -7, 0, 2.2, W(K.dk));
+  c.restore();
+  circle(c, hx, hy, 3.3 * bw, W(z.skin));   // the fist round the grip
+}
+const MARBLE_ACRACK = [2, -3, 6, 0, 9, -2, 12, 2];

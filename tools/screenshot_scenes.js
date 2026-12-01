@@ -6,11 +6,11 @@
   window.onerror = (m, src, l) => { document.title = 'ERR ' + m + ' @' + l; };
   setTimeout(() => {
     try {
-      save.unlocked = LEVELS.length; save.numPlayers = 1; save.help = true; save.fort = null; save.gifts = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
-      save.view = sc === 'super' || sc === 'mountain' || sc === 'dam' || sc === 'rig' ? 2 : 0; applyView();   // (the pictures were set up for the CLOSE view; the Super Fortress, Mountain Peak, the Dam and the Oil Rig are HUGE)
+      save.unlocked = LEVELS.length; save.numPlayers = 1; save.help = true; save.fort = null; save.gifts = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+      save.view = sc === 'super' || sc === 'mountain' || sc === 'dam' || sc === 'rig' ? 2 : sc === 'dc' ? 1 : 0; applyView();   // (the pictures were set up for the CLOSE view; the Super Fortress, Mountain Peak, the Dam and the Oil Rig are HUGE, Washington DC WIDE)
       const suits = ['military', 'space'];
       save.players.forEach((pr, i) => { pr.owned = ['pistol', 'rifle', 'harpoon', 'saw', 'cryo', 'tesla', 'minigun', 'rocket', 'quad']; pr.coins = 9000; pr.armors = ARMORS.map(a => a.id); pr.armor = suits[i % 2]; });
-      const lvl = { night: 0, build: 0, wifi: 0, forest: 1, desert: 2, dam: 3, arctic: 4, volcano: 5, mountain: 6, city: 7, base: 8, rig: 9, big: 4, vehicles: 8, guns: 2, super: 10, journey: 3 }[sc];
+      const lvl = { night: 0, build: 0, wifi: 0, forest: 1, desert: 2, dam: 3, arctic: 4, volcano: 5, mountain: 6, city: 7, base: 8, rig: 9, dc: 10, big: 4, vehicles: 8, guns: 2, super: 11, journey: 3 }[sc];
       startLevel(lvl, true);
       const p = G.players[0];
       const pad = (type, x) => G.fort.pads.findIndex(q => q.type === type && q.x === x);
@@ -220,6 +220,25 @@
         fireTesla(p, p.x + 10, p.y - 44, p.x + 30, p.y - 44, Math.atan2(GROUND - 40 - (p.y - 44), 1480 - p.x), WMAP.tesla);   // lightning through the water
         calm(); run(0.03, hold);
         cam = 470;
+      } else if (sc === 'dc') {   // v0.20: Washington DC (WIDE view): the player in the Guardian Mech firing over the wall with missiles in the air, the marching band and Marble Statues at the outer wall, The Zombie Mech shelling from the field
+        build('tower', 660, 'nest', 1); build('wall', 1100, 'wood'); build('wall', 1100, 'stone'); build('trap', 1180, 'spike');
+        night();
+        const M = G.mech, tough = { hp: 1e5, maxHp: 1e5 };
+        const inMech = () => { Object.assign(p, { x: 790, y: GROUND, prevY: GROUND, vy: 0, onGround: true, onPlat: null, mech: true, facing: 1 }); M.pilot = 0; M.x = 790; M.power = MECH.power * 0.7; };
+        inMech();
+        for (let i = 0; i < 5; i++) place(pick(['walker', 'runner', 'walker']), 1126 + i * 20, Object.assign({ facing: -1, atkCd: rand(0, 0.9) }, tough));   // at the outer wall
+        for (let i = 0; i < 4; i++) place(i % 2 ? 'walker' : 'drummer', 1240 + i * 34, Object.assign({ facing: -1 }, tough));   // the marching band
+        place('statue', 1390, Object.assign({ facing: -1 }, tough)); place('statue', 1560, Object.assign({ facing: -1 }, tough));
+        for (let i = 0; i < 6; i++) place(pick(['walker', 'runner', 'riot', 'walker']), 1440 + i * 40 + Math.random() * 10, Object.assign({ facing: -1 }, tough));
+        const zm = place('zmech', 1690, Object.assign({ facing: -1, tankCd: 99 }, tough));
+        const hold = () => { inMech(); zm.x = 1690; zm.tankCd = 99; };
+        keys[' '] = true; M.misT = 99;
+        run(+extra || 0.45, hold);
+        zm.tankCd = 0; run(0.2, hold);   // its cannon fires two shells
+        M.misT = 0; calm(); run(0.15, hold);   // ...and the mech's missiles are on their way
+        keys[' '] = false;
+        for (const z of G.zombies) if (!z.dead) z.hp = z.maxHp;   // (no health bars)
+        cam = 620;
       } else if (sc === 'rig') {   // v0.19: the Oil Rig (HUGE view): the sea on fire, zombies swimming and climbing the ladder, a shark leaping onto the deck, a Zombie Boat, the Deep-Sea Diver, The Kraken slamming the outer wall
         build('tower', 660, 'nest', 1); build('tower', 770, 'flame'); build('wall', 1100, 'wood'); build('wall', 1100, 'stone'); build('trap', 1180, 'spike');
         night();

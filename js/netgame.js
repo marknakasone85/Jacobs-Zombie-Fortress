@@ -164,7 +164,7 @@ const NetGame = {
       WEAPON_IDS.indexOf(p.weapon), r2(p.recoil), r2(p.flashT), r2(p.walkT), p.cd <= 0.08 ? 1 : 0, p.prof.coins, r2(p.coinPulse || 0),
       p.target && !p.target.dead ? p.target.uid : 0, p.aimMode === 'mouse' ? 1 : 0, p.firing ? 1 : 0, ownedMask(p.prof), p.maxHp, 0, 0,   // (23, 24 were melee swings: no swords any more, v0.14)
       ARMOR_IDS.indexOf(p.armorId) + 1, Math.ceil(p.armor || 0), p.maxArmor || 0, armorMask(p.prof), p.prof.boost || 0,
-      NADE_IDS.map(id => nadeCount(p.prof, id)), Math.max(0, NADE_IDS.indexOf(p.prof.nade)), r2(p.throwT || 0), p.manning ? 1 : 0]);
+      NADE_IDS.map(id => nadeCount(p.prof, id)), Math.max(0, NADE_IDS.indexOf(p.prof.nade)), r2(p.throwT || 0), p.manning ? 1 : 0, p.mech ? 1 : 0]);   // (34: in the Guardian Mech, v0.20)
     s.zs = G.zombies.map(z => [z.uid, ZTYPE_NAMES.indexOf(z.type), r1(z.x), r1(z.y), z.facing, z.flash > 0 ? 1 : 0, z.dead ? 1 : 0, r2(z.deadT), r2(z.walkT), r2(z.atkAnim), r2(clamp(z.hp / z.maxHp, 0, 1)), z.ci[0], z.ci[1], z.ci[2], r1(z.phase), z.sz || 1, z.pose || 0, z.onGround ? 1 : 0, z.frozen > 0 ? 1 : 0, z.sticky > 0 ? 1 : 0, z.shocked > 0 ? 1 : 0,
       z.shield > 0 ? Math.max(0.01, r2(z.shield / z.maxShield)) : 0, z.rage > 0 ? 1 : 0, z.pinned > 0 ? (z.pinDir < 0 ? -1 : 1) : 0, z.buried > 0 ? r2(z.buried) : 0,   // (24: buried in snow, v0.16)
       z.T.body === 'boat' ? [z.carried || 0, Math.abs(z.vx) > 3 ? 1 : 0] : 0]);   // (25: a Zombie Boat's riders gone and whether it's moving, v0.19)
@@ -244,6 +244,7 @@ const NetGame = {
       const thr = num(a[32], 0, 5);
       if (thr > (p.throwT || 0) + 0.02) p.throwT = thr;   // a new grenade throw started (we animate it here)
       p.manning = a[33] ? true : null;   // standing at a fixed weapon (js/fort.js)
+      p.mech = a[34] === 1;   // in Washington DC's Guardian Mech (js/mech.js)
       return p;
     });
     const oldZ = new Map(G.zombies.map(z => [z.uid, z]));

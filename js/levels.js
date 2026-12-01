@@ -206,7 +206,27 @@ const LEVELS = [
     ],
   },
   {
-    // Fort 11 since v0.19 (fort 7 in v0.15): THE SUPER FORTRESS, the end of the journey (the owner: "the whole point is to make it to some super
+    // Fort 11 (v0.20, the owner's list, built in auto): WASHINGTON DC. The zombies crashed the big parade in the capital, and
+    // the army's secret weapon was left behind: THE GUARDIAN MECH, a giant robot suit (mech = { bay: x }, js/mech.js). At night
+    // stand next to it and press DOWN to climb in: its cannon fires over your walls, missiles fly from its shoulders, and it
+    // STOMPS the zombies that get inside. It runs on power, so pick your moment. Zombie Drummers make the horde march faster,
+    // Marble Statues shrug off bullets, the Zombie Tank comes back on night 4, and the boss is THE ZOMBIE MECH.
+    name: 'Washington DC', blurb: 'The capital, after the big parade. The army left its secret weapon here: the GUARDIAN MECH, a giant robot suit you can climb into at night. Zombie drummers, living marble statues... and THE ZOMBIE MECH. 6 nights.', theme: 'capital',
+    horde: 2.3, worldW: 2700, hp: 2.6, speed: 1.15, dark: 0.3, boss: 'The Zombie Mech', bossType: 'zmech', bossLine: 'The OTHER giant robot... with a zombie at the controls!',
+    mech: { bay: 425 },
+    platforms: [], coins: [],
+    fort: { gen: 300, walls: [[860, 'stone'], [1100]], towers: [[550, 'mg'], 660, 770], traps: [980, 1180, 1300], barrels: [920, 1140] },
+    waves: [
+      { mix: { walker: 16, runner: 6, drummer: 1, dog: 4, crow: 3 }, every: 1.0, max: 16 },
+      { mix: { walker: 16, runner: 8, para: 3, riot: 3, drummer: 2, statue: 1, heli: 1 }, every: 0.95, max: 18 },
+      { mix: { walker: 18, runner: 8, riot: 4, bombie: 3, screamer: 2, drummer: 2, statue: 1, juggernaut: 1, truck: 1, heli: 1 }, every: 0.9, max: 20 },
+      { mix: { walker: 18, runner: 10, dog: 6, para: 4, drummer: 3, statue: 2, brute: 2, truck: 1 }, boss: 'ztank', every: 0.85, max: 22 },
+      { mix: { walker: 20, runner: 10, riot: 5, bombie: 4, para: 6, drummer: 3, statue: 2, juggernaut: 1, giant: 1, heli: 2, truck: 1 }, every: 0.8, max: 24 },
+      { mix: { walker: 22, runner: 12, para: 8, riot: 5, drummer: 4, statue: 2, brute: 3, giant: 1, juggernaut: 1, heli: 2, truck: 1 }, boss: true, every: 0.75, max: 26 },
+    ],
+  },
+  {
+    // Fort 12 since v0.20 (fort 7 in v0.15): THE SUPER FORTRESS, the end of the journey (the owner: "the whole point is to make it to some super
     // fortress that has like a final wall but it has many power generators, maxed out turret guns but like 12-36 on screen in
     // clusters, cool flags, helicopters and jets that bomb hordes, but it is so strong tens of thousands attack the final base
     // and get destroyed"). finale = the story's last fort (credits after it). plant = the POWER PLANT drawn instead of the
@@ -257,6 +277,9 @@ const FORT_TIPS = {
   'Oil Rig at Sea': { tip: 'Wait until the horde swims through the OIL SLICK, then hit it with an explosion or fire: the sea catches FIRE!',
     tips: ['Lightning jumps through the sea: one Tesla zap gets every swimmer close by.', 'Sink the Zombie Boats before they reach your ladder!',
       'Zombie Sharks leap onto the deck, then flop around. Easy targets up there!', 'The Kraken slams its tentacles where the water ripples first: get out of the way!'] },
+  'Washington DC': { tip: 'The GUARDIAN MECH waits by the keep: at night stand next to it and press DOWN (▼) to climb in. It runs on power, so save it for a big wave!',
+    tips: ['In the mech your cannon fires right over the walls, missiles fly from its shoulders, and its feet STOMP zombies inside the fort.', 'Zombie Drummers make the zombies round them march faster: shoot the drummers first!',
+      'Marble Statues are solid stone: bullets only chip them. Rockets, grenades and cannonballs crack them.', 'The Zombie Mech shells your walls from far away. Missiles and the mech cannon reach it.'] },
   'The Super Fortress': { tip: 'More than 20 maxed-out guns fire on their own here. Climb up on a bunker and fire one yourself, or up onto the TITAN WALL!',
     tips: ['Jets, bombers and gunships come to help: watch them bomb the horde!', 'The guns run on the power plant: if the zombies wreck it, the fortress falls.', 'Diggers and paratroopers still get inside. Hunt them down!', 'The last night: EVERY boss, all at once.'] },
 };

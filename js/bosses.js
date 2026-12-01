@@ -170,8 +170,11 @@ function tankAI(z, dt) {
   z.vx = 0; z.facing = -side;   // park and aim
   if ((z.tankCd -= dt) > 0) return;
   z.tankCd = rand(TANK.every[0], TANK.every[1]); z.pose = 1; z.fireT = 0.3;
-  const sx = z.x - side * z.w * 0.5, sy = z.y - z.h * 0.72, t = clamp(d / 520, 0.7, 1.3), ty = GROUND - 8;
-  G.shots.push({ kind: 'shell', x: sx, y: sy, vx: (tx - sx) / t, vy: (ty - sy - 0.5 * SHOT_G * t * t) / t, rot: 0, life: 3 });
+  const sx = z.x - side * z.w * (z.T.gunX || 0.5), sy = z.y - z.h * (z.T.gunY || 0.72), ty = GROUND - 8;   // (the Zombie Mech's cannon arm is up high, v0.20)
+  for (let i = 0; i < (z.T.salvo || 1); i++) {   // (the Zombie Mech fires two at a time: one a bit short, one a bit long)
+    const t = clamp(d / 520, 0.7, 1.3) * (1 + i * 0.12), aim = tx + side * i * 30;
+    G.shots.push({ kind: 'shell', x: sx, y: sy, vx: (aim - sx) / t, vy: (ty - sy - 0.5 * SHOT_G * t * t) / t, rot: 0, life: 3 });
+  }
   flashAt(sx, sy, 70); smoke(sx, sy, 6, 12, '#6a6474'); G.shake = Math.max(G.shake, 5);
   Sound.play('hcannon', z.x);
 }

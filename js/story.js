@@ -61,8 +61,8 @@ const JOURNEY_STOPS = Object.assign(Object.create(null), {
   // Coming in later versions (drawn once they are in LEVELS; their places on the map are kept free):
   'Las Vegas': { x: 210, y: 230, icon: 'neon', go: 'truck', story: 'The neon lights fizzle out. You borrow a monster truck and roar off towards the big dam.' },
   'The Dam': { x: 258, y: 208, icon: 'dam', go: 'boat', story: 'One last flood: SWOOSH! The zombies wash away and you ride the wave in a rubber boat, all the way up the river into the snow.' },
-  'Oil Rig at Sea': { x: 520, y: 372, icon: 'oilrig', go: 'boat', story: "The fuel tanker is full! You sail with it all the way up the coast. Last stop: THE SUPER FORTRESS! Don't look back... the horde is following." },
-  'Washington DC': { x: 762, y: 216, icon: 'capitol', go: 'train', story: 'The capital is safe! A super-fast train zooms you up the coast to the biggest city of all.' },
+  'Oil Rig at Sea': { x: 520, y: 372, icon: 'oilrig', go: 'boat', story: 'The fuel tanker is full! You sail with it round the coast and up the river to the capital. The army left something BIG there for you...' },
+  'Washington DC': { x: 762, y: 216, icon: 'capitol', go: 'train', story: "The capital is safe! A super-fast train zooms you up the coast. Last stop: THE SUPER FORTRESS! Don't look back... the horde is following." },
   'New York City': { x: 808, y: 186, icon: 'skyline', go: 'boat', story: 'A ferry takes you out of the harbor. Look: the lights of THE SUPER FORTRESS, far up the coast!' },
 });
 const journeyStop = i => (LEVELS[i] ? JOURNEY_STOPS[LEVELS[i].name] : undefined);
@@ -421,8 +421,20 @@ const TALKS = Object.assign(Object.create(null), {
       ['you', 'Zombie sharks. Zombie boats. Please tell me there is no giant zombie squid.'],
       ['pilot', '...I am not going to tell you that.']],
     held: [['cmd', 'The tanker is full and the Kraken is CALAMARI! The jets can fly again.'],
-      ['pilot', 'Hop on the tanker. Next stop: THE SUPER FORTRESS! For real this time!'],
+      ['pilot', 'Hop on the tanker. We sail up to the capital: the army left something there for you. Something BIG.'],
       ['you', 'I am never eating squid again.']],
+  },
+  'Washington DC': {
+    start: [['cmd', 'Welcome to the capital! The big parade was going on when the zombies showed up... and they ALL came to watch.'],
+      ['scout', 'There is a marching band. Of ZOMBIES. And the drummers make the others march faster!'],
+      ['cmd', 'Good news: the army left its secret weapon here. The GUARDIAN MECH! A giant robot suit, parked by the keep.'],
+      ['you', 'A GIANT ROBOT?! Can I drive it? Please say I can drive it!'],
+      ['cmd', 'At night, stand next to it and press DOWN. It runs on batteries, so save it for when it counts.'],
+      ['scout', 'Um... why are the statues in the park walking?']],
+    held: [['cmd', 'You beat the Zombie Mech! Robot against robot... and YOU won!'],
+      ['you', 'Can we keep the giant robot? Pleeease?'],
+      ['cmd', 'Ha! Nice try. The army wants it back.'],
+      ['pilot', 'The fast train up the coast is ready. Next stop: THE SUPER FORTRESS! For real this time!']],
   },
   'The Super Fortress': {
     start: [['pilot', 'Welcome to THE SUPER FORTRESS! A TITAN WALL, a power plant, 20 maxed-out guns, jets... and my gunship.'],

@@ -2578,3 +2578,93 @@ function drawSeaFire(c, x0, x1, k, t) {
   }
   c.fill(); c.restore();
 }
+
+// ---- Washington DC (v0.20): the Guardian Mech's bay ---------------------------------------------------------------
+// drawFortBack draws it just before the parked mech: x = the bay's middle, on the plaza at GROUND; night 0..1. A concrete
+// pad (flush with the plaza) with yellow-and-black hazard stripes along its front and painted parking marks; behind it a
+// yellow steel gantry (two lattice posts with docking arms, a ladder, a box beam across the top with a hoist hook; open in
+// the middle, so the mech shows in front of it); a thick power cable from the beam sagging over to a socket box on the
+// keep's wall on the left; a floodlight on the beam that lights the pad at night, and an amber beacon. It looks right
+// empty too (the hook and the charging lead swing a little more when the mech has walked off).
+const BAY_DIM = { hw: 72, post: 62, top: 204, beam: 14 };   // the pad's half width, the posts' distance from the middle, the beam's top (above GROUND), its depth
+const BAY_Y = '#e8b42a', BAY_YD = '#b4841a', BAY_YL = '#ffd860', BAY_STEEL = '#2a2c34', BAY_DASH = [2.4, 1.6], BAY_NODASH = [];
+function bayPost(c, x, y0, y1) {   // a lattice post (x = its middle) from y0 (top) down to y1: two rails and zig-zag bracing
+  c.fillStyle = BAY_YD; c.fillRect(x - 7, y0, 3.4, y1 - y0); c.fillRect(x + 3.6, y0, 3.4, y1 - y0);
+  c.fillStyle = BAY_Y; c.fillRect(x - 6.4, y0, 2, y1 - y0); c.fillRect(x + 4.2, y0, 2, y1 - y0);
+  c.strokeStyle = BAY_YD; c.lineWidth = 1.6; c.beginPath();
+  for (let y = y1, s = 0; y > y0 + 10; y -= 14, s++) { c.moveTo(x - 4, y); c.lineTo(x + 4, y - 14); if (s % 3 === 0) { c.moveTo(x - 4, y); c.lineTo(x + 4, y); } }
+  c.stroke();
+}
+function drawMechBay(c, x, night, t) {
+  const g = GROUND, B = BAY_DIM, hw = B.hw, top = g - B.top, by = top + B.beam, n = clamp(night || 0, 0, 1);
+  const M = typeof G !== 'undefined' ? G.mech : null, empty = !M || M.pilot >= 0 || Math.abs((M.x || 0) - x) > 40;
+  const xl = x - B.post, xr = x + B.post;
+  // The power cable: from the beam's left end, sagging over to a socket box on the keep's wall (left of the generator).
+  const kx = (G.fort && G.fort.gen ? G.fort.gen.x : x - 125) - 46, ky = g - 140;
+  const ax = xl - 10, ay = top + 8, cx = (ax + kx) / 2, cy = Math.max(ay, ky) + 46;
+  c.lineCap = 'round';
+  c.strokeStyle = '#16161a'; c.lineWidth = 6; c.beginPath(); c.moveTo(ax, ay); c.quadraticCurveTo(cx, cy, kx + 9, ky + 4); c.stroke();
+  c.strokeStyle = '#4a4c58'; c.lineWidth = 1.4; c.beginPath(); c.moveTo(ax, ay - 2); c.quadraticCurveTo(cx, cy - 2, kx + 9, ky + 2); c.stroke();
+  c.fillStyle = '#f0c030';   // yellow bands along it
+  for (let i = 1; i < 6; i++) { const u = i / 6, px = (1 - u) * (1 - u) * ax + 2 * u * (1 - u) * cx + u * u * (kx + 9), py = (1 - u) * (1 - u) * ay + 2 * u * (1 - u) * cy + u * u * (ky + 4); c.fillRect(px - 1.5, py - 3.4, 3, 6.8); }
+  c.lineCap = 'butt';
+  fillRR(c, kx - 9, ky - 12, 20, 24, 3, '#5a5e68'); fillRR(c, kx - 7, ky - 10, 16, 20, 2, '#70747e');   // the socket box
+  poly(c, [kx + 1, ky - 7, kx - 4, ky + 1, kx, ky + 1, kx - 2, ky + 7, kx + 5, ky - 2, kx + 1, ky - 2], '#f0c030');   // a lightning bolt on it
+  const on = Math.sin(t * 3) > -0.2;
+  circle(c, kx + 6, ky + 8, 1.8, on ? '#7CFC4A' : '#2a4a2a');
+  // The gantry: the beam across the top (a box girder with lattice sides), the posts, the docking arms, a ladder.
+  bayPost(c, xl, by - 2, g - 10); bayPost(c, xr, by - 2, g - 10);
+  fillRR(c, xl - 12, g - 16, 24, 8, 2, BAY_STEEL); fillRR(c, xr - 12, g - 16, 24, 8, 2, BAY_STEEL);   // their feet, bolted down
+  c.fillStyle = BAY_YD; c.fillRect(xl - 12, top, xr - xl + 24, B.beam);
+  c.fillStyle = BAY_Y; c.fillRect(xl - 12, top, xr - xl + 24, 3); c.fillRect(xl - 12, by - 3, xr - xl + 24, 3);
+  c.fillStyle = BAY_YL; c.fillRect(xl - 12, top, xr - xl + 24, 1);
+  c.strokeStyle = BAY_Y; c.lineWidth = 1.6; c.beginPath();
+  for (let bx = xl - 10, s = 0; bx < xr + 8; bx += 11, s++) { c.moveTo(bx, by - 3); c.lineTo(bx + 11, top + 3); }
+  c.stroke();
+  fillRR(c, x - 24, top + 3, 48, 8, 2, '#1e2028');   // its sign
+  text(c, 'MECH BAY', x, top + 7.5, { size: 5.5, color: '#ffd860' });
+  for (let d = 1; d >= -1; d -= 2) {   // the docking arms, folded back (the mech's shoulders sit between them)
+    const ex = d > 0 ? xl : xr;
+    c.fillStyle = BAY_STEEL; c.fillRect(ex + d * 5, g - 126, d * 16, 7); fillRR(c, ex + d * 19 - 3, g - 130, 6, 15, 2, '#3a3d48');
+    c.fillStyle = BAY_Y; c.fillRect(ex + d * 5, g - 126, d * 16, 2);
+    c.fillStyle = BAY_STEEL; c.fillRect(ex + d * 5, g - 64, d * 12, 6);
+  }
+  c.strokeStyle = '#5a5e68'; c.lineWidth = 1.6; c.beginPath();   // a ladder up the left post
+  c.moveTo(xl - 15, g - 10); c.lineTo(xl - 15, by); c.moveTo(xl - 22, g - 10); c.lineTo(xl - 22, by);
+  for (let y = g - 18; y > by + 4; y -= 9) { c.moveTo(xl - 22, y); c.lineTo(xl - 15, y); }
+  c.stroke();
+  // The hoist on the beam: a trolley, its chain and a hook, and the charging lead hanging down (they swing).
+  const sw = Math.sin(t * (empty ? 1.3 : 0.6)) * (empty ? 4 : 1.2), hx = x + 22, hy = g - 150;
+  fillRR(c, hx - 9, by - 2, 18, 8, 2, BAY_STEEL); circle(c, hx - 5, by + 6, 2.4, '#5a5e68'); circle(c, hx + 5, by + 6, 2.4, '#5a5e68');
+  c.strokeStyle = '#6a6e78'; c.lineWidth = 1.6; c.setLineDash(BAY_DASH); c.beginPath(); c.moveTo(hx, by + 6); c.lineTo(hx + sw, hy); c.stroke(); c.setLineDash(BAY_NODASH);
+  c.strokeStyle = '#3a3d48'; c.lineWidth = 3; c.beginPath(); c.arc(hx + sw, hy + 6, 5, -0.3, Math.PI * 1.1); c.stroke();
+  fillRR(c, hx + sw - 4, hy - 4, 8, 6, 2, '#e8b42a');
+  const lx = x - 30, lsw = Math.sin(t * (empty ? 1.1 : 0.5) + 1) * (empty ? 5 : 1.5);
+  c.strokeStyle = '#16161a'; c.lineWidth = 3.4; c.beginPath(); c.moveTo(lx, by); c.quadraticCurveTo(lx - 6 + lsw * 0.4, g - 150, lx + 4 + lsw, g - 112); c.stroke();
+  fillRR(c, lx + lsw, g - 114, 9, 13, 2, '#5a5e68'); c.fillStyle = '#f0c030'; c.fillRect(lx + lsw + 2, g - 104, 5, 2);   // its plug
+  // The pad, flush with the plaza: seen from a little above (painted marks), then its front edge with hazard stripes.
+  c.fillStyle = '#9c9a94'; c.fillRect(x - hw, g - 13, hw * 2, 13);
+  c.fillStyle = '#86847e'; c.fillRect(x - hw, g - 13, hw * 2, 2);
+  c.fillStyle = '#f0c030'; c.fillRect(x - hw + 6, g - 9, 18, 2.2); c.fillRect(x + hw - 24, g - 9, 18, 2.2); c.fillRect(x - 12, g - 6, 24, 2.2);   // parking marks
+  c.fillStyle = 'rgba(30,30,36,0.25)'; c.beginPath(); c.ellipse(x + 6, g - 5, 30, 3.2, 0, 0, Math.PI * 2); c.fill();   // an oil stain
+  c.fillStyle = '#1c1c20'; c.fillRect(x - hw, g, hw * 2, 11);
+  c.fillStyle = '#f0c030'; c.beginPath();
+  for (let sx = x - hw - 6; sx < x + hw; sx += 12) { const a = Math.max(x - hw, sx), b = Math.min(x + hw, sx + 6); if (b > a) { c.moveTo(a, g + 11); c.lineTo(Math.min(x + hw, a + 5), g + 1); c.lineTo(Math.min(x + hw, b + 5), g + 1); c.lineTo(b, g + 11); } }
+  c.fill();
+  c.fillStyle = '#d8d6d0'; c.fillRect(x - hw, g, hw * 2, 1.4);
+  c.fillStyle = '#5a5850'; c.fillRect(x - hw - 1, g - 13, 2, 24); c.fillRect(x + hw - 1, g - 13, 2, 24);
+  // The floodlight on the beam's left end (lighting the pad at night), and an amber beacon on its right end.
+  const fx = xl + 4, fy = top - 6;
+  c.fillStyle = BAY_STEEL; c.fillRect(fx - 1.5, top - 4, 3, 4);
+  c.save(); c.translate(fx, fy); c.rotate(0.55); fillRR(c, -8, -6, 16, 11, 3, '#3a3d48'); c.fillStyle = n > 0.05 ? '#fff6d0' : '#c8ccd4'; c.fillRect(6, -4.5, 3, 8); c.restore();
+  const bon = (t % 1.2) < 0.5;
+  fillRR(c, xr + 2, top - 9, 8, 9, 2, BAY_STEEL); circle(c, xr + 6, top - 10, 4, bon ? '#ffb02a' : '#8a5a1a');
+  c.save(); c.globalCompositeOperation = 'lighter';
+  if (bon) dmGlow(c, xr + 6, top - 10, 22 + 14 * n, 0.5 + 0.3 * n, true);   // (a cached glow: js/dam.js)
+  if (n > 0.05) {
+    c.fillStyle = '#fff4c8'; c.globalAlpha = 0.1 * n; c.beginPath(); c.moveTo(fx + 4, fy + 3); c.lineTo(fx + 10, fy - 2); c.lineTo(x + hw + 10, g); c.lineTo(x - hw + 30, g); c.closePath(); c.fill();   // the light cone down onto the pad
+    c.globalAlpha = 0.12 * n; c.beginPath(); c.ellipse(x + 10, g - 6, hw * 0.9, 9, 0, 0, Math.PI * 2); c.fill(); c.globalAlpha = 1;
+    dmGlow(c, fx + 7, fy + 1, 28, 0.75 * n, true);
+  }
+  c.restore();
+}
