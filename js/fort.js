@@ -89,6 +89,18 @@ function sinkOf(z) {
 }
 const BARREL_PRICE = Object.assign(Object.create(null), { boom: 15, oil: 15, acid: 20, goo: 20, ice: 25, gas: 20, zap: 25 });
 const GEN_HP = 1500, TOWER_H = 128, TOWER_W = 72, TURRET_PIVOT = 26;
+// v0.24 GENERATOR UPGRADES (the owner: "ok do them all"): the generator has its own spot (type 'gen', the LAST pad, so the
+// older spots keep their numbers in old saves), upgraded in the day like a tower: level 2 ARMOR PLATES (GEN.armor x its
+// health), level 3 SHIELD BUBBLE (once a night, when it drops below GEN.shieldAt of its health, a bubble blocks every hit
+// for GEN.shield s), level 4 ZAPPER (every GEN.zap s, lightning from a coil on top through the zombies right at it).
+// Paid for and refunded like everything else (pad.paid). The Super Fortress's power plant has none (fixed).
+const GEN_UP = [
+  { name: 'Level 2: ARMOR PLATES', price: 150, desc: 'Thick steel plates bolted on: the generator has 50% more health.' },
+  { name: 'Level 3: SHIELD BUBBLE', price: 220, desc: 'Once a night, when the generator gets down to half its health, a bubble pops up and blocks EVERY hit for 8 seconds.' },
+  { name: 'Level 4: ZAPPER', price: 300, desc: 'A big lightning coil on top: every few seconds it zaps the zombies smashing the generator, and the lightning jumps on to the ones behind.' },
+];
+const GEN = { armor: 1.5, shield: 8, shieldAt: 0.5, zap: 5, zapR: 120, zapT: { radius: 150, dmg: 140, knock: 90, arcs: { jumps: 8, branch: 3, hop: 150, stun: 1.5 } } };
+const genLv = () => (G.fort && G.fort.genPad ? G.fort.genPad.lv : 1);
 // In a sandstorm (a night with storm: true, Desert Fort) the guns on their own only see this much as far. Jump up and fire them yourself!
 const STORM_SIGHT = 0.6;
 // On its own (nobody on the tower), by level: how much of the range it sees, and how much slower it fires than a player.
@@ -129,9 +141,9 @@ function nestWeapon(wp, nb) {   // a copy of the gun with the nest's bonus (kept
 // How far the muzzle is from the gun's pivot (the barrels in js/fortart.js; level 3 guns are 15% bigger).
 const MUZZLE = { mg: 62, cannon: 38, flame: 45, missile: 40, minigun: 58, gl40: 40, xbow: 50 };
 // Every kind of thing, by number, for Wi-Fi (index 0 = empty).
-const NEW_KINDS = ['titan', 'rocks'];   // (new kinds go at the end, so the older ones keep their numbers)
+const NEW_KINDS = ['titan', 'rocks', 'gen'];   // (new kinds go at the end, so the older ones keep their numbers)
 const FORT_KINDS = ['', ...WALL_ORDER, ...Object.keys(TURRETS), ...Object.keys(TRAPS).filter(k => !NEW_KINDS.includes(k)), ...Object.keys(BARREL_PRICE), ...NEW_KINDS];
-const KIND_OK = { wall: k => !!WALLS[k], tower: k => !!TURRETS[k], trap: k => !!TRAPS[k], barrel: k => !!BARREL_PRICE[k] };
+const KIND_OK = { wall: k => !!WALLS[k], tower: k => !!TURRETS[k], trap: k => !!TRAPS[k], barrel: k => !!BARREL_PRICE[k], gen: k => k === 'gen' };
 
 // ---- Building the fort from the level --------------------------------------------------------
 function buildFort(L) {
@@ -159,10 +171,13 @@ function buildFort(L) {
     else p.label = `${p.side < 0 ? 'Left' : 'Right'} ${p.type === 'wall' ? (p.inner ? '' : 'Outer ') : ''}${names[p.type]}${p.type !== 'wall' && same.length > 1 ? ' ' + (n + 1) : ''}`;
   }
   pads.sort((a, b) => a.x - b.x);   // spot numbers go left to right (the build menu's arrows)
+  // v0.24: the generator's own spot, last (GEN_UP). The Super Fortress's power plant can't be upgraded (fixed).
+  const genPad = { type: 'gen', x: F.gen, side: 0, kind: 'gen', start: 'gen', startLv: 1, label: 'Generator', fixed: !!F.plant, lv: 1, paid: {}, hp: 0, maxHp: 0, broken: false, flash: 0, aim: 0, recoil: 0, cd: 0, manned: null, mines: [], mineT: [], tick: 0 };
+  pads.push(genPad);
   // The players' edges: the inner walls; a one-sided fort's back edge is behind the keep.
   const inLeft = pads.find(p => p.inner && p.side < 0), inRight = pads.find(p => p.inner && p.side > 0);
   const genHp = GEN_HP * (F.genHp || 1);   // the Super Fortress's power plant: several generators' worth (v0.15)
-  return { pads, gen: { x: F.gen, hp: genHp, maxHp: genHp, hurt: 0, warnT: 0 }, plant: F.plant || null, bunkers: F.bunkers || [], flags: F.flags || [],
+  return { pads, genPad, gen: { x: F.gen, hp: genHp, maxHp: genHp, baseHp: genHp, hurt: 0, warnT: 0 }, plant: F.plant || null, bunkers: F.bunkers || [], flags: F.flags || [],
     lo: inLeft ? inLeft.x - 18 : Math.max(40, F.gen - 260), hi: inRight ? inRight.x + 18 : Math.min(L.worldW - 40, F.gen + 260),
     edge: Math.max(...pads.map(p => p.x)) + 200,   // past the last build spot: where zombies may appear (spawnZombie)
     outer: Math.max(...pads.filter(p => p.type === 'wall' && p.side > 0).map(p => p.x), F.gen) };   // the outermost wall (autoRange)
@@ -206,6 +221,7 @@ function readyPad(p) {
   if (p.type === 'trap') p.wear = 1;   // cleared of bodies, recharged (TRAP_WEAR)
   p.fire = 0;   // (a burning wall is put out and rebuilt in the day)
   p.fixes = 0; p.fixT = 0;   // night repairs used, and one going on now (REPAIR)
+  if (p.type === 'gen' && G.fort && G.fort.gen.baseHp) { const g = G.fort.gen; g.maxHp = g.baseHp * (p.lv >= 2 ? GEN.armor : 1); if (G.state === 'day' || g.hp > g.maxHp) g.hp = g.maxHp; }   // the generator's armor plates (v0.24)
 }
 function fortBarrels() { return G.fort ? G.fort.pads.filter(p => p.type === 'barrel' && p.kind).map(p => makeBarrel(p.kind, p.x)) : []; }
 function refreshFort(full) {
@@ -225,12 +241,12 @@ function saveFort() {
 // Put a saved fort back (only if it fits this level: same spots, real kinds).
 function loadFort(L, s) {
   const F = buildFort(L);
-  if (!s || !Array.isArray(s.pads) || s.pads.length !== F.pads.length) return F;
+  if (!s || !Array.isArray(s.pads) || (s.pads.length !== F.pads.length && s.pads.length !== F.pads.length - 1)) return F;   // (one fewer: a save from before the generator's own spot, v0.24)
   F.pads.forEach((p, i) => {
     const [kind, lv, paid] = Array.isArray(s.pads[i]) ? s.pads[i] : [];
     if (p.fixed) return;   // the Super Fortress's own guns and wall stay as they are
     if (kind === '' && !p.start) { p.kind = ''; p.lv = 0; }
-    else if (typeof kind === 'string' && KIND_OK[p.type](kind) && hereOK((p.type === 'trap' ? TRAPS : p.type === 'tower' ? TURRETS : {})[kind] || {}, L) && (p.type !== 'trap' || trapHere(kind, L, p))) { p.kind = kind; p.lv = clamp(Math.floor(+lv || 1), 1, p.type === 'tower' ? 3 : p.type === 'trap' ? 2 : 1); }
+    else if (typeof kind === 'string' && KIND_OK[p.type](kind) && hereOK((p.type === 'trap' ? TRAPS : p.type === 'tower' ? TURRETS : {})[kind] || {}, L) && (p.type !== 'trap' || trapHere(kind, L, p))) { p.kind = kind; p.lv = clamp(Math.floor(+lv || 1), 1, p.type === 'tower' ? 3 : p.type === 'gen' ? 4 : p.type === 'trap' ? 2 : 1); }
     p.paid = p.kind ? cleanPaid(p, paid) : {};
   });
   return F;
@@ -258,6 +274,7 @@ function refund(key, n) {
 }
 // The most a spot can ever cost (everything on it, every upgrade): saved refunds are never bigger than this.
 function padMaxCost(p) {
+  if (p.type === 'gen') return GEN_UP.reduce((n, u) => n + u.price, 0);
   if (p.type === 'wall') return WALL_ORDER.reduce((n, k) => n + WALLS[k].price, 0);
   if (p.type === 'tower') return Math.max(...Object.values(TURRETS).map(T => T.price + T.up[0] + T.up[1]));
   if (p.type === 'trap') return Math.max(...Object.values(TRAPS).map(T => T.price + T.up));
@@ -338,6 +355,8 @@ function buildOptions(p) {
   } else if (p.type === 'trap') {
     if (!p.kind) { for (const [k, T] of Object.entries(TRAPS)) if (trapHere(k, G.level, p)) out.push({ act: 'build', kind: k, name: T.name, price: T.price, desc: T.desc, icon: k }); }
     else if (p.lv < 2) { const T = TRAPS[p.kind]; out.push({ act: 'up', kind: '', name: `Bigger ${T.name}`, price: T.up, icon: p.kind, desc: p.kind === 'mines' ? 'Bigger booms, and used mines re-arm themselves after 12 seconds (about 4 times a night).' : p.kind === 'slime' ? 'Wider and stickier.' : p.kind === 'rocks' ? `Bigger boulders, more often, and ${TRAP_WEAR.rocks[1]} a night instead of ${TRAP_WEAR.rocks[0]}.` : 'Wider, stronger, and it lasts longer before it wears out.' }); }
+  } else if (p.type === 'gen') {   // v0.24
+    if (p.lv < 4) { const u = GEN_UP[p.lv - 1]; out.push({ act: 'up', kind: '', name: u.name, price: u.price, desc: u.desc, icon: '' }); }
   } else if (p.type === 'barrel') {
     for (const k of Object.keys(BARREL_PRICE)) if (k !== p.kind) out.push({ act: 'build', kind: k, name: BARRELS[k].name, price: BARREL_PRICE[k], desc: BARREL_DESC[k], icon: 'barrel_' + k });
   }
@@ -348,6 +367,7 @@ function buildOptions(p) {
 const BARREL_DESC = { boom: 'A huge boom (340 damage), and it sets off the barrels next to it.', oil: 'A fireball, then burning oil on the ground.', acid: 'A wide puddle of acid that melts zombies.',
   goo: 'Pink slime everywhere: zombies get stuck.', ice: 'Freezes every zombie close by.', gas: 'Rockets off and blows up on the first zombie it hits.', zap: 'Lightning jumps from zombie to zombie.' };
 function padSummary(p) {
+  if (p.type === 'gen') return `Generator · level ${p.lv} of 4${p.lv >= 2 ? ': armor plates' : ': keep it running or the fort falls!'}${p.lv >= 3 ? ', shield bubble' : ''}${p.lv >= 4 ? ', zapper' : ''}`;   // (v0.24)
   if (!p.kind) return p.type === 'wall' ? 'Empty: build a wall here to stop them further out.' : 'Empty';
   if (p.type === 'wall') return `${WALLS[p.kind].name}${p.broken ? (G.state === 'playing' ? ' (broken: rebuild it now, or wait for dawn)' : ' (broken: rebuilt at dawn)') : ''}`;
   if (p.type === 'tower' && TURRETS[p.kind].nest) return `${TURRETS[p.kind].name} · level ${p.lv} of 3: stand up there and your own gun hits ${Math.round((NEST[p.lv - 1].dmg - 1) * 100)}% harder${p.lv >= 2 ? ', and zombies hurt you half as much' : ''}`;
@@ -471,6 +491,7 @@ function signPos(p) {
   if (p.type === 'tower') return [p.x, GROUND - TOWER_H - (p.kind ? 78 : 30)];
   if (p.type === 'wall') return [p.x, padTop(p) - 22];
   if (p.type === 'barrel') return [p.x, GROUND - (p.kind ? 70 : 26)];
+  if (p.type === 'gen') return [p.x - 10, GROUND - 100];   // over the generator (v0.24)
   return [p.x, GROUND - 34];
 }
 function signAt(wx, wy) {
@@ -595,7 +616,9 @@ function breakWall(w) {
 function hitGen(dmg) {
   const g = G.fort.gen;
   if (g.hp <= 0) return;
+  if (G.genShield > 0) { if (Math.random() < 0.3) sparks(g.x + rand(-60, 60), GROUND - rand(40, 110), 4, -Math.PI / 2, Math.PI, '#9fe8ff', 220); return; }   // the SHIELD BUBBLE takes it (v0.24)
   g.hp -= dmg; g.hurt = 1;
+  if (genLv() >= 3 && !G.genShieldUsed && g.hp > 0 && g.hp < g.maxHp * GEN.shieldAt) { G.genShieldUsed = true; G.genShield = GEN.shield; addText(g.x, GROUND - 170, 'SHIELD UP!', '#7fd0ff', 18); ring(g.x, GROUND - 60, 120, '#7fd0ff', 0.5); Sound.play('levelup', g.x); }
   sparks(g.x + rand(-40, 40), GROUND - rand(20, 70), 5, -Math.PI / 2, 1.4, '#9fe8ff', 260);
   if (Math.random() < 0.4) Sound.play('clang', g.x);
   if (g.warnT <= 0) { toast('The generator is under attack!'); g.warnT = 6; }
@@ -1019,6 +1042,49 @@ function applyOilSnap(a) {
   G.oil = { thick: clamp(+a[0] || 0, 0, 1), burnT: clamp(+a[1] || 0, 0, 20), burnMax: clamp(+a[2] || 0, 0, 20) };
 }
 
+// ---- v0.24 The generator's upgrades (GEN_UP): the shield bubble and the zapper (host), and their pictures ---------------
+function updateGenUpgrades(dt) {
+  const g = G.fort.gen, lv = genLv();
+  G.genShield = Math.max(0, (G.genShield || 0) - dt);
+  if (lv < 4 || G.state !== 'playing' || g.hp <= 0) return;
+  if ((G.genZapT = (G.genZapT === undefined ? 2 : G.genZapT) - dt) > 0) return;
+  const near = G.zombies.some(z => !z.dead && Math.abs(z.x - g.x) < GEN.zapR && z.y > GROUND - 200);
+  if (!near) { G.genZapT = 0.3; return; }
+  G.genZapT = GEN.zap;
+  zapChain(g.x + 26, GROUND - 120, GEN.zapT, 0);   // (js/barrels.js: from the coil on top)
+  addText(g.x, GROUND - 160, 'ZAP!', '#9fe8ff', 15); Sound.play('zap', g.x);
+}
+// Drawn over the generator (drawFortBack): steel plates, the shield dish, the coil (and its crackle when it's ready).
+function drawGenUpgrades(c, x, lv, t, night) {
+  if (lv < 2) return;
+  const g = GROUND;
+  for (const d of [-1, 1]) {   // ARMOR PLATES on both ends
+    const px = x + d * 52 - (d < 0 ? 14 : 0);
+    fillRR(c, px, g - 62, 14, 52, 2, '#5a6270'); fillRR(c, px + 2, g - 60, 10, 48, 2, '#6e7886');
+    c.fillStyle = '#3a404a'; for (const ry of [g - 54, g - 36, g - 18]) { c.beginPath(); c.arc(px + 7, ry, 1.6, 0, Math.PI * 2); c.fill(); }
+  }
+  fillRR(c, x - 40, g - 66, 80, 6, 2, '#5a6270');
+  if (lv >= 3) {   // the SHIELD emitter: a little dish
+    c.fillStyle = '#4a5260'; c.fillRect(x - 22, g - 80, 4, 14);
+    c.save(); c.translate(x - 20, g - 82); c.rotate(-0.5); c.fillStyle = '#9aa6b8'; c.beginPath(); c.ellipse(0, 0, 10, 4, 0, 0, Math.PI * 2); c.fill(); c.restore();
+    circle(c, x - 20, g - 86, 2.5, G.genShield > 0 || (G.genShieldUsed ? false : Math.sin(t * 4) > 0) ? '#7fd0ff' : '#3a5a7a');
+  }
+  if (lv >= 4) {   // the ZAPPER coil
+    const cx = x + 26;
+    fillRR(c, cx - 6, g - 110, 12, 44, 3, '#4a4e58');
+    c.strokeStyle = '#c88a3a'; c.lineWidth = 2; c.beginPath(); for (let y = g - 106; y < g - 70; y += 5) { c.moveTo(cx - 7, y); c.lineTo(cx + 7, y + 2); } c.stroke();
+    circle(c, cx, g - 116, 8, '#8a96a8'); circle(c, cx, g - 116, 5, '#c8d4e8');
+    if (G.state === 'playing' && Math.sin(t * 23) > 0.6) { c.strokeStyle = 'rgba(160,230,255,.9)'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(cx, g - 116); c.lineTo(cx + rand(-14, 14), g - 130 + rand(-6, 6)); c.lineTo(cx + rand(-20, 20), g - 140 + rand(-8, 8)); c.stroke(); }
+  }
+}
+function drawGenShield(c, x, k, t) {   // the SHIELD BUBBLE (drawFortFront), fading out at the end
+  const a = Math.min(1, k / 1.2), r = 118 + Math.sin(t * 5) * 3;
+  c.save(); c.globalAlpha = 0.18 * a; c.fillStyle = '#7fd0ff'; c.beginPath(); c.arc(x, GROUND, r, Math.PI, 0); c.fill();
+  c.globalAlpha = 0.75 * a; c.strokeStyle = '#bfe8ff'; c.lineWidth = 3; c.beginPath(); c.arc(x, GROUND, r, Math.PI, 0); c.stroke();
+  c.globalAlpha = 0.35 * a; c.lineWidth = 1.5; for (let i = 1; i < 5; i++) { const aa = Math.PI + i * Math.PI / 5 + Math.sin(t * 2 + i) * 0.05; c.beginPath(); c.moveTo(x, GROUND); c.lineTo(x + Math.cos(aa) * r, GROUND + Math.sin(aa) * r); c.stroke(); }
+  c.restore();
+}
+
 // ---- Paratroopers (Military Base) ----------------------------------------------------------------------
 // They float down from the sky over the fort on a parachute (pose 3, drawParachute in js/specials.js). Some land
 // INSIDE the fort, or up on a wall or a tower. Shoot them on the way down! inside = how many land inside the walls.
@@ -1095,6 +1161,7 @@ function updateFort(dt) {
   }
   burnWalls(dt);   // the Volcano's burning wooden walls (v0.17)
   if (!Net.isGuest) updateRepairs(dt);   // walls being repaired at night (v0.23)
+  if (!Net.isGuest) updateGenUpgrades(dt);   // the generator's shield bubble and zapper (v0.24)
   F.pads.forEach((pad, i) => {
     pad.flash = Math.max(0, pad.flash - dt); pad.recoil = Math.max(0, pad.recoil - dt * 6); pad.cd -= dt;
     if (pad.type === 'tower' && pad.kind && !TURRETS[pad.kind].nest) updateTurret(pad, i, dt);
@@ -1233,7 +1300,7 @@ function drawFortBack(c) {
   }
   if (G.level.avalanche && typeof drawCornice === 'function') drawCornice(c, G.level.slope[0], G.aval ? 0 : clamp(G.snow || 0, 0, 1), G.t);   // the snow at the edge (js/fortart.js)
   if (F.plant) { drawSearchlights(c, F.plant[0], searchEnd(F), G.t, n, 'lamps'); drawPowerPlant(c, F.plant[0], F.plant[1], clamp(F.gen.hp / F.gen.maxHp, 0, 1), G.t, n, F.gen.hurt); }   // the Super Fortress (js/fortart.js)
-  else drawGenerator(c, F.gen.x, clamp(F.gen.hp / F.gen.maxHp, 0, 1), G.t, n, F.gen.hurt);
+  else { drawGenerator(c, F.gen.x, clamp(F.gen.hp / F.gen.maxHp, 0, 1), G.t, n, F.gen.hurt); drawGenUpgrades(c, F.gen.x, genLv(), G.t, n); }   // (v0.24: its upgrades)
   for (const [x, h, kind] of F.flags) if (x > G.camX - 120 && x < G.camX + VW + 120) drawFortFlag(c, x, GROUND, h, G.t, kind);
   for (const [bx, bw, bh] of F.bunkers) if (bx + bw > G.camX - 100 && bx - bw < G.camX + VW + 100) drawBunker(c, bx, bw, bh, G.t);
   for (const p of F.pads) {
@@ -1270,6 +1337,7 @@ function drawFortFront(c) {
     if (kz && typeof drawKrakenTentacle === 'function') drawKrakenTentacle(c, kz.x + kz.facing * KRAKEN_ARM_X * kz.h / 160, groundAt(kz.x), G.krak.x, GROUND, clamp(G.krak.t / KRAKEN.total, 0, 1), G.t);
   }
   if (floodOn() && typeof drawFlood === 'function') drawFlood(c, G.level.flood.at, G.level.worldW, floodFront(G.flood.t), floodLevel(), G.t, 'front');   // the Dam's wave and water (v0.18)
+  if (G.genShield > 0 && !F.plant) drawGenShield(c, F.gen.x, G.genShield, G.t);   // the generator's SHIELD BUBBLE (v0.24)
   if (G.level.subway) drawSubwayFront(c);   // New York's express train, in front of the zombies it hits (v0.21, js/subway.js)
   if (G.signs) drawNeonSigns(c, true);   // Las Vegas: a sign falling onto the horde, or lying there (v0.22, js/neon.js)
   if (typeof drawWallFire === 'function') for (const p of F.pads) if (p.fire > 0 && wallStanding(p) && p.x > G.camX - 100 && p.x < G.camX + VW + 100) drawWallFire(c, p.x, WALLS[p.kind].w, WALLS[p.kind].h, G.t);   // burning wooden walls
@@ -1395,6 +1463,7 @@ function fortSnap() {
     er: G.erupt ? r2(G.erupt.t) : -1,   // the Volcano erupting (v0.17)
     fl: floodSnap(),   // the Dam's floodgates (v0.18)
     me: mechSnap(),    // Washington DC's Guardian Mech (v0.20, js/mech.js)
+    gs: r2(G.genShield || 0),   // the generator's shield bubble (v0.24)
     tr: trainSnap(),   // New York's subway train (v0.21, js/subway.js)
     sg: signSnap(),    // Las Vegas's neon signs (v0.22, js/neon.js)
     oi: oilSnap(), kr: G.krak ? [Math.round(G.krak.x), Math.round(G.krak.t * 100) / 100] : 0,   // the Oil Rig's slick and the Kraken's tentacle (v0.19)
@@ -1409,7 +1478,7 @@ function applyFortSnap(s) {
     const a = Array.isArray(s.p[i]) ? s.p[i] : [];
     const kind = FORT_KINDS[a[0]];
     p.kind = typeof kind === 'string' && (kind === '' || KIND_OK[p.type](kind)) ? kind : '';
-    p.lv = clamp(Math.floor(+a[1]) || 0, 0, 3); p.maxHp = 1; p.hp = clamp(+a[2] || 0, 0, 1);
+    p.lv = clamp(Math.floor(+a[1]) || 0, 0, 4); p.maxHp = 1; p.hp = clamp(+a[2] || 0, 0, 1);   // (4: the generator's levels, v0.24)
     p.broken = !!(a[3] & 1); p.manned = a[3] & 2 ? true : null; p.fire = a[3] & 4 ? 1 : 0;   // (4: a wall on fire, v0.17) p.aim = +a[4] || 0; p.recoil = +a[5] || 0; p.flash = +a[6] || 0;
     p.mines = [0, 1, 2].map(k => !!(a[7] & (1 << k)));
     const total = Math.floor(+a[8]) || 0;
@@ -1426,6 +1495,7 @@ function applyFortSnap(s) {
   applyFloodSnap(s.fl);   // the Dam (v0.18)
   applyOilSnap(s.oi);     // the Oil Rig (v0.19)
   applyMechSnap(s.me);    // Washington DC (v0.20)
+  G.genShield = clamp(+s.gs || 0, 0, GEN.shield);   // the generator's shield bubble (v0.24)
   applyTrainSnap(s.tr);   // New York (v0.21)
   applySignSnap(s.sg);    // Las Vegas (v0.22)
   G.krak = Array.isArray(s.kr) && Number.isFinite(+s.kr[0]) && Number.isFinite(+s.kr[1]) ? { x: clamp(+s.kr[0], 0, G.level.worldW), t: clamp(+s.kr[1], 0, 5) } : null;
