@@ -2557,3 +2557,184 @@ function drawLavaGlows(c) {
   }
   c.restore();
 }
+
+// ---- v0.18 THE DAM (stats in ZTYPES, js/zombies.js) -----------------------------------------------------------------------
+//   Zombie Hippo   the Dam's big one: a huge rotten river hippo with a mouth that opens WIDE
+//   King Croc      the Dam's boss: the gator body (drawGator in js/bosses.js) with a crown, battle scars and river weed
+//   (the Zombie Diver is a humanoid with gear: js/specials.js)
+// Colours made from a hippo's hide and pink colours, once per pair.
+const HIPPO_COLS = {};
+const hippoCols = (skin, pink) => HIPPO_COLS[skin + pink] || (HIPPO_COLS[skin + pink] = { deep: shade(skin, -0.45), lite: shade(skin, 0.35), pinkDk: shade(pink, -0.3) });
+const HIPPO_WEED = [[-46, -68, 16], [-30, -71, 22], [-14, -71, 13], [4, -70, 19]];   // strands of river weed over its back: [x, top, length]
+// The Zombie Hippo: about 140 wide (its tail at x -72, its snout at x +74) and 80 tall (facing right, feet at (0, 0)).
+// A barrel of a body (grey-purple hide, k.fur and k.dark) on four short stumpy legs, a massive head with a huge boxy snout,
+// little ears, its eyes (z.eye, glowing) and nostrils up on bumps, pinkish patches on its belly and round its mouth (k.two),
+// green rot with stitches, a hole in its side with the ribs showing, a stitched gash, river weed hanging off its back with a
+// lily pad on top, and water dripping off its chin. A slow heavy walk (z.walkT): the body rolls and the head nods.
+// atk 0..1 = the mouth gapes WIDE (the upper head tips back, the lower jaw drops): big tusks, teeth and a tongue.
+// Dead: legs stiff, mouth hanging open, tongue out (drawAnimal tips it over). Light comes from the top left.
+function drawHippo(c, z, k, atk) {
+  const dead = z.dead, fl = k.fl, F = col => (fl ? '#ffffff' : col), K = hippoCols(z.skin, z.shirt), ga = c.globalAlpha;
+  const hide = k.fur, far = k.dark, pink = k.two, deep = F(K.deep), pinkDk = F(K.pinkDk), rot = 'rgba(120,170,70,0.85)';
+  const ivory = F('#f2e8d0'), ivoryDk = F('#b8a888'), gum = F('#5a1a26'), tongue = F('#d06a7a'), nail = F('#d8ccb4');
+  const w = dead ? 0 : z.walkT * 0.9, ph = z.phase || 0;
+  const bob = dead ? 0 : -Math.abs(Math.sin(w)) * 1.6;
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  c.save(); c.translate(0, bob); c.rotate((dead ? 0 : Math.sin(w) * 0.02) - atk * 0.05);   // (it rears a little as it gapes)
+  // A short stumpy leg from the hip (x, -28) to the ground, with a round foot and toenails; it swings and lifts a little.
+  const leg = (x, p, col) => {
+    const s = dead ? 0 : Math.sin(w + p), lift = dead ? 0 : Math.max(0, Math.cos(w + p)) * 4, L = 28 - bob - lift;
+    c.save(); c.translate(x, -28); c.rotate(-s * 0.18);
+    fillRR(c, -9.5, -6, 19, L + 2, 8, col);
+    c.fillStyle = col; c.beginPath(); c.ellipse(1.5, L - 3.5, 11.5, 4.5, 0, 0, Math.PI * 2); c.fill();
+    c.fillStyle = nail; c.beginPath();
+    for (let i = 0; i < 3; i++) { const nx = 4 + i * 3.6; c.moveTo(nx + 1.6, L - 2.2); c.ellipse(nx, L - 2.2, 1.6, 2, 0, Math.PI, 0, true); }
+    c.fill();
+    c.restore();
+  };
+  leg(-38, Math.PI, far); leg(16, 0, far);   // the far legs
+  // the little tail, with a tuft (it flicks)
+  const tf = dead ? 0 : Math.sin(G.t * 4 + ph) * 3;
+  c.strokeStyle = far; c.lineWidth = 3.2; c.beginPath(); c.moveTo(-64, -54); c.quadraticCurveTo(-71, -52, -72 + tf * 0.4, -44); c.stroke();
+  c.fillStyle = deep; c.beginPath(); c.ellipse(-72 + tf * 0.4, -41.5, 2.4, 4, 0.2, 0, Math.PI * 2); c.fill();
+  // the body: a rump, a big barrel and a heavy shoulder
+  const ell = (x, y, rx, ry, r = 0) => { c.moveTo(x + rx * Math.cos(r), y + rx * Math.sin(r)); c.ellipse(x, y, rx, ry, r, 0, Math.PI * 2); };
+  const body = () => { c.beginPath(); ell(-44, -46, 22, 24); ell(-14, -44, 50, 27); ell(14, -46, 26, 26); };
+  body(); c.fillStyle = hide; c.fill();
+  if (!fl) {
+    c.save(); body(); c.clip();
+    c.fillStyle = 'rgba(0,0,0,0.26)'; c.beginPath(); c.ellipse(-14, -18, 64, 11, 0, 0, Math.PI * 2); c.fill();   // darker underneath
+    c.fillStyle = pink; c.beginPath(); c.ellipse(-22, -23, 20, 5, 0.05, 0, Math.PI * 2); c.moveTo(13, -25); c.ellipse(4, -25, 9, 4, -0.1, 0, Math.PI * 2); c.moveTo(-41, -27); c.ellipse(-44, -27, 3, 2.4, 0, 0, Math.PI * 2); c.fill();   // pink belly patches
+    c.strokeStyle = K.lite; c.globalAlpha = ga * 0.45; c.lineWidth = 2.5;   // a light rim along the top, so it shows at night
+    c.beginPath(); c.ellipse(-14, -44, 49, 26, 0, Math.PI * 1.15, Math.PI * 1.75); c.stroke(); c.globalAlpha = ga;
+    c.strokeStyle = 'rgba(0,0,0,0.22)'; c.lineWidth = 1.4; c.beginPath();   // folds of fat behind its shoulder
+    c.moveTo(-6, -58); c.quadraticCurveTo(-10, -44, -5, -30); c.moveTo(-1, -60); c.quadraticCurveTo(-4, -48, 0, -36); c.stroke();
+    c.restore();
+    ribHole(c, -24, -45, 11, 8, 0.05, fl);
+    rotPatch(c, -48, -57, 6, 4.5, -0.3, rot, fl);
+    rotPatch(c, 18, -58, 5, 3.6, 0.25, rot, fl);
+    c.strokeStyle = 'rgba(30,14,20,0.85)'; c.lineWidth = 1.1; c.beginPath();   // a long stitched gash across its rump
+    c.moveTo(-56, -40); c.quadraticCurveTo(-46, -34, -38, -38);
+    for (let i = 0; i < 4; i++) { const x = -54 + i * 5, y = -38.5 + Math.sin(i * 0.9) * 1.6; c.moveTo(x - 1.5, y - 2); c.lineTo(x + 1.5, y + 2); }
+    c.stroke();
+    // river weed draped over its back (swaying), and a lily pad stuck on top
+    const sw = dead ? 0 : Math.sin(G.t * 1.6 + ph);
+    c.lineWidth = 2.2;
+    for (let j = 0; j < 2; j++) {
+      c.strokeStyle = j ? '#6a9a3a' : '#3e6e2a'; c.beginPath();
+      for (let i = j; i < HIPPO_WEED.length; i += 2) {
+        const [x, y, len] = HIPPO_WEED[i];
+        c.moveTo(x + 4, y - 1); c.quadraticCurveTo(x - 2 + sw, y + len * 0.5, x - 1 + sw * 2, y + len);
+        c.moveTo(x + 4, y - 1); c.quadraticCurveTo(x + 6 + sw, y + len * 0.4, x + 3 + sw * 1.6, y + len * 0.7);
+      }
+      c.stroke();
+    }
+    c.fillStyle = '#4e8a34'; c.beginPath(); c.ellipse(-22, -71.5, 9, 3, -0.05, 0.25, Math.PI * 2 - 0.05); c.lineTo(-22, -71.5); c.fill();   // the lily pad
+    c.fillStyle = '#f2a0c0'; circle(c, -24, -74, 2.2); circle(c, -24, -74, 1, '#ffe88a');   // with a little flower
+  }
+  leg(-46, 0, hide); leg(24, Math.PI, hide);   // the near legs
+  // The head: pivots at the back of its jaw (x 32, y -42). The lower jaw drops and the upper head tips back as it gapes.
+  const nod = dead ? 0.12 : Math.sin(w * 2 + 0.6) * 0.03, gape = dead ? 0.22 : atk, ua = gape * 0.72, la = gape * 0.42 + (dead ? 0.1 : 0);
+  c.save(); c.translate(32, -42); c.rotate(nod); c.scale(1.08, 1.08);
+  const cu = Math.cos(-ua), su = Math.sin(-ua), cl = Math.cos(la), sl = Math.sin(la);
+  if (gape > 0.03) {   // inside the mouth, between the jaws, and the tongue
+    c.fillStyle = gum; c.beginPath(); c.moveTo(-2, 2);
+    c.lineTo(40 * cu - 1 * su, 40 * su + 1 * cu); c.lineTo(44 * cu - 4 * su, 44 * su + 4 * cu);
+    c.lineTo(44 * cl - 4 * sl, 44 * sl + 4 * cl); c.lineTo(38 * cl - 2 * sl, 38 * sl + 2 * cl); c.closePath(); c.fill();
+  }
+  // the lower jaw: a heavy chin with a pink lip, teeth along it and (drawn last, over the upper lip) two big tusks
+  c.save(); c.rotate(la);
+  if (gape > 0.03) { c.fillStyle = tongue; c.beginPath(); c.ellipse(18, 1, 14, 3.4 + gape * 1.5, -0.04, 0, Math.PI * 2); c.fill(); }
+  fillRR(c, -2, -1, 46, 17, 8, hide);
+  c.fillStyle = pink; c.beginPath(); c.ellipse(28, 0.5, 16, 3.2, 0, 0, Math.PI * 2); c.fill();
+  if (!fl) { c.fillStyle = 'rgba(0,0,0,0.25)'; c.beginPath(); c.ellipse(20, 14, 22, 3.2, 0, 0, Math.PI * 2); c.fill(); }
+  if (dead) fillRR(c, 30, 1, 7, 10, 3, tongue);   // tongue lolling out
+  c.restore();
+  // the upper head: a big round skull, a huge boxy snout, an ear, the eye and the nostrils on bumps, a pink upper lip
+  c.save(); c.rotate(-ua);
+  c.fillStyle = far; c.beginPath(); c.ellipse(-5, -25, 4.4, 2.6, -0.5, 0, Math.PI * 2); c.fill();   // the far ear
+  fillRR(c, -14, -25, 34, 31, 13, hide);   // the skull
+  fillRR(c, 6, -20, 37, 23, 10, hide);     // the snout
+  circle(c, 34, -18.5, 6, hide);           // the nostril bump
+  circle(c, 11, -24, 6.8, hide);           // the eye bump
+  if (!fl) {
+    c.strokeStyle = 'rgba(255,255,255,0.22)'; c.lineWidth = 2; c.beginPath(); c.moveTo(-8, -23); c.quadraticCurveTo(2, -29, 6, -26); c.moveTo(16, -21); c.lineTo(28, -21); c.stroke();   // light on top
+    c.strokeStyle = 'rgba(0,0,0,0.25)'; c.lineWidth = 1.2; c.beginPath(); c.moveTo(20, -16); c.quadraticCurveTo(22, -10, 20, -4); c.moveTo(24, -17); c.quadraticCurveTo(26, -11, 24, -5); c.stroke();   // wrinkles
+    rotPatch(c, -4, -8, 5, 3.8, 0.3, rot, fl);
+  }
+  c.fillStyle = pink; c.beginPath(); c.ellipse(27, 1, 16, 4, 0, 0, Math.PI * 2); c.fill();   // the pink upper lip
+  if (!fl) { c.fillStyle = pinkDk; c.beginPath(); c.ellipse(36, -3, 3, 2, 0, 0, Math.PI * 2); c.fill(); }   // a whisker spot
+  c.fillStyle = ivory; c.beginPath();   // upper teeth hanging down (they show when it gapes)
+  for (const [x, l] of [[37, 7], [30, 5], [22, 4.5]]) { c.moveTo(x - 2.2, 3); c.lineTo(x + 2.2, 3); c.lineTo(x + 0.5, 3 + l); c.closePath(); }
+  c.fill();
+  c.fillStyle = deep; c.beginPath(); c.ellipse(36.5, -21.5, 2.2, 1.2, -0.3, 0, Math.PI * 2); c.fill();   // the nostril
+  c.fillStyle = far; c.beginPath(); c.ellipse(-1, -27, 4.6, 2.8, -0.6, 0, Math.PI * 2); c.fill();   // the near ear
+  c.fillStyle = pinkDk; c.beginPath(); c.ellipse(-1, -27, 2.4, 1.3, -0.6, 0, Math.PI * 2); c.fill();
+  poly(c, [4, -29, 17, -28, 18, -25, 5, -25.5], deep);   // a grumpy brow
+  zEye(c, 12, -23.6, 2.4, z.eye, dead);
+  c.restore();
+  // the lower tusks, curving up in front of the upper lip, and little front teeth
+  c.save(); c.rotate(la);
+  const tusk = (x, s, col) => { taperPath(c, [[x, 4], [x + 1.5 * s, -4 * s], [x + 4.5 * s, -10 * s], [x + 8.5 * s, -13.5 * s]], 5.2 * s, 1.4 * s, 1); c.fillStyle = col; c.fill(); c.strokeStyle = ivoryDk; c.lineWidth = 0.9; c.stroke(); };
+  tusk(27, 0.8, ivoryDk); tusk(34, 1, ivory);
+  c.fillStyle = ivory; c.beginPath(); c.moveTo(40, 0); c.lineTo(45, -0.6); c.lineTo(45.5, 2.2); c.lineTo(40, 2.6); c.fill();   // a front tooth sticking forward
+  c.restore();
+  if (!dead && !fl) {   // water dripping off its chin
+    const d = (G.t * 0.9 + ph) % 1, dy = 16 + d * d * 30;
+    c.globalAlpha = ga * (1 - d) * 0.8; circle(c, 22, dy, 1.7, '#9ad6f0'); c.globalAlpha = ga;
+  }
+  c.restore();
+  c.restore();
+  c.lineCap = 'butt'; c.lineJoin = 'miter';
+}
+// King Croc (ZTYPES.kingcroc, the Dam's boss) is drawn by drawGator (js/bosses.js), which calls these two for his extra bits.
+// In the gator's body frame (facing right, feet at (0, 0), BASE_H 64 tall), after the body: old battle scars (three pale
+// claw marks on his flank, a stitched gash on his rump) and river weed hanging off his back and tail, swaying with the tail.
+const CROC_WEED = [[-54, -48, 14], [-36, -52, 21], [-12, -54, 12], [14, -53, 18], [34, -50, 11]];   // [x, top, length]
+function kingCrocBody(c, z, fl, sway) {
+  if (fl) return;
+  c.lineCap = 'round';
+  c.strokeStyle = '#d4a08e'; c.lineWidth = 2.4; c.beginPath();   // claw marks (something big once got him)
+  for (let i = 0; i < 3; i++) { c.moveTo(4 + i * 7, -46 + i * 1.5); c.lineTo(20 + i * 7, -31 + i * 1.5); }
+  c.moveTo(-60, -38); c.quadraticCurveTo(-54, -28, -44, -24);   // the gash on his rump...
+  c.stroke();
+  c.strokeStyle = 'rgba(20,12,16,0.85)'; c.lineWidth = 1; c.beginPath();   // ...stitched up
+  for (let i = 0; i < 4; i++) { const u = (i + 0.5) / 4, x = lerp(-60, -44, u) - Math.sin(u * Math.PI) * 2, y = lerp(-38, -24, Math.sqrt(u)); c.moveTo(x - 2.2, y + 1.4); c.lineTo(x + 2.2, y - 1.4); }
+  c.stroke();
+  const s = Math.sin(G.t * 1.7 + z.phase) * 2;   // river weed
+  c.lineWidth = 2.4;
+  for (let j = 0; j < 2; j++) {
+    c.strokeStyle = j ? '#7aaa44' : '#3e6e2a'; c.beginPath();
+    for (let i = j; i < CROC_WEED.length; i += 2) {
+      const [x, y, len] = CROC_WEED[i];
+      c.moveTo(x, y); c.quadraticCurveTo(x - 4 + s, y + len * 0.55, x - 2 + s * 1.5, y + len);
+      c.moveTo(x + 1, y); c.quadraticCurveTo(x + 4 + s, y + len * 0.4, x + 2 + s, y + len * 0.65);
+    }
+    if (j) { const ty = -34.5 + sway * 4; c.moveTo(-100, ty); c.quadraticCurveTo(-104 + s, ty + 10, -102 + s * 1.5, ty + 19); c.moveTo(-128, ty + 8 + sway * 1.5); c.quadraticCurveTo(-131 + s, ty + 15, -129 + s * 1.2, ty + 22); }   // and some on his tail
+    c.stroke();
+  }
+  c.lineCap = 'butt';
+}
+// In the upper jaw's frame (drawGator; the snout points along +x, the top of his head is at y -14): a gold tooth, a scar
+// across his snout, and a big gold crown with gems on top of his head (behind his eye; it tips back as his jaws open).
+function kingCrocHead(c, z, fl) {
+  const W = fl ? '#ffffff' : null;
+  if (!fl) {
+    poly(c, [32, 1, 35, 7, 38, 1], '#ffd23a');   // a gold tooth
+    c.strokeStyle = '#d4a08e'; c.lineWidth = 2; c.lineCap = 'round'; c.beginPath(); c.moveTo(39, -11.5); c.lineTo(46, -0.5); c.stroke(); c.lineCap = 'butt';
+    c.strokeStyle = 'rgba(20,12,16,0.85)'; c.lineWidth = 1; c.beginPath(); for (const u of [0.25, 0.55, 0.85]) { const x = 39 + u * 7, y = -11.5 + u * 11; c.moveTo(x - 2.2, y - 0.6); c.lineTo(x + 2, y + 1.2); } c.stroke();
+  }
+  c.save(); c.translate(1, -13); c.rotate(-0.16 + (z.dead ? 0.5 : Math.sin(z.walkT * 1.2) * 0.04)); c.scale(1.15, 1.15);   // (a dead king's crown slips)
+  c.beginPath(); c.moveTo(-10, 0); c.lineTo(-11, -14); c.lineTo(-5.5, -7); c.lineTo(0, -17); c.lineTo(5.5, -7); c.lineTo(11, -14); c.lineTo(10, 0); c.closePath();
+  c.fillStyle = W || '#f2c21b'; c.fill();
+  if (!fl) { c.strokeStyle = '#8a5a0a'; c.lineWidth = 1.1; c.lineJoin = 'round'; c.stroke(); c.lineJoin = 'miter'; }
+  fillRR(c, -11, -5, 22, 6, 1.5, W || '#ffd84a');   // the band
+  c.fillStyle = W || '#ffe88a'; c.beginPath(); c.arc(-11, -14.5, 1.8, 0, Math.PI * 2); c.moveTo(1.8, -17.5); c.arc(0, -17.5, 1.8, 0, Math.PI * 2); c.moveTo(12.8, -14.5); c.arc(11, -14.5, 1.8, 0, Math.PI * 2); c.fill();   // balls on the points
+  if (!fl) {
+    c.strokeStyle = '#8a5a0a'; c.lineWidth = 0.9; c.strokeRect(-11, -5, 22, 6);
+    circle(c, 0, -2, 2.2, '#e8283a'); circle(c, -6.5, -2, 1.5, '#2a7ae8'); circle(c, 6.5, -2, 1.5, '#2ac85a');   // gems
+    circle(c, 0, -9.5, 1.8, '#e8283a');
+    c.fillStyle = 'rgba(255,255,255,0.7)'; c.fillRect(-9.5, -4.2, 6, 1); circle(c, -0.6, -2.7, 0.7); circle(c, -0.5, -10.1, 0.6);   // shine
+  }
+  c.restore();
+}

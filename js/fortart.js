@@ -1857,3 +1857,457 @@ function drawFireball(c, x, y, r, t) {
   circle(c, x, y, R * 0.44, '#ffe46a');
   circle(c, x, y, R * 0.22, '#fffbe8');
 }
+
+// ---- THE DAM (v0.18) ----------------------------------------------------------------------------------------------------
+// The FLOODGATE LEVER inside the fort (standing on GROUND at x): a sturdy steel control box with a warning sign (a wave on a
+// yellow triangle), a beacon light on its roof and a big red-handled lever on its left side (it swings down towards the
+// keep, so Tower 1 never hides it).
+//   ready   the lever is up, the light blinks green and the red handle glows: pull me!
+//   hold    0..1: a player is pulling it: the lever moves down and a blue ring fills round the box.
+//   open    the floodgates are open: the lever is down, the light flashes blue and sweeps round.
+//   neither ready nor open: used for tonight: the lever is down, the light is red.
+const FL_LEVER = [-1.36, -3.86];   // the lever's angle up (ready) and down (pulled, down to the left)
+function flWaveSign(c, x, y, s) {   // a yellow warning triangle with a blue wave in it: middle (x, y), half width s
+  poly(c, [x, y - s * 1.12, x + s * 1.14, y + s * 0.8, x - s * 1.14, y + s * 0.8], '#1a1a1e');
+  poly(c, [x, y - s * 0.84, x + s * 0.9, y + s * 0.63, x - s * 0.9, y + s * 0.63], '#ffd23f');
+  const k = s / 16, y0 = y + 1.5 * k;
+  c.fillStyle = '#1d6fd6'; c.beginPath();   // a curling wave over a ripple
+  c.moveTo(x - 9 * k, y0 + 4 * k); c.quadraticCurveTo(x - 7 * k, y0 - 7 * k, x + 1 * k, y0 - 7 * k); c.quadraticCurveTo(x + 7 * k, y0 - 7 * k, x + 7.5 * k, y0 - 1.5 * k);
+  c.quadraticCurveTo(x + 4.5 * k, y0 - 4.5 * k, x + 2 * k, y0 - 2 * k); c.quadraticCurveTo(x - 0.5 * k, y0 + 1.5 * k, x + 6 * k, y0 + 4 * k); c.closePath(); c.fill();
+  c.strokeStyle = '#1d6fd6'; c.lineWidth = 2 * k; c.lineCap = 'round'; c.beginPath();
+  c.moveTo(x - 9 * k, y0 + 7.5 * k); c.quadraticCurveTo(x - 6.5 * k, y0 + 5.5 * k, x - 4 * k, y0 + 7.5 * k); c.quadraticCurveTo(x - 1.5 * k, y0 + 9.5 * k, x + 1 * k, y0 + 7.5 * k);
+  c.quadraticCurveTo(x + 3.5 * k, y0 + 5.5 * k, x + 6 * k, y0 + 7.5 * k); c.quadraticCurveTo(x + 7.5 * k, y0 + 8.7 * k, x + 9 * k, y0 + 7.5 * k); c.stroke();
+  c.lineCap = 'butt';
+}
+function drawFloodLever(c, x, ready, hold, open, t) {
+  hold = clamp(+hold || 0, 0, 1);
+  const g = GROUND, bx = x - 20, by = g - 66, bw = 40, bh = 60, live = ready && !open;
+  const pull = live ? hold * hold * (3 - 2 * hold) : 1;
+  // the concrete pad, and a conduit running from the box down into the ground
+  fillRR(c, x - 29, g - 7, 58, 10, 2, '#8d8a82'); c.fillStyle = '#aaa69d'; c.fillRect(x - 29, g - 7, 58, 2);
+  fillRR(c, x + 21, by + 18, 7, g - 7 - by - 18, 2, '#22303c'); c.fillStyle = '#4a5a68'; c.fillRect(x + 22, by + 18, 2, g - 7 - by - 18);
+  // the box: a dark outline, steel-blue paint with a bevel, a shady side, warning stripes along the bottom, a roof
+  fillRR(c, bx - 2, by - 1, bw + 4, bh + 2, 4, '#14263a');
+  fillRR(c, bx, by, bw, bh, 3, '#3a78a6');
+  c.fillStyle = '#64a2ce'; c.fillRect(bx + 2, by + 2, bw - 5, 2.5); c.fillRect(bx + 2, by + 2, 2.5, bh - 13);
+  c.fillStyle = '#2a5c84'; c.fillRect(bx + bw - 6, by + 3, 4, bh - 13);
+  sfStripes(c, bx, by + bh - 10, bw, 10, 5);
+  c.fillStyle = '#14263a'; c.fillRect(bx, by + bh - 11, bw, 1.6);
+  c.fillStyle = 'rgba(10,22,36,0.45)'; c.fillRect(bx + 5, by + 7, bw - 12, 1.2); c.fillRect(bx + 5, by + bh - 15, bw - 12, 1.2);
+  sfRivet(c, bx + 4.5, by + 4.5); sfRivet(c, bx + bw - 5, by + 4.5); sfRivet(c, bx + 4.5, by + bh - 15); sfRivet(c, bx + bw - 5, by + bh - 15);
+  poly(c, [bx - 4, by + 2, bx - 1, by - 5, bx + bw + 1, by - 5, bx + bw + 4, by + 2], '#1f3a54');
+  c.fillStyle = '#3d6488'; c.fillRect(bx - 1, by - 5, bw + 2, 1.8);
+  flWaveSign(c, x + 2, by + 27, 14);
+  // The beacon on the roof: blinking green = ready, flashing blue (and sweeping round) = the gates are open, red = used.
+  const lx = x + 8, ly = by - 11;
+  let col = '#ff4a3a', rgb = '255,74,58', a = 0.3;
+  if (open) { const on = faFrac(t * 3.2) < 0.5; col = on ? '#7ae2ff' : '#2a6aa0'; rgb = on ? '90,200,255' : null; a = 0.8; }
+  else if (ready) { const on = faFrac(t * 1.5) < 0.62; col = on ? '#8aff5a' : '#2f5a2a'; rgb = on ? '120,255,90' : null; a = 0.6; }
+  circle(c, lx, ly + 1, 6.5, '#14263a'); circle(c, lx, ly + 1, 5.5, col); circle(c, lx - 2, ly - 1, 1.8, 'rgba(255,255,255,0.75)');
+  fillRR(c, lx - 8, ly + 2, 16, 5, 2, '#1f3a54');
+  if (rgb || open) {
+    c.save(); c.globalCompositeOperation = 'lighter';
+    if (rgb) glow(c, lx, ly + 1, 28, rgb, a);
+    if (open) {   // the beam sweeping round
+      const sw = Math.cos(t * 7);
+      c.globalAlpha = 0.22 * Math.abs(sw); c.fillStyle = '#7ad8ff'; c.beginPath();
+      c.moveTo(lx, ly + 1); c.lineTo(lx + sw * 70, ly - 12); c.lineTo(lx + sw * 70, ly + 14); c.closePath(); c.fill();
+    }
+    c.restore();
+  }
+  // The lever, on a quadrant plate on the box's left side (green dot at the top, red at the bottom), with its big red grip.
+  const px = bx - 2, py = by + 26, ang = lerp(FL_LEVER[0], FL_LEVER[1], pull), len = 52, ca = Math.cos(ang), sa = Math.sin(ang), up = ca < 0 ? -1 : 1;   // (up: keeps the shine on its top side)
+  c.fillStyle = '#1f3a54'; c.beginPath(); c.moveTo(px, py); c.arc(px, py, 18, FL_LEVER[1] - 0.14, FL_LEVER[0] + 0.14); c.closePath(); c.fill();
+  c.strokeStyle = '#5a86ac'; c.lineWidth = 1.5; c.beginPath(); c.arc(px, py, 14, FL_LEVER[1], FL_LEVER[0]); c.stroke();
+  circle(c, px + Math.cos(FL_LEVER[0]) * 14, py + Math.sin(FL_LEVER[0]) * 14, 2.6, '#7CFC4A');
+  circle(c, px + Math.cos(FL_LEVER[1]) * 14, py + Math.sin(FL_LEVER[1]) * 14, 2.6, '#ff5a4a');
+  if (live) { c.save(); c.globalCompositeOperation = 'lighter'; glow(c, px + ca * (len + 2), py + sa * (len + 2), 24, '255,90,70', 0.3 + 0.22 * Math.sin(t * 5)); c.restore(); }
+  c.lineCap = 'round';
+  c.strokeStyle = '#20262e'; c.lineWidth = 6.5; c.beginPath(); c.moveTo(px, py); c.lineTo(px + ca * (len - 16), py + sa * (len - 16)); c.stroke();
+  c.strokeStyle = '#a2acb6'; c.lineWidth = 2; c.beginPath(); c.moveTo(px + ca * 6 - sa * 1.2 * up, py + sa * 6 + ca * 1.2 * up); c.lineTo(px + ca * (len - 18) - sa * 1.2 * up, py + sa * (len - 18) + ca * 1.2 * up); c.stroke();
+  c.lineCap = 'butt';
+  c.save(); c.translate(px, py); c.rotate(ang); c.scale(1, up);
+  fillRR(c, len - 22, -6, 25, 12, 6, '#8a1610'); fillRR(c, len - 21, -5, 23, 9.5, 4.8, '#e0302a'); fillRR(c, len - 18, -4, 16, 2.8, 1.4, '#ff8070');
+  c.fillStyle = 'rgba(80,10,8,0.5)'; for (let k = 0; k < 4; k++) c.fillRect(len - 17 + k * 4, 1, 1.4, 3);   // grip ridges
+  circle(c, len + 4, 0, 7.5, '#8a1610'); circle(c, len + 4, 0, 6.4, '#f03a2e'); circle(c, len + 2.2, -2.2, 2.3, '#ffb4a4');
+  c.restore();
+  circle(c, px, py, 5.8, '#14263a'); circle(c, px, py, 3.6, '#8a96a2'); circle(c, px - 1, py - 1, 1.2, '#eef3f8');
+  // Pulling it: a ring fills round the box (a bright head on its end).
+  if (live && hold > 0.001) {
+    const rx = x - 6, ry = g - 50, R = 52, e = -Math.PI / 2 + hold * Math.PI * 2;
+    c.lineCap = 'round';
+    c.strokeStyle = 'rgba(8,16,34,0.6)'; c.lineWidth = 10; c.beginPath(); c.arc(rx, ry, R, 0, Math.PI * 2); c.stroke();
+    c.strokeStyle = '#2aa8f0'; c.lineWidth = 7; c.beginPath(); c.arc(rx, ry, R, -Math.PI / 2, e); c.stroke();
+    c.strokeStyle = '#c8f0ff'; c.lineWidth = 2.4; c.stroke();
+    c.lineCap = 'butt';
+    c.save(); c.globalCompositeOperation = 'lighter'; glow(c, rx + Math.cos(e) * R, ry + Math.sin(e) * R, 18, '120,220,255', 0.8); c.restore();
+  }
+}
+
+// The SPILLWAY OUTLET (x = its mouth, on GROUND, facing right): a big round concrete pipe (FL_R * 2 = 70 high) coming out of
+// a concrete headwall set into the grassy river bank (a yellow railing on top), over a concrete apron. flow 0..1 = water
+// gushing out: a thick white-blue jet with streaks and foam that lands in a boil of foam and spray (flow sets how thick and
+// how far). 0 = dry: dark inside, a trickle running out onto the apron.
+// (Draw it AFTER drawFlood's 'back' part: the jet and the pipe stand in front of the far water; the 'front' part then
+// covers the bottom of both.)
+const FL_R = 35, FL_JD = [14, 18];
+const flJetTop = (u, top0, f) => lerp(top0, GROUND - 5, u * u) - 10 * f * u * (1 - u);   // the jet's top edge (u = 0 at the mouth .. 1 where it lands)
+function drawSpillway(c, x, flow, t) {
+  flow = clamp(+flow || 0, 0, 1);
+  const g = GROUND, R = FL_R, cy = g - R - 2, few = typeof IS_TOUCH !== 'undefined' && IS_TOUCH, hx0 = x - 62, hx1 = x - 20, top = g - 96;
+  // the river bank heaped up round the headwall: earth with grass on top (it runs down into the bank on the left)
+  c.fillStyle = '#6a5638'; c.beginPath(); c.moveTo(hx0 - 74, g + 2); c.quadraticCurveTo(hx0 - 40, g - 30, hx0 - 12, top + 10); c.lineTo(hx0 + 4, top + 8); c.lineTo(hx0 + 4, g + 2); c.closePath(); c.fill();
+  c.fillStyle = '#5d8b3f'; c.beginPath(); c.moveTo(hx0 - 76, g + 1); c.quadraticCurveTo(hx0 - 42, g - 32, hx0 - 13, top + 7); c.lineTo(hx0 + 4, top + 5); c.lineTo(hx0 + 4, top + 14); c.lineTo(hx0 - 10, top + 16);
+  c.quadraticCurveTo(hx0 - 38, g - 20, hx0 - 66, g + 1); c.closePath(); c.fill();
+  c.fillStyle = '#74a44a';
+  for (let k = 0; k < 9; k++) {   // grass tufts along its top
+    const f = (k + 0.5) / 9, u = 1 - f, gx = u * u * (hx0 - 76) + 2 * u * f * (hx0 - 42) + f * f * (hx0 - 13), gy = u * u * (g + 1) + 2 * u * f * (g - 32) + f * f * (top + 7);
+    c.fillRect(gx - 1, gy - 3 - hash(k * 3.1 + x) * 4, 2, 6); c.fillRect(gx + 2.5, gy - 2 - hash(k * 5.3) * 3, 1.6, 5);
+  }
+  c.fillStyle = 'rgba(120,100,70,0.6)'; c.beginPath(); c.ellipse(hx0 - 30, g - 14, 4, 2.5, 0, 0, Math.PI * 2); c.ellipse(hx0 - 14, g - 40, 3, 2, 0, 0, Math.PI * 2); c.fill();   // stones in the bank
+  // the headwall: board-marked concrete, a shady right side, damp streaks, moss at its foot, a cap and a yellow railing
+  c.fillStyle = '#b3ada1'; c.fillRect(hx0, top, hx1 - hx0, g + 2 - top);
+  c.fillStyle = '#c6c0b4'; c.fillRect(hx0, top, 8, g + 2 - top);
+  c.fillStyle = '#9a9488'; c.fillRect(hx1 - 7, top, 7, g + 2 - top);
+  c.fillStyle = 'rgba(0,0,0,0.08)'; for (let y = top + 14; y < g; y += 14) c.fillRect(hx0, y, hx1 - hx0, 1.2);
+  c.fillStyle = 'rgba(62,66,62,0.2)'; c.fillRect(hx0 + 10, top + 4, 4, 34); c.fillRect(hx0 + 24, top + 4, 3, 52);
+  c.fillStyle = '#5f8a44'; c.beginPath(); c.ellipse((hx0 + hx1) / 2, g + 1, (hx1 - hx0) / 2 + 3, 4.5, 0, Math.PI, 0); c.fill();
+  fillRR(c, hx0 - 4, top - 6, hx1 - hx0 + 10, 9, 2, '#d2ccbf'); c.fillStyle = 'rgba(0,0,0,0.14)'; c.fillRect(hx0 - 4, top + 1, hx1 - hx0 + 10, 2);
+  c.fillStyle = '#e5b92e';
+  for (const rx of [hx0 + 1, hx0 + 20, hx1 - 2]) c.fillRect(rx, top - 24, 3, 19);
+  c.fillRect(hx0, top - 25, hx1 - hx0 + 3, 3); c.fillRect(hx0 + 1, top - 15, hx1 - hx0 + 1, 2);
+  c.fillStyle = '#9a7a1a'; c.fillRect(hx0, top - 22, hx1 - hx0 + 3, 1);
+  // the apron in front (with two blocks that break the water's rush)
+  fillRR(c, x - 8, g - 4, 74, 9, 2, '#a8a397'); c.fillStyle = '#cac4b7'; c.fillRect(x - 8, g - 4, 74, 1.8);
+  for (const bx of [x + 36, x + 52]) { poly(c, [bx - 4, g - 3, bx - 3, g - 12, bx + 4, g - 12, bx + 5, g - 3], '#9a948a'); c.fillStyle = '#c2bcaf'; c.fillRect(bx - 3, g - 12, 7, 2); }
+  // the pipe: its barrel, the collar round its mouth (catching the light at the top), and the dark inside
+  c.fillStyle = '#a9a397'; c.fillRect(hx1, cy - R, x - hx1, 2 * R);
+  c.fillStyle = '#ccc6b9'; c.fillRect(hx1, cy - R, x - hx1, 9);
+  c.fillStyle = '#8a8478'; c.fillRect(hx1, cy + R - 9, x - hx1, 9);
+  c.fillStyle = 'rgba(0,0,0,0.12)'; c.fillRect(hx1 + 9, cy - R, 2, 2 * R);
+  c.fillStyle = '#6e6a62'; c.beginPath(); c.ellipse(x, cy, 20, R + 6, 0, 0, Math.PI * 2); c.fill();
+  c.fillStyle = '#c6c0b3'; c.beginPath(); c.ellipse(x, cy, 18.5, R + 4.5, 0, 0, Math.PI * 2); c.fill();
+  c.fillStyle = '#e2dccf'; c.beginPath(); c.ellipse(x, cy, 18.5, R + 4.5, 0, Math.PI * 1.05, Math.PI * 1.55); c.ellipse(x, cy, 13.5, R - 1, 0, Math.PI * 1.55, Math.PI * 1.05, true); c.fill();
+  c.fillStyle = '#2b2f33'; c.beginPath(); c.ellipse(x + 1, cy, 12.5, R - 3, 0, 0, Math.PI * 2); c.fill();
+  c.fillStyle = '#0f1113'; c.beginPath(); c.ellipse(x - 1.5, cy + 2, 7.5, R - 11, 0, 0, Math.PI * 2); c.fill();
+  c.fillStyle = '#4f7a3a'; c.beginPath(); c.ellipse(x + 1, cy + R - 6, 9, 3, 0, 0, Math.PI * 2); c.fill();   // slime at the bottom
+  if (flow < 0.04) {   // dry: a trickle running out onto the apron, glinting, into a little puddle
+    const k = 1 - flow / 0.04;
+    c.globalAlpha = k;
+    c.fillStyle = '#7da4bc'; c.beginPath(); c.ellipse(x + 30, g - 3, 13, 1.8, 0, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = '#8cc4dc'; c.lineWidth = 2.2; c.lineCap = 'round'; c.beginPath(); c.moveTo(x + 4, cy + R - 7); c.quadraticCurveTo(x + 10, g - 5, x + 20, g - 3.5); c.stroke();
+    c.setLineDash(FL_JD); c.lineDashOffset = -t * 30; c.strokeStyle = 'rgba(236,250,255,0.9)'; c.lineWidth = 1; c.stroke(); c.setLineDash(FL_D0); c.lineCap = 'butt';
+    const ph = faFrac(t * 0.8);   // a drip
+    if (ph < 0.6) circle(c, x + 6 + ph * 4, cy + R - 6 + ph * ph * 10, 1.4, '#a8d8ee');
+    c.globalAlpha = 1;
+    if (flow <= 0) return;
+  }
+  // Flowing: the jet, from the bottom of the pipe up to top0 (the whole mouth at full flow), landing Lj px out.
+  const f = flow, top0 = cy + R - 6 - (2 * R - 13) * f, Lj = 34 + 170 * f, yb = g - 3;
+  c.fillStyle = '#bfe8f6'; c.beginPath(); c.ellipse(x + 1, (top0 + cy + R - 3) / 2, 11.5, (cy + R - 3 - top0) / 2, 0, 0, Math.PI * 2); c.fill();   // water filling the pipe
+  c.fillStyle = '#e2f5fc'; c.beginPath(); c.moveTo(x - 2, yb);
+  for (let i = 0; i <= 12; i++) { const u = i / 12; c.lineTo(x - 2 + u * (Lj + 2), flJetTop(u, top0, f)); }
+  c.lineTo(x + Lj + 4, yb); c.closePath(); c.fill();
+  c.fillStyle = '#a2d8ee'; c.beginPath(); c.moveTo(x, yb);   // its solid core
+  for (let i = 0; i <= 12; i++) { const u = i / 12, yt = flJetTop(u, top0, f); c.lineTo(x + u * Lj, lerp(yt, yb, 0.38)); }
+  c.lineTo(x + Lj, yb); c.closePath(); c.fill();
+  c.setLineDash(FL_JD); c.lineCap = 'round';   // streaks rushing along it
+  for (let s = 0; s < 4; s++) {
+    const fr = 0.12 + s * 0.22;
+    c.lineDashOffset = -t * 420 - s * 9; c.strokeStyle = s ? 'rgba(104,176,210,0.75)' : 'rgba(255,255,255,0.95)'; c.lineWidth = s ? 1.8 : 2.2; c.beginPath();
+    for (let i = 0; i <= 10; i++) { const u = i / 10 * 0.94, yt = flJetTop(u, top0, f); if (i) c.lineTo(x + u * Lj, lerp(yt, yb, fr)); else c.moveTo(x + 2, lerp(yt, yb, fr)); }
+    c.stroke();
+  }
+  c.setLineDash(FL_D0); c.lineCap = 'butt';
+  c.fillStyle = '#ffffff'; c.beginPath();   // foam riding the top of it
+  for (let i = 0; i < 8; i++) { const u = faFrac(t * 1.8 + i / 8), r = (2 + 5 * u) * f; c.moveTo(x + u * Lj + r, flJetTop(u, top0, f) + 1); c.arc(x + u * Lj, flJetTop(u, top0, f) + 1, r, 0, Math.PI * 2); }
+  c.fill();
+  const lx = x + Lj;   // where it lands: a boil of foam, mist and spray
+  for (let pass = 0; pass < 2; pass++) {
+    c.fillStyle = pass ? '#f6fcff' : '#b6dcea'; c.beginPath();
+    for (let i = 0; i < 9; i++) {
+      const r = (6 + 10 * hash(i * 2.3)) * (0.4 + 0.6 * f) * (0.82 + 0.18 * Math.sin(t * 9 + i * 1.7)) * (pass ? 0.9 : 1);
+      const px = lx - 18 + i * 6 + Math.sin(t * 7 + i * 2) * 3 + (pass ? 0 : 2), py = yb - 2 - r * 0.5 - hash(i * 3.7) * 16 * f + (pass ? 0 : 3);
+      c.moveTo(px + r, py); c.arc(px, py, r, 0, Math.PI * 2);
+    }
+    c.fill();
+  }
+  flPuff(c, lx, g - 26, 56 * f, 0.5 * f); flPuff(c, lx - 34, g - 56, 40 * f, 0.35 * f);
+  c.fillStyle = '#f4fcff';
+  for (let i = 0, ns = few ? 10 : 20; i < ns; i++) {
+    const ph = faFrac(t * (1.1 + hash(i * 1.9) * 0.8) + hash(i * 3.1)), vx = (hash(i * 7.1) - 0.3) * 130, vy = 60 + hash(i * 9.3) * 100;
+    const px = lx - 8 + hash(i * 5.3) * 18 + vx * ph, py = yb - 8 - vy * ph * f + 170 * ph * ph;
+    if (py > yb) continue;
+    c.globalAlpha = (1 - ph) * 0.9; c.beginPath(); c.arc(px, py, (1.2 + 2.2 * hash(i * 4.4)) * (0.5 + 0.5 * f), 0, Math.PI * 2); c.fill();
+  }
+  c.globalAlpha = 1;
+}
+
+// THE FLOOD (world space). at = the spillway's mouth, x1 = the end of the map, front = the x of the wave's front (moving
+// right from at to past x1 in about 2 s), level 0..1 = how deep the water stands behind it (FL_DEEP px at 1: its surface,
+// where the zombies wading are cut off, at GROUND - FL_DEEP * level). The water also spreads FLOOD.back px back behind the
+// outlet (js/fort.js counts zombies as wet from there), ending in a shallow rounded edge.
+//   part 'back'  (behind the zombies): the water from there to min(front, x1): the far half of its surface with the sky in
+//                it, a foamy edge lapping the far bank, ripples, foam lines and planks and leaves floating along, and the muddy
+//                water down to below the waders' feet (they're drawn up to FL_SINK px lower).
+//   part 'front' (in front of the zombies): the near half of the surface, from the waterline down to below their feet, with
+//                ripples round their legs, mud swirling in it and a foam boil at the outlet; then, while front < x1 + 200,
+//                the WAVE (flWave): a curling wall of water about 100 px tall at front, foam on its crest, a crashing lip,
+//                white water and spray at its foot and thrown ahead of it, things tumbling in it, and its churning trail
+//                settling down to the level behind it.
+// As the level drains below 0.25 the water fades away; nothing is drawn once level is 0 and the wave has gone.
+// Worked out from the clock and hashes (nothing to keep or send); no allocations per frame (two cached gradients per canvas).
+const FL_DEEP = 16, FL_SINK = 14, FL_BOT = GROUND + FL_SINK + 7;
+const FL_D0 = [], FL_D1 = [16, 24], FL_D2 = [22, 30], FL_D3 = [5, 9];
+const FL_WT = new Float32Array(2 * 64);   // the wave's top edge this frame: x, y (reused)
+let FL_GR = null, FL_GRC = null, FL_PF = null, FL_PFC = null;
+const flWob = (x, t) => Math.sin(x * 0.06 + t * 2.4) * 1.1 + Math.sin(x * 0.017 - t * 1.3) * 1.3;
+const flBack = () => (typeof FLOOD !== 'undefined' && FLOOD && FLOOD.back > 0 ? FLOOD.back : 0);   // how far behind the outlet the water spreads
+function flGrad(c) {   // the wave's colours, top to bottom (it only depends on world y, so it's made once per canvas)
+  if (FL_GRC !== c) {   // (from GROUND - 16 down it matches the standing water)
+    const gr = c.createLinearGradient(0, GROUND - 118, 0, FL_BOT);
+    gr.addColorStop(0, '#d2f6ee'); gr.addColorStop(0.16, '#9adacd'); gr.addColorStop(0.45, '#74b0a5'); gr.addColorStop(0.734, '#62998f');
+    gr.addColorStop(0.806, '#4c7c70'); gr.addColorStop(0.95, '#41675a'); gr.addColorStop(1, '#3d6255');
+    FL_GR = gr; FL_GRC = c;
+  }
+  return FL_GR;
+}
+function flPuff(c, x, y, r, a) {   // a soft white puff of mist or spray (one cached radial gradient, scaled)
+  if (!(r > 1) || !(a > 0.005)) return;
+  if (FL_PFC !== c) {
+    const gr = c.createRadialGradient(0, 0, 0, 0, 0, 1);
+    gr.addColorStop(0, 'rgba(246,252,252,1)'); gr.addColorStop(0.5, 'rgba(238,248,248,0.55)'); gr.addColorStop(1, 'rgba(238,248,248,0)');
+    FL_PF = gr; FL_PFC = c;
+  }
+  c.save(); c.translate(x, y); c.scale(r, r); c.globalAlpha *= Math.min(1, a); c.fillStyle = FL_PF; c.fillRect(-1, -1, 2, 2); c.restore();
+}
+// The water's wavy surface at x (y = its level), sloping down to ye over its last 34 px at the back end xs.
+function flY(x, y, t, k, xs, ye) {
+  const yy = y + flWob(x, t) * k, e = (x - xs) / 34;
+  if (e >= 1) return yy;
+  return ye + (yy - ye) * (e <= 0 ? 0 : e * e * (3 - 2 * e));
+}
+function flLine(c, xa, xb, y, t, k, xs, ye) {   // that surface from xa to xb (lineTo, so it can continue a path)
+  c.lineTo(xa, flY(xa, y, t, k, xs, ye));
+  for (let x = Math.floor(xa / 12) * 12 + 12; x < xb; x += 12) c.lineTo(x, flY(x, y, t, k, xs, ye));
+  c.lineTo(xb, flY(xb, y, t, k, xs, ye));
+}
+// Planks, sticks and leaves floating along with the current (ya..yb = where on the surface), coming out of the outlet.
+function flDebris(c, at, x1, xe, ya, yb, t, n, seed, lo, hi) {
+  const span = Math.max(100, x1 - at - 40);
+  for (let i = 0; i < n; i++) {
+    const v = 26 + 34 * hash(i * 3.3 + seed), x = at + 30 + (hash(i * 1.7 + seed) * span + t * v) % span;
+    if (x > xe - 14 || x < lo || x > hi) continue;
+    const y = lerp(ya, yb, hash(i * 5.1 + seed)) + Math.sin(t * 2.2 + i * 1.9) * 1.2, a = Math.sin(t * 1.3 + i) * 0.12 + (hash(i * 7.7 + seed) - 0.5) * 0.6;
+    c.save(); c.translate(x, y); c.rotate(a);
+    const kind = (i + Math.floor(seed)) % 4;
+    if (kind === 0) { fillRR(c, -12, -2.5, 24, 5, 1, '#7e5632'); c.fillStyle = '#ae8050'; c.fillRect(-11, -2.5, 22, 1.6); circle(c, 8, 0, 0.9, '#3a3a3e'); }
+    else if (kind === 1) { c.fillStyle = '#7aa04a'; c.beginPath(); c.ellipse(0, 0, 4.5, 2, 0, 0, Math.PI * 2); c.fill(); c.fillStyle = '#d8a040'; c.beginPath(); c.ellipse(6, 1, 3.5, 1.6, 0.6, 0, Math.PI * 2); c.fill(); }
+    else if (kind === 2) { c.strokeStyle = '#6a4a2c'; c.lineWidth = 2; c.lineCap = 'round'; c.beginPath(); c.moveTo(-10, 0); c.lineTo(10, 0); c.moveTo(2, 0); c.lineTo(7, -4); c.stroke(); c.lineCap = 'butt'; }
+    else { c.fillStyle = '#c8682a'; c.beginPath(); c.ellipse(0, 0, 4, 1.8, 0.3, 0, Math.PI * 2); c.fill(); c.fillStyle = '#9ab848'; c.beginPath(); c.ellipse(-5, 0.5, 3.2, 1.5, -0.4, 0, Math.PI * 2); c.fill(); }
+    c.restore();
+  }
+}
+// Ripples round the legs of the zombies wading in it: the far half of each ring ('back') or the near half ('front').
+function flWaders(c, xa, xb, y, t, front) {
+  if (!G.zombies) return;
+  c.beginPath();
+  let k = 0;
+  for (const z of G.zombies) {
+    if (z.dead || z.x < xa || z.x > xb || (z.T && z.T.fly) || z.y < GROUND - 30) continue;
+    if (++k > 90) break;
+    const rx = (z.w || 30) * 0.55 + 6 + Math.sin(t * 6 + z.x) * 1.3, ry = 3.2 + Math.sin(t * 5 + z.x * 0.3) * 0.7;
+    c.moveTo(z.x + rx, y); c.ellipse(z.x, y, rx, ry, 0, 0, Math.PI, !front);
+  }
+  if (!k) return;
+  c.strokeStyle = 'rgba(214,244,238,0.45)'; c.lineWidth = 4; c.stroke();
+  c.strokeStyle = '#f4fcfa'; c.lineWidth = 1.7; c.stroke();
+}
+function flTop(x, F, Hh, yL, t) {   // the top of the wave and its trail at x (it settles down to the water's level, yL)
+  const d = F - x, e = Math.exp(-Math.max(0, d - 34) / 120), ch = clamp((d - 40) / 40, 0, 1) * Math.min(1, e * 4);
+  return yL - (yL - (GROUND - Hh)) * e + (Math.sin(x * 0.09 + t * 7) * 2.5 + Math.sin(x * 0.033 - t * 4.3) * 3.5) * ch;
+}
+const flBez = (a, b, cc, d, s) => { const u = 1 - s; return u * u * u * a + 3 * u * u * s * b + 3 * u * s * s * cc + s * s * s * d; };
+function flWave(c, at, F, yL, A, t, few, lo, hi) {
+  const g = GROUND, grow = clamp((F - at - 20) / 140, 0, 1), sg = grow * grow * (3 - 2 * grow);
+  const Hh = (104 + 6 * Math.sin(t * 3.1) + 3 * Math.sin(t * 7.3)) * (0.4 + 0.6 * sg), cy0 = g - Hh;   // how tall, and where its crest is
+  const xL = Math.max(at + 16, F - 560), xc = Math.max(F - 34, xL + 1);
+  if (F + 200 < lo || xL > hi) return;
+  // The trail's top edge (kept in FL_WT for the streaks and foam); its far end thins out if the standing water has drained.
+  let n = 0;
+  const st = Math.max(10, (xc - xL) / 46);
+  for (let x = xL; x < xc && n < 63; x += st) {
+    FL_WT[n * 2] = x; FL_WT[n * 2 + 1] = flTop(x, F, Hh, yL, t); n++;
+  }
+  FL_WT[n * 2] = xc; FL_WT[n * 2 + 1] = cy0 + 2; n++;
+  flPuff(c, F - 10, cy0 + 10, Hh * 0.9, 0.35);   // spray hanging round the crest
+  // The dark hollow inside the curl (behind the body), then the body: the trail rising to the crest, the lip curling over
+  // and down, back in under it, and the face (scooped out under the lip) down to its foot.
+  c.fillStyle = '#2a5450'; c.beginPath(); c.ellipse(F + 14, cy0 + Hh * 0.62, 19, Hh * 0.27, 0, 0, Math.PI * 2); c.fill();
+  const yw = yL + 3 + (1 - A) * (FL_BOT - yL - 3), xd = Math.max(xL, F - 200);   // (behind the front its bottom is the waterline)
+  c.beginPath(); c.moveTo(xL, yw);
+  for (let i = 0; i < n; i++) c.lineTo(FL_WT[i * 2], Math.min(FL_WT[i * 2 + 1], yw));
+  c.bezierCurveTo(F - 12, cy0 - 8, F + 22, cy0 - 3, F + 38, cy0 + Hh * 0.2);
+  c.bezierCurveTo(F + 50, cy0 + Hh * 0.34, F + 45, cy0 + Hh * 0.52, F + 29, cy0 + Hh * 0.5);
+  c.quadraticCurveTo(F + 22, cy0 + Hh * 0.35, F + 8, cy0 + Hh * 0.37);
+  c.bezierCurveTo(F - 9, cy0 + Hh * 0.43, F - 9, cy0 + Hh * 0.8, F + 6, cy0 + Hh * 0.94);
+  c.lineTo(F + 10, FL_BOT); c.lineTo(xd + 60, FL_BOT); c.quadraticCurveTo(xd, FL_BOT, xd - 40, yw); c.closePath();
+  c.fillStyle = flGrad(c); c.fill();
+  c.save(); c.clip();
+  c.fillStyle = 'rgba(122,98,62,0.22)'; c.fillRect(F - 150, g - 26, 210, FL_BOT - g + 26);   // mud stirred up at its foot
+  c.fillStyle = 'rgba(122,98,62,0.14)'; c.fillRect(F - 320, g - 14, 170, FL_BOT - g + 14);
+  c.setLineDash(FL_D1); c.lineCap = 'round';   // streaks surging along inside it
+  for (let s = 0; s < 3; s++) {
+    c.lineDashOffset = -t * (260 + s * 40) - s * 13; c.strokeStyle = s ? 'rgba(210,244,236,0.32)' : 'rgba(236,252,248,0.55)'; c.lineWidth = 2.2 - s * 0.4; c.beginPath();
+    for (let i = 0; i < n; i++) { const y = FL_WT[i * 2 + 1] + 10 + s * 15; if (i) c.lineTo(FL_WT[i * 2], y); else c.moveTo(FL_WT[i * 2], y); }
+    c.lineTo(F - 4, cy0 + Hh * (0.18 + s * 0.17)); c.stroke();
+  }
+  c.setLineDash(FL_D0);
+  c.strokeStyle = 'rgba(24,62,58,0.4)'; c.lineWidth = 18; c.beginPath();   // the face, in the shadow of the lip
+  c.moveTo(F + 8, cy0 + Hh * 0.37); c.bezierCurveTo(F - 9, cy0 + Hh * 0.43, F - 9, cy0 + Hh * 0.8, F + 6, cy0 + Hh * 0.94); c.stroke();
+  c.strokeStyle = 'rgba(220,252,246,0.6)'; c.lineWidth = 10; c.beginPath();   // the lip, lit through
+  c.moveTo(xc - 30, flTop(xc - 30, F, Hh, yL, t)); c.lineTo(xc, cy0 + 2); c.bezierCurveTo(F - 12, cy0 - 8, F + 22, cy0 - 3, F + 38, cy0 + Hh * 0.2);
+  c.bezierCurveTo(F + 50, cy0 + Hh * 0.34, F + 45, cy0 + Hh * 0.52, F + 29, cy0 + Hh * 0.5); c.stroke();
+  c.lineCap = 'butt';
+  c.restore();
+  c.setLineDash(FL_D3); c.lineDashOffset = t * 20; c.strokeStyle = 'rgba(246,252,250,0.7)'; c.lineWidth = 2; c.beginPath();   // foamy scum along the trail
+  for (let i = 0; i < n - 3; i++) { const y = FL_WT[i * 2 + 1] + 3; if (i) c.lineTo(FL_WT[i * 2], y); else c.moveTo(FL_WT[i * 2], y); }
+  c.stroke(); c.setLineDash(FL_D0);
+  // Things tumbling in it: a plank, a log, a branch.
+  for (let i = 0; i < 3; i++) {
+    const px = F - 40 - i * 70 + Math.sin(t * 2.3 + i * 2) * 14, py = i ? flTop(px, F, Hh, yL, t) + 8 + i * 4 : cy0 + Hh * 0.42 + Math.sin(t * 3) * 8;
+    if (px < xL + 10 || px < lo || px > hi) continue;
+    c.save(); c.translate(px, py); c.rotate(t * (i === 1 ? 1.6 : 4.2) + i * 2);
+    if (i === 0) { fillRR(c, -15, -3, 30, 6, 1, '#7e5632'); c.fillStyle = '#ae8050'; c.fillRect(-14, -3, 28, 2); }
+    else if (i === 1) { fillRR(c, -20, -4.5, 40, 9, 4.5, '#6a4a2c'); circle(c, 20, 0, 4.5, '#c8a070'); circle(c, 20, 0, 2.2, '#a8804e'); }
+    else { c.strokeStyle = '#5a3e24'; c.lineWidth = 2.4; c.lineCap = 'round'; c.beginPath(); c.moveTo(-12, 0); c.lineTo(12, 0); c.moveTo(0, 0); c.lineTo(7, -7); c.moveTo(5, 0); c.lineTo(10, 6); c.stroke(); c.lineCap = 'butt'; circle(c, 7, -8, 3, '#6e9a3e'); }
+    c.restore();
+  }
+  // Foam: clumps churning along the trail (bigger near the crest), a thick rim of it over the crest and the lip.
+  for (let pass = 0; pass < 2; pass++) {
+    c.fillStyle = pass ? '#f6fcfa' : '#a9cfc8'; c.beginPath();
+    const oy = pass ? 0 : 2, k2 = pass ? 1 : 1.14;
+    for (let i = 0, nf = few ? 14 : 24; i < nf; i++) {
+      const d = 40 + (hash(i * 1.37) * 440 + t * 26) % 440, x = F - d;
+      if (x < xL + 6 || x < lo - 20 || x > hi + 20) continue;
+      const k = 1 - d / 480, r = (1.8 + 6 * k * k) * (0.75 + 0.25 * Math.sin(t * 6 + i * 2.3)) * k2, y = flTop(x, F, Hh, yL, t) + 2 + oy;
+      c.moveTo(x + r, y); c.arc(x, y, r, 0, Math.PI * 2);
+      c.moveTo(x + r * 2.2, y + 1); c.arc(x + r * 1.4, y + 1, r * 0.7, 0, Math.PI * 2);
+      if (hash(i * 4.1) > 0.4) { c.moveTo(x - r * 0.6, y + 1.5); c.arc(x - r * 1.2, y + 1.5, r * 0.55, 0, Math.PI * 2); }
+    }
+    for (let i = 0; i < 11; i++) {   // over the crest and the lip
+      const s = i / 10, seg = s < 0.62, q = seg ? s / 0.62 : (s - 0.62) / 0.38;
+      const bx = seg ? flBez(xc, F - 12, F + 22, F + 38, q) : flBez(F + 38, F + 50, F + 45, F + 29, q);
+      const by = seg ? flBez(cy0 + 2, cy0 - 8, cy0 - 3, cy0 + Hh * 0.2, q) : flBez(cy0 + Hh * 0.2, cy0 + Hh * 0.34, cy0 + Hh * 0.52, cy0 + Hh * 0.5, q);
+      const r = (5.5 + 4.5 * hash(i * 2.9)) * (0.85 + 0.15 * Math.sin(t * 9 + i)) * (0.55 + 0.45 * sg) * k2;
+      c.moveTo(bx + r + (pass ? 0 : 1), by + oy); c.arc(bx + (pass ? 0 : 1), by + oy, r, 0, Math.PI * 2);
+    }
+    c.fill();
+  }
+  // The lip crashing down in front of the hollow (a white curtain), and white water boiling and splashing up at its foot.
+  const wob = Math.sin(t * 13) * 2;
+  c.fillStyle = 'rgba(244,252,250,0.92)'; c.beginPath();
+  c.moveTo(F + 25, cy0 + Hh * 0.5); c.quadraticCurveTo(F + 24 + wob, cy0 + Hh * 0.75, F + 20, FL_BOT - 6);
+  c.lineTo(F + 52, FL_BOT - 6); c.quadraticCurveTo(F + 42 - wob, cy0 + Hh * 0.72, F + 34, cy0 + Hh * 0.46); c.closePath(); c.fill();
+  for (let i = 0; i < 3; i++) {   // splashes shooting up from the foot
+    const ph = faFrac(t * 2.2 + i / 3), h = (24 + 26 * hash(i * 2.7)) * Math.sin(ph * Math.PI) * (0.5 + 0.5 * sg);
+    flPuff(c, F + 30 + i * 16, FL_BOT - 12 - h, 12 + 10 * ph, 0.8 * (1 - ph * 0.6));
+  }
+  for (let pass = 0; pass < 2; pass++) {
+    c.fillStyle = pass ? '#f6fcfa' : '#a9cfc8'; c.beginPath();
+    for (let i = 0; i < 12; i++) {
+      const r = (8 + 11 * hash(i * 1.9)) * (0.85 + 0.15 * Math.sin(t * 11 + i)) * (0.55 + 0.45 * sg), px = F - 2 + i * 7 + Math.sin(t * 9 + i * 2) * 3 + (pass ? 0 : 2);
+      const py = FL_BOT - 4 - r * 0.5 - hash(i * 3.3) * 26 * (0.4 + 0.6 * sg) + (pass ? 0 : 3);
+      c.moveTo(px + r, py); c.arc(px, py, r, 0, Math.PI * 2);
+    }
+    c.fill();
+  }
+  // Mist over the crest, and spray flying out ahead of it.
+  for (let i = 0; i < 4; i++) flPuff(c, F - 60 + i * 30 + Math.sin(t * 1.7 + i) * 6, cy0 - 2 - Math.sin(t * 2.1 + i * 1.3) * 6 - (i === 2 ? 12 : 0), (34 + 10 * Math.sin(t * 1.3 + i * 2)) * (0.5 + 0.5 * sg), 0.42);
+  c.fillStyle = '#f4fcfa';
+  for (let i = 0, ns = few ? 16 : 34; i < ns; i++) {
+    const ph = faFrac(t * (1.3 + hash(i * 2.1)) + hash(i * 4.7)), h0 = Hh * (0.15 + 0.8 * hash(i * 3.9));
+    const px = F + 26 + ph * (50 + 150 * hash(i * 5.3)), py = g - h0 - ph * (18 + 46 * hash(i * 6.1)) + ph * ph * 120;
+    if (py > FL_BOT - 2) continue;
+    c.globalAlpha = (1 - ph) * 0.95; c.beginPath(); c.arc(px, py, (1.5 + 3 * hash(i * 7.3)) * (1 - ph * 0.5), 0, Math.PI * 2); c.fill();
+  }
+  c.globalAlpha = 1;
+}
+function drawFlood(c, at, x1, front, level, t, part) {
+  const lv = clamp(+level || 0, 0, 1), F = +front || 0, waving = F > at && F < x1 + 200;
+  if ((!(lv > 0.002) && !waving) || !(F > at)) return;
+  const few = typeof IS_TOUCH !== 'undefined' && IS_TOUCH, lo = G.camX - 40, hi = G.camX + VW + 40, xs = at - flBack();
+  const D = FL_DEEP * lv, yS = GROUND - D, yF = yS - 12, yN = yS + 10, A = clamp(lv / 0.25, 0, 1), xe = Math.min(F, x1);
+  c.save();
+  if (xs + 60 > lo) {   // (round off the bottom of the water's back end)
+    c.beginPath(); c.moveTo(xs - 2, GROUND - 500); c.lineTo(hi + 300, GROUND - 500); c.lineTo(hi + 300, FL_BOT + 4); c.lineTo(xs + 44, FL_BOT + 4);
+    c.quadraticCurveTo(xs + 4, FL_BOT + 2, xs - 2, GROUND - 3); c.closePath(); c.clip();
+  }
+  const xa = Math.max(xs, lo), xb = Math.min(xe, hi);
+  if (part !== 'front') {
+    if (A > 0 && xb > xa) {
+      c.globalAlpha = A;
+      // the water, from where it laps the far bank down to below the waders' feet
+      c.beginPath(); c.moveTo(xa, FL_BOT); flLine(c, xa, xb, yF, t, 0.7, xs, GROUND - 1); c.lineTo(xb, FL_BOT); c.closePath();
+      c.fillStyle = '#5e958d'; c.fill();
+      c.beginPath(); c.moveTo(xa, yS); flLine(c, xa, xb, yF, t, 0.7, xs, GROUND - 1); c.lineTo(xb, yS); c.closePath();   // the far half: the sky in it
+      c.fillStyle = '#9cc8c0'; c.fill();
+      c.fillStyle = '#bfe0da'; c.fillRect(Math.max(xa, xs + 30), yF + 2, xb - Math.max(xa, xs + 30), 3);
+      c.fillStyle = '#4c7c70'; c.fillRect(xa, yN, xb - xa, FL_BOT - yN);
+      c.fillStyle = '#3d6255'; c.fillRect(xa, FL_BOT - 6, xb - xa, 6);
+      c.lineJoin = 'round'; c.strokeStyle = '#e8f8f4'; c.lineWidth = 2.2; c.beginPath(); c.moveTo(xa, flY(xa, yF, t, 0.7, xs, GROUND - 1)); flLine(c, xa, xb, yF, t, 0.7, xs, GROUND - 1); c.stroke();
+      c.setLineDash(FL_D1); c.lineDashOffset = -t * 48; c.strokeStyle = 'rgba(244,252,250,0.7)'; c.lineWidth = 1.6; c.beginPath();
+      c.moveTo(xa, flY(xa, yF + 6, t + 1.7, 0.5, xs, GROUND)); flLine(c, xa, xb, yF + 6, t + 1.7, 0.5, xs, GROUND); c.stroke();
+      c.setLineDash(FL_D0); c.lineJoin = 'miter';
+      c.fillStyle = 'rgba(236,250,248,0.55)';   // ripples drifting along
+      for (let sx = Math.floor(xa / 46) * 46; sx < xb; sx += 46) {
+        const k = hash(sx * 0.37), px = sx + (k * 46 + t * (30 + 20 * k)) % 46, py = lerp(yF + 3, yS - 2, hash(sx * 1.3));
+        if (px < xb - 6 && px > xs + 30) c.fillRect(px, py, 6 + k * 12, 1.4);
+      }
+      flDebris(c, at, x1, xe, yF + 3, yS - 2, t, few ? 5 : 9, 0, lo, hi);
+      flWaders(c, xs, xe, yS, t, false);
+    }
+  } else {
+    if (A > 0 && xb > xa) {
+      // the near half, over the waders' legs: from the waterline down to below their feet
+      c.globalAlpha = A * 0.9; c.beginPath(); c.moveTo(xa, FL_BOT); flLine(c, xa, xb, yS, t, 0.8, xs, GROUND + 2); c.lineTo(xb, FL_BOT); c.closePath();
+      c.fillStyle = '#62998f'; c.fill();
+      c.globalAlpha = A; c.beginPath(); c.moveTo(xa, FL_BOT); flLine(c, xa, xb, yN, t + 0.8, 0.4, xs, GROUND + 8); c.lineTo(xb, FL_BOT); c.closePath();
+      c.fillStyle = '#4c7c70'; c.fill();
+      c.globalAlpha = A; c.fillStyle = '#3d6255'; c.fillRect(xa, FL_BOT - 6, xb - xa, 6);
+      c.fillStyle = 'rgba(176,150,104,0.4)';   // mud swirling in it
+      for (let sx = Math.floor(xa / 23) * 23; sx < xb; sx += 23) {
+        const k = hash(sx * 0.53); if (k < 0.4) continue;
+        const px = sx + (k * 23 + t * (16 + 10 * k)) % 23, py = yN + 3 + hash(sx * 2.1) * (FL_BOT - yN - 8) + Math.sin(t * 2 + sx) * 1.5;
+        if (px < xb && px > xs + 20) c.fillRect(px, py, 2 + k * 2, 1.4);
+      }
+      c.lineJoin = 'round';
+      c.strokeStyle = 'rgba(196,232,226,0.5)'; c.lineWidth = 1.3; c.beginPath(); c.moveTo(xa, flY(xa, yN, t + 0.8, 0.4, xs, GROUND + 8)); flLine(c, xa, xb, yN, t + 0.8, 0.4, xs, GROUND + 8); c.stroke();
+      c.setLineDash(FL_D2); c.lineDashOffset = -t * 66; c.strokeStyle = 'rgba(244,252,250,0.7)'; c.lineWidth = 1.8; c.beginPath();
+      c.moveTo(xa, flY(xa, yS + 5, t + 3.1, 0.5, xs, GROUND + 5)); flLine(c, xa, xb, yS + 5, t + 3.1, 0.5, xs, GROUND + 5); c.stroke();
+      c.setLineDash(FL_D0);
+      c.strokeStyle = 'rgba(214,244,238,0.5)'; c.lineWidth = 4; c.beginPath(); c.moveTo(xa, flY(xa, yS, t, 0.8, xs, GROUND + 2)); flLine(c, xa, xb, yS, t, 0.8, xs, GROUND + 2); c.stroke();   // the waterline
+      c.strokeStyle = '#f2fcf8'; c.lineWidth = 1.8; c.stroke();
+      c.lineJoin = 'miter';
+      flWaders(c, xs, xe, yS, t, true);
+      flDebris(c, at, x1, xe, yS + 3, yN - 1, t, few ? 3 : 5, 4, lo, hi);
+      const boil = clamp((typeof floodFlow === 'function' ? +floodFlow() || 0 : (lv - 0.3) / 0.7), 0, 1) * A;   // where the water pours in from the outlet: a boil of foam
+      if (boil > 0.01 && at + 170 > lo && at < hi) {
+        for (let pass = 0; pass < 2; pass++) {
+          c.fillStyle = pass ? '#f6fcfa' : '#a9cfc8'; c.beginPath();
+          for (let i = 0; i < 12; i++) {
+            const u = hash(i * 1.31), px = at + 22 + u * 150 + Math.sin(t * 5 + i * 2) * 5, r = (4 + 9 * (1 - u) * hash(i * 2.7 + 1)) * boil * (0.8 + 0.2 * Math.sin(t * 8 + i)) * (pass ? 1 : 1.15);
+            if (px > xe) continue;
+            const py = yS + 2 - r * 0.3 + hash(i * 4.3) * 6 + (pass ? 0 : 2);
+            c.moveTo(px + r, py); c.arc(px, py, r, 0, Math.PI * 2);
+          }
+          c.fill();
+        }
+        flPuff(c, at + 60, yS - 8, 46, 0.4 * boil);
+      }
+    }
+    c.globalAlpha = 1;
+    if (waving && F > at + 30) flWave(c, at, F, yS, A, t, few, lo, hi);
+  }
+  c.restore();
+}

@@ -113,6 +113,7 @@ function slimeLand(z) {
 // In the body's frame: x forwards, y up from the hips, tw = half the body's width.
 function gearBody(c, z, tw, fl) {
   if (z.type === 'juggernaut') { juggerSuit(c, z, tw, fl); return; }   // (drawn white while it flashes: the suit is bigger than the body)
+  if (z.type === 'diver') { diverBody(c, z, tw, fl); return; }   // an air tank, a hose and a weight belt (the tank flashes white too)
   if (fl) return;
   if (z.type === 'riot') {   // a police uniform: belt, badge and shoulder patch
     c.fillStyle = '#16192a'; c.fillRect(-tw, -6, tw * 2, 3);
@@ -167,6 +168,7 @@ function gearBody(c, z, tw, fl) {
 function gearHead(c, z, fl) {
   const W1 = fl ? '#ffffff' : null;
   if (z.type === 'juggernaut') juggerHelmet(c, z, fl);   // a heavy round bomb-suit helmet with a visor slit
+  else if (z.type === 'diver') diverHead(c, z, fl);      // a neoprene hood, a diving mask (eyes glowing behind the glass) and a snorkel
   else if (z.type === 'riot') {   // a riot helmet with a see-through visor
     c.fillStyle = W1 || '#1e2438'; c.beginPath(); c.ellipse(0.5, -6, 10, 7.5, 0, Math.PI, 0); c.fill();
     c.fillRect(-9.5, -6.5, 19.5, 3);
@@ -236,6 +238,7 @@ function gearArm(z, atk) {
   if (z.type === 'mannequin' && z.pose === 3) return -1.3;   // posing like a model in a shop window
   if (z.type === 'para' && z.pose === 3) return -2.05 + Math.sin(G.t * 1.6 + z.phase) * 0.06;   // holding on to the parachute lines
   if (z.type === 'mummy') return -0.24 + Math.sin(z.walkT * 0.5) * 0.04 - atk * 1.0;   // stiff and straight out in front, then a clubbing swipe
+  if (z.type === 'diver') return -0.3 + Math.sin(z.walkT * 2) * 0.16 - atk * 1.1;   // waddling: arms up a little, flapping for balance
   if (z.type === 'mummyking') return z.pose === 1 ? -2.5 + Math.sin(G.t * 3) * 0.06 : 0.45 + Math.sin(z.walkT) * 0.05 - atk * 1.6;   // the staff held high while he raises mummies
   return walk;
 }
@@ -925,4 +928,91 @@ function emberCrust(c, z, r, h) {
   c.fillStyle = MAGMA_HOT;   // sparks popping up
   for (let i = 0; i < 2; i++) { const v = (G.t * 1.1 + i * 0.5 + z.phase) % 1; c.globalAlpha = ga * (1 - v); c.fillRect((i ? 5 : -6) + Math.sin(v * 8 + i * 2) * 3, -h - 5 - v * 22, 1.7, 1.7); }
   c.globalAlpha = ga;
+}
+
+// ---- The Zombie Diver (v0.18, The Dam) ------------------------------------------------------------------------------------
+// A zombie scuba diver (ZTYPES.diver), a humanoid drawn by drawZombie (js/zombies.js) with gear. Its shirt and pants colours
+// are the dark wetsuit; this adds a bright stripe across its shoulders, an air tank on its back with a hose over the shoulder to
+// a regulator dangling on its chest, a weight belt with lead blocks, a neoprene hood, a diving mask with its glowing eyes
+// behind the glass, a snorkel and BIG flippers. In flippers it can't walk properly on land: it WADDLES
+// (diverLegs, drawn instead of the normal legs), lifting its knees high so the flippers hang toe-down, then slapping them
+// down flat, its body bobbing and rocking and its arms flapping for balance. Each diver has one of three kits (fins,
+// stripe and snorkel in one bright colour, and a tank), picked by its shirt colour (z.ci[1]). Cheap to draw: no gradients,
+// and the bits of one colour share one fill.
+const DIVE_KIT = [
+  { fin: '#f4c21e', finDk: '#b88a10', tank: '#f4c21e', tankDk: '#a87c10' },   // yellow
+  { fin: '#2ec4e6', finDk: '#1a86a0', tank: '#d4d8de', tankDk: '#7e8590' },   // aqua, a steel tank
+  { fin: '#ff7a2a', finDk: '#b8501a', tank: '#e84a3a', tankDk: '#9a2a22' },   // orange, a red tank
+];
+const DIVE_RUBBER = '#16181e', DIVE_GLASS = '#123444';
+const diveKit = z => DIVE_KIT[((z.ci && z.ci[1]) || 0) % DIVE_KIT.length];
+// The legs: drawZombie (js/zombies.js) calls this INSTEAD of its two zLeg calls, in the zombie's frame (feet at (0, 0),
+// facing right, the hips at y -26). Each leg is a thigh and a shin (knees forward) ending in a flipper. A short waddling
+// step: the planted flipper flat on the ground, sliding back, the other lifted high and hanging toe-down, then slapped
+// down flat. It leaves the canvas moved and rocked for the body above it (the hips bob up over the planted leg, and the
+// body rocks from side to side); drawZombie's own save/restore puts that back.
+function diverLegs(c, z, pants, bw, fl) {
+  const K = diveKit(z), dead = z.dead, t = dead ? 0 : z.walkT;
+  const hipY = dead ? -26 : -25 - Math.abs(Math.sin(t)) * 1.8;
+  const leg = (hx, p, near) => {
+    const s = Math.sin(p), up = !dead && s > 0;   // swinging forward (lifted), or planted
+    climbIK(hx, hipY, hx - (dead ? -1 : Math.cos(p) * 5.5), up ? -3.5 - s * 11 : -3.5, 12, 11.5, -1);   // (climbIK: the Climber's, above)
+    const kx = CLIMB_IK[0], ky = CLIMB_IK[1], ax = CLIMB_IK[2], ay = CLIMB_IK[3];
+    c.beginPath(); capsule(c, hx, hipY, kx, ky, 3.6 * bw); capsule(c, kx, ky, ax, ay, 3.2 * bw); c.fillStyle = pants; c.fill();   // (capsule: js/creatures.js)
+    diverFlipper(c, ax, ay, up ? s * 0.42 : 0, up ? Math.cos(p) * 2.6 : 0, fl ? '#ffffff' : near ? K.fin : K.finDk, near ? K.finDk : DIVE_RUBBER, fl);
+  };
+  leg(-3 * bw, t + Math.PI, false);
+  leg(3 * bw, t, true);
+  if (!dead) { c.translate(0, hipY); c.rotate(Math.sin(t) * 0.05); c.translate(0, 26); }   // (the body above: its hips (0, -26) moved to the bob, rocked about them)
+}
+// A big flipper on the ankle at (x, y), turned by a (+ = toe down), its long blade bending by flex at the tip: a black
+// rubber foot pocket over the foot, and the blade (fanning out wider to a notched tip) with two ribs along it.
+function diverFlipper(c, x, y, a, flex, col, rib, fl) {
+  c.save(); c.translate(x, y); c.rotate(a);
+  c.beginPath(); c.moveTo(-3.5, -1.6); c.lineTo(6, -2.6); c.quadraticCurveTo(17, -3 + flex * 0.4, 26, -6.2 + flex);
+  c.lineTo(28.6, -3.4 + flex); c.lineTo(26.4, -0.8 + flex); c.lineTo(28.8, 2.2 + flex); c.lineTo(26.6, 4.2 + flex * 0.7); c.quadraticCurveTo(13, 4.7, -3.5, 3.8); c.closePath();
+  c.fillStyle = col; c.fill();
+  if (!fl) {
+    c.strokeStyle = rib; c.lineWidth = 1; c.beginPath();
+    c.moveTo(7, -1.2); c.quadraticCurveTo(16, -1.6 + flex * 0.4, 24.5, -3.6 + flex);
+    c.moveTo(7, 1.8); c.quadraticCurveTo(16, 2.2 + flex * 0.4, 24.5, 2.6 + flex * 0.9); c.stroke();
+  }
+  fillRR(c, -4.8, -3.6, 11.5, 7, 3, fl ? '#eeeeee' : DIVE_RUBBER);   // the foot pocket
+  c.restore();
+}
+// In the body's frame (gearBody, also while it flashes): the air tank on its back, the hose and the regulator, the
+// wetsuit's stripe and the weight belt.
+function diverBody(c, z, tw, fl) {
+  const K = diveKit(z), W = fl ? '#ffffff' : null, sw = z.dead ? 0 : Math.sin(z.walkT * 2 + 0.6) * 1.4, rx = tw * 0.55 + sw;
+  fillRR(c, -tw - 9, -32, 10, 28, 4.6, W || K.tank);   // the tank
+  c.strokeStyle = W || DIVE_RUBBER; c.lineWidth = 2.2;   // the hose: from the valve over the shoulder, down its chest
+  c.beginPath(); c.moveTo(-tw - 4.2, -35.5); c.bezierCurveTo(-tw + 4, -45, tw + 4, -36, rx, -14); c.stroke();
+  c.fillStyle = W || '#9aa0aa'; c.fillRect(-tw - 6.4, -36.5, 4.6, 6);   // the valve
+  fillRR(c, rx - 3, -15, 6, 5.4, 2.2, W || K.fin);   // the regulator dangling on its chest
+  if (fl) return;
+  c.fillStyle = K.tankDk; c.beginPath(); c.rect(-tw - 9, -25, 10, 2.4); c.rect(-tw - 9, -12, 10, 2.4); c.fill();   // straps round the tank
+  c.fillStyle = 'rgba(255,255,255,0.5)'; c.fillRect(-tw - 6.8, -29, 1.8, 20);   // a shine down it
+  poly(c, [-tw, -21.5, tw, -26, tw, -22.6, -tw, -18.1], K.fin);   // the wetsuit's bright stripe across its shoulders
+  c.fillStyle = DIVE_RUBBER; c.beginPath(); c.rect(-tw - 0.5, -6.8, tw * 2 + 1, 3.6); c.rect(rx - 1.6, -10.4, 3.2, 1.6); c.fill();   // the weight belt (and the regulator's mouthpiece)
+  c.fillStyle = '#6e737e'; c.beginPath(); c.rect(-tw * 0.75, -7.6, 4.2, 5.2); c.rect(tw * 0.02, -7.6, 4.2, 5.2); c.fill();   // lead blocks on it
+  c.fillStyle = '#d8dce4'; c.fillRect(tw * 0.6, -7.2, 3, 4.4);   // and its buckle
+}
+// In the head's frame (gearHead): a neoprene hood, a mask strap, the mask (a bright frame round dark glass with the eyes
+// glowing behind it and a shine across it) and a snorkel from its mouth, up past its ear to above its head.
+function diverHead(c, z, fl) {
+  const K = diveKit(z), W = fl ? '#ffffff' : null, ga = c.globalAlpha;
+  rr(c, -9.3, -10.3, 12.5, 20.6, 7); c.moveTo(-9.5, -5.6); c.ellipse(0.4, -5.6, 9.9, 4.9, 0, Math.PI, 0);   // the hood: the back of the head, the neck and over the top
+  c.fillStyle = W || z.shirt; c.fill();
+  c.strokeStyle = W || K.fin; c.lineWidth = 2.4;   // the snorkel
+  c.beginPath(); c.moveTo(5.5, 4.6); c.quadraticCurveTo(-3, 5.5, -4.6, -1); c.lineTo(-6, -17); c.stroke();
+  c.fillStyle = W || DIVE_RUBBER; c.beginPath(); c.rect(-8, -21.5, 4.2, 5.5); c.rect(3.6, 3, 5, 3.4); if (!fl) c.rect(-9.6, -5.2, 8, 2.4); c.fill();   // its top, its mouthpiece and the mask's strap
+  fillRR(c, -1.8, -8.8, 13.8, 10, 3.4, W || K.fin);   // the mask's frame
+  if (fl) return;
+  fillRR(c, -0.3, -7.4, 10.8, 7.2, 2.4, DIVE_GLASS);   // the glass
+  if (z.dead) { zEye(c, 2.8, -3.8, 1.1, z.eye, true); zEye(c, 7.8, -3.8, 1.1, z.eye, true); }
+  else {   // the eyes glowing behind it
+    c.fillStyle = z.eye; c.globalAlpha = ga * 0.5; c.beginPath(); c.arc(2.8, -3.8, 2.4, 0, Math.PI * 2); c.moveTo(10.2, -3.8); c.arc(7.8, -3.8, 2.4, 0, Math.PI * 2); c.fill();
+    c.globalAlpha = ga; c.beginPath(); c.arc(2.8, -3.8, 1.2, 0, Math.PI * 2); c.moveTo(9, -3.8); c.arc(7.8, -3.8, 1.2, 0, Math.PI * 2); c.fill();
+  }
+  poly(c, [4.6, -7.4, 7.4, -7.4, 4.4, -0.2, 1.6, -0.2], 'rgba(200,240,255,0.45)');   // a shine across the glass
 }

@@ -51,7 +51,7 @@ const JOURNEY_MILES = 3.3;         // miles per map pixel (the country is about 
 const JOURNEY_STOPS = Object.assign(Object.create(null), {
   'Farmhouse Fort': { x: 130, y: 246, icon: 'barn', go: 'truck', story: "The farm held! You fix up the farmer's old pickup. The radio crackles: \"Head NORTH, into the forest.\"" },
   'Forest Fort': { x: 112, y: 160, icon: 'pine', go: 'train', story: 'A logging train is stuck in the woods. You give it a push and jump on. Next stop: the desert. Bring sunscreen!' },
-  'Desert Fort': { x: 262, y: 290, icon: 'cactus', go: 'plane', story: 'An old cargo plane in the sand! It flies... mostly. You crash-land in deep snow, way up north.' },
+  'Desert Fort': { x: 262, y: 290, icon: 'cactus', go: 'plane', story: 'An old cargo plane in the sand! It flies... mostly. SPLASH! You crash-land in a lake, right next to a GIANT dam.' },
   'Arctic Outpost': { x: 222, y: 98, icon: 'snow', go: 'truck', story: 'A big snowplow digs you out of the outpost and heads south. The snow turns to ash... and in front of you, a VOLCANO!' },
   'The Volcano': { x: 292, y: 142, icon: 'volcano', go: 'train', story: 'The volcano rumbles... RUN! A mine train shoots you out of the tunnel just in time, up into the mountains to Mountain Peak.' },
   'Mountain Peak': { x: 338, y: 206, icon: 'peak', go: 'boat', story: 'You slide all the way down the mountain on tin trays. WHEEE! At the bottom, a paddle steamer takes you down the river to the big city.' },
@@ -60,7 +60,7 @@ const JOURNEY_STOPS = Object.assign(Object.create(null), {
   'The Super Fortress': { x: 870, y: 136, icon: 'superfort', go: '', story: '' },
   // Coming in later versions (drawn once they are in LEVELS; their places on the map are kept free):
   'Las Vegas': { x: 210, y: 230, icon: 'neon', go: 'truck', story: 'The neon lights fizzle out. You borrow a monster truck and roar off towards the big dam.' },
-  'The Dam': { x: 258, y: 208, icon: 'dam', go: 'boat', story: 'You open the floodgates: SWOOSH! The zombies wash away and you ride the wave in a rubber boat.' },
+  'The Dam': { x: 258, y: 208, icon: 'dam', go: 'boat', story: 'One last flood: SWOOSH! The zombies wash away and you ride the wave in a rubber boat, all the way up the river into the snow.' },
   'Oil Rig at Sea': { x: 520, y: 372, icon: 'oilrig', go: 'boat', story: "A supply boat picks you up from the rig. Zombies can't swim... can they?" },
   'Washington DC': { x: 762, y: 216, icon: 'capitol', go: 'train', story: 'The capital is safe! A super-fast train zooms you up the coast to the biggest city of all.' },
   'New York City': { x: 808, y: 186, icon: 'skyline', go: 'boat', story: 'A ferry takes you out of the harbor. Look: the lights of THE SUPER FORTRESS, far up the coast!' },
@@ -358,8 +358,18 @@ const TALKS = Object.assign(Object.create(null), {
       ['you', 'Um... does anybody here know how to fly a plane?'],
       ['scout', 'How hard can it be? It has a steering wheel!']],
   },
+  'The Dam': {
+    start: [['you', 'We crash-landed in a LAKE! At least it was a soft landing. Sort of.'],
+      ['cmd', 'You are at the big dam. Its power station still works: guard the generator!'],
+      ['cmd', 'Once a night you can open the FLOODGATES: stand at the red lever inside the fort. The water sweeps them away!'],
+      ['scout', 'And lightning jumps through water. Zap one wet zombie and you zap them ALL!'],
+      ['you', 'Something is splashing in the river. Something with a lot of teeth...']],
+    held: [['cmd', 'King Croc is down! Find a boat and follow the river north.'],
+      ['scout', 'I found a rubber boat! Hold on tight, we open the floodgates one last time...'],
+      ['you', 'Wait, WHAT? Aaaaaah!']],
+  },
   'Arctic Outpost': {
-    start: [['you', 'Brrr! We crash-landed in a snowdrift. My nose is a popsicle.'],
+    start: [['you', 'Brrr! The river froze solid around our boat. My nose is a popsicle.'],
       ['cmd', 'Welcome to the Arctic Outpost. Look out for zombie penguins: they slide FAST.'],
       ['scout', 'And something BIG is stomping around out there. Something big and hairy...']],
     held: [['cmd', 'The Yeti is down! The road east is buried in snow, so head south. There is an old fort down there...'],

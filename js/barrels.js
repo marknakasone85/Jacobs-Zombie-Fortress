@@ -178,6 +178,7 @@ function zapChain(x, y, T, chain) {
       else {
         hurtZombie(n.t, T.dmg, dir * T.knock, -80, true);
         if (!n.t.dead) shockZombie(n.t, A.stun);
+        if (G.level && G.level.flood) waterZap(n.t, T, done);   // the Dam's flood: it jumps through the water (js/fort.js, v0.18)
         sparks(n.tx, n.ty, 8, -Math.PI / 2, Math.PI, '#dff4ff', 300);
       }
       queue.push({ x: n.tx, y: n.ty, r: A.hop, branch: A.branch });

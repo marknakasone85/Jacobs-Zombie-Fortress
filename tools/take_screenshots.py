@@ -38,6 +38,7 @@ SCENES = {
     'journey': ('journey-map', 4000),
     'mountain': ('mountain-peak', 4000),
     'volcano': ('the-volcano', 4000),
+    'dam': ('the-dam', 4000),
 }
 
 

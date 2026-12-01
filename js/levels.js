@@ -25,7 +25,7 @@
 //   storm      on a wave (night): true = a sandstorm night (the guns on their own can't see far; STORM_SIGHT in js/fort.js).
 //   Quicksand traps can only be built in the 'desert' theme, electric fences only in 'military', boulder piles only in
 //   'mountain' and only past the outer wall (only:, edge: in js/fort.js).
-//   moat, volcano: the Volcano's lava moat [x0, x1] and eruptions (js/fort.js).
+//   moat, volcano: the Volcano's lava moat [x0, x1] and eruptions (js/fort.js). flood: the Dam's floodgates (js/fort.js).
 //   slope, lift, avalanche: Mountain Peak's slope (groundAt in js/util.js), how much higher the view is drawn, and avalanches.
 //   Forts are saved by number (save.unlocked, save.beaten, save.fort.lv, save.gifts). Add new ones at the end, or, if one
 //   goes in between, raise SAVE_V and move old saves along in loadSave (js/util.js), like the Forest Fort (v2) and the Desert Fort (v3).
@@ -77,6 +77,26 @@ const LEVELS = [
     ],
   },
   {
+    // Fort 4 since v0.18 (the owner: "Yes, The Dam"; offered as "open the floodgates once a night"). The fort stands on the
+    // river bank below a giant dam; the field is the riverbed. flood = { lever, at }: once a night a player who stands at the
+    // FLOODGATE LEVER (x lever) for FLOOD.hold seconds opens the floodgates: water bursts out of the spillway at x at, a wave
+    // sweeps the riverbed (zombies swept back, small ones drown), and the riverbed stays flooded for a while: zombies wade
+    // slowly, and lightning (Tesla Gun, zap barrels) jumps through the water to every wet zombie close by (js/fort.js).
+    name: 'The Dam', blurb: 'A fort on the river below a giant dam. Once a night, pull the FLOODGATE LEVER: a wall of water sweeps the zombies away, and the flood conducts electricity! Divers, baby gators, hippos... and King Croc. 6 nights.', theme: 'dam',
+    horde: 1.8, worldW: 2700, hp: 1.5, speed: 1.06, dark: 0.3, boss: 'King Croc', bossType: 'kingcroc', bossLine: 'The biggest croc in the river. A flood only makes him faster!',
+    flood: { lever: 470, at: 1330 },
+    platforms: [], coins: [],
+    fort: { gen: 300, walls: [[860, 'wood'], [1140]], towers: [550, 660, 770], traps: [1000, 1240, 1450, 1590], barrels: [915, 1190] },
+    waves: [
+      { mix: { walker: 14, runner: 4, diver: 4, croc: 2 }, every: 1.05, max: 14 },
+      { mix: { walker: 14, tiny: 8, diver: 5, croc: 3, dog: 4, crow: 3, hippo: 1 }, every: 1.0, max: 16 },
+      { mix: { walker: 16, runner: 6, diver: 6, croc: 4, leaper: 4, bombie: 3, hippo: 1, heli: 1 }, every: 0.95, max: 18 },
+      { mix: { walker: 18, runner: 6, diver: 6, croc: 4, brute: 2, bat: 6, riot: 2, hippo: 1, truck: 1 }, every: 0.9, max: 20 },
+      { mix: { walker: 18, runner: 8, diver: 8, croc: 5, riot: 3, bombie: 4, screamer: 2, hippo: 2, giant: 1, heli: 1, truck: 1 }, every: 0.85, max: 22 },
+      { mix: { walker: 20, runner: 10, diver: 8, croc: 6, brute: 3, giant: 2, bombie: 4, crow: 6, hippo: 2, heli: 2, truck: 1 }, boss: true, every: 0.8, max: 24 },
+    ],
+  },
+  {
     name: 'Arctic Outpost', blurb: 'An old stone outpost in the frozen forest, with three watchtowers. Penguins, wolves, bears... and the Yeti. 6 nights.', theme: 'snow',
     horde: 1.9, worldW: 2500, hp: 1.6, speed: 1.08, dark: 0.35, boss: 'The Yeti', bossType: 'yeti', bossLine: 'Giant snowballs incoming!',
     platforms: [], coins: [],
@@ -91,7 +111,7 @@ const LEVELS = [
     ],
   },
   {
-    // Fort 5 since v0.17 (the owner: "Yes, Volcano"; offered as "lava moat, eruptions, fire zombies"). A LAVA MOAT (moat =
+    // Fort 6 since v0.18 (fort 5 in v0.17; the owner: "Yes, Volcano"; offered as "lava moat, eruptions, fire zombies"). A LAVA MOAT (moat =
     // [x0, x1], js/fort.js) runs across the field: zombies wading through burn and slow down. volcano = ERUPTIONS: every
     // ERUPT.every seconds lava bombs rain down, mostly on the horde, a few on the fort, and the moat surges. Wooden walls catch
     // fire (from lava bombs, Magma Zombies, the dragon's breath): build stone here. Boss: The Zombie Dragon.
@@ -110,7 +130,7 @@ const LEVELS = [
     ],
   },
   {
-    // Fort 6 since v0.17 (fort 5 in v0.16; the owner picked Mountain Peak, "zombies climb a slope; boulders and avalanches"). The fort sits on
+    // Fort 7 since v0.18 (fort 5 in v0.16; the owner picked Mountain Peak, "zombies climb a slope; boulders and avalanches"). The fort sits on
     // a flat mountain top; past slope[0] the mountain falls away to the right (slope = [x0, x1, drop]: groundAt in js/util.js)
     // and every zombie has to CLIMB up it, slowly (CLIMB in js/zombies.js). lift = the view is drawn that much higher, so
     // you see down the mountain. Its strong points: BOULDER PILES (only here, on the trap spots past the outer wall) roll
@@ -201,6 +221,9 @@ const FORT_TIPS = {
     tips: ['The Giant Sand Worm bursts out of the ground INSIDE the fort. Stand back, then let it have it!', 'Quicksand swallows scorpions, snakes and dogs whole. GULP!', "In a sandstorm the guns on their own can't see far: jump up and fire them yourself.", 'The Mummy King raises mummies from the sand: get him fast!'] },
   'Arctic Outpost': { tip: 'Stone walls and three towers: put a gun on every tower!',
     tips: ['Penguins slide at you on their bellies. Jump over them!', 'The Yeti throws giant snowballs on the last night.'] },
+  'The Dam': { tip: 'Once a night: stand at the red FLOODGATE LEVER inside the fort to let the water out. Save it for a big wave!',
+    tips: ['While the riverbed is flooded, lightning jumps through the water: try the Tesla Gun or a zap barrel!', 'Zombie Divers are slow on land but fast in the water. So are hippos and crocs.',
+      'The flood washes the bodies off your spike strips.', 'King Croc charges your walls. Stone and steel hold him longer.'] },
   'The Volcano': { tip: 'Wooden walls catch FIRE here: build stone! Zombies wading through the lava moat burn.',
     tips: ['When the volcano ERUPTS, lava bombs rain down on the horde... and sometimes on your fort.', 'Magma Zombies are fireproof, but ice hurts them double: try the Cryo Cannon!',
       'A Lava Golem breaks into Magma Blobs when you smash it.', 'The Zombie Dragon breathes fire on your walls. Shoot it out of the sky, or freeze it so it drops!'] },

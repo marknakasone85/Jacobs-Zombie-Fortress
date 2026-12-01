@@ -213,7 +213,7 @@ function raiseMummies(z, n) {
 // land inside. Empty, it hovers over your outer wall and drops bombs on it until you shoot it down: it CRASHES in a big
 // blast that hurts the zombies under it (heliCrash). alt = how high it flies, front = how far out in front of the outer wall
 // it stops, group = troopers per drop.
-const HELI = { alt: [230, 290], front: [140, 420], first: [1, 1.8], every: [2.2, 3.2], group: 2, bomb: [5, 7], crash: { radius: 170, dmg: 320, knock: 480, blast: 320 } };
+const HELI = { alt: [230, 290], front: [140, 420], first: [1, 1.8], every: [2.2, 3.2], group: 2, bomb: [5, 7], crash: { radius: 230, dmg: 420, knock: 600, blast: 420 }, wreck: { w: 170, t: 5, dps: 45 }, after: [0.3, 0.65], small: { radius: 120, dmg: 180, knock: 360, blast: 180 } };
 const heliSpot = (z, inside) => {
   const F = G.fort, out = F ? F.outer : G.camX + VW * 0.6;
   return clamp(inside && F ? rand(F.gen.x + 260, out - 40) : out + rand(HELI.front[0], HELI.front[1]), 80, G.level.worldW - 80);
@@ -335,14 +335,21 @@ function bailOut(z) {
   for (let i = 0; i < left; i++) z.T.body === 'heli' ? dropTrooper(z, i % 3) : unloadTroop(z);
 }
 // A shot-down helicopter hits the ground: a huge blast (zombies under it get it; your walls don't).
+// v0.18 (the owner: "shouldn't a falling helicopter make a big explosion and kill zombies also"): a bigger blast, the fuel
+// tanks going up a moment later (HELI.after, in the dead-zombie code in js/zombies.js), and a burning wreck on the ground.
 function heliCrash(z) {
-  z.crashed = true;
-  const y = Math.min(z.y, groundAt(z.x)) - 20;
+  z.crashed = true; z.wreckT = HELI.after.slice();
+  const y = Math.min(z.y, groundAt(z.x)) - 20, W = HELI.wreck;
   explode(z.x, y, HELI.crash);
+  G.pools.push({ kind: 'fire', x: z.x, y: groundAt(z.x), w: W.w, t: W.t, max: W.t, dps: W.dps, tick: 0 });   // the burning wreck
   fireBurst(z.x, y, 40, 1.6); smoke(z.x, y - 20, 18, 24, '#2a2630');
   for (let i = 0; i < 14; i++) addPart({ type: 'shell', x: z.x + rand(-60, 60), y: y - rand(0, 40), vx: rand(-420, 420), vy: rand(-620, -200), g: 1500, life: 1.5, size: rand(3, 7), col: pick(['#3a3e2e', '#4e5a34', '#2a2a2a']), rot: rand(6), vr: rand(-16, 16), bounce: 0.3 });
   G.shake = Math.max(G.shake, 20); hitStop(0.1);
   addText(z.x, y - 70, 'CRASH!', '#ffb02e', 22);
+}
+function wreckBoom(z) {   // a fuel tank going up in the wreck
+  const x = z.x + rand(-60, 60), y = groundAt(z.x) - rand(15, 50);
+  explode(x, y, HELI.small); fireBurst(x, y, 16, 1); G.shake = Math.max(G.shake, 10);
 }
 
 // ---- Pictures (facing right, feet at (0, 0)) ----------------------------------------
@@ -499,6 +506,7 @@ function drawGator(c, z, k, atk) {
     c.fillStyle = shade(z.skin, -0.45); c.beginPath(); c.ellipse(-24, -30, 15, 9, 0.2, 0, Math.PI * 2); c.fill();   // rotten patch
     ribs(c, -30, -34, 5, 9, 'rgba(230,220,190,0.6)');
   }
+  if (z.type === 'kingcroc') kingCrocBody(c, z, fl, sway);   // King Croc (js/creatures.js): battle scars and river weed
   leg(-30, -walk * 0.5, skin); leg(42, walk * 0.5, skin);
   c.save(); c.translate(56, -32);
   c.fillStyle = '#3a0a10'; poly(c, [0, -2, 64, -2 - open * 34, 62, 4 + open * 22], '#3a0a10');   // inside the mouth
@@ -509,6 +517,7 @@ function drawGator(c, z, k, atk) {
   c.save(); c.rotate(-open * 0.42);   // the upper jaw, eye and nostrils
   poly(c, [0, -14, 64, -8, 74, -3, 70, 2, 0, 3], skin);
   c.fillStyle = fl ? '#ffffff' : '#f0ead8'; for (let x = 8; x < 66; x += 8) poly(c, [x, 1, x + 3, 7, x + 6, 1]);
+  if (z.type === 'kingcroc') kingCrocHead(c, z, fl);   // King Croc (js/creatures.js): his gold crown, a gold tooth and a scar
   circle(c, 14, -14, 7, dark); zEye(c, 15, -15, 3, z.eye, z.dead);
   circle(c, 68, -6, 1.6, '#1a1a1a');
   c.restore();

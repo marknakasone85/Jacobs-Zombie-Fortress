@@ -90,7 +90,7 @@ const ZTYPES = {
   bat: { name: 'Zombie Bat', body: 'bat', fly: true, w: 34, h: 20, hp: 10, speed: [150, 185], dmg: 5, coins: [1, 2], jump: 0, mass: 0.3, atk: 0.7, eye: '#ff3b3b', heart: 0.02,
     skins: ['#8a7898', '#7a6a8a'], shirts: ['#d8c0d0'] },
   // Baby gators open their jaws, then lunge across the floor. Jump over them!
-  croc: { name: 'Baby Gator', body: 'gator', knock: 1.2, w: 96, h: 30, hp: 110, speed: [60, 74], dmg: 14, coins: [4, 6], jump: 420, mass: 1.6, atk: 0.9, eye: '#ffcc2e', heart: 0.06,
+  croc: { name: 'Baby Gator', body: 'gator', swim: true, knock: 1.2, w: 96, h: 30, hp: 110, speed: [60, 74], dmg: 14, coins: [4, 6], jump: 420, mass: 1.6, atk: 0.9, eye: '#ffcc2e', heart: 0.06,
     skins: ['#5a7a40', '#4f6a3a'], shirts: ['#c8c8a0'] },
   // Slime blobs hop at you. Pop one and it SPLITS into two little blobs! minis = how many come out, mini = what kind.
   // hop = how high it hops, hopGap = how long it sits between hops.
@@ -252,6 +252,20 @@ const ZTYPES = {
   // The Zombie Dragon (the Volcano's boss): it flies in over the field, hovers in front of your walls and BREATHES FIRE on
   // them and on you (dragonAI in js/bosses.js; SHOT_KINDS.fire sets wooden walls alight). Freeze it and it drops out of the
   // sky for a moment. Shot down, it crashes in a huge blast.
+  // ---- v0.18 THE DAM (the owner: "Yes, The Dam"; offered as "open the floodgates once a night"). swim = it swims: a flood
+  // doesn't slow it or sweep it far, it gets FASTER in the water (FLOOD in js/fort.js).
+  // The Zombie Diver: mask, snorkel, flippers and an air tank. Slow on land (flippers!), fast in a flood.
+  diver: { name: 'Zombie Diver', gear: true, swim: true, news: true, pop: 'ZOMBIE DIVERS!', popLine: 'Slow on land in those flippers... but FAST in the water!',
+    w: 30, h: 62, hp: 52, speed: [38, 48], dmg: 11, coins: [3, 5], jump: 440, mass: 1, atk: 0.85, eye: '#7fe8ff', heart: 0.05,
+    skins: ['#7fae6a', '#8cb874', '#6f9e5e'], shirts: ['#1e2a38', '#26323e', '#1a2630'], pants: ['#1e2a38', '#26323e'] },
+  // The Zombie Hippo (the Dam's big one): huge and heavy, smashes walls, and the flood only makes it faster.
+  hippo: { name: 'Zombie Hippo', body: 'hippo', big: true, swim: true, pop: 'ZOMBIE HIPPO!', popLine: 'It LOVES the water: a flood only makes it faster!', wallDmg: 3, knock: 1.8,
+    w: 130, h: 80, hp: 750, speed: [28, 34], dmg: 28, coins: [16, 20], jump: 0, mass: 8, atk: 1.3, eye: '#ff3a2e', heart: 0.5,
+    skins: ['#8a7a8a', '#7a6c7c', '#86768a'], shirts: ['#d8a8b0'] },
+  // King Croc (the Dam's boss): the biggest crocodile in the river, with a crown. It charges your walls (lunge, ram) and
+  // swims right through a flood.
+  kingcroc: { name: 'King Croc', body: 'gator', boss: true, swim: true, lunge: [0.8, 1.3, 420, 380], ram: 380, wallDmg: 3, knock: 2, w: 240, h: 76, hp: 3000, speed: [60, 70], dmg: 34, coins: [80, 90], jump: 0, mass: 14, atk: 1.0, eye: '#ffcc2e', heart: 1,
+    skins: ['#3e5a2e', '#46602e'], shirts: ['#c8c8a0'] },
   dragon: { name: 'The Zombie Dragon', body: 'dragon', boss: true, fly: true, fireproof: true, cold: 2, w: 200, h: 110, hp: 2600, speed: [120, 140], dmg: 20, coins: [90, 100], jump: 0, mass: 20, atk: 1, eye: '#ffd23f', heart: 1,
     skins: ['#4a5a3a', '#52603e'], shirts: ['#c8b890'] },
 };
@@ -320,6 +334,7 @@ function updateZombies(dt) {
       if (z.onGround && onSlope(z.x)) z.kbx = Math.max(z.kbx, 300 * slopeAt(z.x));   // (Mountain Peak: they slide down the slope)
       if (z.boomT > 0 && (z.boomT -= dt) <= 0) bombieBlast(z);   // a Bomb Carrier's bomb goes off (js/specials.js)
       if ((z.T.body === 'heli' || z.T.body === 'dragon') && !z.crashed && (z.onGround || z.deadT > 1)) heliCrash(z);   // KABOOM (js/bosses.js; the dragon too, v0.17)
+      if (z.wreckT && z.wreckT.length) { z.wreckT[0] -= dt; if (z.wreckT[0] <= 0) { z.wreckT.shift(); wreckBoom(z); } }   // ...and again, and again (v0.18)
       continue;
     }
     z.atkCd -= dt; z.jumpCd -= dt; z.atkAnim = Math.max(0, z.atkAnim - dt);
@@ -387,6 +402,7 @@ function updateZombies(dt) {
       if (stuck) { z.vx *= z.T.boss ? 0.45 : SLIME_SLOW; z.chargeT = z.windT = 0; if (!(z.raiseT > 0)) z.pose = 0; }
       if (z.sand > 0) z.vx *= z.T.boss ? 0.75 : 0.7;   // quicksand holds them even tighter than slime
       if (z.lava > 0) { z.lava -= dt; z.vx *= MOAT.slow; }   // wading through the Volcano's lava moat (js/fort.js)
+      if (z.wet > 0) { z.wet -= dt; z.vx *= z.T.swim ? FLOOD.swim : FLOOD.slow; }   // the Dam's flood: a slow wade (swimmers go faster, js/fort.js)
       if (z.T.raise) mummyKingAI(z, dt);   // stops and raises mummies from the sand (js/bosses.js)
       if (z.T.shell) tankAI(z, dt);        // parks out of reach and shells your walls (js/bosses.js)
       if ((body === 'sheep' || body === 'mower' || body === 'gator' || z.T.lunge) && !stuck) sheepCharge(z, target, z.T.ram ? ramRange(z, adx) : adx, dir, dt);   // Mr. Mower, gators, penguins, snakes and Captain Crab charge like a sheep (the Zombie Bull charges at walls: js/fort.js)
@@ -568,6 +584,7 @@ function killZombie(z, kx) {
   if (z.type === 'kingbloat') kingBloatPop(z);   // js/bosses.js
   if (z.T.raise) raiseMummies(z, z.T.raise - (z.raised || 0));   // the Mummy King's last mummies climb out (js/bosses.js)
   if (z.T.carry) bailOut(z);                     // the troops still in a wrecked vehicle jump out (js/bosses.js)
+  if (z.T.fly && (z.T.body === 'heli' || z.T.body === 'dragon')) z.kbx += z.facing * 170;   // it keeps going forward as it falls
   if (z.T.mini) splitZombie(z);                  // slime blobs split in two (js/specials.js)
   if (z.T.pool === 'fire' && !z.T.fly) G.pools.push({ kind: 'fire', x: z.x, y: groundAt(z.x), w: 46, t: 3, max: 3, dps: 30, tick: 0 });   // a Magma Zombie leaves burning lava (v0.17)
   if (z.T.bomb && !(z.boomT > 0)) z.boomT = BOMB.delay;   // the bomb goes off a moment later (so bombs set each other off one by one)
@@ -635,8 +652,8 @@ function drawZombie(c, z) {
   if (z.pose === 4 && z.type === 'climber') { drawClimber(c, z, fl); c.restore(); return; }   // clinging to a wall (js/specials.js)
   if (z.T.chute && z.pose === 3 && !z.dead) drawParachute(c, z, fl);   // a Paratrooper floating down (js/specials.js)
   const walk = z.dead ? 0 : Math.sin(z.walkT);
-  zLeg(c, -3 * bw, -26, walk * 0.45, pants, dark, bw);
-  zLeg(c, 3 * bw, -26, -walk * 0.45, pants, dark, bw);
+  if (z.type === 'diver') diverLegs(c, z, pants, bw, fl);   // js/specials.js: waddling in big flippers (it bobs and rocks the body above too)
+  else { zLeg(c, -3 * bw, -26, walk * 0.45, pants, dark, bw); zLeg(c, 3 * bw, -26, -walk * 0.45, pants, dark, bw); }
   c.save(); c.translate(0, -25);
   c.rotate((z.type === 'runner' ? 0.3 : z.type === 'leaper' ? 0.22 : 0.08) + Math.sin(G.t * 2 + z.phase) * 0.03);
   const atk = z.atkAnim > 0 ? Math.sin((1 - z.atkAnim / 0.35) * Math.PI) : 0;
@@ -699,7 +716,7 @@ function drawZombieBars(c) {
 // Each one is drawn facing right with its feet at (0, 0), at its normal size (BASE_H tall), then scaled.
 const BASE_H = { dog: 30, sheep: 42, roo: 78, crow: 22, bear: 66, mower: 100, rat: 70, yeti: 146, gator: 64, bat: 20, slime: 36,
   penguin: 34, snake: 14, spider: 26, crab: 22, gull: 22, mascot: 160, catfish: 66, scorpion: 24, ztank: 110, mole: 26, groundhog: 36, worm: 120, beetle: 58,
-  bull: 74, bigfoot: 120, mammoth: 110, gorilla: 96, heli: 80, truck: 100, goat: 40, bgiant: 160, golem: 120, dragon: 110 };
+  bull: 74, bigfoot: 120, mammoth: 110, gorilla: 96, heli: 80, truck: 100, goat: 40, bgiant: 160, golem: 120, dragon: 110, hippo: 80 };
 function zEye(c, x, y, r, col, dead) {
   if (dead) {
     c.strokeStyle = '#1a1a1a'; c.lineWidth = 1.1;
@@ -729,7 +746,7 @@ function drawAnimal(c, z) {
   const atk = z.atkAnim > 0 ? Math.sin((1 - z.atkAnim / 0.35) * Math.PI) : 0;
   ({ dog: drawDog, sheep: drawSheep, roo: drawRoo, crow: drawCrow, bear: drawBear, mower: drawMower, rat: drawRat, yeti: drawYeti, gator: drawGator, bat: drawBat, slime: drawSlimeBlob,
     penguin: drawPenguin, snake: drawSnake, spider: drawSpider, crab: drawCrab, gull: drawGull, mascot: drawMascot, catfish: drawCatfish, scorpion: drawScorpion, ztank: drawZombieTank, mole: drawMole, groundhog: drawGroundhog, worm: drawWorm, beetle: drawBeetle,
-    bull: drawBull, bigfoot: drawBigfoot, mammoth: drawMammoth, gorilla: drawGorilla, heli: drawZombieHeli, truck: drawZombieTruck, goat: drawGoat, bgiant: drawBoulderGiant, golem: drawGolem, dragon: drawDragon })[b](c, z, col, atk);
+    bull: drawBull, bigfoot: drawBigfoot, mammoth: drawMammoth, gorilla: drawGorilla, heli: drawZombieHeli, truck: drawZombieTruck, goat: drawGoat, bgiant: drawBoulderGiant, golem: drawGolem, dragon: drawDragon, hippo: drawHippo })[b](c, z, col, atk);
   c.restore();
 }
 function dogLeg(c, x, y, ang, color, len = 14) {

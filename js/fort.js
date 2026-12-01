@@ -77,6 +77,7 @@ const trapWorn = p => p.type === 'trap' && !!TRAP_WEAR[p.kind] && p.kind !== 'mi
 // How far a zombie has sunk into quicksand, in pixels (worked out from where it is, so Wi-Fi guests see it too).
 function sinkOf(z) {
   if (G.level && G.level.moat && inMoat(z)) return MOAT.sink;   // wading through the Volcano's lava moat (v0.17)
+  if (G.level && G.level.flood && isWet(z)) return 14 * floodLevel();   // wading through the Dam's flood (v0.18)
   if (!G.fort || !G.level || G.level.theme !== 'desert' || z.T.fly || z.y < GROUND - 3) return 0;
   for (const p of G.fort.pads) {
     if (p.type !== 'trap' || p.kind !== 'quick') continue;
@@ -823,6 +824,92 @@ function burnWalls(dt) {   // host, in updateFort
   }
 }
 
+// ---- v0.18 THE DAM: the floodgates, the flood and electric water ------------------------------------------------
+// Once a night (G.flood.ready at every night's start) a player who stands at the FLOODGATE LEVER (L.flood.lever, on the
+// ground, within FLOOD.reach) for FLOOD.hold seconds opens the floodgates. Water bursts out of the spillway (L.flood.at) and
+// a WAVE rushes down the riverbed (floodFront): every zombie it reaches is hit and swept back (floodHit), small ones drown,
+// swimmers (T.swim) just get pushed. Then the riverbed stays flooded (floodLevel) for FLOOD.wet seconds and drains: zombies
+// in it wade slowly (z.wet, js/zombies.js; swimmers go FASTER) and are drawn lower (sinkOf), and lightning that hits a wet
+// zombie jumps through the water to every wet zombie close by (waterZap, from zapChain in js/barrels.js). The flood also
+// washes the bodies off the spike strips and puts out fires on the riverbed.
+// G.flood = { t (-1 = not opened yet tonight), ready, hold, id }; guests get [t, ready, hold] (fortSnap: fl).
+const FLOOD = { hold: 1.0, reach: 34, v0: 500, acc: 1100, vmax: 1300, wet: 15, drain: 3, rise: 0.6, dmg: 80, knock: 600, carry: 700, carryT: 0.65, drown: 0.6, depth: 16, slow: 0.5, swim: 1.5, back: 110, zapR: 280, zapN: 14 };
+const floodOn = () => !!(G.level && G.level.flood && G.flood && G.flood.t >= 0);
+function floodFront(t) {   // where the wave's front is, t seconds after the gates open
+  const tv = (FLOOD.vmax - FLOOD.v0) / FLOOD.acc;
+  return G.level.flood.at + (t < tv ? FLOOD.v0 * t + FLOOD.acc * t * t / 2 : FLOOD.v0 * tv + FLOOD.acc * tv * tv / 2 + FLOOD.vmax * (t - tv));
+}
+function floodFlow() {   // 0..1: how hard the water is gushing out of the spillway (and down the dam's chutes in js/dam.js)
+  return floodOn() ? clamp(Math.min(G.flood.t / 0.3, (FLOOD.wet - G.flood.t) / 2), 0, 1) : 0;
+}
+function floodLevel() {   // 0..1: how deep the water stands on the riverbed now
+  if (!floodOn()) return 0;
+  const t = G.flood.t;
+  return t < FLOOD.rise ? t / FLOOD.rise : t < FLOOD.wet ? 1 : clamp(1 - (t - FLOOD.wet) / FLOOD.drain, 0, 1);
+}
+// In the water: on the riverbed (from a little behind the spillway), behind the wave's front, on the ground, not flying.
+const isWet = z => floodLevel() > 0.15 && !z.T.fly && z.x > G.level.flood.at - FLOOD.back && z.x < floodFront(G.flood.t) && z.y >= GROUND - 3;
+function updateFlood(dt) {   // host
+  const L = G.level;
+  if (!L || !L.flood || !G.fort) { G.flood = null; return; }
+  if (!G.flood) G.flood = { t: -1, ready: true, hold: 0, id: 0 };
+  const F = G.flood;
+  if (F.t >= 0) {   // the gates are open
+    const was = floodFront(F.t); F.t += dt;
+    const front = Math.min(floodFront(F.t), L.worldW + 150);
+    for (const z of G.zombies) if (!z.dead && !z.T.fly && z.flood !== F.id && z.x > L.flood.at - 10 && z.x >= was - 80 && z.x <= front && z.y >= GROUND - 40) floodHit(z, F.id);
+    for (const z of G.zombies) if (!z.dead && z.sweptT > 0) { z.sweptT -= dt; z.x = Math.min(L.worldW - 10, z.x + FLOOD.carry * dt); }   // washed away down the riverbed
+    if (F.t < FLOOD.wet) for (const z of G.zombies) if (!z.dead && isWet(z)) {
+      z.wet = 0.25;
+      if (z.fuse > 0) { z.fuse = 0; z.pose = 0; smoke(z.x, z.y - z.h * 0.6, 3, 6, '#c8d0d8'); addText(z.x, z.y - z.h - 12, 'FIZZLE!', '#bfe8ff', 12); }   // a soaked fuse goes out
+    }
+    if (F.t > FLOOD.wet + FLOOD.drain) F.t = -1;   // drained (it stays used tonight)
+    return;
+  }
+  // The lever: someone standing right there (on the ground, alive) for long enough.
+  const at = L.flood.lever, near = G.players.some(p => !p.dead && p.onGround && !p.onPlat && Math.abs(p.x - at) < FLOOD.reach);
+  if (F.ready && near && G.state === 'playing') { F.hold += dt; if (F.hold >= FLOOD.hold) openFloodgates(); }
+  else F.hold = Math.max(0, F.hold - dt * 2);
+  if (F.ready && near && G.state === 'playing' && !G.leverSaid) { G.leverSaid = true; addText(at, GROUND - 110, 'HOLD ON...', '#7fd0ff', 13); }
+}
+function openFloodgates() {
+  const F = G.flood, L = G.level;
+  Object.assign(F, { t: 0, ready: false, hold: 0, id: (F.id || 0) + 1 });
+  banner('FLOODGATES OPEN!', 'Here comes the water: it sweeps them all away!', 2.4, '#7fd0ff');
+  G.shake = Math.max(G.shake, 14); Sound.play('splash', L.flood.at); Sound.play('bigboom', L.flood.at); Sound.play('stomp', L.flood.at + 300);
+  for (const p of G.fort.pads) if (p.type === 'trap' && p.kind === 'spike') p.wear = 1;   // the water washes the bodies off the spikes
+  G.pools = G.pools.filter(q => !(q.kind === 'fire' && q.x > L.flood.at - FLOOD.back));   // and puts out the fires on the riverbed
+}
+function floodHit(z, id) {   // the wave reaches a zombie
+  z.flood = id;
+  const hs = G.hitStop, swim = !!z.T.swim;   // (no hit-freeze: it hits dozens at once)
+  G.noShield = true; hurtZombie(z, FLOOD.dmg * (swim ? 0.2 : z.T.boss ? 0.4 : 1), FLOOD.knock * (swim ? 0.3 : 1), -260, true); G.noShield = false;
+  G.hitStop = hs;
+  if (!z.T.vehicle) z.sweptT = FLOOD.carryT * (swim ? 0.3 : 1) / Math.sqrt(Math.max(1, z.mass));   // carried away with the wave (heavy ones less)
+  if (!z.dead && !swim && !z.T.boss && !z.T.vehicle && z.mass <= FLOOD.drown) { z.hp = 0; killZombie(z, 1); addText(z.x, z.y - z.h - 10, 'GLUG!', '#7fd0ff', 13); }   // small ones drown
+  if (Math.random() < 0.3) Sound.play('splash', z.x);
+  z.climbW = null; z.chargeT = z.windT = 0;
+}
+// Lightning in the water (zapChain, js/barrels.js): a wet zombie zapped passes it on to every wet zombie within FLOOD.zapR.
+function waterZap(from, T, done) {
+  if (!floodOn() || !isWet(from)) return;
+  let n = 0;
+  for (const z of G.zombies) {
+    if (n >= FLOOD.zapN || z.dead || done.has(z) || !isWet(z) || Math.abs(z.x - from.x) > FLOOD.zapR) continue;
+    done.add(z); n++;
+    zapArc(from.x, GROUND - 6, z.x, z.y - z.h * 0.4);
+    hurtZombie(z, T.dmg * 0.6, (Math.sign(z.x - from.x) || 1) * 60, -40, true);
+    if (!z.dead) shockZombie(z, T.arcs.stun);
+  }
+  if (n && !G.waterSaid) { G.waterSaid = true; addText(from.x, from.y - from.h - 30, 'THE WATER CONDUCTS IT!', '#bfe8ff', 13); }
+}
+function floodSnap() { const F = G.flood; return F ? [Math.round(F.t * 100) / 100, F.ready ? 1 : 0, Math.round(F.hold * 100) / 100] : 0; }
+function applyFloodSnap(a) {
+  if (!G.level || !G.level.flood || !Array.isArray(a)) { G.flood = null; return; }
+  const t = +a[0];
+  G.flood = { t: Number.isFinite(t) && t >= 0 ? clamp(t, 0, FLOOD.wet + FLOOD.drain) : -1, ready: a[1] === 1, hold: clamp(+a[2] || 0, 0, FLOOD.hold), id: 0 };
+}
+
 // ---- Paratroopers (Military Base) ----------------------------------------------------------------------
 // They float down from the sky over the fort on a parachute (pose 3, drawParachute in js/specials.js). Some land
 // INSIDE the fort, or up on a wall or a tower. Shoot them on the way down! inside = how many land inside the walls.
@@ -1023,6 +1110,12 @@ function drawFortBack(c) {
   const n = G.night || 0;
   drawKeep(c, F.gen.x, n);
   if (G.level.moat && typeof drawLavaMoat === 'function') drawLavaMoat(c, G.level.moat[0], G.level.moat[1], G.t, eruptSurge(), 'back');   // the Volcano (js/fortart.js)
+  if (G.level.flood) {   // the Dam: the floodgate lever, the water and the spillway (js/fortart.js)
+    const FL = G.level.flood, fd = G.flood, on = floodOn();
+    if (typeof drawFloodLever === 'function') drawFloodLever(c, FL.lever, !!(fd && fd.ready), fd ? fd.hold / FLOOD.hold : 0, on, G.t);
+    if (on && typeof drawFlood === 'function') drawFlood(c, FL.at, G.level.worldW, floodFront(fd.t), floodLevel(), G.t, 'back');
+    if (typeof drawSpillway === 'function') drawSpillway(c, FL.at, floodFlow(), G.t);
+  }
   if (G.level.avalanche && typeof drawCornice === 'function') drawCornice(c, G.level.slope[0], G.aval ? 0 : clamp(G.snow || 0, 0, 1), G.t);   // the snow at the edge (js/fortart.js)
   if (F.plant) { drawSearchlights(c, F.plant[0], searchEnd(F), G.t, n, 'lamps'); drawPowerPlant(c, F.plant[0], F.plant[1], clamp(F.gen.hp / F.gen.maxHp, 0, 1), G.t, n, F.gen.hurt); }   // the Super Fortress (js/fortart.js)
   else drawGenerator(c, F.gen.x, clamp(F.gen.hp / F.gen.maxHp, 0, 1), G.t, n, F.gen.hurt);
@@ -1055,6 +1148,7 @@ function drawFortFront(c) {
   if (!F) return;
   for (const z of G.diggers) drawDirtMound(c, z.x, G.t + z.phase);
   if (G.level.moat && typeof drawLavaMoat === 'function') drawLavaMoat(c, G.level.moat[0], G.level.moat[1], G.t, eruptSurge(), 'front');   // over the legs of zombies wading through it (v0.17)
+  if (floodOn() && typeof drawFlood === 'function') drawFlood(c, G.level.flood.at, G.level.worldW, floodFront(G.flood.t), floodLevel(), G.t, 'front');   // the Dam's wave and water (v0.18)
   if (typeof drawWallFire === 'function') for (const p of F.pads) if (p.fire > 0 && wallStanding(p) && p.x > G.camX - 100 && p.x < G.camX + VW + 100) drawWallFire(c, p.x, WALLS[p.kind].w, WALLS[p.kind].h, G.t);   // burning wooden walls
   F.pads.forEach((p, i) => {
     if (p.x < G.camX - 200 || p.x > G.camX + VW + 200) return;
@@ -1161,6 +1255,7 @@ function fortSnap() {
       p.mines.reduce((m, on, k) => m | (on ? 1 << k : 0), 0), Object.values(p.paid).reduce((a, b) => a + b, 0), paidMask(p), r2(p.battery === undefined ? 1 : p.battery), r2(trapWear(p))]),
     g: [r2(clamp(F.gen.hp / F.gen.maxHp, 0, 1)), r2(F.gen.hurt)], d: G.diggers.map(z => Math.round(z.x)), n: r2(G.night || 0), st: r2(G.storm || 0),
     er: G.erupt ? r2(G.erupt.t) : -1,   // the Volcano erupting (v0.17)
+    fl: floodSnap(),   // the Dam's floodgates (v0.18)
     bo: G.boulders.map(b => [Math.round(b.x), Math.round(b.y), b.r, r2(b.rot)]), av: G.level && G.level.avalanche ? [r2(clamp(G.snow || 0, 0, 1)), G.aval ? r2(G.aval.t) : -1] : 0,   // Mountain Peak (v0.16)
   };
 }
@@ -1185,6 +1280,7 @@ function applyFortSnap(s) {
   // Mountain Peak (v0.16): the boulders rolling down, and the snow and the avalanche (numbers only, every one checked)
   G.boulders = (Array.isArray(s.bo) ? s.bo.slice(0, ROLL.cap) : []).filter(b => Array.isArray(b) && b.length >= 4 && b.slice(0, 4).every(v => Number.isFinite(+v)))
     .map(b => ({ x: clamp(+b[0], -100, G.level.worldW + 100), y: clamp(+b[1], 0, GROUND + 600), r: clamp(+b[2], 4, 40), rot: +b[3] % 1000 }));
+  applyFloodSnap(s.fl);   // the Dam (v0.18)
   G.erupt = G.level.volcano && Number.isFinite(+s.er) && +s.er >= 0 ? { t: clamp(+s.er, 0, eruptLen), next: 0, bombs: [] } : null;   // the Volcano (v0.17)
   const av = Array.isArray(s.av) && G.level.avalanche && G.level.slope ? s.av : null;
   G.snow = av ? clamp(+av[0] || 0, 0, 1) : 0;
