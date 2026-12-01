@@ -85,6 +85,7 @@ function onKey(k) {
   if (k === 'm') { Sound.setMuted(!save.muted); toast(save.muted ? 'Sound off' : 'Sound on'); return; }
   if (k === 'v' && !document.querySelector('.overlay.show')) { save.view = (viewIndex() + 1) % VIEWS.length; writeSave(); applyView(); toast(`VIEW: ${VIEWS[save.view].name}`); return; }
   if (buildPad >= 0 && $('build').classList.contains('show') && buildKey(k)) return;   // the build menu (js/fort.js)
+  if (G.state === 'playing' && k === 'b' && !document.querySelector('.overlay.show')) { const i = nearestRepair(); if (i >= 0) openBuild(i); else toast('No walls need repairing right now'); return; }   // night: B = repair a wall (v0.23, js/fort.js)
   if (G.state === 'day' && !document.querySelector('.overlay.show')) {   // build time: B = build menu, N = start the night
     if (k === 'b') { openBuild(nearestPad()); return; }
     if (k === 'n' && !Net.isGuest) { startNight(); return; }
@@ -127,10 +128,10 @@ canvas.addEventListener('pointerdown', e => {
   if (G.state === 'map') { skipJourney(); return; }   // (js/story.js)
   if (G.state === 'credits') { skipCredits(); return; }
   if (G.talk) { toGame(e); const b = talkBox(); if (mouse.sx > b.x && mouse.sx < b.x + b.w && mouse.sy > b.y && mouse.sy < b.y + b.h) { talkNext(); return; } }   // a tap on the radio box: next line
-  if (G.state === 'day' && G.fort) {   // tap or click a glowing sign to build there (js/fort.js)
+  if ((G.state === 'day' || G.state === 'playing') && G.fort) {   // tap or click a glowing sign to build there (at night: a REPAIR sign; js/fort.js)
     toGame(e);
     const i = signAt(mouseWX(), mouseWY());
-    if (i >= 0) { openBuild(i); return; }
+    if (i >= 0) { if (G.state === 'playing') quickRepair(i); else openBuild(i); return; }   // (at night: repair it right away, v0.23)
   }
   if (e.pointerType === 'touch') return;   // phones and tablets use the on-screen buttons (auto-aim)
   toGame(e);
@@ -148,7 +149,7 @@ canvas.addEventListener('pointerdown', e => {
 addEventListener('pointermove', e => {
   if (e.pointerType === 'touch') return;
   toGame(e);
-  if (G.state === 'day' && e.target === canvas) { G.hoverPad = signAt(mouseWX(), mouseWY()); canvas.style.cursor = G.hoverPad >= 0 ? 'pointer' : ''; }
+  if ((G.state === 'day' || G.state === 'playing') && e.target === canvas) { G.hoverPad = signAt(mouseWX(), mouseWY()); canvas.style.cursor = G.hoverPad >= 0 ? 'pointer' : ''; }
 });
 // iPhone/iPad: sound may only start on a finished tap, and pinch or double-tap must not zoom the game.
 addEventListener('touchend', () => Sound.init(), { passive: true });
@@ -643,7 +644,7 @@ const HOWTO = [
 ];
 const TIPS = ['Tap a glowing sign to build, or press B. Arrow keys pick another spot.', 'A new tower gun only fires when you jump up onto its tower and shoot!',
   'Make a tower gun better: AUTO-FIRE (it shoots on its own, slower), then Power Up.', 'Outer walls stop the zombies further out, where your guns and traps can get them.',
-  'Shoot a barrel when the zombies crowd round it!', 'Spikes fill up with bodies in a big horde! Slime and quicksand keep slowing them all night.', 'Jump from Tower 1 onto the castle: HIGH GROUND, your gun shoots 40% further up there!', 'Big zombies come in every fort now: bulls, Bigfoot, mammoths, gorillas, Juggernauts... use the big guns!', 'Leapers and zombie dogs jump over WOODEN walls (and badly smashed ones). Stone and steel are too tall for them!', 'Changed your mind? Take it down and you get all your coins back.', 'Broken walls are rebuilt for free every morning.',
+  'Shoot a barrel when the zombies crowd round it!', 'Spikes fill up with bodies in a big horde! Slime and quicksand keep slowing them all night.', 'Jump from Tower 1 onto the castle: HIGH GROUND, your gun shoots 40% further up there!', 'Big zombies come in every fort now: bulls, Bigfoot, mammoths, gorillas, Juggernauts... use the big guns!', 'Leapers and zombie dogs jump over WOODEN walls (and badly smashed ones). Stone and steel are too tall for them!', 'Changed your mind? Take it down and you get all your coins back.', 'Broken walls are rebuilt for free every morning.', 'At night a badly smashed wall shows a REPAIR sign: tap it (or press B) to patch it up for coins. Twice a night per wall!',
   'The GUN SHOP has new guns: a Harpoon Gun that pins them down, a Ripsaw Launcher for the little ones, a Cryo Cannon, a Tesla Gun!', 'Zombie helicopters drop paratroopers: shoot them down and they CRASH on the zombies below!', 'A Zombie Troop Truck rams your wall and unloads zombies: hit it before it gets there!', "A Gunner's Nest on a tower: stand in it and YOUR gun hits harder and further.",
   "AUTO-FIRE runs on a battery: when it's empty, jump up onto the tower to recharge it!", 'Lots of different tower guns: try a Minigun, a Heavy Crossbow or a Missile Launcher!', (IS_TOUCH ? 'Pick a WIDE or HUGE VIEW on the title screen to see more of the horde!' : 'Press V to zoom out (WIDE, HUGE) and see more of the horde coming!'), 'Not sure what to do? Press HOW TO.'];
 function makeGenIcon() {
@@ -875,6 +876,7 @@ function updateCamera(dt) {
 
 function update(dt) {
   G.hitStopCd = Math.max(0, G.hitStopCd - dt);
+  if (buildPad >= 0 && G.state !== 'day') { if (G.state !== 'playing') closeBuild(); else if ((G.rbT = (G.rbT || 0) - dt) <= 0) { G.rbT = 0.3; renderBuild(true); } }   // the repair menu at night stays up to date, and closes at dawn (v0.23)
   G.night = approach(G.night || 0, G.state === 'playing' || G.state === 'dying' ? 1 : 0, dt * 0.6);   // dusk and dawn
   G.storm = approach(G.storm || 0, G.stormNight && (G.state === 'playing' || G.state === 'dying') ? 1 : 0, dt * 0.35);   // a sandstorm blows in (and out at dawn)
   if (G.state === 'day' && !Net.isGuest && (G.fpT = (G.fpT || 0) - dt) <= 0) { G.fpT = 0.5; G.fp = firepower(); }   // what tonight's FIREPOWER would be

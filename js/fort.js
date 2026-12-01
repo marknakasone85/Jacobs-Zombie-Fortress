@@ -205,6 +205,7 @@ function readyPad(p) {
   if (p.type === 'trap' && p.kind === 'mines') { p.mines = [true, true, true]; p.mineT = [0, 0, 0]; }
   if (p.type === 'trap') p.wear = 1;   // cleared of bodies, recharged (TRAP_WEAR)
   p.fire = 0;   // (a burning wall is put out and rebuilt in the day)
+  p.fixes = 0; p.fixT = 0;   // night repairs used, and one going on now (REPAIR)
 }
 function fortBarrels() { return G.fort ? G.fort.pads.filter(p => p.type === 'barrel' && p.kind).map(p => makeBarrel(p.kind, p.x)) : []; }
 function refreshFort(full) {
@@ -278,9 +279,50 @@ function canTakeDown(p, id) {
 
 // ---- What you can build on each spot ---------------------------------------------------------
 // One option = { act: 'build' | 'up' | 'sell', kind, name, price, desc, icon }.
+// v0.23 REPAIRS AT NIGHT (the owner chose "Repairs at night"): in the day walls are still repaired and rebuilt for free
+// (readyPad), but during a night a damaged or broken wall can be patched up for coins. Price = REPAIR.k x the wall's price x
+// the share it's missing (a broken one: x REPAIR.rebuild). It heals over REPAIR.time s while the zombies keep hitting it
+// (updateRepairs), at most REPAIR.per times a wall a night (pad.fixes), and a broken wall only goes back up (at
+// REPAIR.rebuild of its health) with no zombie standing in its spot. It puts out a fire. The coins aren't added to
+// pad.paid, so taking a wall down never pays them back. At night buildOptions offers nothing else (building is for the day).
+const REPAIR = { k: 0.8, min: 5, time: 3, per: 2, rebuild: 0.6, from: 0.15, need: 0.95, sign: 0.6 };
+function repairOption(p) {
+  if (p.type !== 'wall' || !p.kind || p.fixed || !WALLS[p.kind] || (p.fixes || 0) >= REPAIR.per || p.fixT > 0) return null;
+  const k = p.maxHp ? clamp(p.hp / p.maxHp, 0, 1) : 1;
+  if (!p.broken && k >= REPAIR.need) return null;
+  const share = p.broken ? REPAIR.rebuild : 1 - k, left = REPAIR.per - (p.fixes || 0);
+  return { act: 'repair', kind: '', name: p.broken ? 'REBUILD IT' : 'REPAIR IT', price: Math.max(REPAIR.min, Math.ceil(WALLS[p.kind].price * REPAIR.k * share / 5) * 5), icon: p.kind,   // (in steps of 5, so the menu doesn't flicker with every hit)
+    desc: (p.broken ? `Put the ${WALLS[p.kind].name} back up (at ${Math.round(REPAIR.rebuild * 100)}% health) in ${REPAIR.time} seconds. No zombie may be standing in the way!` : `Patch it up: back to full health in ${REPAIR.time} seconds (the zombies keep hitting it meanwhile).`) + ` ${left} repair${left > 1 ? 's' : ''} left for this wall tonight.` };
+}
+// Host: someone paid for a repair (fortAct). A broken wall only goes back up with no zombie standing in its spot.
+function startRepair(p, opt, prof, id) {
+  const T = WALLS[p.kind], y = GROUND - T.h;
+  if (p.broken && G.zombies.some(z => !z.dead && !z.T.fly && Math.abs(z.x - p.x) < T.w / 2 + z.w / 2 + 4 && z.y > y)) {
+    addText(p.x, y - 40, 'ZOMBIES IN THE WAY!', '#ff9a8a', 13); if (!Net.isHost || id === 0) Sound.play('nope'); return;
+  }
+  prof.coins -= opt.price; p.fixes = (p.fixes || 0) + 1; p.fire = 0;
+  if (p.broken) { p.broken = false; p.hp = p.maxHp * REPAIR.from; p.fixTo = p.maxHp * REPAIR.rebuild; G.platforms = fortPlatforms(); }
+  else p.fixTo = p.maxHp;
+  p.fixRate = Math.max(0, p.fixTo - p.hp) / REPAIR.time; p.fixT = REPAIR.time;
+  dust(p.x, GROUND, 10); sparks(p.x, y, 10, -Math.PI / 2, 1.2, '#ffd27a', 300);
+  addText(p.x, y - 40, opt.name === 'REBUILD IT' ? 'REBUILDING!' : 'REPAIRING!', '#7fd0ff', 15);
+  Sound.play('buy'); Sound.play('hammer', p.x);
+}
+// Host, every frame of a night: walls being repaired heal (updateFort).
+function updateRepairs(dt) {
+  for (const p of G.fort.pads) {
+    if (!(p.fixT > 0)) continue;
+    if (!wallStanding(p)) { p.fixT = 0; continue; }
+    p.fixT = Math.max(0, p.fixT - dt);
+    p.hp = Math.min(p.maxHp, p.hp + p.fixRate * dt);
+    if (Math.random() < dt * 4) { sparks(p.x + rand(-12, 12), GROUND - rand(10, WALLS[p.kind].h), 3, -Math.PI / 2, 1.6, '#ffd27a', 200); if (Math.random() < 0.5) Sound.play('hammer', p.x); }
+    if (p.fixT <= 0) { addText(p.x, GROUND - WALLS[p.kind].h - 40, 'REPAIRED!', '#7CFC4A', 14); ring(p.x, GROUND - WALLS[p.kind].h / 2, 50, '#7CFC4A', 0.35); }
+  }
+}
 function buildOptions(p) {
   const out = [];
   if (!p || p.fixed) return out;   // (the Super Fortress's bunker guns and Titan Wall: nothing to build)
+  if (G.state === 'playing') { const r = repairOption(p); return r ? [r] : out; }   // at night: repairs only (v0.23)
   if (p.type === 'wall') {
     const next = WALL_ORDER[p.kind ? WALL_ORDER.indexOf(p.kind) + 1 : 0];
     if (next) out.push({ act: 'build', kind: next, name: WALLS[next].name, price: WALLS[next].price, desc: `${WALLS[next].desc} (${WALLS[next].hp} health)`, icon: next });
@@ -307,7 +349,7 @@ const BARREL_DESC = { boom: 'A huge boom (340 damage), and it sets off the barre
   goo: 'Pink slime everywhere: zombies get stuck.', ice: 'Freezes every zombie close by.', gas: 'Rockets off and blows up on the first zombie it hits.', zap: 'Lightning jumps from zombie to zombie.' };
 function padSummary(p) {
   if (!p.kind) return p.type === 'wall' ? 'Empty: build a wall here to stop them further out.' : 'Empty';
-  if (p.type === 'wall') return `${WALLS[p.kind].name}${p.broken ? ' (broken: rebuilt at dawn)' : ''}`;
+  if (p.type === 'wall') return `${WALLS[p.kind].name}${p.broken ? (G.state === 'playing' ? ' (broken: rebuild it now, or wait for dawn)' : ' (broken: rebuilt at dawn)') : ''}`;
   if (p.type === 'tower' && TURRETS[p.kind].nest) return `${TURRETS[p.kind].name} · level ${p.lv} of 3: stand up there and your own gun hits ${Math.round((NEST[p.lv - 1].dmg - 1) * 100)}% harder${p.lv >= 2 ? ', and zombies hurt you half as much' : ''}`;
   if (p.type === 'tower') return `${TURRETS[p.kind].name} · level ${p.lv} of 3: ${p.lv < 2 ? 'it only fires when you jump up onto the tower and shoot' : p.lv < 3 ? 'AUTO-FIRE: it shoots on its own too (jump up to fire it faster)' : 'AUTO-FIRE and POWER UP'}`;
   if (p.type === 'trap') return `${TRAPS[p.kind].name}${p.lv >= 2 ? ' (level 2)' : ''}`;
@@ -317,9 +359,10 @@ function padSummary(p) {
 // Host: a player builds, upgrades or takes something down. Wi-Fi guests ask with {t: 'fort'} (js/netgame.js).
 function fortAct(id, i, act, kind) {
   const p = fortPad(i), prof = profOf(id), owner = ownerOf(id), nope = () => { if (!Net.isHost || id === 0) Sound.play('nope'); };
-  if (G.state !== 'day' || !p || !prof || !owner) return nope();
+  if ((act === 'repair' ? G.state !== 'playing' : G.state !== 'day') || !p || !prof || !owner) return nope();   // (repairs at night, building in the day)
   const opt = buildOptions(p).find(o => o.act === act && o.kind === (typeof kind === 'string' ? kind : ''));
   if (!opt || (act === 'sell' && !canTakeDown(p, id))) return nope();
+  if (act === 'repair') { startRepair(p, opt, prof, id); renderBuild(); return; }
   const giveBack = () => { for (const [k, n] of Object.entries(p.paid)) refund(k, n); p.paid = {}; };
   if (act === 'sell') {
     giveBack();
@@ -345,7 +388,7 @@ function fortAct(id, i, act, kind) {
 // ---- The build menu (HTML, docked at the bottom so you can still see the fort) ------------------------
 let buildPad = -1;
 function openBuild(i) {
-  if (!G.fort || G.state !== 'day') return;
+  if (!G.fort || (G.state !== 'day' && G.state !== 'playing')) return;   // (at night: repairs, v0.23)
   buildPad = clamp(i, 0, G.fort.pads.length - 1);
   G.buildFocus = G.fort.pads[buildPad].x;
   Sound.play('click'); renderBuild(); showOverlay('build');
@@ -354,7 +397,7 @@ function closeBuild() { buildPad = -1; G.buildFocus = null; if ($('build').class
 function stepBuild(d) {   // the next spot you can build on (the Super Fortress's own guns and wall are skipped)
   if (buildPad < 0 || !G.fort) return;
   const n = G.fort.pads.length;
-  for (let k = 1, i = buildPad; k <= n; k++) { i = (i + d + n) % n; if (!G.fort.pads[i].fixed) { openBuild(i); return; } }
+  for (let k = 1, i = buildPad; k <= n; k++) { i = (i + d + n) % n; if (!G.fort.pads[i].fixed && (G.state !== 'playing' || repairOption(G.fort.pads[i]))) { openBuild(i); return; } }   // (at night only the walls you can repair)
 }
 // The spot nearest to you (or the middle of the screen): where the B key and the BUILD button open the menu.
 function nearestPad() {
@@ -362,6 +405,21 @@ function nearestPad() {
   let best = 0, bd = Infinity;
   G.fort.pads.forEach((p, i) => { const d = Math.abs(p.x - x); if (!p.fixed && d < bd) { bd = d; best = i; } });
   return best;
+}
+// Night: the wall that most needs a repair you can still do (nearest to you first), or -1 (the B key, v0.23).
+function nearestRepair() {
+  const me = Net.isGuest ? G.players.find(q => q.id === Net.id) : G.players[0], x = me ? me.x : G.camX + VW / 2;
+  let best = -1, bd = Infinity;
+  G.fort.pads.forEach((p, i) => { if (!repairOption(p)) return; const d = Math.abs(p.x - x) - (p.broken ? 400 : 0) - (1 - p.hp / p.maxHp) * 300; if (d < bd) { bd = d; best = i; } });
+  return best;
+}
+// Night: a tap or click on a REPAIR sign repairs that wall at once (no menu to scroll through mid-fight; B still opens it).
+function quickRepair(i) {
+  const p = fortPad(i), o = p && repairOption(p), m = myBuilders()[0];
+  if (!o || !m) return;
+  if (m.coins < o.price) { addText(p.x, padTop(p) - 60, `NEED ${o.price - m.coins} MORE COINS`, '#ff9a8a', 12); Sound.play('nope'); return; }
+  if (Net.isGuest) { Net.send({ t: 'fort', i, a: 'repair', k: '' }, 'host', true); Sound.play('click'); }
+  else fortAct(m.id, i, 'repair', '');
 }
 function myBuilders() {   // who this screen builds for: the local players, or you in a Wi-Fi game
   if (Net.isGuest) { const me = G.players.find(q => q.id === Net.id); return me ? [{ id: me.id, tag: me.look.tag, coins: Math.floor(+me.prof.coins) || 0 }] : []; }
@@ -378,7 +436,7 @@ function renderBuild(quiet = false) {
   $('bNow').innerHTML = (p.kind && FORT_ICON_URL[p.type === 'barrel' ? 'barrel_' + p.kind : p.kind] ? `<img src="${FORT_ICON_URL[p.type === 'barrel' ? 'barrel_' + p.kind : p.kind]}" alt="">` : '') + `<span>${padSummary(p)}</span>`;
   $('bWallets').innerHTML = me.map(m => `<div class="wallet">${many ? `<span class="ptag p${m.id + 1}">${m.tag}</span>` : ''}<i class="coin"></i>${m.coins}</div>`).join('');
   const grid = $('bGrid'); grid.innerHTML = '';
-  if (!opts.length) grid.innerHTML = '<p class="sub">This spot is as strong as it gets!</p>';
+  if (!opts.length) grid.innerHTML = G.state === 'playing' ? `<p class="sub">${p.type !== 'wall' || !p.kind ? 'At night you can only repair walls. Build in the day!' : p.fixT > 0 ? 'Being repaired right now!' : (p.fixes || 0) >= REPAIR.per ? 'No repairs left for this wall tonight.' : 'This wall is fine!'}</p>` : '<p class="sub">This spot is as strong as it gets!</p>';
   opts.forEach((o, n) => {
     const el = document.createElement('div'); el.className = 'card' + (o.act === 'sell' ? ' sellcard' : '');
     const img = o.icon && FORT_ICON_URL[o.icon] ? `<img src="${FORT_ICON_URL[o.icon]}" alt="">` : '';
@@ -386,7 +444,7 @@ function renderBuild(quiet = false) {
     const row = document.createElement('div'); row.className = 'buyrow';
     for (const m of me) {
       const tag = many ? m.tag + ' ' : '', short = m.coins < o.price;
-      const label = o.act === 'sell' ? `${tag}TAKE DOWN` : short ? `${tag}NEED ${o.price - m.coins} MORE` : `${tag}${o.act === 'up' ? 'UPGRADE' : 'BUILD'}`;
+      const label = o.act === 'sell' ? `${tag}TAKE DOWN` : short ? `${tag}NEED ${o.price - m.coins} MORE` : `${tag}${o.act === 'up' ? 'UPGRADE' : o.act === 'repair' ? (p.broken ? 'REBUILD' : 'REPAIR') : 'BUILD'}`;
       const b = button(label, o.act === 'sell' ? 'small sell' : 'small gold', () => buildAct(m.id, o), o.act !== 'sell' && short);
       if (many) b.classList.add('p' + (m.id + 1));
       row.appendChild(b);
@@ -416,10 +474,10 @@ function signPos(p) {
   return [p.x, GROUND - 34];
 }
 function signAt(wx, wy) {
-  if (!G.fort || G.state !== 'day') return -1;
+  if (!G.fort || (G.state !== 'day' && G.state !== 'playing')) return -1;
   let best = -1, bd = Infinity;
   G.fort.pads.forEach((p, i) => {
-    if (p.fixed) return;
+    if (p.fixed || (G.state === 'playing' && !repairSign(p))) return;   // (at night: only the REPAIR signs)
     const [sx, sy] = signPos(p), d = Math.hypot(wx - sx, wy - (sy - 30));
     if (Math.abs(wx - sx) < 44 && wy > sy - 76 && wy < sy + 14 && d < bd) { bd = d; best = i; }
   });
@@ -526,7 +584,7 @@ function hitWall(w, dmg, z) {
 }
 function breakWall(w) {
   const T = WALLS[w.kind];
-  w.hp = 0; w.broken = true;
+  w.hp = 0; w.broken = true; w.fixT = 0;   // (a repair going on fails)
   for (let i = 0; i < 18; i++) addPart({ type: 'shell', x: w.x + rand(-T.w / 2, T.w / 2), y: GROUND - rand(10, T.h), vx: rand(-260, 260), vy: rand(-520, -160), g: 1500, life: 1.4, size: rand(3, 6), col: w.kind === 'wood' ? '#8a6236' : w.kind === 'stone' ? '#8a8a92' : '#6a7280', rot: rand(6), vr: rand(-14, 14), bounce: 0.3 });
   dust(w.x, GROUND, 16); smoke(w.x, GROUND - T.h / 2, 10, 16, '#7a7068');
   G.shake = Math.max(G.shake, 12);
@@ -1036,6 +1094,7 @@ function updateFort(dt) {
     p.onKeep = up;
   }
   burnWalls(dt);   // the Volcano's burning wooden walls (v0.17)
+  if (!Net.isGuest) updateRepairs(dt);   // walls being repaired at night (v0.23)
   F.pads.forEach((pad, i) => {
     pad.flash = Math.max(0, pad.flash - dt); pad.recoil = Math.max(0, pad.recoil - dt * 6); pad.cd -= dt;
     if (pad.type === 'tower' && pad.kind && !TURRETS[pad.kind].nest) updateTurret(pad, i, dt);
@@ -1232,10 +1291,25 @@ function drawFortFront(c) {
       const price = opts.length ? Math.min(...opts.map(o => o.price)) : 0;
       drawBuildSign(c, sx, sy, !opts.length ? 'MAX' : p.kind ? (p.type === 'barrel' ? 'SWAP' : 'UPGRADE') : SIGN_WORD[p.type], price, opts.length > 0 && coins >= price, i === buildPad || i === G.hoverPad, G.t + i);
     });
+  } else if (G.state === 'playing') {   // repairs at night (v0.23)
+    const me = myBuilders(), coins = me.length ? Math.max(...me.map(m => m.coins)) : 0;
+    F.pads.forEach((p, i) => {
+      const o = repairSign(p);
+      if (!o || p.x < G.camX - 60 || p.x > G.camX + VW + 60) return;
+      const [sx, sy] = signPos(p);
+      drawBuildSign(c, sx, sy - (p.broken ? 0 : 14), p.broken ? 'REBUILD' : 'REPAIR', o.price, coins >= o.price, i === buildPad || i === G.hoverPad, G.t + i);
+    });
+    for (const p of F.pads) if (p.fixT > 0 && p.x > G.camX - 60 && p.x < G.camX + VW + 60) {   // being repaired: a bar and a hammer
+      const T = WALLS[p.kind], k = 1 - p.fixT / REPAIR.time, bw = 54, bx = p.x - bw / 2, by = GROUND - T.h - 30;
+      fillRR(c, bx - 1, by - 1, bw + 2, 7, 3, 'rgba(0,0,0,.6)'); fillRR(c, bx, by, bw * k, 5, 2.5, '#5ab8ff');
+      text(c, 'REPAIRING', p.x, by - 9, { size: 8, color: '#bfe8ff', stroke: 'rgba(0,0,0,.7)', lw: 2.5 });
+    }
   }
 }
 // What an empty spot's sign says (v0.5: "GUN" tells you what goes there better than "BUILD").
 const SIGN_WORD = { wall: 'WALL', tower: 'GUN', trap: 'TRAP', barrel: 'BARREL' };
+// At night: a REPAIR sign over a wall that's hurt badly enough (or broken) and can still be repaired tonight (v0.23).
+const repairSign = p => { const o = repairOption(p); return o && (p.broken || p.hp / p.maxHp < REPAIR.sign) ? o : null; };
 // After the dark of night: the fixed weapons (lit, so you can always see them firing), and the hint under the towers.
 // What each tower gun does, on the tower itself (v0.10): level 1 only fires with you up there.
 const TOWER_TAG = [null, ['YOU FIRE IT', '#FFD23F'], ['AUTO-FIRE', '#7CFC4A'], ['AUTO + POWER', '#ff9a4a']];
@@ -1316,7 +1390,7 @@ function fortSnap() {
   const r2 = v => Math.round(v * 100) / 100;
   return {
     p: F.pads.map(p => [FORT_KINDS.indexOf(p.kind), p.lv, r2(p.maxHp ? clamp(p.hp / p.maxHp, 0, 1) : 1), (p.broken ? 1 : 0) | (p.manned ? 2 : 0) | (p.fire > 0 ? 4 : 0), r2(p.aim), r2(p.recoil), r2(p.flash),
-      p.mines.reduce((m, on, k) => m | (on ? 1 << k : 0), 0), Object.values(p.paid).reduce((a, b) => a + b, 0), paidMask(p), r2(p.battery === undefined ? 1 : p.battery), r2(trapWear(p))]),
+      p.mines.reduce((m, on, k) => m | (on ? 1 << k : 0), 0), Object.values(p.paid).reduce((a, b) => a + b, 0), paidMask(p), r2(p.battery === undefined ? 1 : p.battery), r2(trapWear(p)), p.fixes || 0, r2(Math.max(0, p.fixT || 0))]),   // (12, 13: night repairs used, and how long the one going on still takes, v0.23)
     g: [r2(clamp(F.gen.hp / F.gen.maxHp, 0, 1)), r2(F.gen.hurt)], d: G.diggers.map(z => Math.round(z.x)), n: r2(G.night || 0), st: r2(G.storm || 0),
     er: G.erupt ? r2(G.erupt.t) : -1,   // the Volcano erupting (v0.17)
     fl: floodSnap(),   // the Dam's floodgates (v0.18)
@@ -1343,6 +1417,7 @@ function applyFortSnap(s) {
     p.sellMask = Math.floor(+a[9]) || 0;                     // ...and who paid (canTakeDown)
     p.battery = clamp(Number.isFinite(+a[10]) ? +a[10] : 1, 0, 1);   // the AUTO-FIRE battery
     p.wear = clamp(Number.isFinite(+a[11]) ? +a[11] : 1, 0, 1);         // how worn the trap is (TRAP_WEAR)
+    p.fixes = clamp(Math.floor(+a[12]) || 0, 0, REPAIR.per); p.fixT = clamp(+a[13] || 0, 0, REPAIR.time);   // night repairs (v0.23)
   });
   if (Array.isArray(s.g)) { F.gen.maxHp = 1; F.gen.hp = clamp(+s.g[0] || 0, 0, 1); F.gen.hurt = +s.g[1] || 0; }
   // Mountain Peak (v0.16): the boulders rolling down, and the snow and the avalanche (numbers only, every one checked)

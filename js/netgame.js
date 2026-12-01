@@ -136,7 +136,7 @@ const NetGame = {
         break;
       case 'boost': if (shopOpen()) shopBoost(from); break;
       case 'nadeBuy': case 'nadePick': if (NADE_MAP[plainName(m.w)] && shopOpen()) shopNade(from, m.t === 'nadeBuy' ? 'buy' : 'pick', m.w); break;
-      case 'fort': if (G.state === 'day' && Number.isInteger(m.i)) fortAct(from, m.i, plainName(m.a), plainName(m.k)); break;   // build on the fort (js/fort.js)
+      case 'fort': if ((G.state === 'day' || G.state === 'playing') && Number.isInteger(m.i)) fortAct(from, m.i, plainName(m.a), plainName(m.k)); break;   // build on the fort (at night: repairs only; fortAct checks, js/fort.js)
       case 'ready': s.ready = !!m.v; if (G.state === 'shop') renderShop(true); break;   // rebuilds only if something changed
     }
   },
@@ -298,10 +298,12 @@ const NetGame = {
     const won = s.won && typeof s.won === 'object' && own(s.won, String(Net.id)) ? s.won[Net.id] : null;
     for (const i of list(won, LEVELS.length, false)) if (Number.isInteger(i) && i >= 0 && i < LEVELS.length && !save.beaten.includes(i)) markBeaten(i);
     this.saveMine();
+    if (G.state !== before && buildPad >= 0 && G.state !== 'day' && G.state !== 'playing') closeBuild();   // (the night's repair menu closes at dawn, v0.23)
     if (G.state !== before) this.guestStateChanged(before);
     else if (G.state === 'shop') renderShop(true);
     else if (G.state === 'lobby') renderLobby(true);
     else if (G.state === 'day') { if ($('shop').classList.contains('show')) renderShop(true); if (buildPad >= 0) renderBuild(true); }
+    else if (G.state === 'playing' && buildPad >= 0) renderBuild(true);   // the repair menu at night (v0.23)
   },
   // Guest: keep the coins and guns we earned in this game on our own device.
   saveMine() {
