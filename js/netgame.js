@@ -57,7 +57,8 @@ const NetGame = {
     clearWorld();
     G.players = [];
     for (const s of Object.values(this.slots)) s.ready = false;
-    G.levelIndex = Math.min(this.lobbyLevel, save.unlocked - 1); G.level = LEVELS[G.levelIndex];
+    const E = LEVELS[this.lobbyLevel];
+    G.levelIndex = E && E.endless && save.beaten.length ? this.lobbyLevel : Math.min(this.lobbyLevel, save.unlocked - 1); G.level = LEVELS[G.levelIndex];   // (Endless Survival opens once you've held a fort, v0.28)
     G.fort = loadFort(G.level, fortSaved(G.levelIndex)); refreshFort(true); G.night = 0.75;   // the fort behind the lobby
     setState('lobby');
     renderLobby(); showOverlay('lobby');

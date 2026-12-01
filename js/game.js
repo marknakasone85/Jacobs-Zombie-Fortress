@@ -625,7 +625,7 @@ function startDay(k) {
   for (const p of G.players) if (p.dead) revive(p, G.fort.gen.x + rand(-50, 50), Math.round(p.maxHp * 0.6));
   if (Net.isHost) for (const s of Object.values(NetGame.slots)) s.ready = false;
   G.fp = G.fpNight = firepower(k);
-  G.killGoal = G.run.kills; for (let j = k; j < L.waves.length; j++) G.killGoal += waveSize(j);
+  G.killGoal = G.run.kills; for (let j = k; j < (L.endless ? k + 1 : L.waves.length); j++) G.killGoal += waveSize(j);
   setState('day');
   saveFort();
   banner(k === 0 ? L.name.toUpperCase() : `DAY ${k + 1}`, k === 0 ? 'Tap a glowing sign to build. Start the night when you are ready!' : 'Fix up the fort, build, shop... then start the night!', 3.2, '#FFD23F');
@@ -646,7 +646,7 @@ const HOWTO = [
 ];
 const TIPS = ['Tap a glowing sign to build, or press B. Arrow keys pick another spot.', 'A new tower gun only fires when you jump up onto its tower and shoot!',
   'Make a tower gun better: AUTO-FIRE (it shoots on its own, slower), then Power Up.', 'Outer walls stop the zombies further out, where your guns and traps can get them.',
-  'Shoot a barrel when the zombies crowd round it!', 'Spikes fill up with bodies in a big horde! Slime and quicksand keep slowing them all night.', 'Jump from Tower 1 onto the castle: HIGH GROUND, your gun shoots 40% further up there!', 'Big zombies come in every fort now: bulls, Bigfoot, mammoths, gorillas, Juggernauts... use the big guns!', 'Leapers and zombie dogs jump over WOODEN walls (and badly smashed ones). Stone and steel are too tall for them!', 'Changed your mind? Take it down and you get all your coins back.', 'Broken walls are rebuilt for free every morning.', 'Tap the sign over the GENERATOR to upgrade it: armor plates, a shield bubble, a zapper!', 'Zombie Monkeys climb your towers and JAM the guns. Shoot them off!', 'Hire SOLDIERS for your walls in the day: they shoot all night (tap a wall sign).', 'Hold a fort on HARD for a SILVER medal, on INSANE for GOLD!', 'At night a badly smashed wall shows a REPAIR sign: tap it (or press B) to patch it up for coins. Twice a night per wall!',
+  'Shoot a barrel when the zombies crowd round it!', 'Spikes fill up with bodies in a big horde! Slime and quicksand keep slowing them all night.', 'Jump from Tower 1 onto the castle: HIGH GROUND, your gun shoots 40% further up there!', 'Big zombies come in every fort now: bulls, Bigfoot, mammoths, gorillas, Juggernauts... use the big guns!', 'Leapers and zombie dogs jump over WOODEN walls (and badly smashed ones). Stone and steel are too tall for them!', 'Changed your mind? Take it down and you get all your coins back.', 'Broken walls are rebuilt for free every morning.', 'Tap the sign over the GENERATOR to upgrade it: armor plates, a shield bubble, a zapper!', 'Zombie Monkeys climb your towers and JAM the guns. Shoot them off!', 'Hire SOLDIERS for your walls in the day: they shoot all night (tap a wall sign).', 'Hold a fort on HARD for a SILVER medal, on INSANE for GOLD!', 'ENDLESS SURVIVAL opens once you hold a fort: how many nights can you last?', 'At night a badly smashed wall shows a REPAIR sign: tap it (or press B) to patch it up for coins. Twice a night per wall!',
   'The GUN SHOP has new guns: a Harpoon Gun that pins them down, a Ripsaw Launcher for the little ones, a Cryo Cannon, a Tesla Gun!', 'Zombie helicopters drop paratroopers: shoot them down and they CRASH on the zombies below!', 'A Zombie Troop Truck rams your wall and unloads zombies: hit it before it gets there!', "A Gunner's Nest on a tower: stand in it and YOUR gun hits harder and further.",
   "AUTO-FIRE runs on a battery: when it's empty, jump up onto the tower to recharge it!", 'Lots of different tower guns: try a Minigun, a Heavy Crossbow or a Missile Launcher!', (IS_TOUCH ? 'Pick a WIDE or HUGE VIEW on the title screen to see more of the horde!' : 'Press V to zoom out (WIDE, HUGE) and see more of the horde coming!'), 'Not sure what to do? Press HOW TO.'];
 function makeGenIcon() {
@@ -710,8 +710,28 @@ function awardMedal(i, m) {   // true if it's better than the medal you had ther
   save.medals[i] = m;
   return true;
 }
+// v0.28 ENDLESS SURVIVAL (the last entry in LEVELS, endless: true; its nights: endlessWave in js/levels.js). Every night
+// the zombies get tougher (hp[0] + hp[1] x night) and the horde bigger (grow x every night after the 5th, in fortHorde);
+// the dawn bonus is bonus[0] + bonus[1] x night (up to night 25). When the generator falls, the run is over: the nights
+// you held go on your scoreboard (save.best[difficulty] = [nights, kills], the best run), every coin spent on the fort
+// comes back (endlessOver, from genDown) and the next try starts from night 1.
+const ENDLESS = { hp: [1.6, 0.07], grow: 0.04, bonus: [120, 15] };
+const bestOf = d => { const b = save.best[clamp(Math.floor(+d || 0), 0, 2)]; return Array.isArray(b) ? b : [0, 0]; };
+function recordBest(d, nights, kills) {   // true if it's a new best
+  const b = bestOf(d);
+  if (nights < b[0] || (nights === b[0] && kills <= b[1])) return false;
+  while (save.best.length < d) save.best.push([0, 0]);
+  save.best[d] = [nights, kills]; writeSave();
+  return true;
+}
+const bestLine = () => `<span class="lcheck best">${DIFFS.some((D, d) => bestOf(d)[0] > 0) ? 'Best: ' + DIFFS.map((D, d) => [D.name, bestOf(d)[0]]).filter(([, n]) => n > 0).map(([nm, n]) => `${nm} ${n} night${n === 1 ? '' : 's'}`).join('  ·  ') : 'No runs yet'}</span>`;
+function endlessOver() {   // host: the generator just fell in Endless Survival
+  G.fortBack = fortRefundAll(G.fort);
+  if (G.fortBack > 0) toast(`+${G.fortBack} coins back from the fort`);
+  save.fort = null; writeSave();
+}
 function firepower(k = G.waveIndex) {
-  if (!G.fort || !G.players.length || G.level.finale) return 1;   // (at the Super Fortress the fort does the work, not your gun)
+  if (!G.fort || !G.players.length || G.level.finale || G.level.endless) return 1;   // (at the Super Fortress the fort does the work, not your gun; Endless grows by itself)
   const best = G.players.map(p => Math.max(0, ...((p.prof && p.prof.owned) || []).map(id => (WMAP[id] && WMAP[id].price) || 0)));
   const gun = best.reduce((a, b) => a + b, 0) / best.length;
   let tower = 0;
@@ -734,12 +754,13 @@ const howMany = (type, n, more) => {
 // L.horde (v0.13, the owner: "even on insane 3-4k zombies is ok... we can try 10k as the levels increase") = how many more
 // each fort sends: INSANE goes from about 3,000 zombies at the Farmhouse Fort to about 10,000 at the Military Base.
 // It builds up over the first nights (fortHorde: night 1 as before, the full L.horde from night 3), while you get coins.
-const fortHorde = k => 1 + (((G.level && G.level.horde) || 1) - 1) * Math.min(1, k / 2);
+const fortHorde = k => (1 + (((G.level && G.level.horde) || 1) - 1) * Math.min(1, k / 2)) * (G.level && G.level.endless ? 1 + ENDLESS.grow * Math.max(0, k - 4) : 1);   // (Endless Survival: bigger every night, v0.28)
 const hordeOf = k => (1 + 0.3 * (Math.max(1, G.players.length) - 1)) *   // more players = more zombies too
   Math.min(HORDE_MAX, Math.min(HORDE[2], HORDE[0] + HORDE[1] * k) * (G.fpNight || 1) * diffOf().horde * fortHorde(k));
 function startWave(k) {
   const L = G.level, wv = L.waves[k], team = Math.max(1, G.players.length);
   G.waveIndex = k;
+  if (L.endless) L.hp = ENDLESS.hp[0] + ENDLESS.hp[1] * k;   // Endless Survival: tougher every night (v0.28)
   G.fp = G.fpNight = firepower(k);   // fixed for the whole night, so the kill counter stays exact
   const more = hordeOf(k), D = diffOf(), big = Math.sqrt(G.fpNight * D.horde * fortHorde(k));   // a bigger horde comes in faster, so the night isn't endless
   const all = [];
@@ -752,7 +773,7 @@ function startWave(k) {
   G.subWave = 0; G.subWaves = n; G.queue = G.waves[0]; G.waveBreak = 0; G.idleT = 0;
   G.spawnT = 1.5; G.every = wv.every * 0.3 * D.every / big / (L.spawn || 1);   // a rush, not a trickle (v0.10); the Super Fortress: a flood (L.spawn)
   G.maxAlive = Math.round(Math.min((IS_TOUCH ? Math.min(D.alive, 70) : D.alive) * (L.alive || 1), wv.max * 3.5 * (1 + 0.15 * (team - 1)) * big * (L.alive || 1)));
-  G.killGoal = G.run.kills; for (let j = k; j < L.waves.length; j++) G.killGoal += waveSize(j);   // the kill counter (drawKillCount)
+  G.killGoal = G.run.kills; for (let j = k; j < (L.endless ? k + 1 : L.waves.length); j++) G.killGoal += waveSize(j);   // the kill counter (drawKillCount; Endless: just tonight)
   G.bossPending = !!wv.boss; G.bossAt = Math.floor(G.waves[n - 1].length / 2);
   G.air = null; G.airCd = null;   // the first air strike comes a few seconds in (js/air.js)
   G.boulders.length = 0; G.aval = null; G.snow = AVAL.start; G.snowSaid = false;   // Mountain Peak: the snow starts building up again (js/fort.js)
@@ -826,8 +847,8 @@ function updateSpawning(dt) {
 }
 // Dawn: the night is over.
 function waveCleared() {
-  const L = G.level, last = G.waveIndex === L.waves.length - 1;
-  const bonus = 50 + G.waveIndex * 20 + G.levelIndex * 25 + (last ? 60 : 0);
+  const L = G.level, last = !L.endless && G.waveIndex === L.waves.length - 1;
+  const bonus = L.endless ? ENDLESS.bonus[0] + ENDLESS.bonus[1] * Math.min(G.waveIndex, 25) : 50 + G.waveIndex * 20 + G.levelIndex * 25 + (last ? 60 : 0);
   for (const p of G.players) {
     p.prof.coins += bonus; G.run.coins[p.id] = (G.run.coins[p.id] || 0) + bonus; p.coinPulse = 1;
     if (p.dead) revive(p, G.fort.gen.x + rand(-50, 50), 50);
@@ -1093,11 +1114,11 @@ function drawHUD(c) {
   const L = G.level, crowded = G.players.length > 2, ty = crowded ? 110 : 30;
   drawPlayerPanels(c);
   const left = zombiesLeft(), day = G.state === 'day' || (G.state === 'paused' && G.pausedFrom === 'day');
-  text(c, day ? `DAY ${G.waveIndex + 1}` : `NIGHT ${G.waveIndex + 1}/${L.waves.length}`, W / 2, ty, { size: 30, font: SPOOKY, color: day ? '#FFD23F' : '#7CFC4A', stroke: 'rgba(8,4,16,.85)', lw: 6 });
+  text(c, day ? `DAY ${G.waveIndex + 1}` : L.endless ? `NIGHT ${G.waveIndex + 1}` : `NIGHT ${G.waveIndex + 1}/${L.waves.length}`, W / 2, ty, { size: 30, font: SPOOKY, color: day ? '#FFD23F' : '#7CFC4A', stroke: 'rgba(8,4,16,.85)', lw: 6 });
   if (!day) drawKillCount(c, ty);
   const waveTxt = G.subWaves > 1 ? `WAVE ${G.subWave + 1}/${G.subWaves}  ·  ` : '', brk = G.waveBreak > 0 ? `NEXT WAVE IN ${Math.ceil(G.waveBreak)}  ·  ` : '';
   const extra = `${G.fp > 1 ? `  ·  FIREPOWER x${G.fp}` : ''}${G.diff ? `  ·  ${diffOf().name}` : ''}`;   // more zombies (see hordeOf)
-  text(c, day ? `${L.name.toUpperCase()}  ·  BUILD YOUR FORT  ·  NIGHT ${G.waveIndex + 1} OF ${L.waves.length} IS NEXT${extra}` : `${L.name.toUpperCase()}  ·  ${waveTxt}${brk}${left} ZOMBIE${left === 1 ? '' : 'S'} LEFT${extra}`, W / 2, ty + 27, { size: 10, color: G.waveBreak > 0 ? '#FFD23F' : '#e4dcff', stroke: 'rgba(8,4,16,.85)', lw: 3 });
+  text(c, day ? `${L.name.toUpperCase()}  ·  BUILD YOUR FORT  ·  NIGHT ${G.waveIndex + 1}${L.endless ? '' : ` OF ${L.waves.length}`} IS NEXT${L.endless && bestOf(G.diff)[0] > 0 ? `  ·  YOUR BEST: ${bestOf(G.diff)[0]} NIGHTS` : ''}${extra}` : `${L.name.toUpperCase()}  ·  ${waveTxt}${brk}${left} ZOMBIE${left === 1 ? '' : 'S'} LEFT${extra}`, W / 2, ty + 27, { size: 10, color: G.waveBreak > 0 ? '#FFD23F' : '#e4dcff', stroke: 'rgba(8,4,16,.85)', lw: 3 });
   if (G.fort) {   // the generator: if it's wrecked, the fort falls
     const g = G.fort.gen, k = clamp(g.hp / g.maxHp, 0, 1), gw = 200, gx = (W - gw) / 2, gy = ty + 38;
     fillRR(c, gx - 3, gy - 3, gw + 6, 16, 7, 'rgba(10,6,24,.7)');
@@ -1219,12 +1240,13 @@ function fortList(box) {
     box.appendChild(d);
   }
   LEVELS.forEach((L, i) => {
-    const locked = i >= save.unlocked, beaten = save.beaten.includes(i), sv = !locked && fortSaved(i);
+    const locked = L.endless ? !save.beaten.length : i >= save.unlocked, beaten = save.beaten.includes(i), sv = !locked && fortSaved(i);   // (Endless Survival opens once you've held any fort, v0.28)
     const b = document.createElement('button');
-    b.className = 'lvl' + (locked ? ' locked' : '') + (beaten ? ' beaten' : '');
+    b.className = 'lvl' + (locked ? ' locked' : '') + (beaten ? ' beaten' : '') + (L.endless ? ' endless' : '');
     b.disabled = locked;
-    b.innerHTML = `<span class="lnum">${locked ? '🔒' : 'FORT ' + (i + 1)}</span><span class="lname">${L.name}</span><span class="lblurb">${locked ? `Hold ${LEVELS[i - 1].name} to unlock` : L.blurb}</span>`
-      + (sv ? `<span class="lcheck go">▶ Carry on: night ${sv.night + 1} of ${L.waves.length}</span>` : beaten ? medalCheck(i) : '');
+    b.innerHTML = `<span class="lnum">${locked ? '🔒' : L.endless ? 'NEVER ENDS' : 'FORT ' + (i + 1)}</span><span class="lname">${L.name}</span><span class="lblurb">${locked ? (L.endless ? 'Hold any fort to unlock' : `Hold ${LEVELS[i - 1].name} to unlock`) : L.blurb}</span>`
+      + (sv ? `<span class="lcheck go">▶ Carry on: night ${sv.night + 1}${L.endless ? '' : ` of ${L.waves.length}`}</span>` : beaten ? medalCheck(i) : '')
+      + (L.endless && !locked ? bestLine() : '');
     b.addEventListener('click', () => { blurAll(); Sound.init(); if (Net.isHost) NetGame.lobbyLevel = i; startLevel(i); });
     box.appendChild(b);
   });
@@ -1431,7 +1453,7 @@ function renderShop(quiet = false) {
   renderShop.key = key;
   const n = v.next, L = LEVELS[n.level] || LEVELS[0], many = v.people.length > 1;
   const tagOf = pe => `<span class="ptag p${(pe.id % 4) + 1}">${pe.tag}</span>`;
-  $('shopSub').textContent = n.day ? `Day ${n.wave + 1} at ${L.name}. Night ${n.wave + 1} of ${L.waves.length} is next.` : n.night ? `Night ${n.wave + 1} at ${L.name}. ${Net.active ? 'The zombies are still coming while you shop!' : 'The night waits while you shop.'}` : `Next up: Fort ${n.level + 1}, ${L.name}`;
+  $('shopSub').textContent = n.day ? `Day ${n.wave + 1} at ${L.name}. Night ${n.wave + 1}${L.endless ? '' : ` of ${L.waves.length}`} is next.` : n.night ? `Night ${n.wave + 1} at ${L.name}. ${Net.active ? 'The zombies are still coming while you shop!' : 'The night waits while you shop.'}` : `Next up: Fort ${n.level + 1}, ${L.name}`;
   $('shopWallets').innerHTML = v.people.map(pe => `<div class="wallet${pe.mine && Net.active ? ' me' : ''}">${many ? tagOf(pe) : ''}<i class="coin"></i>${pe.coins}</div>`).join('');
   const mine = v.people.filter(pe => pe.mine);
   const grid = $('shopGrid'); grid.innerHTML = '';
@@ -1568,10 +1590,14 @@ function showGameOver() {
   G.talk = null;   // (the radio stops: js/story.js)
   if (!Net.isGuest) { setState('over'); writeSave(); }
   const L = G.level || LEVELS[0];
-  $('oWave').textContent = `${G.waveIndex + 1}/${L.waves.length}`;
+  $('oWave').textContent = L.endless ? `${G.waveIndex + 1}` : `${G.waveIndex + 1}/${L.waves.length}`;
   $('oKills').textContent = (G.run && G.run.kills) || 0;
   $('oCoins').innerHTML = G.players.map(p => `${tagHtml(p)}${(G.run && G.run.coins[p.id]) || 0}`).join(' ');
-  $('oLevel').textContent = `${L.name}, night ${G.waveIndex + 1}. ${Net.active ? 'Everyone keeps' : 'You keep'} every coin you grabbed, and your fort is still standing: fix it up and try again!`;
+  if (L.endless) {   // the end of an Endless Survival run (v0.28): onto your scoreboard (a Wi-Fi guest's own, on its device)
+    const d = clamp(Math.floor(+G.diff || 0), 0, 2), n = G.waveIndex, isNew = G.state === 'over' && recordBest(d, n, (G.run && G.run.kills) || 0), b = bestOf(d);
+    $('oLevel').textContent = `Endless Survival on ${DIFFS[d].name}: you held ${n} night${n === 1 ? '' : 's'}! ${isNew ? 'A NEW BEST!' : `Your best: ${b[0]} night${b[0] === 1 ? '' : 's'}.`} Every coin spent on the fort came back: ${Net.isGuest ? 'the host can' : 'you can'} start again from night 1.`;
+  } else $('oLevel').textContent = `${L.name}, night ${G.waveIndex + 1}. ${Net.active ? 'Everyone keeps' : 'You keep'} every coin you grabbed, and your fort is still standing: fix it up and try again!`;
+  $('againBtn').textContent = L.endless ? 'START AGAIN FROM NIGHT 1' : 'TRY THAT NIGHT AGAIN';
   $('againBtn').style.display = Net.isGuest ? 'none' : '';
   $('oWait').style.display = Net.isGuest ? '' : 'none';
   $('oMenuBtn').textContent = menuLabel();
@@ -1587,7 +1613,7 @@ function showWin() {
   const m = medalOf(G.levelIndex), md = MEDALS[m];   // your medal here (v0.27; a guest's own, from its save)
   $('wMedal').innerHTML = m ? `<span class="medal m${m}">${md.icon}</span> ${G.medalNew ? `<b>${md.name} MEDAL!</b>` : `Your medal here: <b>${md.name}</b>.`} ${m < 3 ? `Hold it on ${DIFFS[m].name} for ${MEDALS[m + 1].name}!` : 'The best there is!'}${!Net.isGuest && G.medalDiff < G.diff ? ` (Part of this fort was played on ${DIFFS[G.medalDiff].name}: start it fresh on ${DIFFS[G.diff].name} for its medal.)` : ''}` : '';
   $('wNext').style.display = next && !Net.isGuest ? '' : 'none';
-  if (next) $('wNext').textContent = `NEXT FORT: ${next.name.toUpperCase()} ▶`;
+  if (next) $('wNext').textContent = next.endless ? 'PLAY ENDLESS SURVIVAL ▶' : `NEXT FORT: ${next.name.toUpperCase()} ▶`;
   $('wMenuBtn').textContent = menuLabel();
   $('wWait').style.display = Net.isGuest ? '' : 'none';
   showOverlay('win');
@@ -1635,7 +1661,7 @@ wire('wNext', () => { if (LEVELS[G.levelIndex + 1]) startLevel(G.levelIndex + 1)
 // text, so it goes through loadSave (js/util.js), which checks every field exactly like a save from this browser.
 const SAVE_CODE_MAX = 20000;
 function makeSaveCode() {
-  const keep = { players: save.players, unlocked: save.unlocked, beaten: save.beaten, medals: save.medals, numPlayers: save.numPlayers, fort: save.fort, gifts: save.gifts, v: save.v };
+  const keep = { players: save.players, unlocked: save.unlocked, beaten: save.beaten, medals: save.medals, best: save.best, numPlayers: save.numPlayers, fort: save.fort, gifts: save.gifts, v: save.v };
   const bytes = new TextEncoder().encode(JSON.stringify(keep));   // as UTF-8, so any letter in a save can't break the code
   let bin = ''; for (const b of bytes) bin += String.fromCharCode(b);
   return 'ZF1-' + btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -1652,7 +1678,7 @@ function readSaveCode(text) {   // the save inside a code, or null if it isn't o
 }
 function useSaveCode(s) {
   const muted = save.muted;
-  Object.assign(save, { players: [newProfile(), newProfile()], unlocked: 1, beaten: [], medals: [], numPlayers: 1, fort: null, gifts: [], v: SAVE_V });
+  Object.assign(save, { players: [newProfile(), newProfile()], unlocked: 1, beaten: [], medals: [], best: [], numPlayers: 1, fort: null, gifts: [], v: SAVE_V });
   loadSave(s);
   save.players = save.players.map(cleanProfile);   // the same checks as a Wi-Fi friend's save (js/netgame.js): real guns and armor only, coins up to 999,999...
   save.unlocked = clamp(save.unlocked, 1, LEVELS.length); save.beaten = [...new Set(save.beaten.filter(i => i >= 0 && i < LEVELS.length))]; openAfterBeaten();

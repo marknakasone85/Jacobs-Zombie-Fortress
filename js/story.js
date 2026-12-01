@@ -671,7 +671,7 @@ function credLines() {
     ['head', 'MADE WITH'], ['name', 'Claude Code'], ['gap'],
     ['head', 'TESTED BY'], ['name', 'Family and friends, on home Wi-Fi'], ['gap'],
     ['head', 'THE ROAD TO THE SUPER FORTRESS']];
-  LEVELS.forEach((lv, i) => L.push(['small', `${i + 1}.  ${lv.name}  ·  ${lv.finale || !lv.boss ? 'the biggest horde ever' : lv.boss}`]));
+  LEVELS.forEach((lv, i) => lv.endless || L.push(['small', `${i + 1}.  ${lv.name}  ·  ${lv.finale || !lv.boss ? 'the biggest horde ever' : lv.boss}`]));
   L.push(['gap'], ['head', 'ON THE RADIO'], ['small', 'COMMANDER  ·  at THE SUPER FORTRESS, the whole way'], ['small', 'SCOUT  ·  on her dirt bike, always one fort ahead'],
     ['small', 'ACE  ·  gunship pilot, best ride in the country'], ['gap'],
     ['head', 'STARRING'], ['small', 'Thousands of Walkers  ·  as "Zombie in the back"'], ['small', 'The Big Bad Ram  ·  as himself'],

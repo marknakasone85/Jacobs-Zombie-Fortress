@@ -1,7 +1,7 @@
 'use strict';
 // Shared constants, helpers, input, save data and world state for JACOB'S ZOMBIE FORTRESS (Part 2 of Jacob's Zombie Survival).
 
-const VERSION = '0.27';            // shown on the title screen; tools/make_release.py names the download after it
+const VERSION = '0.28';            // shown on the title screen; tools/make_release.py names the download after it
 const W = 960, H = 540;            // the game is always drawn at 960x540 (16:9), then scaled to fit
 // v0.15 VIEW (the owner: "show even more"): the world can be drawn zoomed out (save.view, VIEWS in js/game.js).
 // ZOOM = how big the world is drawn (1 = as before), VW = how much of the world fits across the screen, VY0 = the
@@ -180,7 +180,7 @@ const newProfile = () => ({ coins: 0, owned: ['pistol'], equipped: 'pistol', arm
 // fort = the fort you are building and the next night (js/fort.js, saveFort). gifts = forts where you already found the supply crate.
 // v = which order the forts are in (SAVE_V; see loadSave).
 const SAVE_V = 11;
-const save = { players: [newProfile(), newProfile()], unlocked: 1, beaten: [], medals: [], muted: false, numPlayers: 1, fort: null, gifts: [], v: SAVE_V };   // medals[fort] = 0 none, 1 bronze, 2 silver, 3 gold (v0.27)
+const save = { players: [newProfile(), newProfile()], unlocked: 1, beaten: [], medals: [], best: [], muted: false, numPlayers: 1, fort: null, gifts: [], v: SAVE_V };   // medals[fort] = 0 none, 1 bronze, 2 silver, 3 gold (v0.27)
 // from = a save someone pasted as a save code (js/game.js, useSaveCode): it gets exactly the same checks as a saved one.
 function loadSave(from) {
   try {
@@ -204,6 +204,7 @@ function loadSave(from) {
       if (Array.isArray(s.beaten)) save.beaten = s.beaten.filter(Number.isInteger);
       if (Array.isArray(s.gifts)) save.gifts = s.gifts.filter(Number.isInteger).slice(0, 64);
       if (Array.isArray(s.medals)) save.medals = s.medals.slice(0, 64).map(m => Math.min(3, Math.max(0, Math.floor(+m) || 0)));   // (v0.27)
+      if (Array.isArray(s.best)) save.best = s.best.slice(0, 3).map(b => (Array.isArray(b) ? [Math.min(9999, Math.max(0, Math.floor(+b[0]) || 0)), Math.min(1e8, Math.max(0, Math.floor(+b[1]) || 0))] : [0, 0]));   // Endless Survival's best runs: [nights, kills] for NORMAL, HARD, INSANE (v0.28)
       // The fort in progress: only the shape is checked here; loadFort (js/fort.js) checks every pad against the level.
       const f = s.fort;
       save.fort = f && typeof f === 'object' && Number.isInteger(f.lv) && f.lv >= 0 && f.lv < 64 && Number.isInteger(f.night) && f.night >= 0 && Array.isArray(f.pads) && f.pads.length <= 64

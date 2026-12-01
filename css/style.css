@@ -149,6 +149,9 @@ h1.small { font-size: 34px; }
 .medalrow span { white-space: nowrap; } .medalrow .m1 { color: #e0995a; } .medalrow .m2 { color: #dfe6ee; } .medalrow .m3 { color: #ffd23f; }
 .medalrow em { flex-basis: 100%; font-style: normal; font-weight: 600; font-size: 11.5px; }
 .wmedal:empty { display: none; }
+.lvl.endless { border-color: rgba(255, 90, 90, .55); background: linear-gradient(160deg, rgba(120, 20, 40, .35), rgba(30, 10, 40, .2)); }   /* Endless Survival (v0.28) */
+.lvl.endless .lnum { color: #ff7a59; }
+.lvl .lcheck.best { color: #ffb4a0; }
 .wmedal .medal { font-size: 26px; vertical-align: middle; }
 
 /* ---- Shop ---- */

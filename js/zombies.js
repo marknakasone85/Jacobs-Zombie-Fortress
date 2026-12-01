@@ -682,7 +682,7 @@ function killZombie(z, kx) {
   z.chargeT = z.windT = 0; z.pose = 0;
   goo(z.x, z.y - z.h * 0.5, z.T.boss ? 60 : 14, Math.sign(kx || 1), z.T.boss ? 2 : 1, gooPal(z));
   Sound.zombie(z, z.T.boss ? 'roar' : 'die');
-  dropCoins(z.x, z.y - z.h * 0.5, Math.round(randi(z.T.coins[0], z.T.coins[1]) * COIN_MULT));   // more than Part 1: there's a fort to build too
+  dropCoins(z.x, z.y - z.h * 0.5, Math.round(randi(z.T.coins[0], z.T.coins[1]) * COIN_MULT * ((G.level && G.level.coinK) || 1)));   // (coinK: Endless Survival pays less a zombie, so it isn't a coin farm for the forts, v0.28)   // more than Part 1: there's a fort to build too
   if (Math.random() < z.T.heart) G.coins.push({ kind: 'heart', val: 25, x: z.x, y: z.y - z.h * 0.6, vx: rand(-80, 80), vy: -380, t: 0, spin: 0 });
   if (z.type === 'bloater') bloaterPop(z);
   if (z.type === 'kingbloat') kingBloatPop(z);   // js/bosses.js

@@ -30,6 +30,33 @@
 //   Forts are saved by number (save.unlocked, save.beaten, save.fort.lv, save.gifts). Add new ones at the end, or, if one
 //   goes in between, raise SAVE_V and move old saves along in loadSave (js/util.js), like the Forest Fort (v2) and the Desert Fort (v3).
 
+// v0.28 ENDLESS SURVIVAL (the owner: "ok do them all"): the last entry in LEVELS (endless: true), not a stop on the journey
+// and never "held". Its nights are made here: every night a bit bigger, new kinds of zombies join as the nights go on
+// (ENDLESS_JOIN), and a boss every 5th night (ENDLESS_BOSSES in turn; from night 15 the one before comes back with it, from
+// night 30 two of them). The game makes them tougher and the horde bigger every night too (endlessNight in js/game.js).
+const ENDLESS_NIGHTS = 999, ENDLESS_BOSSES = ['breaker', 'mummyking', 'ztank', 'zombini', 'zmech', 'blimp', 'dragon'];
+const ENDLESS_JOIN = [   // [the night it joins (0 = the first), kind, how many that night, more every night after, at most]
+  [0, 'walker', 14, 2, 44], [0, 'runner', 5, 1, 22], [0, 'dog', 3, 0.5, 12],
+  [1, 'leaper', 3, 0.5, 12], [1, 'crow', 3, 0.3, 10], [1, 'rat', 6, 0.5, 14],
+  [2, 'brute', 1, 0.25, 6], [2, 'riot', 2, 0.3, 8], [2, 'bombie', 2, 0.3, 8], [2, 'truck', 1, 0.1, 3],
+  [3, 'monkey', 2, 0.25, 6], [3, 'digger', 2, 0.25, 6], [3, 'mole', 2, 0.2, 5], [3, 'para', 3, 0.4, 12], [3, 'heli', 1, 0.08, 3],
+  [5, 'giant', 1, 0.15, 4], [5, 'screamer', 2, 0.2, 5], [5, 'thrower', 3, 0.25, 7], [5, 'bat', 6, 0.4, 14], [5, 'juggernaut', 1, 0.15, 4], [5, 'gorilla', 1, 0.1, 3],
+  [7, 'bloater', 3, 0.2, 6], [7, 'groundhog', 3, 0.2, 6], [7, 'mummy', 4, 0.3, 10], [7, 'climber', 2, 0.2, 6], [7, 'drummer', 1, 0.15, 4],
+  [9, 'strongman', 1, 0.1, 3], [9, 'magician', 2, 0.15, 5], [9, 'statue', 2, 0.15, 5], [9, 'bull', 1, 0.1, 3], [9, 'cgiant', 1, 0.1, 3], [9, 'taxi', 1, 0.08, 2],
+  [12, 'beetle', 1, 0.05, 2], [12, 'tiny', 10, 0.5, 24],
+];
+function endlessWave(k) {
+  const mix = {}, nb = ENDLESS_BOSSES.length;
+  for (const [from, kind, n, per, max] of ENDLESS_JOIN) if (k >= from) mix[kind] = Math.round(Math.min(max, n + per * (k - from)));
+  const wv = { mix, every: Math.max(0.55, 1 - 0.025 * k), max: Math.min(40, 16 + 2 * k) };
+  if (k % 5 === 4) {
+    const b = Math.floor(k / 5);
+    wv.boss = ENDLESS_BOSSES[b % nb];
+    if (k >= 14) mix[ENDLESS_BOSSES[(b + nb - 1) % nb]] = 1;   // and the one before comes back with it
+    if (k >= 29) mix[ENDLESS_BOSSES[(b + nb - 2) % nb]] = 1;
+  }
+  return wv;
+}
 const LEVELS = [
   {
     name: 'Farmhouse Fort', blurb: 'The rescue helicopter ran out of fuel over the farm. Build a fort round the farmhouse and hold it for 5 nights!', theme: 'farm',
@@ -291,9 +318,21 @@ const LEVELS = [
         breaker: 1, mummyking: 1, grizz: 1, yeti: 1 }, boss: true, every: 0.07, max: 80 },
     ],
   },
+  {
+    // v0.28 ENDLESS SURVIVAL (see endlessWave above): always the LAST entry, after the Super Fortress. It opens once you've
+    // held any fort. The graveyard is Part 1's (rain and fog); the fort is laid out like the City's, three rings of walls.
+    name: 'Endless Survival', endless: true, blurb: 'The old graveyard, where the dead never stop rising. Every night is bigger than the last, with a boss every 5th night. How many nights can you hold? Your best is saved for NORMAL, HARD and INSANE.', theme: 'graveyard',
+    horde: 1.8, worldW: 2700, hp: 1.6, speed: 1.1, dark: 0.3, coinK: 0.4, boss: 'The Wall Breaker', bossType: 'breaker', bossLine: 'A boss comes every 5th night!',
+    platforms: [], coins: [],
+    fort: { gen: 300, walls: [[860, 'wood'], [1140], [1420]], towers: [550, 660, 770],
+      traps: [1015, 1295, 1560, 1710], barrels: [915, 1195] },
+    waves: Array.from({ length: ENDLESS_NIGHTS }, (_, k) => endlessWave(k)),
+  },
 ];
 // What to do in each fort (v0.5): tip = the main one (How to hold your fort, js/game.js), tips = more for the tip line in the day.
 const FORT_TIPS = {
+  'Endless Survival': { tip: 'The nights never end: every one is bigger than the last, and every 5th night brings a boss. How long can you hold? When the generator falls, every coin you spent on the fort comes back.',
+    tips: ['Your best night is saved for NORMAL, HARD and INSANE.', 'New kinds of zombies join every few nights: monkeys, paratroopers, giants, mummies, magicians...', 'A boss comes every 5th night. From night 15 they come two at a time!', 'Keep building and upgrading: the horde grows every night.'] },
   'Farmhouse Fort': { tip: 'Put a gun on a tower on Day 1, then jump up onto the tower and fire it!',
     tips: ['Diggers tunnel under the walls and pop up inside: watch for moving dirt!', 'Zombie Moles pop up inside the fort, then dive back down. Get them while they are up!', 'Groundhogs chew the generator three times as hard: shoot them first!', 'The Big Bad Ram comes on the last night. Stone walls hold him longer.'] },
   'Forest Fort': { tip: 'Lumberjacks chop through WOOD four times as fast: build stone walls!',

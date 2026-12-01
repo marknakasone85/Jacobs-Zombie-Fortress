@@ -638,6 +638,7 @@ function genDown() {
   G.shake = 24; Sound.play('bigboom', g.x); hitStop(0.15);
   banner('THE GENERATOR IS DOWN!', 'The fort has fallen...', 2.6, '#ff5a5a');
   setState('dying'); G.dyingT = 0;
+  if (G.level.endless && !Net.isGuest) endlessOver();   // Endless Survival: the run is over (v0.28, js/game.js)
 }
 // A Bomb Carrier's blast (or a boss) also smashes walls close by.
 function fortBlast(x, y, r, dmg) {
