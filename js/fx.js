@@ -100,6 +100,10 @@ function updateFX(dt) {
   for (let i = G.beams.length - 1; i >= 0; i--) { G.beams[i].t -= dt; if (G.beams[i].t <= 0) G.beams.splice(i, 1); }
   if (G.banner) { G.banner.t += dt; if (G.banner.t > G.banner.dur) G.banner = null; }
   if (G.toast) { G.toast.t += dt; if (G.toast.t > 1.4) G.toast = null; }
+  if (G.medalShow && (G.medalShow.t -= dt) <= 0) {   // a new medal, after the FORT HELD! banner (medalBanner in js/game.js, v0.27)
+    const { i, m } = G.medalShow; G.medalShow = null;
+    if (MEDALS[m] && LEVELS[i] && (G.state === 'cleared' || G.state === 'map')) G.banner = { title: `${MEDALS[m].name} MEDAL!`, sub: `You held ${LEVELS[i].name} on ${DIFFS[m - 1].name}!`, t: 0, dur: 2.6, color: MEDALS[m].col };
+  }
 }
 
 function drawParticles(c) {

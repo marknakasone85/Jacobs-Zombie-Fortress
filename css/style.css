@@ -144,6 +144,12 @@ h1.small { font-size: 34px; }
 .lvl .lname { font-family: 'Bungee'; font-size: 17px; }
 .lvl .lblurb { font-size: 12.5px; color: var(--muted); line-height: 1.35; }
 .lvl .lcheck { font-size: 12px; color: var(--gold); font-weight: 800; margin-top: 2px; }
+.lvl .lcheck.m1 { color: #e0995a; } .lvl .lcheck.m2 { color: #dfe6ee; } .lvl .lcheck.m3 { color: #ffd23f; }   /* medals (v0.27) */
+.medalrow { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 14px; font-size: 13px; font-weight: 800; color: var(--muted); }
+.medalrow span { white-space: nowrap; } .medalrow .m1 { color: #e0995a; } .medalrow .m2 { color: #dfe6ee; } .medalrow .m3 { color: #ffd23f; }
+.medalrow em { flex-basis: 100%; font-style: normal; font-weight: 600; font-size: 11.5px; }
+.wmedal:empty { display: none; }
+.wmedal .medal { font-size: 26px; vertical-align: middle; }
 
 /* ---- Shop ---- */
 .shophead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; gap: 12px; flex-wrap: wrap; text-align: left; }

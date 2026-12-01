@@ -243,6 +243,19 @@ function journeyCurve(a, b, k, go) {
 }
 function journeyPath(c, f, u0, u1) { c.beginPath(); for (let i = 0; i <= 40; i++) { const p = f(u0 + (u1 - u0) * i / 40); if (!i) c.moveTo(p.x, p.y); else c.lineTo(p.x, p.y); } c.stroke(); }
 
+// A little medal on a ribbon (v0.27): m = 1 bronze, 2 silver, 3 gold (MEDALS in js/game.js), k = its size.
+function drawMedalDisc(c, x, y, m, k = 1) {
+  const md = MEDALS[m];
+  if (!md || !(k > 0)) return;
+  c.save(); c.translate(x, y); c.scale(k, k);
+  c.lineCap = 'butt'; c.lineWidth = 3.4;
+  c.strokeStyle = '#b03a2e'; c.beginPath(); c.moveTo(-5, -9); c.lineTo(-0.5, 0); c.stroke();
+  c.strokeStyle = '#2f5fa8'; c.beginPath(); c.moveTo(5, -9); c.lineTo(0.5, 0); c.stroke();
+  c.fillStyle = md.dark; c.beginPath(); c.arc(0, 4, 7, 0, Math.PI * 2); c.fill();
+  c.fillStyle = md.col; c.beginPath(); c.arc(0, 4, 5.6, 0, Math.PI * 2); c.fill();
+  storyStar(c, 0, 4, 3, md.dark);
+  c.restore();
+}
 function drawJourney(c) {
   const t = G.mapT || 0, from = G.mapFrom | 0, open = storyEase(clamp(t / 0.5, 0, 1));
   const A = journeyStop(from), B = journeyStop(from + 1), goal = JOURNEY_STOPS[JOURNEY_GOAL];
@@ -282,6 +295,7 @@ function drawJourney(c) {
     c.globalAlpha = open * (done || next || isGoal ? 1 : 0.45);
     journeyIcon(c, s.icon);
     if (done) { c.strokeStyle = 'rgba(190,40,30,0.85)'; c.lineWidth = 2.6; c.beginPath(); c.moveTo(-9, -9); c.lineTo(9, 9); c.moveTo(9, -9); c.lineTo(-9, 9); c.stroke(); }
+    if (done && medalOf(i)) { const u = i === from ? clamp((t - JOURNEY_DRAW[0]) / 0.4, 0, 1) : 1; drawMedalDisc(c, 14, -13, medalOf(i), u < 1 ? u * (1 + 0.7 * Math.sin(u * Math.PI)) : 1); }   // your medal there (v0.27; the one you just won pops in)
     if (next && t >= JOURNEY_DRAW[1]) {
       const k = (t - JOURNEY_DRAW[1]) * 3, big = isGoal ? 2 : 1;
       c.strokeStyle = '#d0302a'; c.lineWidth = 2.6; c.beginPath(); c.ellipse(0, isGoal ? -6 : 0, 17 * big + Math.sin(k) * 1.5, 15 * big + Math.sin(k) * 1.5, 0, 0, Math.PI * 2); c.stroke();

@@ -236,7 +236,7 @@ function refreshFort(full) {
 // save.fort = the fort you were building, so you can carry on later: which level, which night is next, every pad.
 function saveFort() {
   if (Net.isGuest || !G.fort) return;
-  save.fort = { lv: G.levelIndex, night: G.waveIndex, pads: G.fort.pads.map(p => [p.kind, p.lv, p.paid]) };
+  save.fort = { lv: G.levelIndex, night: G.waveIndex, pads: G.fort.pads.map(p => [p.kind, p.lv, p.paid]), d: G.medalDiff || 0 };   // d: the easiest difficulty played here (the medal, v0.27)
   writeSave();
 }
 // Put a saved fort back (only if it fits this level: same spots, real kinds).

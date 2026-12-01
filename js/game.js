@@ -603,6 +603,7 @@ function startLevel(i, fresh = false) {
   refreshFort(true);
   G.night = 0; G.storm = 0; G.stormNight = false; G.camX = camTarget();
   G.diff = save.diff || 0;   // NORMAL / HARD / INSANE (the host's, in a Wi-Fi game)
+  G.medalDiff = saved && saved.night ? Math.min(saved.d || 0, G.diff) : G.diff; G.medalNew = 0;   // the medal goes by the easiest difficulty you played this fort on (v0.27)
   hideOverlays();
   startDay(saved ? saved.night : 0);
   if (!saved || !saved.night) startTalk(G.level.name, 'start');   // the radio, at the start of a fort (js/story.js)
@@ -645,7 +646,7 @@ const HOWTO = [
 ];
 const TIPS = ['Tap a glowing sign to build, or press B. Arrow keys pick another spot.', 'A new tower gun only fires when you jump up onto its tower and shoot!',
   'Make a tower gun better: AUTO-FIRE (it shoots on its own, slower), then Power Up.', 'Outer walls stop the zombies further out, where your guns and traps can get them.',
-  'Shoot a barrel when the zombies crowd round it!', 'Spikes fill up with bodies in a big horde! Slime and quicksand keep slowing them all night.', 'Jump from Tower 1 onto the castle: HIGH GROUND, your gun shoots 40% further up there!', 'Big zombies come in every fort now: bulls, Bigfoot, mammoths, gorillas, Juggernauts... use the big guns!', 'Leapers and zombie dogs jump over WOODEN walls (and badly smashed ones). Stone and steel are too tall for them!', 'Changed your mind? Take it down and you get all your coins back.', 'Broken walls are rebuilt for free every morning.', 'Tap the sign over the GENERATOR to upgrade it: armor plates, a shield bubble, a zapper!', 'Zombie Monkeys climb your towers and JAM the guns. Shoot them off!', 'Hire SOLDIERS for your walls in the day: they shoot all night (tap a wall sign).', 'At night a badly smashed wall shows a REPAIR sign: tap it (or press B) to patch it up for coins. Twice a night per wall!',
+  'Shoot a barrel when the zombies crowd round it!', 'Spikes fill up with bodies in a big horde! Slime and quicksand keep slowing them all night.', 'Jump from Tower 1 onto the castle: HIGH GROUND, your gun shoots 40% further up there!', 'Big zombies come in every fort now: bulls, Bigfoot, mammoths, gorillas, Juggernauts... use the big guns!', 'Leapers and zombie dogs jump over WOODEN walls (and badly smashed ones). Stone and steel are too tall for them!', 'Changed your mind? Take it down and you get all your coins back.', 'Broken walls are rebuilt for free every morning.', 'Tap the sign over the GENERATOR to upgrade it: armor plates, a shield bubble, a zapper!', 'Zombie Monkeys climb your towers and JAM the guns. Shoot them off!', 'Hire SOLDIERS for your walls in the day: they shoot all night (tap a wall sign).', 'Hold a fort on HARD for a SILVER medal, on INSANE for GOLD!', 'At night a badly smashed wall shows a REPAIR sign: tap it (or press B) to patch it up for coins. Twice a night per wall!',
   'The GUN SHOP has new guns: a Harpoon Gun that pins them down, a Ripsaw Launcher for the little ones, a Cryo Cannon, a Tesla Gun!', 'Zombie helicopters drop paratroopers: shoot them down and they CRASH on the zombies below!', 'A Zombie Troop Truck rams your wall and unloads zombies: hit it before it gets there!', "A Gunner's Nest on a tower: stand in it and YOUR gun hits harder and further.",
   "AUTO-FIRE runs on a battery: when it's empty, jump up onto the tower to recharge it!", 'Lots of different tower guns: try a Minigun, a Heavy Crossbow or a Missile Launcher!', (IS_TOUCH ? 'Pick a WIDE or HUGE VIEW on the title screen to see more of the horde!' : 'Press V to zoom out (WIDE, HUGE) and see more of the horde coming!'), 'Not sure what to do? Press HOW TO.'];
 function makeGenIcon() {
@@ -690,11 +691,25 @@ const wavesIn = (k, wv) => Math.min(4, (k === 0 ? 2 : 3) + (wv.boss ? 1 : 0));
 // HORDE_MAX = the most the night's ramp, firepower and difficulty may multiply a night by together.
 const FP_GUN = [50, 120, 300, 340, 380, 450, 480, 520, 600, 700, 750, 800, 850], FP_TOWER = [90, 150, 250, 285, 320, 400, 450, 500, 600, 700, 750, 800, 850], FP_MAX = 2.2, HORDE_MAX = 34;   // v0.13: 34 (the forts' own horde, L.horde, and INSANE go further)
 const DIFFS = [
-  { name: 'NORMAL', horde: 1, hp: 1, speed: 1, alive: 100, every: 1, desc: 'The game as it was made.' },
-  { name: 'HARD', horde: 1.6, hp: 1.2, speed: 1.05, alive: 130, every: 0.9, desc: 'About 1.6x the zombies, tougher and a bit faster.' },
-  { name: 'INSANE', horde: 2.4, hp: 1.4, speed: 1.1, alive: 160, every: 0.8, desc: 'About 2.4x the zombies, much tougher and faster. Good luck!' },
+  { name: 'NORMAL', horde: 1, hp: 1, speed: 1, alive: 100, every: 1, desc: 'The game as it was made. Hold a fort for a BRONZE medal.' },
+  { name: 'HARD', horde: 1.6, hp: 1.2, speed: 1.05, alive: 130, every: 0.9, desc: 'About 1.6x the zombies, tougher and a bit faster. Hold a fort for a SILVER medal.' },
+  { name: 'INSANE', horde: 2.4, hp: 1.4, speed: 1.1, alive: 160, every: 0.8, desc: 'About 2.4x the zombies, much tougher and faster. Hold a fort for a GOLD medal. Good luck!' },
 ];
 const diffOf = () => DIFFS[clamp(Math.floor(+G.diff || 0), 0, DIFFS.length - 1)];
+// v0.27 MEDALS (the owner: "ok do them all"): hold a fort on NORMAL = BRONZE, on HARD = SILVER, on INSANE = GOLD. The best one
+// for each fort stays in save.medals. A fort carried on from an easier night gets the easier medal (G.medalDiff, save.fort.d).
+const MEDALS = [null, { name: 'BRONZE', col: '#e0995a', dark: '#7a4a1e', icon: '🥉' }, { name: 'SILVER', col: '#dfe6ee', dark: '#66707c', icon: '🥈' }, { name: 'GOLD', col: '#ffd23f', dark: '#9a6a00', icon: '🥇' }];
+const medalOf = i => clamp(Math.floor(+save.medals[i]) || 0, 0, 3);
+// After the FORT HELD! banner (updateFX in js/fx.js), on this screen only: G.banner is set straight, not through banner(),
+// so a Wi-Fi host doesn't send its medal to friends who may have won a different one.
+const medalBanner = (i, m) => { G.medalShow = { t: 3.1, i, m }; };
+function awardMedal(i, m) {   // true if it's better than the medal you had there
+  m = clamp(Math.floor(+m) || 0, 0, 3);
+  if (!(Number.isInteger(i) && i >= 0 && i < LEVELS.length) || m <= medalOf(i)) return false;
+  while (save.medals.length < i) save.medals.push(0);
+  save.medals[i] = m;
+  return true;
+}
 function firepower(k = G.waveIndex) {
   if (!G.fort || !G.players.length || G.level.finale) return 1;   // (at the Super Fortress the fort does the work, not your gun)
   const best = G.players.map(p => Math.max(0, ...((p.prof && p.prof.owned) || []).map(id => (WMAP[id] && WMAP[id].price) || 0)));
@@ -822,8 +837,11 @@ function waveCleared() {
   if (last) {
     save.unlocked = Math.max(save.unlocked, Math.min(LEVELS.length, G.levelIndex + 2));
     if (!save.beaten.includes(G.levelIndex)) save.beaten.push(G.levelIndex);
+    const medal = clamp(Math.min(G.medalDiff || 0, G.diff || 0), 0, 2) + 1;
+    G.medalNew = awardMedal(G.levelIndex, medal) ? medal : 0;   // (v0.27)
+    if (G.medalNew) medalBanner(G.levelIndex, medal);
     if (save.fort && save.fort.lv === G.levelIndex) save.fort = null;   // held! next time this fort starts fresh
-    if (Net.isHost) NetGame.levelWon(G.levelIndex);
+    if (Net.isHost) NetGame.levelWon(G.levelIndex, medal);
     G.fortBack = fortRefundAll(G.fort);   // all the coins spent on the fort come back
     startTalk(L.name, L.finale ? 'final' : 'held');   // the radio (js/story.js)
   }
@@ -1191,15 +1209,22 @@ function renderTitle() {
   fortList($('levelList'));
 }
 // The forts to pick from (the title screen and the Wi-Fi lobby). A fort you were building carries on where you left it.
+const medalCheck = i => { const m = Math.max(1, medalOf(i)); return `<span class="lcheck m${m}">${MEDALS[m].icon} Held on ${DIFFS[m - 1].name}</span>`; };   // (v0.27)
 function fortList(box) {
   box.innerHTML = '';
+  const got = [3, 2, 1].map(m => LEVELS.filter((L, i) => medalOf(i) === m).length);
+  if (got.some(n => n)) {   // your medals (v0.27)
+    const d = document.createElement('div'); d.className = 'medalrow';
+    d.innerHTML = 'Your medals: ' + [3, 2, 1].map((m, k) => `<span class="m${m}">${MEDALS[m].icon} ${got[k]} ${MEDALS[m].name}</span>`).join('') + '<em>Hold a fort on NORMAL for bronze, HARD for silver, INSANE for gold.</em>';
+    box.appendChild(d);
+  }
   LEVELS.forEach((L, i) => {
     const locked = i >= save.unlocked, beaten = save.beaten.includes(i), sv = !locked && fortSaved(i);
     const b = document.createElement('button');
     b.className = 'lvl' + (locked ? ' locked' : '') + (beaten ? ' beaten' : '');
     b.disabled = locked;
     b.innerHTML = `<span class="lnum">${locked ? '🔒' : 'FORT ' + (i + 1)}</span><span class="lname">${L.name}</span><span class="lblurb">${locked ? `Hold ${LEVELS[i - 1].name} to unlock` : L.blurb}</span>`
-      + (sv ? `<span class="lcheck go">▶ Carry on: night ${sv.night + 1} of ${L.waves.length}</span>` : beaten ? '<span class="lcheck">✓ Held</span>' : '');
+      + (sv ? `<span class="lcheck go">▶ Carry on: night ${sv.night + 1} of ${L.waves.length}</span>` : beaten ? medalCheck(i) : '');
     b.addEventListener('click', () => { blurAll(); Sound.init(); if (Net.isHost) NetGame.lobbyLevel = i; startLevel(i); });
     box.appendChild(b);
   });
@@ -1559,6 +1584,8 @@ function showWin() {
   const L = G.level || LEVELS[0], next = LEVELS[G.levelIndex + 1];
   $('wText').textContent = L.finale ? `You held THE SUPER FORTRESS! Tens of thousands of zombies came, and you won. The journey is done: you beat Jacob's Zombie Fortress!`
     : next ? `You held ${L.name} for all ${L.waves.length} nights! ${next.name} is open now.` : `You held ${L.name} for all ${L.waves.length} nights, and every fort so far! More forts are coming...`;
+  const m = medalOf(G.levelIndex), md = MEDALS[m];   // your medal here (v0.27; a guest's own, from its save)
+  $('wMedal').innerHTML = m ? `<span class="medal m${m}">${md.icon}</span> ${G.medalNew ? `<b>${md.name} MEDAL!</b>` : `Your medal here: <b>${md.name}</b>.`} ${m < 3 ? `Hold it on ${DIFFS[m].name} for ${MEDALS[m + 1].name}!` : 'The best there is!'}${!Net.isGuest && G.medalDiff < G.diff ? ` (Part of this fort was played on ${DIFFS[G.medalDiff].name}: start it fresh on ${DIFFS[G.diff].name} for its medal.)` : ''}` : '';
   $('wNext').style.display = next && !Net.isGuest ? '' : 'none';
   if (next) $('wNext').textContent = `NEXT FORT: ${next.name.toUpperCase()} ▶`;
   $('wMenuBtn').textContent = menuLabel();
@@ -1566,9 +1593,10 @@ function showWin() {
   showOverlay('win');
 }
 // Wi-Fi guests unlock the levels they beat with their friends too.
-function markBeaten(i) {
+function markBeaten(i, m = 1) {
   save.unlocked = Math.max(save.unlocked, Math.min(LEVELS.length, i + 2));
   if (!save.beaten.includes(i)) save.beaten.push(i);
+  if (awardMedal(i, m) && i === G.levelIndex) { G.medalNew = m; medalBanner(i, m); }   // (and its medal, v0.27)
   writeSave();
 }
 
@@ -1607,7 +1635,7 @@ wire('wNext', () => { if (LEVELS[G.levelIndex + 1]) startLevel(G.levelIndex + 1)
 // text, so it goes through loadSave (js/util.js), which checks every field exactly like a save from this browser.
 const SAVE_CODE_MAX = 20000;
 function makeSaveCode() {
-  const keep = { players: save.players, unlocked: save.unlocked, beaten: save.beaten, numPlayers: save.numPlayers, fort: save.fort, gifts: save.gifts, v: save.v };
+  const keep = { players: save.players, unlocked: save.unlocked, beaten: save.beaten, medals: save.medals, numPlayers: save.numPlayers, fort: save.fort, gifts: save.gifts, v: save.v };
   const bytes = new TextEncoder().encode(JSON.stringify(keep));   // as UTF-8, so any letter in a save can't break the code
   let bin = ''; for (const b of bytes) bin += String.fromCharCode(b);
   return 'ZF1-' + btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -1624,7 +1652,7 @@ function readSaveCode(text) {   // the save inside a code, or null if it isn't o
 }
 function useSaveCode(s) {
   const muted = save.muted;
-  Object.assign(save, { players: [newProfile(), newProfile()], unlocked: 1, beaten: [], numPlayers: 1, fort: null, gifts: [], v: SAVE_V });
+  Object.assign(save, { players: [newProfile(), newProfile()], unlocked: 1, beaten: [], medals: [], numPlayers: 1, fort: null, gifts: [], v: SAVE_V });
   loadSave(s);
   save.players = save.players.map(cleanProfile);   // the same checks as a Wi-Fi friend's save (js/netgame.js): real guns and armor only, coins up to 999,999...
   save.unlocked = clamp(save.unlocked, 1, LEVELS.length); save.beaten = [...new Set(save.beaten.filter(i => i >= 0 && i < LEVELS.length))]; openAfterBeaten();

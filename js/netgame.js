@@ -191,7 +191,9 @@ const NetGame = {
   },
   readyIds() { return this.guestSlots().filter(s => s.ready).map(s => s.id); },
   // Host: everyone playing when a level is beaten gets it unlocked on their own device.
-  levelWon(i) { for (const p of G.players) { const s = this.slots[p.id]; if (s && s.id !== 0 && !s.won.includes(i)) s.won.push(i); } },
+  levelWon(i, m = 1) {   // [fort, medal] (v0.27)
+    for (const p of G.players) { const s = this.slots[p.id]; if (!s || s.id === 0) continue; const w = s.won.find(w => w[0] === i); if (w) w[1] = Math.max(w[1], m); else s.won.push([i, m]); }
+  },
 
   // ---------------------------------------------------------------- joining
   async join(code) {
@@ -296,7 +298,11 @@ const NetGame = {
     if (s.run && typeof s.run === 'object') G.run = { kills: int(s.run.kills, 0, 1e7), coins: [0, 1, 2, 3].map(i => (Array.isArray(s.run.coins) ? int(s.run.coins[i], 0, 1e7) : 0)) };
     if (s.lobby) this.lobbyData = list(s.lobby, 4).map(q => [int(q[0], 0, 3), int(q[1], 0, 1e7)]);
     const won = s.won && typeof s.won === 'object' && own(s.won, String(Net.id)) ? s.won[Net.id] : null;
-    for (const i of list(won, LEVELS.length, false)) if (Number.isInteger(i) && i >= 0 && i < LEVELS.length && !save.beaten.includes(i)) markBeaten(i);
+    if (G.state === 'day' || G.state === 'playing') G.medalNew = 0;   // (a new medal shows on the win screen of the fort it was won at)
+    for (const w of list(won, LEVELS.length)) {   // [fort, medal] (v0.27)
+      const i = Array.isArray(w) ? w[0] : NaN, m = Array.isArray(w) ? int(w[1], 1, 3, 1) : 1;
+      if (Number.isInteger(i) && i >= 0 && i < LEVELS.length && (!save.beaten.includes(i) || medalOf(i) < m)) markBeaten(i, m);
+    }
     this.saveMine();
     if (G.state !== before && buildPad >= 0 && G.state !== 'day' && G.state !== 'playing') closeBuild();   // (the night's repair menu closes at dawn, v0.23)
     if (G.state !== before) this.guestStateChanged(before);
