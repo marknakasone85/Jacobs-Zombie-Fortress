@@ -92,9 +92,10 @@ function drawRage(c, z) {
 // Pop! The blob splits into smaller ones that bounce out (the kill counter already counts them: brood in js/zombies.js).
 function splitZombie(z) {
   const n = z.T.minis, x = z.x, big = z.T.boss;
-  goo(x, z.y - z.h * 0.5, big ? 50 : 12, 0, big ? 2.2 : 1.2);
+  goo(x, z.y - z.h * 0.5, big ? 50 : 12, 0, big ? 2.2 : 1.2, gooPal(z));   // (a Lava Golem breaks up in lava and rock, v0.17)
   if (big) { ring(x, z.y - z.h * 0.5, 190, '#b8f07a', 0.5); flashAt(x, z.y - z.h * 0.5, 150); G.shake = Math.max(G.shake, 16); }
-  Sound.play(z.T.body === 'beetle' ? 'crack' : 'slime', x);   // a Giant Beetle cracks open
+  Sound.play(z.T.body === 'beetle' || z.T.body === 'golem' ? 'crack' : 'slime', x);   // a Giant Beetle cracks open (a Lava Golem breaks apart)
+  if (z.T.body === 'golem') { fireBurst(x, z.y - z.h * 0.5, 20, 1); smoke(x, z.y - z.h * 0.5, 8, 14, '#3e2a26'); G.shake = Math.max(G.shake, 8); }
   for (let i = 0; i < n; i++) {
     const b = spawnZombie(z.T.mini), off = i - (n - 1) / 2;
     b.x = clamp(x + off * z.w * 0.3, 30, G.level.worldW - 30); b.y = z.y - 10; b.prevY = b.y;
@@ -103,8 +104,8 @@ function splitZombie(z) {
 }
 function slimeLand(z) {
   if (z.x < G.camX - 40 || z.x > G.camX + VW + 40) return;
-  if (z.T.boss) { goo(z.x, z.y - 4, 10, 0, 1.6); Sound.play('slime', z.x); }
-  else if (Math.random() < 0.5) goo(z.x, z.y - 3, 2, 0, z.h / 36);
+  if (z.T.boss) { goo(z.x, z.y - 4, 10, 0, 1.6, gooPal(z)); Sound.play('slime', z.x); }
+  else if (Math.random() < 0.5) goo(z.x, z.y - 3, 2, 0, z.h / 36, gooPal(z));   // (Magma Blobs splash lava)
 }
 
 // ---- Pictures ----------------------------------------------------------------------------------
@@ -154,6 +155,8 @@ function gearBody(c, z, tw, fl) {
     mummyWraps(c, z, tw);
   } else if (z.type === 'climber') {   // a puffy jacket, a climbing harness and a coil of rope over the shoulder (climberBody)
     climberBody(c, z, tw);
+  } else if (z.type === 'magma') {   // charred black skin with lava glowing through the cracks, and scorched rags (magmaBody)
+    magmaBody(c, z, tw);
   } else if (z.type === 'mannequin') {   // a joint at the waist, and a price tag on a string
     c.fillStyle = 'rgba(0,0,0,0.25)'; c.fillRect(-tw, -3, tw * 2, 1.5);
     c.strokeStyle = '#ddd'; c.lineWidth = 0.8; c.beginPath(); c.moveTo(tw * 0.6, -4); c.lineTo(tw * 0.9, 4); c.stroke();
@@ -205,6 +208,8 @@ function gearHead(c, z, fl) {
     mummyHead(c, z, fl);
   } else if (z.type === 'climber') {   // a climbing helmet with a headlamp, and snow goggles (climberHead)
     climberHead(c, z, fl);
+  } else if (z.type === 'magma') {   // lava cracks in a charred skull, a rocky brow, white-hot eyes and a mouth full of lava (magmaHead)
+    magmaHead(c, z, fl);
   } else if (z.type === 'mannequin' && z.pose !== 3 && !fl) {   // moving: cracks in its plastic face
     c.strokeStyle = 'rgba(60,40,30,0.7)'; c.lineWidth = 0.8; c.beginPath(); c.moveTo(-4, -8); c.lineTo(-1, -3); c.lineTo(-3, 1); c.moveTo(7, -7); c.lineTo(5, -4); c.stroke();
   } else if (z.type === 'screamer') {   // long stringy hair, and a HUGE mouth when it screams
@@ -236,6 +241,7 @@ function gearArm(z, atk) {
 }
 function gearHand(c, z, bw, a, fl) {
   if (z.type === 'juggernaut') { juggerArm(c, z, bw, a, fl); return; }   // a padded sleeve and a shoulder plate (dead ones too)
+  if (z.type === 'magma') { magmaArm(c, z, bw, a, fl); return; }   // a bare charred arm, dripping lava, and smoke and embers rising off it
   if (z.dead) return;
   const hx = 2 * bw + Math.cos(a) * 24, hy = -21 + Math.sin(a) * 24;
   if (z.type === 'bombie') drawBombieBomb(c, hx + 2, hy + 4, z.pose === 1, fl);
@@ -342,11 +348,13 @@ function drawSlimeBlob(c, z, k, atk) {
     for (let i = 0; i <= 6; i++) { const x = r - (i / 6) * 2 * r; c.lineTo(x, i % 2 ? 2.2 : 0); }   // a drippy bottom edge
     c.closePath(); c.fill();
   };
-  c.globalAlpha *= 0.92;
+  const lava = z.type === 'ember', see = lava ? 1 : 0.92;   // a Magma Blob (v0.17) is molten lava, not see-through goo
+  c.globalAlpha *= see;
   body(rx, hh, k.fl ? '#ffffff' : z.dark);
   body(rx - 1.6, hh - 1.6, k.fur);
-  c.globalAlpha /= 0.92;
-  if (!k.fl) {
+  c.globalAlpha /= see;
+  if (lava && !k.fl) emberCrust(c, z, rx, hh);   // a white-hot heart, a dark crust on top with glowing cracks, little flames
+  else if (!k.fl) {
     c.fillStyle = z.shirt; c.globalAlpha *= 0.35; c.beginPath(); c.ellipse(-2, -hh * 0.38, rx * 0.5, hh * 0.28, 0, 0, Math.PI * 2); c.fill(); c.globalAlpha /= 0.35;   // a dark core
     if (boss) {   // junk floating inside: an old boot, a fish skeleton and a tyre
       c.globalAlpha *= 0.6;
@@ -363,12 +371,12 @@ function drawSlimeBlob(c, z, k, atk) {
   }
   const ey = -hh * 0.62;   // two goggly eyes (one bigger), and a gooey grin
   for (const [ex, er] of [[4, 4.2], [12, 3.2]]) {
-    circle(c, ex, ey, er, k.fl ? '#ffffff' : '#f4fff0');
+    circle(c, ex, ey, er, k.fl ? '#ffffff' : lava ? z.eye : '#f4fff0');
     if (z.dead) zEye(c, ex, ey, er * 0.4, '#1a1a1a', true);
     else circle(c, ex + 1.2, ey + 0.6, er * 0.45, '#1a1a1a');
   }
   const open = z.dead ? 0.5 : Math.max(atk, z.pose === 1 ? 1 : 0.25);
-  c.fillStyle = '#1a3a10'; c.beginPath(); c.ellipse(9, -hh * 0.32, 6, 1.5 + open * 4, 0.1, 0, Math.PI * 2); c.fill();
+  c.fillStyle = lava ? '#3a0804' : '#1a3a10'; c.beginPath(); c.ellipse(9, -hh * 0.32, 6, 1.5 + open * 4, 0.1, 0, Math.PI * 2); c.fill();
   c.fillStyle = '#f0ead8'; for (const tx of [5, 8, 11]) poly(c, [tx, -hh * 0.32 - 1.5 - open * 3.5, tx + 1.2, -hh * 0.32 + 0.5 - open * 2, tx + 2.4, -hh * 0.32 - 1.5 - open * 3.5]);
   if (z.pose === 1 && boss && !z.dead) { circle(c, 9, -hh * 0.32, 3.4, '#9acd32'); circle(c, 8, -hh * 0.32 - 1, 1.2, '#e0ff9a'); }
 }
@@ -792,4 +800,129 @@ function drawClimber(c, z, fl) {
   c.fillStyle = '#e8e0c8'; c.fillRect(2, 3, 1.5, 1.5); c.fillRect(5, 3, 1.5, 1.5);
   climberHead(c, z, fl);
   c.restore();
+}
+
+// ---- The Magma Zombie and the Magma Blob (v0.17, The Volcano) ------------------------------------------------------------
+// The Magma Zombie (ZTYPES.magma) is a humanoid drawn by drawZombie (js/zombies.js) with gear. Its skin colours are charred
+// black and its "shirt" colour (z.shirt) is the colour of the lava glowing through it. drawZombie draws the body and the
+// near sleeve in the shirt colour, so these paint the charred skin back over them: cracks with lava glowing in them, crusty
+// lumps on its shoulders, scorched rags round its waist, a rocky brow, white-hot eyes, lava in its mouth, a drop of lava
+// dripping off its fingers, and smoke and embers rising off it. Dead, the lava cools and goes out. Cheap to draw (no
+// gradients, no 'lighter'): dozens can be on screen.
+const MAGMA_HOT = '#ffe27a', MAGMA_SPARK = '#ffb347';
+// The cracks, as lines (x, y, x, y, ...) in the body's frame (tw = 9: a Magma Zombie is never a big one), along the arm
+// (x from the shoulder to the hand) and in the head's frame.
+const MAGMA_VEINS = {
+  body: [[-6.3, -26, -3.2, -20, -5, -14, -1.4, -8, -2.7, -3], [-3.2, -20, 2.2, -18, 6.8, -22, 9, -21], [2.2, -18, 4, -11, 8.6, -8], [4, -11, 1.4, -6], [-5, -14, -9, -11]],
+  arm: [[-1, 0.5, 5, -0.8, 10, 0.8, 15, -0.6, 21, 0.5]],
+  head: [[-6, -8.5, -3.8, -5.5, -5.8, -1.5, -3.4, 2.5], [-3.8, -5.5, -0.6, -6.4]],
+};
+// How hot it glows (0..1): a slow throb while it walks; dead, it cools and goes out in under a second.
+const magmaHeat = z => (z.dead ? Math.max(0, 1 - z.deadT * 1.4) : 0.8 + 0.2 * Math.sin(G.t * 4 + z.phase));
+// Glowing cracks along the lines: the lava, a white-hot thread down the middle and (soft) a wide soft glow round them.
+// w = how wide. (Each stroke costs about as much as a whole walker, so only the body's cracks get the soft glow.)
+function magmaVeins(c, lines, z, w, heat, soft) {
+  if (heat <= 0) return;
+  const ga = c.globalAlpha;
+  c.beginPath();
+  for (const L of lines) { c.moveTo(L[0], L[1]); for (let i = 2; i < L.length; i += 2) c.lineTo(L[i], L[i + 1]); }
+  c.lineJoin = 'round'; c.strokeStyle = z.shirt;
+  if (soft) { c.globalAlpha = ga * heat * 0.35; c.lineWidth = w * 2.8; c.stroke(); }
+  c.globalAlpha = ga * heat; c.lineWidth = w; c.stroke();
+  c.strokeStyle = MAGMA_HOT; c.lineWidth = w * 0.4; c.stroke();
+  c.globalAlpha = ga; c.lineJoin = 'miter';
+}
+// In the body's frame (gearBody; not while it flashes): the charred body, the cracks, a molten spot and the rags.
+function magmaBody(c, z, tw) {
+  const heat = magmaHeat(z), ga = c.globalAlpha;
+  poly(c, [-tw, -26, tw, -26, tw, -3, tw * 0.55, 1, tw * 0.15, -3, -tw * 0.25, 2, -tw * 0.6, -2, -tw, 1], z.skin);   // charred skin over the lava colour
+  c.fillStyle = 'rgba(0,0,0,0.25)'; c.fillRect(-tw, -26, tw * 0.5, 27);   // the shady back
+  c.fillStyle = z.dark; c.beginPath(); c.arc(-5, -25.5, 3.6, 0, Math.PI * 2); c.moveTo(3.4, -27); c.arc(1, -27, 2.4, 0, Math.PI * 2); c.fill();   // crusty lumps on its shoulders
+  magmaVeins(c, MAGMA_VEINS.body, z, 1.5, heat, true);
+  if (heat > 0) { c.globalAlpha = ga * heat; circle(c, 4, -11, 2.6, z.shirt); circle(c, 4, -11, 1.3, MAGMA_HOT); c.globalAlpha = ga; }   // a molten spot
+  // scorched rags round its waist, burnt to tatters, the ends still smouldering
+  poly(c, [-tw - 0.5, -6, tw + 0.5, -6, tw + 0.5, 1.5, tw * 0.72, 6, tw * 0.48, 2, tw * 0.2, 8, -tw * 0.12, 3, -tw * 0.42, 7.5, -tw * 0.72, 2.5, -tw - 0.5, 5.5], '#3a2c24');
+  c.fillStyle = 'rgba(0,0,0,0.35)'; c.fillRect(-tw - 0.5, -6, tw * 2 + 1, 1.6);
+  if (heat > 0) {   // (one path: they flicker together)
+    c.fillStyle = z.shirt; c.globalAlpha = ga * heat * (0.55 + 0.45 * Math.sin(G.t * 9 + z.phase));
+    c.beginPath(); c.arc(tw * 0.72, 5.6, 1.1, 0, Math.PI * 2); c.moveTo(tw * 0.2 + 1.1, 7.6); c.arc(tw * 0.2, 7.6, 1.1, 0, Math.PI * 2); c.moveTo(-tw * 0.42 + 1.1, 7.1); c.arc(-tw * 0.42, 7.1, 1.1, 0, Math.PI * 2); c.fill();
+    c.globalAlpha = ga;
+  }
+}
+// In the head's frame (gearHead): a craggy skull with lava cracks, a heavy rocky brow, white-hot eyes and lava in its mouth.
+function magmaHead(c, z, fl) {
+  if (fl) return;
+  const heat = magmaHeat(z), ga = c.globalAlpha;
+  poly(c, [-7.5, -8, -4.5, -11.5, -1, -9.5, 2.5, -12, 6, -9.8, 8.6, -10.4, 9, -6, -7.5, -6], z.skin);   // the craggy top of its head
+  c.fillStyle = z.dark; c.fillRect(-6.5, -9, 5, 2.5);
+  poly(c, [-0.5, -6.8, 9.6, -7.4, 9.6, -4.8, 6.5, -4.6, 3.5, -5.6, -0.5, -5], z.dark);   // the brow
+  magmaVeins(c, MAGMA_VEINS.head, z, 1.2, heat);
+  if (heat > 0) {
+    c.globalAlpha = ga * heat;
+    c.fillStyle = z.shirt; c.fillRect(1.6, 4.4, 5.8, 1.7);   // lava in its mouth (behind its teeth)
+    c.fillStyle = MAGMA_HOT; c.fillRect(2.4, 5, 4.2, 0.6);
+    c.globalAlpha = ga;
+  }
+  if (!z.dead) { circle(c, 5, -2, 0.8, '#fffbe8'); circle(c, 0.5, -2.5, 0.65, '#fffbe8'); }   // white-hot eyes
+}
+// After the near arm (gearHand): a bare charred shoulder instead of the sleeve, a crack down the arm, a drop of lava
+// dripping off its fingers, and smoke and embers rising off it (in the body's frame).
+function magmaArm(c, z, bw, a, fl) {
+  if (fl) return;
+  const heat = magmaHeat(z), ga = c.globalAlpha, ph = z.phase;
+  c.save(); c.translate(2 * bw, -21); c.rotate(a);
+  fillRR(c, -2, -3.5 * bw, 9, 7 * bw, 3, z.skin);
+  magmaVeins(c, MAGMA_VEINS.arm, z, 1.1, heat);
+  c.restore();
+  if (z.dead || heat <= 0) return;
+  const hx = 2 * bw + Math.cos(a) * 24, hy = -21 + Math.sin(a) * 24, u = (G.t * 0.7 + ph) % 1;
+  c.fillStyle = z.shirt;   // the drop swells on its fingertips, then falls
+  if (u < 0.5) circle(c, hx - 1.5, hy + 3, 0.6 + u * 2.2); else circle(c, hx - 1.5, hy + 3 + (u - 0.5) * (u - 0.5) * 80, 1.6);
+  c.fillStyle = '#403836';   // smoke curling up off its shoulders and head
+  for (let i = 0; i < 2; i++) {
+    const v = (G.t * 0.42 + i * 0.5 + ph * 0.37) % 1;
+    c.globalAlpha = ga * (1 - v) * 0.34; circle(c, -3 + i * 7 - v * 9 + Math.sin(v * 7 + i * 2 + ph) * 2.5, -40 - v * 32, 2.6 + v * 5.5);
+  }
+  c.fillStyle = MAGMA_SPARK;   // embers floating up
+  for (let i = 0; i < 3; i++) {
+    const v = (G.t * 0.8 + i / 3 + ph * 0.61) % 1;
+    c.globalAlpha = ga * (1 - v); c.fillRect(-6 + i * 6 + Math.sin(v * 9 + i * 3 + ph) * 3 - v * 6, -24 - v * 42, 1.8, 1.8);
+  }
+  c.globalAlpha = ga;
+}
+// A Magma Blob (ZTYPES.ember, body 'slime', drawn by drawSlimeBlob above; not while it flashes): a blob of molten lava in
+// z.skin (orange) with a white-hot heart glowing inside, a black crust floating on top with glowing cracks and a red-hot
+// edge, little flames licking up off it and sparks popping. r and h = the blob's half width and its height (it squashes
+// and stretches as it hops).
+function emberCrust(c, z, r, h) {
+  const ga = c.globalAlpha, dead = z.dead, ph = G.t * 3 + z.phase;
+  c.globalAlpha = ga * (dead ? 0.3 : 0.7 + 0.3 * Math.sin(ph * 1.3));
+  c.fillStyle = MAGMA_HOT; c.beginPath(); c.ellipse(-1, -h * 0.3, r * 0.58, h * 0.22, 0, 0, Math.PI * 2); c.fill();   // the white-hot heart
+  c.globalAlpha = ga;
+  c.beginPath(); c.moveTo(-r * 0.9, -h * 0.5);   // the crust: over the top of the dome, with a ragged lower edge
+  c.bezierCurveTo(-r * 0.98, -h * 0.78, -r * 0.52, -h * 0.96, 0, -h * 0.96);
+  c.bezierCurveTo(r * 0.52, -h * 0.96, r * 0.98, -h * 0.78, r * 0.9, -h * 0.5);
+  c.lineTo(r * 0.62, -h * 0.6); c.lineTo(r * 0.36, -h * 0.52); c.lineTo(r * 0.08, -h * 0.65); c.lineTo(-r * 0.22, -h * 0.55); c.lineTo(-r * 0.56, -h * 0.66); c.closePath();
+  c.fillStyle = '#2e1c16'; c.fill();
+  c.strokeStyle = z.shirt; c.lineWidth = 1.3; c.stroke();
+  c.beginPath();   // glowing cracks across it
+  c.moveTo(-r * 0.05, -h * 0.95); c.lineTo(r * 0.12, -h * 0.78); c.lineTo(r * 0.05, -h * 0.65);
+  c.moveTo(r * 0.12, -h * 0.78); c.lineTo(r * 0.5, -h * 0.74);
+  c.moveTo(-r * 0.62, -h * 0.84); c.lineTo(-r * 0.38, -h * 0.72); c.lineTo(-r * 0.3, -h * 0.57);
+  c.lineCap = 'round'; c.strokeStyle = z.skin; c.lineWidth = 1.8; c.stroke(); c.strokeStyle = MAGMA_HOT; c.lineWidth = 0.7; c.stroke(); c.lineCap = 'butt';
+  c.fillStyle = 'rgba(255,250,220,0.5)'; c.beginPath(); c.ellipse(-r * 0.55, -h * 0.28, r * 0.13, h * 0.07, -0.5, 0, Math.PI * 2); c.fill();   // a shine
+  if (dead) return;
+  for (let i = 0; i < 3; i++) {   // little flames licking up off the top
+    const fx = (i - 1) * r * 0.45, f = 0.65 + 0.35 * Math.sin(G.t * (11 + i * 3.7) + i * 2.1 + z.phase), fh = (i === 1 ? 13 : 8.5) * f, hw = i === 1 ? 3.6 : 2.7;
+    const fy = -h * (0.96 - 0.3 * (fx / r) * (fx / r)) + 2, sw = Math.sin(G.t * 7 + i * 1.9 + z.phase) * 1.8;
+    for (let j = 0; j < 2; j++) {
+      const s = j ? 0.55 : 1;
+      c.fillStyle = j ? MAGMA_HOT : z.skin; c.beginPath(); c.moveTo(fx - hw * s, fy);
+      c.quadraticCurveTo(fx - hw * s, fy - fh * s * 0.55, fx + sw * s, fy - fh * s);
+      c.quadraticCurveTo(fx + hw * s, fy - fh * s * 0.55, fx + hw * s, fy); c.closePath(); c.fill();
+    }
+  }
+  c.fillStyle = MAGMA_HOT;   // sparks popping up
+  for (let i = 0; i < 2; i++) { const v = (G.t * 1.1 + i * 0.5 + z.phase) % 1; c.globalAlpha = ga * (1 - v); c.fillRect((i ? 5 : -6) + Math.sin(v * 8 + i * 2) * 3, -h - 5 - v * 22, 1.7, 1.7); }
+  c.globalAlpha = ga;
 }

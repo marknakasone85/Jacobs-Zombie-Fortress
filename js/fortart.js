@@ -1563,3 +1563,297 @@ function drawSearchlights(c, x0, x1, t, k, part) {
     if (k > 0.01) { c.save(); c.globalCompositeOperation = 'lighter'; glow(c, bx + Math.cos(a) * 12, by + Math.sin(a) * 12, 26, '220,232,255', 0.7 * Math.min(1, k)); c.restore(); }
   }
 }
+
+// ---- v0.17 THE VOLCANO: the lava moat, burning walls, lava bombs and dragon fire -------------------------------------
+// Fire and lava glow: their soft light is drawn with 'lighter', so they stay bright under the dark of night.
+const faFrac = v => v - Math.floor(v);
+const FA_FL = new Float32Array(5 * 48);   // flame tongues this frame: x, base y, width, height, sway (reused)
+// n flame tongues from FA_FL, in three layers (red-orange, orange, a yellow core), one path each.
+function faFlames(c, n) {
+  const F = FA_FL, cols = ['#ff4a14', '#ff9c26', '#ffd545'], kw = [1, 0.64, 0.34], kh = [1, 0.7, 0.42];
+  for (let k = 0; k < 3; k++) {
+    c.fillStyle = cols[k]; c.beginPath();
+    for (let i = 0; i < n; i++) {
+      const x = F[i * 5], y = F[i * 5 + 1], w = F[i * 5 + 2] * kw[k], h = F[i * 5 + 3] * kh[k], s = F[i * 5 + 4] * kh[k];
+      if (h < 1) continue;
+      c.moveTo(x - w / 2, y);
+      c.quadraticCurveTo(x - w * 0.62, y - h * 0.5, x + s, y - h);
+      c.quadraticCurveTo(x + w * 0.62, y - h * 0.5, x + w / 2, y);
+      c.quadraticCurveTo(x, y + w * 0.28, x - w / 2, y);
+    }
+    c.fill();
+  }
+}
+function faFlame(i, x, y, w, h, s) { const F = FA_FL; F[i * 5] = x; F[i * 5 + 1] = y; F[i * 5 + 2] = w; F[i * 5 + 3] = h; F[i * 5 + 4] = s; return i + 1; }
+
+// THE LAVA MOAT (drawLavaMoat), seen from the side: a channel cut into the rock (GROUND down LAVA_DEEP) between x0 and x1,
+// full of lava. Its top surface runs back into the distance like the ground's own strip: a band from yf (far) to yn (near).
+// The lava is full to the brim: its waterline (yz) is at GROUND+1, where a zombie wading through is cut off. It is drawn
+// MOAT.sink px lower (js/fort.js), so part 'front' paints the lava again from the waterline down to below its feet, over
+// its legs, with a glowing ripple round them, plus the near lips of both banks. surge 0..1 = an eruption: the lava rises
+// (up to 7 px), glows brighter, spurts and burns. part 'back' = all of it, behind the zombies; part 'glow' (optional) =
+// just its light, for after drawNight.
+const LAVA_DEEP = 40;
+const lvLevels = surge => { const lift = surge * 7; return [GROUND - 12 - lift * 0.5, GROUND + 1 - lift, GROUND + 8 - lift * 0.6]; };   // yf, yz, yn
+const lvWave = (x, t, k) => Math.sin(x * 0.09 + t * 2.2) * 1.1 + Math.sin(x * 0.23 - t * 3.3) * 0.6 * k;
+const lvInset = y => { const d = y - GROUND - 4; return d <= 0 ? 1 : 1 + 23 * Math.min(1, d / (LAVA_DEEP - 4)) ** 2; };   // the channel's sides close in at the bottom
+// The lava from ya (a wavy top when wavy) down to yb, inside the channel; out = that much bigger all round (the rock lining).
+function lvPath(c, x0, x1, ya, yb, t, k, out, wavy) {
+  const ia = lvInset(ya) - out, n = Math.max(4, Math.round((x1 - x0) / 12)), y0 = Math.max(ya, GROUND + 4);
+  c.beginPath();
+  for (let i = 0; i <= n; i++) { const x = lerp(x0 + ia, x1 - ia, i / n); c.lineTo(x, ya - out + (wavy ? lvWave(x, t, k) : 0)); }
+  for (let y = y0; y < yb; y += 6) c.lineTo(x1 - lvInset(y) + out, y);
+  c.lineTo(x1 - lvInset(yb) + out, yb + out); c.lineTo(x0 + lvInset(yb) - out, yb + out);
+  for (let y = yb - 6; y >= y0; y -= 6) c.lineTo(x0 + lvInset(y) - out, y);
+  c.closePath();
+}
+function lvGrad(c, yf, yz, yn, bot, surge) {   // dim far away, bright just under the waterline (yz), deep red at the bottom
+  const g = c.createLinearGradient(0, yf, 0, bot), d = bot - yf, pz = clamp((yz - yf) / d, 0.05, 0.6), pn = clamp((yn - yf) / d, pz + 0.05, 0.8);
+  g.addColorStop(0, surge > 0.5 ? '#e0521c' : '#b43818'); g.addColorStop(pz - 0.02, '#f06a1e'); g.addColorStop(pz + 0.02, '#ffd050');
+  g.addColorStop(pn, '#ffa22c'); g.addColorStop(0.7, '#e04a1a'); g.addColorStop(1, '#9a1c0e');
+  return g;
+}
+// The waterline (where the waders are cut off): a bright wavy line with a soft glow.
+function lvLine(c, x0, x1, y, t, k) {
+  c.beginPath();
+  for (let x = x0 + 2; x <= x1 - 2; x += 6) { const py = y + lvWave(x, t, k); x === x0 + 2 ? c.moveTo(x, py) : c.lineTo(x, py); }
+  c.save(); c.globalCompositeOperation = 'lighter'; c.strokeStyle = 'rgba(255,190,70,0.4)'; c.lineWidth = 5; c.stroke(); c.restore();
+  c.strokeStyle = '#fff0a0'; c.lineWidth = 1.8; c.stroke();
+}
+// A glowing ripple round the legs of each zombie wading through (inMoat in js/fort.js): its back half behind the zombie
+// ('back'), its front half over it ('front').
+function lvWaders(c, x0, x1, y, t, front) {
+  if (typeof inMoat !== 'function' || !G.zombies) return;
+  c.save(); c.beginPath(); c.rect(x0 + 3, y - 12, x1 - x0 - 6, 24); c.clip();
+  c.beginPath();
+  for (const z of G.zombies) {
+    if (z.dead || !inMoat(z)) continue;
+    const rx = z.w * 0.55 + 4 + Math.sin(t * 6 + z.x) * 1.2, ry = 2.6 + Math.sin(t * 5 + z.x * 0.3) * 0.5;
+    c.moveTo(z.x + rx, y); c.ellipse(z.x, y, rx, ry, 0, 0, Math.PI, !front);
+  }
+  c.save(); c.globalCompositeOperation = 'lighter'; c.strokeStyle = 'rgba(255,170,60,0.5)'; c.lineWidth = 4; c.stroke(); c.restore();
+  c.strokeStyle = '#fff3b0'; c.lineWidth = 1.5; c.stroke();
+  c.restore();
+}
+// Crust plates drifting on the surface (they float from the far edge to the near one), all in one path; only those below ymin.
+function lvCrust(c, x0, x1, yf, yn, t, ymin) {
+  const w = x1 - x0;
+  c.fillStyle = '#8a2a12'; c.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const u = t * 0.07 + hash(i * 1.3), cyc = Math.floor(u), ph = u - cyc, y = lerp(yf + 1.5, yn - 1, ph);
+    if (y < ymin) continue;
+    const x = x0 + 9 + hash(i * 2.7 + cyc * 0.61) * (w - 18) + Math.sin(t * 0.5 + i) * 3, sw = (4 + 6 * hash(i * 4.1 + cyc)) * (0.55 + 0.6 * ph) * Math.min(1, ph * 8), sh = 1.2 + 1.6 * ph;
+    c.moveTo(x - sw, y); c.lineTo(x - sw * 0.4, y - sh); c.lineTo(x + sw * 0.7, y - sh * 0.8); c.lineTo(x + sw, y + sh * 0.3); c.lineTo(x + sw * 0.2, y + sh); c.lineTo(x - sw * 0.6, y + sh * 0.7); c.closePath();
+  }
+  c.fill();
+}
+// Darker swirls in the lava under the surface, sliding along (y = how far below the near edge yn: only those from ya to yb).
+function lvVeins(c, x0, x1, yn, t, ya, yb) {
+  c.strokeStyle = 'rgba(130,24,8,0.5)'; c.lineWidth = 2; c.beginPath();
+  for (const [dy, sp, k] of [[6, 9, 0], [18, -6, 1], [28, 4, 2]]) {
+    const y = yn + dy; if (y < ya || y > yb) continue;
+    const ins = lvInset(y) + 4, off = t * sp;
+    for (let x = x0 + ins; x <= x1 - ins; x += 6) { const py = y + Math.sin((x + off) * 0.11 + k) * 2; x === x0 + ins ? c.moveTo(x, py) : c.lineTo(x, py); }
+  }
+  c.stroke();
+}
+// Bubbles that swell up and pop (only those at or below ymin).
+function lvBubbles(c, x0, x1, yf, yn, t, surge, ymin) {
+  const w = x1 - x0, nb = 5 + Math.round(4 * surge);
+  for (let i = 0; i < nb; i++) {
+    const P = 1.3 + hash(i * 3.7) * 1.1, u = t / P + hash(i * 5.9), cyc = Math.floor(u), ph = u - cyc;
+    const y = lerp(yf + 3, yn - 1.5, hash(i * 2.1 + cyc * 0.77)); if (y < ymin) continue;
+    const x = x0 + 10 + hash(i * 7.3 + cyc * 1.37) * (w - 20), s = 0.6 + 0.6 * (y - yf) / (yn - yf);
+    if (ph < 0.72) {   // swelling
+      const r = (1.5 + 4.5 * ph / 0.72) * s;
+      c.fillStyle = '#ff7a1c'; c.beginPath(); c.ellipse(x, y, r + 0.8, r * 0.85 + 0.8, 0, Math.PI, 0); c.fill();
+      c.fillStyle = '#ffd860'; c.beginPath(); c.ellipse(x, y, r, r * 0.85, 0, Math.PI, 0); c.fill();
+      circle(c, x - r * 0.35, y - r * 0.5, r * 0.25, '#fff6c8');
+    } else {   // pop! a ring and three drops
+      const q = (ph - 0.72) / 0.28;
+      c.globalAlpha = 1 - q;
+      c.strokeStyle = '#ffe08a'; c.lineWidth = 1.2; c.beginPath(); c.ellipse(x, y, (3 + 7 * q) * s, (1.2 + 1.6 * q) * s, 0, 0, Math.PI * 2); c.stroke();
+      c.fillStyle = '#ffb02e'; c.beginPath();
+      for (let j = -1; j <= 1; j++) { const dx = x + j * 6 * q * s, dy = y - Math.sin(q * Math.PI) * (8 + 3 * (1 - Math.abs(j))) * s; c.moveTo(dx + 1.5, dy); c.arc(dx, dy, 1.5, 0, Math.PI * 2); }
+      c.fill(); c.globalAlpha = 1;
+    }
+  }
+}
+// The far banks (behind the zombies) at both ends: dark rock, lit orange on the lava side. dir = +1 at x0, -1 at x1.
+function lvBank(c, xe, dir) {
+  const g = GROUND, p = (dx, y) => [xe + dir * dx, y];
+  const pts = [p(-16, g + 4), p(-13, g - 9), p(-6, g - 15), p(2, g - 14), p(6, g - 8), p(5, g - 1), p(1, g + 6), p(-16, g + 6)].flat();
+  poly(c, pts, '#3a2c2e');
+  poly(c, [p(-13, g - 9), p(-6, g - 15), p(2, g - 14), p(-4, g - 9)].flat(), '#5a4442');
+  c.save(); c.globalCompositeOperation = 'lighter'; c.strokeStyle = 'rgba(255,120,40,0.75)'; c.lineWidth = 1.6; c.beginPath();
+  c.moveTo(...p(2, g - 14)); c.lineTo(...p(6, g - 8)); c.lineTo(...p(5, g - 1)); c.stroke(); c.restore();
+}
+// The near lips of the banks (in front of the zombies' feet as they step in and out).
+function lvLip(c, xe, dir) {
+  const g = GROUND, p = (dx, y) => [xe + dir * dx, y];
+  poly(c, [p(-13, g + 22), p(-11, g + 3), p(-5, g - 2), p(2, g - 1), p(7, g + 6), p(6, g + 22)].flat(), '#2e2226');
+  poly(c, [p(-11, g + 3), p(-5, g - 2), p(2, g - 1), p(-2, g + 3)].flat(), '#5e4844');
+  c.save(); c.globalCompositeOperation = 'lighter'; c.strokeStyle = 'rgba(255,120,40,0.85)'; c.lineWidth = 1.6; c.beginPath();
+  c.moveTo(...p(2, g - 1)); c.lineTo(...p(7, g + 6)); c.lineTo(...p(6, g + 21)); c.stroke(); c.restore();
+}
+// Flames dancing on the lava in a surge (only those with their foot at or below ymin).
+function lvFire(c, x0, x1, yf, yn, t, surge, ymin) {
+  let n = 0;
+  for (let i = 0; i < 7; i++) {
+    const y = lerp(yf + 2, yn, hash(i * 3.3)); if (y < ymin) continue;
+    const x = x0 + 12 + hash(i * 5.7) * (x1 - x0 - 24) + Math.sin(t * 0.8 + i) * 6;
+    const h = (12 + 18 * hash(i * 1.9)) * surge * (0.7 + 0.3 * Math.sin(t * (9 + i) + i * 2) + 0.12 * Math.sin(t * 21 + i));
+    n = faFlame(n, x, y + 1, 9 + 4 * hash(i * 8.1), h, Math.sin(t * 6 + i * 1.7) * 3);
+  }
+  faFlames(c, n);
+}
+function drawLavaMoat(c, x0, x1, t, surge, part) {
+  surge = clamp(+surge || 0, 0, 1);
+  const g = GROUND, w = x1 - x0, [yf, yz, yn] = lvLevels(surge), bot = g + LAVA_DEEP, mid = (x0 + x1) / 2, k = 0.6 + 0.8 * surge;
+  if (part === 'glow') {   // its light (after the dark of night)
+    c.save(); c.globalCompositeOperation = 'lighter';
+    glow(c, mid, g - 6, w * 0.95, '255,110,30', (0.16 + 0.24 * surge) * (0.5 + 0.5 * (G.night || 0)));
+    c.restore();
+    return;
+  }
+  if (part === 'front') {   // the near half of the surface and the lava just under it, over the waders' legs
+    const yb = Math.max(yn + 12, g + (typeof MOAT !== 'undefined' && MOAT.sink > 0 ? MOAT.sink : 12) + 6);   // (always below their feet)
+    lvPath(c, x0, x1, yz, yb, t, k, 0, true); c.fillStyle = lvGrad(c, yf, yz, yn, bot, surge); c.fill();
+    if (surge > 0.01) { c.save(); c.globalCompositeOperation = 'lighter'; c.fillStyle = `rgba(255,120,40,${(0.2 * surge).toFixed(3)})`; c.fill(); c.restore(); }
+    lvVeins(c, x0, x1, yn, t, yz, yb - 3);
+    lvCrust(c, x0, x1, yf, yn, t, yz + 1);
+    lvLine(c, x0, x1, yz, t, k);
+    lvWaders(c, x0, x1, yz + 1, t, true);
+    lvBubbles(c, x0, x1, yf, yn, t, surge, yz + 1);
+    if (surge > 0.02) lvFire(c, x0, x1, yf, yn, t, surge, yz + 1);
+    lvLip(c, x0, 1); lvLip(c, x1, -1);
+    return;
+  }
+  // 'back': the rock lining of the channel, glowing where the lava touches it, then the lava itself
+  lvPath(c, x0, x1, g + 1, bot, t, k, 4, false); c.fillStyle = '#1c1214'; c.fill();
+  lvPath(c, x0, x1, yf, bot, t, k, 0, false);
+  c.fillStyle = lvGrad(c, yf, yz, yn, bot, surge); c.fill();
+  c.save(); c.globalCompositeOperation = 'lighter';
+  c.strokeStyle = `rgba(255,100,30,${(0.45 + 0.3 * surge).toFixed(3)})`; c.lineWidth = 4; c.stroke();
+  if (surge > 0.01) { c.fillStyle = `rgba(255,120,40,${(0.2 * surge).toFixed(3)})`; c.fill(); }
+  c.restore();
+  lvVeins(c, x0, x1, yn, t, -1e4, 1e4);
+  lvCrust(c, x0, x1, yf, yn, t, -1e4);
+  lvLine(c, x0, x1, yz, t, k);
+  lvWaders(c, x0, x1, yz + 1, t, false);
+  lvBubbles(c, x0, x1, yf, yn, t, surge, -1e4);
+  lvBank(c, x0, 1); lvBank(c, x1, -1);
+  // Heat: a warm haze over it and shimmering lines rising (brighter in a surge), then spurts and flames in a surge.
+  c.save(); c.globalCompositeOperation = 'lighter';
+  glow(c, mid, yf + 4, w * 0.7 + 20 * surge, '255,90,30', 0.22 + 0.3 * surge);
+  c.lineWidth = 2;
+  for (let j = 0; j < 3; j++) {
+    const ph = faFrac(t * 0.55 + j / 3), y = yf - 4 - ph * 60;
+    c.strokeStyle = `rgba(255,190,140,${(0.16 * (1 - ph) * Math.min(1, ph * 5)).toFixed(3)})`; c.beginPath();
+    for (let x = x0 + 8; x <= x1 - 8; x += 7) { const py = y + Math.sin(x * 0.13 + t * 4 + j * 2) * 2.2; x === x0 + 8 ? c.moveTo(x, py) : c.lineTo(x, py); }
+    c.stroke();
+  }
+  c.restore();
+  if (surge > 0.02) {   // spurts of lava shooting up
+    c.fillStyle = '#ffa832'; c.beginPath();
+    for (let i = 0; i < 4; i++) {
+      const P = 0.8 + hash(i * 6.3) * 0.5, u = t / P + hash(i * 9.1), cyc = Math.floor(u), ph = u - cyc;
+      const jx = x0 + 14 + hash(i * 3.9 + cyc * 0.7) * (w - 28), jy = lerp(yf + 2, yz, hash(i * 2.7 + cyc)), hgt = (22 + 44 * hash(i * 6.1 + cyc)) * surge;
+      for (let j = 0; j < 5; j++) {
+        const s = ph - j * 0.045; if (s < 0) continue;
+        const px = jx + (hash(i * 4 + j) - 0.5) * 14 * s, py = jy - hgt * 4 * s * (1 - s), r = 3.4 - j * 0.5;
+        c.moveTo(px + r, py); c.arc(px, py, r, 0, Math.PI * 2);
+      }
+    }
+    c.fill();
+    lvFire(c, x0, x1, yf, yn, t, surge, -1e4);
+  }
+}
+
+// A burning wooden wall (w wide, h tall, centred on x, standing on GROUND): flames on top and in patches on its face,
+// flame blobs breaking off, smoke, embers flying up and the soft light of the fire. Drawn over the wall.
+function drawWallFire(c, x, w, h, t) {
+  const g = GROUND, top = g - h, fl = 0.85 + 0.15 * Math.sin(t * 17 + x) * Math.sin(t * 7.3 + x * 0.3);
+  c.fillStyle = 'rgb(48,40,42)';   // smoke rolling up (blown a little to the left)
+  for (let i = 0; i < 6; i++) {
+    const ph = faFrac(t * 0.42 + i / 6 + x * 0.01), r = 7 + ph * 17;
+    c.globalAlpha = 0.5 * (1 - ph) * Math.min(1, ph * 5);
+    c.beginPath(); c.arc(x + Math.sin(t * 0.9 + i * 2.3) * 6 - ph * ph * 30, top - 18 - ph * 115, r, 0, Math.PI * 2); c.fill();
+  }
+  c.globalAlpha = 1;
+  c.save(); c.globalCompositeOperation = 'lighter';
+  glow(c, x, top + 2, 74 * fl, '255,100,30', 0.36);
+  c.restore();
+  let n = 0;
+  const nt = Math.max(3, Math.round(w / 9)), fw = (w / nt) * 1.9;
+  for (let i = 0; i < nt; i++) {   // along the top
+    const fx = x - w / 2 + (i + 0.5) * w / nt, fh = (26 + 16 * hash(i * 3.1 + x)) * (0.78 + 0.22 * Math.sin(t * (9 + i) + i * 2.1) + 0.12 * Math.sin(t * 23 + i * 1.3));
+    n = faFlame(n, fx, top + 10, fw, fh, Math.sin(t * 6 + i * 1.7) * 4 - 2);
+  }
+  c.fillStyle = 'rgba(30,14,8,0.5)'; c.beginPath();   // scorch marks over the patches burning on its face
+  for (let j = 0; j < 3; j++) {
+    const fx = x + (hash(j * 5.1 + x) - 0.5) * w * 0.6, fy = top + h * (0.4 + 0.2 * j);
+    c.moveTo(fx - 6, fy + 2); c.quadraticCurveTo(fx - 5, fy - 20, fx + 1, fy - 30); c.quadraticCurveTo(fx + 5, fy - 18, fx + 6, fy + 2); c.closePath();
+  }
+  c.fill();
+  for (let j = 0; j < 3; j++) {   // patches burning on its face
+    const fx = x + (hash(j * 5.1 + x) - 0.5) * w * 0.6, fy = top + h * (0.4 + 0.2 * j), fh = (13 + 8 * hash(j * 2.3 + x)) * (0.75 + 0.25 * Math.sin(t * (11 + j) + j * 3));
+    n = faFlame(n, fx, fy, 11, fh, Math.sin(t * 7 + j) * 2.5);
+  }
+  faFlames(c, n);
+  c.fillStyle = '#ff9c26'; c.beginPath();   // flame blobs breaking off the top
+  for (let i = 0; i < 3; i++) {
+    const ph = faFrac(t * 1.7 + i / 3 + x * 0.003), r = 4.5 * (1 - ph), bx = x + (hash(i * 7.7) - 0.5) * w * 0.7 + Math.sin(t * 5 + i) * 3, by = top - 22 - ph * 34;
+    c.moveTo(bx + r, by); c.arc(bx, by, r, 0, Math.PI * 2);
+  }
+  c.fill();
+  c.save(); c.globalCompositeOperation = 'lighter'; c.fillStyle = '#ffc04a';   // embers flying up
+  for (let i = 0; i < 10; i++) {
+    const ph = faFrac(t * (0.6 + hash(i * 1.1) * 0.5) + hash(i * 3.7)), s = 2.2 * (1 - ph) + 0.6;
+    c.globalAlpha = 1 - ph;
+    c.fillRect(x + (hash(i * 5.3) - 0.5) * w * 1.2 + Math.sin(t * 3 + i) * 10 * ph - s / 2, top - ph * 120 - s / 2, s, s);
+  }
+  c.restore();
+}
+// A lava bomb from the volcano: a molten rock about 16 px across, flying along angle a, with a short fiery trail.
+function drawLavaBomb(c, x, y, a, t) {
+  const ca = Math.cos(a), sa = Math.sin(a), nx = -sa, ny = ca, wob = Math.sin(t * 30 + x * 0.1) * 2.5, L = 40;
+  c.save(); c.globalCompositeOperation = 'lighter';
+  poly(c, [x + nx * 8, y + ny * 8, x - ca * L * 0.5 + nx * (5 + wob), y - sa * L * 0.5 + ny * (5 + wob), x - ca * L + nx * wob, y - sa * L + ny * wob, x - nx * 8, y - ny * 8], 'rgba(255,80,20,0.55)');
+  poly(c, [x + nx * 5, y + ny * 5, x - ca * L * 0.62 - nx * wob, y - sa * L * 0.62 - ny * wob, x - nx * 5, y - ny * 5], 'rgba(255,200,80,0.6)');
+  circle(c, x, y, 16, 'rgba(255,90,20,0.2)'); circle(c, x, y, 11.5, 'rgba(255,140,40,0.25)');
+  c.fillStyle = '#ffb03a'; c.beginPath();   // sparks falling off behind it
+  for (let j = 0; j < 3; j++) { const f = faFrac(t * 4 + j / 3), px = x - ca * (12 + f * 34) + nx * Math.sin(t * 9 + j * 2) * 6, py = y - sa * (12 + f * 34) + ny * Math.sin(t * 9 + j * 2) * 6, r = 2.2 * (1 - f); c.moveTo(px + r, py); c.arc(px, py, r, 0, Math.PI * 2); }
+  c.fill();
+  c.restore();
+  c.save(); c.translate(x, y); c.rotate(x * 0.06 + t * 2);
+  c.fillStyle = '#3e1e16'; c.beginPath();   // a lumpy black rock...
+  for (let k = 0; k < 9; k++) { const ak = k * 0.698, r = 8 * (0.84 + 0.28 * hash(k * 2.7)); k ? c.lineTo(Math.cos(ak) * r, Math.sin(ak) * r) : c.moveTo(r, 0); }
+  c.closePath(); c.fill();
+  c.save(); c.globalCompositeOperation = 'lighter'; c.strokeStyle = 'rgba(255,110,30,0.7)'; c.lineWidth = 2.2; c.stroke(); c.restore();
+  c.beginPath();   // ...split by glowing cracks
+  c.moveTo(-6.5, -2.5); c.lineTo(-2.5, -0.5); c.lineTo(0.5, -4.5); c.lineTo(3, -6.5);
+  c.moveTo(-2.5, -0.5); c.lineTo(1, 2); c.lineTo(5.5, 1); c.lineTo(7, 3.5);
+  c.moveTo(1, 2); c.lineTo(-1, 6.5); c.moveTo(-2.5, -0.5); c.lineTo(-5, 4);
+  c.lineJoin = 'round'; c.strokeStyle = '#ff8a22'; c.lineWidth = 2.4; c.stroke();
+  c.strokeStyle = '#ffe680'; c.lineWidth = 1; c.stroke(); c.lineJoin = 'miter';
+  c.restore();
+  circle(c, x - 3, y - 3.4, 1.8, 'rgba(255,240,190,0.85)');   // a shine
+}
+// One blob of dragon fire, radius r (about 8-12): a lumpy orange flame with a yellow middle and a white-hot heart.
+function drawFireball(c, x, y, r, t) {
+  const R = r * (1 + 0.1 * Math.sin(t * 31 + x * 0.3 + y * 0.2));
+  c.save(); c.globalCompositeOperation = 'lighter';
+  circle(c, x, y, R * 1.9, 'rgba(255,90,20,0.18)'); circle(c, x, y, R * 1.35, 'rgba(255,140,40,0.22)');
+  c.restore();
+  c.fillStyle = '#ff5a14'; c.beginPath();
+  for (let k = 0; k < 5; k++) {
+    const a = t * 5 + k * 1.2566, d = R * 0.4, rr = R * (0.6 + 0.12 * Math.sin(t * 23 + k * 2)), px = x + Math.cos(a) * d, py = y + Math.sin(a) * d;
+    c.moveTo(px + rr, py); c.arc(px, py, rr, 0, Math.PI * 2);
+  }
+  c.moveTo(x + R * 0.85, y); c.arc(x, y, R * 0.85, 0, Math.PI * 2);
+  c.fill();
+  circle(c, x + Math.sin(t * 13) * R * 0.08, y, R * 0.68, '#ffa424');
+  circle(c, x, y, R * 0.44, '#ffe46a');
+  circle(c, x, y, R * 0.22, '#fffbe8');
+}

@@ -6,11 +6,11 @@
   window.onerror = (m, src, l) => { document.title = 'ERR ' + m + ' @' + l; };
   setTimeout(() => {
     try {
-      save.unlocked = LEVELS.length; save.numPlayers = 1; save.help = true; save.fort = null; save.gifts = [0, 1, 2, 3, 4, 5, 6, 7];
+      save.unlocked = LEVELS.length; save.numPlayers = 1; save.help = true; save.fort = null; save.gifts = [0, 1, 2, 3, 4, 5, 6, 7, 8];
       save.view = sc === 'super' || sc === 'mountain' ? 2 : 0; applyView();   // (the pictures were set up for the CLOSE view; the Super Fortress and Mountain Peak are HUGE)
       const suits = ['military', 'space'];
       save.players.forEach((pr, i) => { pr.owned = ['pistol', 'rifle', 'harpoon', 'saw', 'cryo', 'tesla', 'minigun', 'rocket', 'quad']; pr.coins = 9000; pr.armors = ARMORS.map(a => a.id); pr.armor = suits[i % 2]; });
-      const lvl = { night: 0, build: 0, wifi: 0, forest: 1, desert: 2, arctic: 3, mountain: 4, city: 5, base: 6, big: 3, vehicles: 6, guns: 2, super: 7, journey: 4 }[sc];
+      const lvl = { night: 0, build: 0, wifi: 0, forest: 1, desert: 2, arctic: 3, volcano: 4, mountain: 5, city: 6, base: 7, big: 3, vehicles: 7, guns: 2, super: 8, journey: 4 }[sc];
       startLevel(lvl, true);
       const p = G.players[0];
       const pad = (type, x) => G.fort.pads.findIndex(q => q.type === type && q.x === x);
@@ -204,6 +204,26 @@
         run(+extra || 0.45, hold); calm(); run(0.15, hold);
         keys[' '] = false;
         cam = 600;
+      } else if (sc === 'volcano') {   // v0.17: the Volcano erupting: lava bombs, zombies wading through the lava moat, Magma Zombies at a burning wooden wall, a Lava Golem, The Zombie Dragon breathing fire
+        build('tower', 660, 'nest', 1); build('tower', 550, 'mg', 1); build('trap', 985, 'spike'); build('barrel', 920, 'oil');
+        night();
+        onTower(p, 660); p.weapon = 'cryo';
+        const tough = { hp: 1e5, maxHp: 1e5 }, wall = G.fort.pads.find(q => q.x === 860);
+        for (const x of [895, 915, 940]) place(pick(['magma', 'magma', 'walker']), x, Object.assign({ facing: -1, atkCd: rand(0, 0.9) }, tough));
+        for (let i = 0; i < 5; i++) place(pick(['walker', 'runner', 'magma']), 1305 + i * 24, Object.assign({ facing: -1 }, tough));   // wading through the lava
+        for (let i = 0; i < 7; i++) place(pick(['walker', 'runner', 'magma', 'bat']), 1440 + i * 36, Object.assign({ facing: -1 }, tough));
+        place('golem', 1530, Object.assign({ facing: -1 }, tough));
+        for (const x of [1180, 1215]) place('ember', x, Object.assign({ facing: -1 }, tough));
+        const dragon = place('dragon', 1230, { y: GROUND - 235, alt: 235, spot: 1230, breathCd: 99 });
+        keys[' '] = true;
+        const hold = () => { p.facing = 1; dragon.spot = 1230; dragon.breathCd = 99; wall.fire = 6; };
+        run(+extra || 0.4, hold);
+        dragon.breathT = 0.9; dragon.fireCd = 0; run(0.35, hold);   // FIRE!
+        G.erupt = { t: ERUPT.warn + 0.9, next: 0, bombs: [] }; G.eruptCd = 99;
+        for (const x of [1500, 1660, 1820, 980]) launchLava(x);
+        run(0.25, hold); calm(); run(0.05, hold);
+        keys[' '] = false;
+        cam = 560;
       } else if (sc === 'mountain') {   // v0.16: Mountain Peak (HUGE view): the horde climbs the mountain, an avalanche breaks loose, a boulder rolls, climbers scale the wall, a goat leaps it, The Boulder Giant; the Mortar and the Drone Swarm
         build('wall', 860, 'wood'); build('wall', 860, 'stone'); build('wall', 1080, 'wood');
         build('tower', 660, 'nest', 1); build('tower', 550, 'mg', 1); build('trap', 1170, 'rocks', 1); build('trap', 1260, 'rocks');

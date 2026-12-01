@@ -76,6 +76,7 @@ const trapWear = p => clamp(p.wear === undefined ? 1 : +p.wear || 0, 0, 1);
 const trapWorn = p => p.type === 'trap' && !!TRAP_WEAR[p.kind] && p.kind !== 'mines' && trapWear(p) <= 0;
 // How far a zombie has sunk into quicksand, in pixels (worked out from where it is, so Wi-Fi guests see it too).
 function sinkOf(z) {
+  if (G.level && G.level.moat && inMoat(z)) return MOAT.sink;   // wading through the Volcano's lava moat (v0.17)
   if (!G.fort || !G.level || G.level.theme !== 'desert' || z.T.fly || z.y < GROUND - 3) return 0;
   for (const p of G.fort.pads) {
     if (p.type !== 'trap' || p.kind !== 'quick') continue;
@@ -201,6 +202,7 @@ function readyPad(p) {
   if (p.type === 'wall') p.hp = p.maxHp = p.kind ? WALLS[p.kind].hp * (1 + 0.25 * (Math.max(1, G.players.length) - 1)) : 0;
   if (p.type === 'trap' && p.kind === 'mines') { p.mines = [true, true, true]; p.mineT = [0, 0, 0]; }
   if (p.type === 'trap') p.wear = 1;   // cleared of bodies, recharged (TRAP_WEAR)
+  p.fire = 0;   // (a burning wall is put out and rebuilt in the day)
 }
 function fortBarrels() { return G.fort ? G.fort.pads.filter(p => p.type === 'barrel' && p.kind).map(p => makeBarrel(p.kind, p.x)) : []; }
 function refreshFort(full) {
@@ -480,6 +482,7 @@ function fortContact(z, target, dt) {
     if (z.atkCd <= 0 && !(z.fuse > 0)) {
       z.atkCd = z.atkRate; z.atkAnim = 0.35; Sound.zombie(z, 'attack');
       hitWall(w, z.dmg * (z.T.chop ? z.T.chop[w.kind] || 1 : z.T.wallDmg || (z.T.boss ? 3 : z.mass >= 3 ? 2 : 1)), z);   // Lumberjacks chop wood fast (T.chop)
+      if (z.T.ignite) igniteWall(w);   // Magma Zombies and Lava Golems set wooden walls on fire (v0.17)
     }
     z.facing = -w.side; z.chargeT = 0; z.windT = 0;
     return true;
@@ -709,6 +712,117 @@ function drawMountain(c) {
   if (G.aval && typeof drawAvalanche === 'function') drawAvalanche(c, L.slope, Math.min(avalFront(G.aval.t), L.worldW + 150), G.aval.t, avalFade(G.aval));
 }
 
+// ---- v0.17 THE VOLCANO: the lava moat, eruptions and burning walls ------------------------------------------------
+// THE LAVA MOAT (L.moat = [x0, x1]): zombies wading through it are slowed (z.lava, js/zombies.js) and burn (MOAT.dps a
+// second, times burnK: fireproof ones walk right through, mummies burn extra), and keep burning a little after they get out
+// (z.burnT). When the volcano erupts, the lava SURGES (eruptSurge: MOAT.surge times as hot). Drawn a bit sunk (sinkOf) with
+// the lava in front of their legs (drawLavaMoat in js/fortart.js, 'back' and 'front'). Guests work it out from positions.
+const MOAT = { dps: 6, surge: 6, slow: 0.6, sink: 22, after: 2, afterDps: 4 };   // sink: waist-deep   // (crossing it, a walker loses most of its health, but doesn't die of it)
+const inMoat = z => { const M = G.level && G.level.moat; return !!M && !z.T.fly && z.x > M[0] + 4 && z.x < M[1] - 4 && z.y >= GROUND - 3; };
+function updateMoat(dt) {   // host
+  if (!G.level || !G.level.moat || !G.fort) return;
+  G.moatT = (G.moatT || 0) - dt;
+  const tick = G.moatT <= 0, hot = 1 + (MOAT.surge - 1) * eruptSurge();
+  if (tick) G.moatT = 0.25;
+  for (const z of G.zombies) {
+    if (z.dead) continue;
+    const k = burnK(z);
+    if (inMoat(z)) {
+      if (k > 0) { z.lava = 0.3; z.burnT = MOAT.after; }
+      if (tick && k > 0) hurtZombie(z, MOAT.dps * 0.25 * k * hot, 0, 0, true, false);
+      if (Math.random() < dt * (k > 0 ? 7 : 2) * hot) addPart({ type: 'fire', x: z.x + rand(-z.w / 2, z.w / 2), y: z.y - rand(4, z.h * 0.5), vx: rand(-20, 20), vy: rand(-140, -60), g: 0, life: rand(0.25, 0.5), size: rand(4, 8) });
+    } else if (z.burnT > 0) {   // still burning a little after getting out
+      z.burnT -= dt;
+      if (tick && k > 0) hurtZombie(z, MOAT.afterDps * 0.25 * k, 0, 0, false, false);
+      if (Math.random() < dt * 8) addPart({ type: 'fire', x: z.x + rand(-z.w / 3, z.w / 3), y: z.y - rand(z.h * 0.3, z.h * 0.9), vx: rand(-15, 15), vy: rand(-120, -50), g: 0, life: rand(0.2, 0.4), size: rand(3, 6) });
+    }
+  }
+}
+// ERUPTIONS (L.volcano): now and then the volcano rumbles (ERUPT.warn seconds), then lava bombs rain down: most on the horde
+// out on the field, a few (ERUPT.inside) around your walls. A lava bomb is a bullet ('lava', no owner) that blows up like a
+// grenade on zombies (lavaLand), leaves burning lava, smashes and sets fire to a wooden wall close by and hurts a player close
+// by. The moat surges while it erupts. G.erupt = { t, next, bombs: [{ at, x }] } (host); guests get only t (fortSnap: er).
+const ERUPT = { first: [20, 30], every: [40, 58], warn: 2.5, launch: 1.8, bombs: [12, 18], surge: 7, fade: 3, inside: 0.12, flight: [1.1, 1.6], from: [180, 420], top: 640,
+  bomb: { radius: 80, dmg: 110, blast: 110, knock: 380, lob: 700 }, wall: 70, near: 70, hurt: 18, pool: { w: 70, t: 3.5, dps: 30 }, aim: 0.35 };
+const eruptLen = ERUPT.warn + ERUPT.surge + ERUPT.fade;
+function eruptSurge() {   // 0..1: how much the lava moat surges right now
+  const E = G.erupt; if (!E) return 0;
+  const u = E.t - ERUPT.warn;
+  return u < 0 ? 0 : u < 0.5 ? u / 0.5 : u < ERUPT.surge ? 1 : clamp(1 - (u - ERUPT.surge) / ERUPT.fade, 0, 1);
+}
+function eruptGlow() {   // 0..1: how hard the volcano in the background is erupting (the theme draws it, js/volcano.js)
+  const E = G.erupt; if (!E) return 0;
+  const t = E.t, peak = ERUPT.warn + ERUPT.launch + 1;
+  return t < ERUPT.warn ? 0.25 + 0.35 * t / ERUPT.warn : t < peak ? 1 : clamp(1 - (t - peak) / (eruptLen - peak), 0, 1);
+}
+function updateEruption(dt) {   // host
+  const L = G.level;
+  if (!L || !L.volcano || !G.fort) { G.erupt = null; return; }
+  const E = G.erupt;
+  if (E) {
+    E.t += dt;
+    if (E.t < ERUPT.warn && Math.random() < dt * 10) G.shake = Math.max(G.shake, 4 + 6 * E.t / ERUPT.warn);   // the ground shakes
+    while (E.next < E.bombs.length && E.bombs[E.next].at <= E.t - ERUPT.warn) { const b = E.bombs[E.next++]; if (G.state === 'playing') launchLava(b.x); }   // (no more once the night is over)
+    if (E.t > eruptLen) G.erupt = null;
+    return;
+  }
+  if (G.state !== 'playing') return;
+  if (G.eruptCd === undefined || G.eruptCd === null) G.eruptCd = rand(ERUPT.first[0], ERUPT.first[1]);
+  if ((G.eruptCd -= dt) <= 0 && G.zombies.some(z => !z.dead && z.x > G.fort.outer)) { G.eruptCd = rand(ERUPT.every[0], ERUPT.every[1]); startEruption(); }
+}
+function startEruption() {
+  const F = G.fort, field = G.zombies.filter(z => !z.dead && !z.T.fly && z.x > F.outer + 40), bombs = [];
+  for (let i = 0, n = randi(ERUPT.bombs[0], ERUPT.bombs[1]); i < n; i++) {
+    const x = Math.random() < ERUPT.inside ? rand(F.hi - 40, F.outer + 30)   // a few come down on the fort
+      : field.length && Math.random() < ERUPT.aim ? pick(field).x + rand(-40, 40) : rand(F.outer + 150, Math.min(G.level.worldW - 100, F.outer + 1300));
+    bombs.push({ at: rand(0, ERUPT.launch), x: clamp(x, 60, G.level.worldW - 60) });
+  }
+  bombs.sort((a, b) => a.at - b.at);
+  G.erupt = { t: 0, next: 0, bombs };
+  banner('ERUPTION!', 'The volcano is blowing its top: LAVA BOMBS!', 2.4, '#ff7a2a');
+  Sound.play('stomp', F.outer + 600); Sound.play('bigboom', F.outer + 900);
+}
+function launchLava(tx) {   // from up and to the right (the crater), so it lands on tx
+  const W = ERUPT.bomb, T = rand(ERUPT.flight[0], ERUPT.flight[1]), x0 = tx + rand(ERUPT.from[0], ERUPT.from[1]), y0 = GROUND - ERUPT.top;
+  G.bullets.push({ x: x0, y: y0, vx: (tx - x0) / T, vy: (GROUND - y0 - 0.5 * W.lob * T * T) / T, life: T + 1, max: T + 1, dist: 999, hide: 0,
+    dmg: W.dmg, pierce: 1, hit: new Set(), kind: 'lava', knock: W.knock, wp: W, owner: null });
+  if (Math.random() < 0.3) Sound.play('whistle', tx);
+}
+function lavaLand(x, y) {   // a lava bomb comes down (on a zombie or on the ground)
+  const W = ERUPT.bomb, s = W.radius / 130;   // like explode (js/game.js), but fireproof zombies don't mind lava
+  blastZombies(x, y, W.radius, W.blast, W.knock, null, z => burnK(z) > 0);
+  blastBarrels(x, y, W.radius);
+  flashAt(x, y, 150 * s); fireBurst(x, y, Math.round(40 * s), 1.3 * s); smoke(x, y, Math.round(12 * s), 18 * s, '#3e2a26'); ring(x, y, W.radius, '#ff9a2a', 0.4);
+  sparks(x, y, 16, -Math.PI / 2, Math.PI, '#ffb02e', 520 * s); G.shake = Math.max(G.shake, 12 * s); Sound.play('boom', x);
+  const gy = groundAt(x), P = ERUPT.pool;
+  G.pools.push({ kind: 'fire', x, y: gy, w: P.w, t: P.t, max: P.t, dps: P.dps, tick: 0 });   // burning lava on the ground
+  if (!G.fort) return;
+  fortBlast(x, y, ERUPT.near, ERUPT.wall);   // a wall close by takes a hit...
+  for (const w of G.fort.pads) if (w.type === 'wall' && Math.abs(w.x - x) < ERUPT.near + 20) igniteWall(w);   // ...and a wooden one catches fire
+  for (const p of G.players) if (!p.dead && Math.hypot(p.x - x, (p.y - 30) - y) < ERUPT.near + 10) hurtPlayer(p, ERUPT.hurt, Math.sign(p.x - x) || 1, 1.3);
+}
+// BURNING WALLS: a wooden wall set on fire (lava bombs, Magma Zombies' hits: T.ignite, the dragon's fire) burns for
+// WALL_FIRE.secs, losing WALL_FIRE.dps health a second. Hit again, it keeps burning. Stone and steel don't burn.
+// pad.fire = seconds left (Wi-Fi: pad flags & 4); flames: drawWallFire in js/fortart.js (drawn in drawFortFront).
+const WALL_FIRE = { secs: 8, dps: 22 };
+function igniteWall(w) {
+  if (!w || !wallStanding(w) || w.kind !== 'wood') return;
+  if (!(w.fire > 0)) {
+    addText(w.x, GROUND - WALLS.wood.h - 30, 'ON FIRE!', '#ff7a2a', 14);
+    if (!G.fireSaid || G.t - G.fireSaid > 25) { G.fireSaid = G.t; toast("A wooden wall is ON FIRE! Stone walls don't burn."); }
+  }
+  w.fire = WALL_FIRE.secs;
+}
+function burnWalls(dt) {   // host, in updateFort
+  for (const w of G.fort.pads) {
+    if (!(w.fire > 0)) continue;
+    if (!wallStanding(w)) { w.fire = 0; continue; }
+    w.fire -= dt; w.hp -= WALL_FIRE.dps * dt;
+    if (Math.random() < dt * 14) addPart({ type: 'fire', x: w.x + rand(-14, 14), y: GROUND - rand(10, WALLS.wood.h), vx: rand(-20, 20), vy: rand(-160, -70), g: 0, life: rand(0.3, 0.6), size: rand(5, 10) });
+    if (w.hp <= 0) breakWall(w);
+  }
+}
+
 // ---- Paratroopers (Military Base) ----------------------------------------------------------------------
 // They float down from the sky over the fort on a parachute (pose 3, drawParachute in js/specials.js). Some land
 // INSIDE the fort, or up on a wall or a tower. Shoot them on the way down! inside = how many land inside the walls.
@@ -783,6 +897,7 @@ function updateFort(dt) {
     if (up && !p.onKeep) addText(p.x, p.y - 86, 'HIGH GROUND! +40% RANGE', '#9fe8ff', 12);
     p.onKeep = up;
   }
+  burnWalls(dt);   // the Volcano's burning wooden walls (v0.17)
   F.pads.forEach((pad, i) => {
     pad.flash = Math.max(0, pad.flash - dt); pad.recoil = Math.max(0, pad.recoil - dt * 6); pad.cd -= dt;
     if (pad.type === 'tower' && pad.kind && !TURRETS[pad.kind].nest) updateTurret(pad, i, dt);
@@ -805,7 +920,7 @@ function updateTurret(pad, i, dt) {
   } else {
     let bd = Infinity;
     for (const z of G.zombies) {
-      if (z.dead) continue;
+      if (z.dead || (pad.kind === 'flame' && !burnK(z))) continue;   // (the Flame Turret doesn't bother with fireproof zombies, v0.17)
       const dx = z.x - px, dy = (z.y - z.h * 0.5) - py, d = Math.hypot(dx, dy);
       if (d > (man ? T.range : autoRange(pad, T, auto) * (G.storm > 0.5 ? STORM_SIGHT : 1)) || d < 30) continue;   // on its own: out past the outer wall (less in a sandstorm)
       if (man && dx * man.facing < -20 && G.zombies.length > 1) continue;   // a player at the gun aims the way they face
@@ -907,6 +1022,7 @@ function drawFortBack(c) {
   if (!F) return;
   const n = G.night || 0;
   drawKeep(c, F.gen.x, n);
+  if (G.level.moat && typeof drawLavaMoat === 'function') drawLavaMoat(c, G.level.moat[0], G.level.moat[1], G.t, eruptSurge(), 'back');   // the Volcano (js/fortart.js)
   if (G.level.avalanche && typeof drawCornice === 'function') drawCornice(c, G.level.slope[0], G.aval ? 0 : clamp(G.snow || 0, 0, 1), G.t);   // the snow at the edge (js/fortart.js)
   if (F.plant) { drawSearchlights(c, F.plant[0], searchEnd(F), G.t, n, 'lamps'); drawPowerPlant(c, F.plant[0], F.plant[1], clamp(F.gen.hp / F.gen.maxHp, 0, 1), G.t, n, F.gen.hurt); }   // the Super Fortress (js/fortart.js)
   else drawGenerator(c, F.gen.x, clamp(F.gen.hp / F.gen.maxHp, 0, 1), G.t, n, F.gen.hurt);
@@ -938,6 +1054,8 @@ function drawFortFront(c) {
   const F = G.fort;
   if (!F) return;
   for (const z of G.diggers) drawDirtMound(c, z.x, G.t + z.phase);
+  if (G.level.moat && typeof drawLavaMoat === 'function') drawLavaMoat(c, G.level.moat[0], G.level.moat[1], G.t, eruptSurge(), 'front');   // over the legs of zombies wading through it (v0.17)
+  if (typeof drawWallFire === 'function') for (const p of F.pads) if (p.fire > 0 && wallStanding(p) && p.x > G.camX - 100 && p.x < G.camX + VW + 100) drawWallFire(c, p.x, WALLS[p.kind].w, WALLS[p.kind].h, G.t);   // burning wooden walls
   F.pads.forEach((p, i) => {
     if (p.x < G.camX - 200 || p.x > G.camX + VW + 200) return;
     if (p.type === 'trap' && p.kind === 'quick' && typeof drawQuicksandFront === 'function') drawQuicksandFront(c, p.x, TRAPS.quick.w[clamp(p.lv, 1, 2) - 1], G.t);   // over the sunk zombies' legs (js/fortart.js)
@@ -1039,9 +1157,10 @@ function fortSnap() {
   if (!F) return null;
   const r2 = v => Math.round(v * 100) / 100;
   return {
-    p: F.pads.map(p => [FORT_KINDS.indexOf(p.kind), p.lv, r2(p.maxHp ? clamp(p.hp / p.maxHp, 0, 1) : 1), (p.broken ? 1 : 0) | (p.manned ? 2 : 0), r2(p.aim), r2(p.recoil), r2(p.flash),
+    p: F.pads.map(p => [FORT_KINDS.indexOf(p.kind), p.lv, r2(p.maxHp ? clamp(p.hp / p.maxHp, 0, 1) : 1), (p.broken ? 1 : 0) | (p.manned ? 2 : 0) | (p.fire > 0 ? 4 : 0), r2(p.aim), r2(p.recoil), r2(p.flash),
       p.mines.reduce((m, on, k) => m | (on ? 1 << k : 0), 0), Object.values(p.paid).reduce((a, b) => a + b, 0), paidMask(p), r2(p.battery === undefined ? 1 : p.battery), r2(trapWear(p))]),
     g: [r2(clamp(F.gen.hp / F.gen.maxHp, 0, 1)), r2(F.gen.hurt)], d: G.diggers.map(z => Math.round(z.x)), n: r2(G.night || 0), st: r2(G.storm || 0),
+    er: G.erupt ? r2(G.erupt.t) : -1,   // the Volcano erupting (v0.17)
     bo: G.boulders.map(b => [Math.round(b.x), Math.round(b.y), b.r, r2(b.rot)]), av: G.level && G.level.avalanche ? [r2(clamp(G.snow || 0, 0, 1)), G.aval ? r2(G.aval.t) : -1] : 0,   // Mountain Peak (v0.16)
   };
 }
@@ -1054,7 +1173,7 @@ function applyFortSnap(s) {
     const kind = FORT_KINDS[a[0]];
     p.kind = typeof kind === 'string' && (kind === '' || KIND_OK[p.type](kind)) ? kind : '';
     p.lv = clamp(Math.floor(+a[1]) || 0, 0, 3); p.maxHp = 1; p.hp = clamp(+a[2] || 0, 0, 1);
-    p.broken = !!(a[3] & 1); p.manned = a[3] & 2 ? true : null; p.aim = +a[4] || 0; p.recoil = +a[5] || 0; p.flash = +a[6] || 0;
+    p.broken = !!(a[3] & 1); p.manned = a[3] & 2 ? true : null; p.fire = a[3] & 4 ? 1 : 0;   // (4: a wall on fire, v0.17) p.aim = +a[4] || 0; p.recoil = +a[5] || 0; p.flash = +a[6] || 0;
     p.mines = [0, 1, 2].map(k => !!(a[7] & (1 << k)));
     const total = Math.floor(+a[8]) || 0;
     p.paid = total > 0 ? { x: Math.min(total, 1e6) } : {};   // a guest only needs the total (for "take it down")...
@@ -1066,6 +1185,7 @@ function applyFortSnap(s) {
   // Mountain Peak (v0.16): the boulders rolling down, and the snow and the avalanche (numbers only, every one checked)
   G.boulders = (Array.isArray(s.bo) ? s.bo.slice(0, ROLL.cap) : []).filter(b => Array.isArray(b) && b.length >= 4 && b.slice(0, 4).every(v => Number.isFinite(+v)))
     .map(b => ({ x: clamp(+b[0], -100, G.level.worldW + 100), y: clamp(+b[1], 0, GROUND + 600), r: clamp(+b[2], 4, 40), rot: +b[3] % 1000 }));
+  G.erupt = G.level.volcano && Number.isFinite(+s.er) && +s.er >= 0 ? { t: clamp(+s.er, 0, eruptLen), next: 0, bombs: [] } : null;   // the Volcano (v0.17)
   const av = Array.isArray(s.av) && G.level.avalanche && G.level.slope ? s.av : null;
   G.snow = av ? clamp(+av[0] || 0, 0, 1) : 0;
   G.aval = av && Number.isFinite(+av[1]) && +av[1] >= 0 ? { id: 0, t: clamp(+av[1], 0, 30) } : null;

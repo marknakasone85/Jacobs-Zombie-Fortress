@@ -25,6 +25,7 @@
 //   storm      on a wave (night): true = a sandstorm night (the guns on their own can't see far; STORM_SIGHT in js/fort.js).
 //   Quicksand traps can only be built in the 'desert' theme, electric fences only in 'military', boulder piles only in
 //   'mountain' and only past the outer wall (only:, edge: in js/fort.js).
+//   moat, volcano: the Volcano's lava moat [x0, x1] and eruptions (js/fort.js).
 //   slope, lift, avalanche: Mountain Peak's slope (groundAt in js/util.js), how much higher the view is drawn, and avalanches.
 //   Forts are saved by number (save.unlocked, save.beaten, save.fort.lv, save.gifts). Add new ones at the end, or, if one
 //   goes in between, raise SAVE_V and move old saves along in loadSave (js/util.js), like the Forest Fort (v2) and the Desert Fort (v3).
@@ -90,7 +91,26 @@ const LEVELS = [
     ],
   },
   {
-    // Fort 5 since v0.16 (the owner picked Mountain Peak, "zombies climb a slope; boulders and avalanches"). The fort sits on
+    // Fort 5 since v0.17 (the owner: "Yes, Volcano"; offered as "lava moat, eruptions, fire zombies"). A LAVA MOAT (moat =
+    // [x0, x1], js/fort.js) runs across the field: zombies wading through burn and slow down. volcano = ERUPTIONS: every
+    // ERUPT.every seconds lava bombs rain down, mostly on the horde, a few on the fort, and the moat surges. Wooden walls catch
+    // fire (from lava bombs, Magma Zombies, the dragon's breath): build stone here. Boss: The Zombie Dragon.
+    name: 'The Volcano', blurb: 'A fort at the foot of an erupting volcano, behind a river of LAVA. Zombies wading through it burn! When the volcano erupts, lava bombs rain down on the horde (and wooden walls catch fire). Magma Zombies, Lava Golems... and The Zombie Dragon. 6 nights.', theme: 'volcano',
+    horde: 2.1, worldW: 2700, hp: 1.7, speed: 1.08, dark: 0.22, boss: 'The Zombie Dragon', bossType: 'dragon', bossLine: 'It breathes fire on your walls. Shoot it out of the sky!',
+    moat: [1290, 1410], volcano: true,
+    platforms: [], coins: [],
+    fort: { gen: 300, walls: [[860, 'wood'], [1110]], towers: [550, 660, 770], traps: [985, 1200, 1500, 1620], barrels: [920, 1160] },
+    waves: [
+      { mix: { walker: 14, runner: 6, magma: 4, bat: 3 }, every: 1.05, max: 14 },
+      { mix: { walker: 14, tiny: 8, magma: 6, runner: 4, bat: 4, golem: 1 }, every: 1.0, max: 16 },
+      { mix: { walker: 16, runner: 6, magma: 8, leaper: 4, bombie: 3, golem: 1, heli: 1 }, every: 0.95, max: 18 },
+      { mix: { walker: 18, runner: 8, magma: 8, brute: 2, bat: 6, riot: 2, golem: 1, truck: 1 }, every: 0.9, max: 20 },
+      { mix: { walker: 18, runner: 8, magma: 10, riot: 3, bombie: 4, screamer: 2, golem: 2, giant: 1, heli: 1, truck: 1 }, every: 0.85, max: 22 },
+      { mix: { walker: 20, runner: 10, magma: 10, brute: 3, giant: 2, bombie: 4, bat: 6, golem: 2, heli: 2, truck: 1 }, boss: true, every: 0.8, max: 24 },
+    ],
+  },
+  {
+    // Fort 6 since v0.17 (fort 5 in v0.16; the owner picked Mountain Peak, "zombies climb a slope; boulders and avalanches"). The fort sits on
     // a flat mountain top; past slope[0] the mountain falls away to the right (slope = [x0, x1, drop]: groundAt in js/util.js)
     // and every zombie has to CLIMB up it, slowly (CLIMB in js/zombies.js). lift = the view is drawn that much higher, so
     // you see down the mountain. Its strong points: BOULDER PILES (only here, on the trap spots past the outer wall) roll
@@ -181,6 +201,9 @@ const FORT_TIPS = {
     tips: ['The Giant Sand Worm bursts out of the ground INSIDE the fort. Stand back, then let it have it!', 'Quicksand swallows scorpions, snakes and dogs whole. GULP!', "In a sandstorm the guns on their own can't see far: jump up and fire them yourself.", 'The Mummy King raises mummies from the sand: get him fast!'] },
   'Arctic Outpost': { tip: 'Stone walls and three towers: put a gun on every tower!',
     tips: ['Penguins slide at you on their bellies. Jump over them!', 'The Yeti throws giant snowballs on the last night.'] },
+  'The Volcano': { tip: 'Wooden walls catch FIRE here: build stone! Zombies wading through the lava moat burn.',
+    tips: ['When the volcano ERUPTS, lava bombs rain down on the horde... and sometimes on your fort.', 'Magma Zombies are fireproof, but ice hurts them double: try the Cryo Cannon!',
+      'A Lava Golem breaks into Magma Blobs when you smash it.', 'The Zombie Dragon breathes fire on your walls. Shoot it out of the sky, or freeze it so it drops!'] },
   'Mountain Peak': { tip: 'Build BOULDER PILES at the edge of the mountain top: they roll boulders down onto the climbing zombies!',
     tips: ['Big explosions on the slope shake the snow loose. When the AVALANCHE meter is full... WHOOSH!', 'Zombie Climbers climb up wooden and stone walls. Shoot them off, or build STEEL: too smooth to climb!',
       'Zombie Goats jump over wood and stone walls. Steel stops them.', 'The Boulder Giant hides behind his boulder: blow it up, or lob grenades behind him!'] },

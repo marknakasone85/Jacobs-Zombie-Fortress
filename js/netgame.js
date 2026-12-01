@@ -10,7 +10,7 @@
 // Between waves everyone shops together: you see your teammates' wallets, buy for yourself and press READY.
 
 const WEAPON_IDS = WEAPONS.map(w => w.id);
-const BULLET_KINDS = ['pellet', 'bullet', 'slug', 'flame', 'rocket', 'bolt', 'shrap', 'gl', 'hrocket', 'ball', 'harpoon', 'saw', 'ice', 'mortar', 'drone'];   // ball = cannonballs (js/fort.js); harpoon, saw, ice = v0.14 guns
+const BULLET_KINDS = ['pellet', 'bullet', 'slug', 'flame', 'rocket', 'bolt', 'shrap', 'gl', 'hrocket', 'ball', 'harpoon', 'saw', 'ice', 'mortar', 'drone', 'lava'];   // ball = cannonballs (js/fort.js); harpoon, saw, ice = v0.14 guns
 const r1 = v => Math.round(v * 10) / 10, r2 = v => Math.round(v * 100) / 100;
 const ownedMask = prof => WEAPON_IDS.reduce((m, id, i) => m | (prof.owned.includes(id) ? 1 << i : 0), 0);
 const maskOwned = m => WEAPON_IDS.filter((id, i) => m & (1 << i));

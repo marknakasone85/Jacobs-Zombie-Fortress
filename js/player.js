@@ -96,12 +96,16 @@ function updateAim(p, dt) {
     return;
   }
   let best = null, bd = Infinity;
-  const range = Math.min(720, wRange(wp));
+  // How far it looks: the gun's real range (up on the castle or in a Gunner's Nest it shoots further: nestBonus), but not
+  // much further than you can see (720 in the CLOSE view, more in WIDE and HUGE; further from up high). (v0.17: from the
+  // castle it used to give up at 720 and fire flat, over the heads of the zombies at your walls.)
+  const nb = nestBonus(p), range = Math.min(wRange(nb ? nestWeapon(wp, nb) : wp), Math.max(720, VW * 0.75) * (nb ? nb.range : 1));
   for (const z of G.zombies) {
     if (z.dead) continue;
     const dx = z.x - sh.x; if (dx * p.facing < -4) continue;
     const dy = (z.y - z.h * 0.5) - sh.y, d = Math.hypot(dx, dy);
     if (d > range || Math.abs(Math.atan2(dy, Math.abs(dx))) > (z.T.fly || !p.onGround || p.onPlat ? 1.45 : 0.8)) continue;   // crows can be high up; from a wall or tower you shoot down
+    if (wp.lob && d < bd && lobAim(sh, z, wp) === null) continue;   // a lobbed gun only picks one its arc can reach (it used to lob short)
     if (d < bd) { bd = d; best = z; }
   }
   const lob = wp.lob && best ? lobAim(sh, best, wp) : null;   // the grenade launcher aims up so its arc lands on them

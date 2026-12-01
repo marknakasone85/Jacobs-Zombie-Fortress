@@ -432,7 +432,9 @@ const Sound = (() => {
   };
   // Zombie animals: a growling, barking dog, a bleating sheep, a grunting kangaroo, a cawing crow, a roaring bear.
   // v0.13 big zombies roar like bears (2 = deeper, like a boss: the mammoth).
-  const BIG_VOICE = { bull: 1, bigfoot: 1, gorilla: 1, mammoth: 2 };
+  const BIG_VOICE = { bull: 1, bigfoot: 1, gorilla: 1, mammoth: 2, bgiant: 2, golem: 2, dragon: 2 };   // big ones roar like a bear (2 = deeper)
+  // v0.17: animals without a voice of their own borrow one (before, they were silent). Machines (helicopter, truck, tank) stay quiet.
+  const VOICE_LIKE = { goat: 'sheep', groundhog: 'rat', mole: 'rat', scorpion: 'crab', beetle: 'crab', worm: 'gator' };
   const AV = {
     dog: { f0: [95, 125], shift: 1.25, rasp: 0.8, raspHz: 38, breath: 0.5, vol: 0.42 },
     sheep: { f0: [170, 230], shift: 1.2, rasp: 0.5, raspHz: 30, breath: 0.3, vol: 0.42, wobble: 0.13 },
@@ -575,7 +577,11 @@ const Sound = (() => {
     if (Rec.on) Rec.push('au', 'z', [z.type, +(z.voice || 1).toFixed(2), Math.round(z.x), kind]);
     if (!ready() || busy(kind === 'roar')) return;
     const T = ZTYPES[z.type];
-    if (T && T.body) { const big = BIG_VOICE[T.body]; try { animal(z, kind, big ? 'bear' : T.body, !!T.boss || big === 2); } catch (e) { /* audio hiccup: ignore */ } return; }
+    if (T && T.body) {
+      const big = BIG_VOICE[T.body], body = big ? 'bear' : VOICE_LIKE[T.body] || T.body;
+      if (AV[body]) try { animal(z, kind, body, !!T.boss || big === 2); } catch (e) { /* audio hiccup: ignore */ }
+      return;
+    }
     const v = (Object.prototype.hasOwnProperty.call(ZV, z.type) && ZV[z.type]) || ZV.walker, f = rand(v.f0[0], v.f0[1]) * (z.voice || 1), x = z.x;
     try {
       switch (kind) {

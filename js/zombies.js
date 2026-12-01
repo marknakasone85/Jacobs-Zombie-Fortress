@@ -234,6 +234,26 @@ const ZTYPES = {
   // and it breaks. Then he smashes with his fists (wallDmg).
   bgiant: { name: 'The Boulder Giant', body: 'bgiant', boss: true, shield: 2000, heave: 900, wallDmg: 4, knock: 2, w: 110, h: 160, hp: 2600, speed: [34, 40], dmg: 32, coins: [80, 90], jump: 0, mass: 14, atk: 1.3, eye: '#ff3a2e', heart: 1,
     skins: ['#7a8e6a', '#6e8460'], shirts: ['#6a4e3a'] },
+  // ---- v0.17 THE VOLCANO (the owner: "Yes, Volcano": a lava moat, eruptions and fire zombies). fireproof = fire, burning
+  // lava and the Flame Turret don't hurt it (burnK in js/game.js); cold = ice hurts it that much more (the Cryo Cannon).
+  // ignite = its hits set a wooden wall on fire (igniteWall in js/fort.js).
+  // The Magma Zombie: cracked black skin with lava glowing through. It wades the lava moat without a scratch and sets
+  // wooden walls on fire. When it dies it leaves a little puddle of burning lava (pool).
+  magma: { name: 'Magma Zombie', gear: true, fireproof: true, cold: 2, ignite: true, pool: 'fire', news: true, pop: 'MAGMA ZOMBIES!', popLine: 'Fire and lava can\'t hurt them, and they set wooden walls on fire. Ice hurts them double!',
+    w: 30, h: 62, hp: 60, speed: [52, 66], dmg: 12, coins: [3, 5], jump: 500, mass: 1.2, atk: 0.9, eye: '#ffd23f', heart: 0.05,
+    skins: ['#3a2a26', '#2e2422', '#44302a'], shirts: ['#ff7a1a', '#ff9a2a', '#ff5a1a'], pants: ['#2a1a16', '#3a2420'] },
+  // The Lava Golem (the Volcano's big one): rock and magma, slow and very tough, fireproof, and when it breaks it falls apart
+  // into Magma Blobs (minis).
+  golem: { name: 'Lava Golem', body: 'golem', big: true, pop: 'LAVA GOLEM!', popLine: 'Smash it and it breaks into blobs of lava!', fireproof: true, cold: 2, ignite: true, wallDmg: 3, knock: 1.8, minis: 3, mini: 'ember',
+    w: 80, h: 120, hp: 700, speed: [26, 32], dmg: 28, coins: [16, 22], jump: 0, mass: 8, atk: 1.4, eye: '#ffd23f', heart: 0.5,
+    skins: ['#4a3a34', '#3e322e'], shirts: ['#ff7a1a'] },
+  ember: { name: 'Magma Blob', body: 'slime', fireproof: true, cold: 2, ignite: true, hop: [260, 320], hopGap: [0.15, 0.35], w: 26, h: 23, hp: 28, speed: [120, 150], dmg: 7, coins: [1, 2], jump: 460, mass: 0.5, atk: 0.7, eye: '#fff4c0', heart: 0.02,
+    skins: ['#ff7a1a', '#ff9a2a'], shirts: ['#7a1a0a'] },
+  // The Zombie Dragon (the Volcano's boss): it flies in over the field, hovers in front of your walls and BREATHES FIRE on
+  // them and on you (dragonAI in js/bosses.js; SHOT_KINDS.fire sets wooden walls alight). Freeze it and it drops out of the
+  // sky for a moment. Shot down, it crashes in a huge blast.
+  dragon: { name: 'The Zombie Dragon', body: 'dragon', boss: true, fly: true, fireproof: true, cold: 2, w: 200, h: 110, hp: 2600, speed: [120, 140], dmg: 20, coins: [90, 100], jump: 0, mass: 20, atk: 1, eye: '#ffd23f', heart: 1,
+    skins: ['#4a5a3a', '#52603e'], shirts: ['#c8b890'] },
 };
 // How hard each kind of animal knocks you back when it hits you.
 const KNOCK = { sheep: 1.4, roo: 1.9, bear: 1.5, mower: 1.8, rat: 1.4, yeti: 1.6, gator: 1.8, ztank: 2 };
@@ -299,7 +319,7 @@ function updateZombies(dt) {
       z.deadT += dt; z.vy += GRAV * dt; z.prevY = z.y; z.y += z.vy * dt; z.x += z.kbx * dt; z.kbx *= Math.exp(-5 * dt); land(z);
       if (z.onGround && onSlope(z.x)) z.kbx = Math.max(z.kbx, 300 * slopeAt(z.x));   // (Mountain Peak: they slide down the slope)
       if (z.boomT > 0 && (z.boomT -= dt) <= 0) bombieBlast(z);   // a Bomb Carrier's bomb goes off (js/specials.js)
-      if (z.T.body === 'heli' && !z.crashed && (z.onGround || z.deadT > 1)) heliCrash(z);   // KABOOM (js/bosses.js)
+      if ((z.T.body === 'heli' || z.T.body === 'dragon') && !z.crashed && (z.onGround || z.deadT > 1)) heliCrash(z);   // KABOOM (js/bosses.js; the dragon too, v0.17)
       continue;
     }
     z.atkCd -= dt; z.jumpCd -= dt; z.atkAnim = Math.max(0, z.atkAnim - dt);
@@ -311,6 +331,7 @@ function updateZombies(dt) {
     if (z.sand > 0) z.sand -= dt;       // sinking in quicksand (js/fort.js)
     if (z.fuse > 0 && burnFuse(z, dt)) continue;   // the Bomb Carrier's fuse ran out: BOOM
     if (z.T.body === 'heli') { heliAI(z, dt); zombieGroan(z, dt); continue; }   // flies over the field and drops paratroopers (js/bosses.js)
+    if (z.T.body === 'dragon' && !(z.frozen > 0 || z.shocked > 0)) { dragonAI(z, dt); zombieGroan(z, dt); continue; }   // hovers and breathes fire (v0.17; frozen or zapped, it drops)
     if (z.pinned > 0) z.pinned = Math.max(0, z.pinned - dt);   // a harpoon through it (pinZombie in js/game.js)
     if (z.buried > 0) z.buried = Math.max(0, z.buried - dt);   // under the avalanche's snow (buryZombie in js/fort.js)
     if (z.T.heave) boulderGiantAI(z, dt);   // the Boulder Giant's heave (js/fort.js)
@@ -365,6 +386,7 @@ function updateZombies(dt) {
       const stuck = z.sticky > 0 || z.sand > 0;
       if (stuck) { z.vx *= z.T.boss ? 0.45 : SLIME_SLOW; z.chargeT = z.windT = 0; if (!(z.raiseT > 0)) z.pose = 0; }
       if (z.sand > 0) z.vx *= z.T.boss ? 0.75 : 0.7;   // quicksand holds them even tighter than slime
+      if (z.lava > 0) { z.lava -= dt; z.vx *= MOAT.slow; }   // wading through the Volcano's lava moat (js/fort.js)
       if (z.T.raise) mummyKingAI(z, dt);   // stops and raises mummies from the sand (js/bosses.js)
       if (z.T.shell) tankAI(z, dt);        // parks out of reach and shells your walls (js/bosses.js)
       if ((body === 'sheep' || body === 'mower' || body === 'gator' || z.T.lunge) && !stuck) sheepCharge(z, target, z.T.ram ? ramRange(z, adx) : adx, dir, dt);   // Mr. Mower, gators, penguins, snakes and Captain Crab charge like a sheep (the Zombie Bull charges at walls: js/fort.js)
@@ -538,7 +560,7 @@ function killZombie(z, kx) {
   z.kbx += Math.sign(kx || 1) * 120; z.vy = -180;
   G.run.kills++;
   z.chargeT = z.windT = 0; z.pose = 0;
-  goo(z.x, z.y - z.h * 0.5, z.T.boss ? 60 : 14, Math.sign(kx || 1), z.T.boss ? 2 : 1);
+  goo(z.x, z.y - z.h * 0.5, z.T.boss ? 60 : 14, Math.sign(kx || 1), z.T.boss ? 2 : 1, gooPal(z));
   Sound.zombie(z, z.T.boss ? 'roar' : 'die');
   dropCoins(z.x, z.y - z.h * 0.5, Math.round(randi(z.T.coins[0], z.T.coins[1]) * COIN_MULT));   // more than Part 1: there's a fort to build too
   if (Math.random() < z.T.heart) G.coins.push({ kind: 'heart', val: 25, x: z.x, y: z.y - z.h * 0.6, vx: rand(-80, 80), vy: -380, t: 0, spin: 0 });
@@ -547,6 +569,7 @@ function killZombie(z, kx) {
   if (z.T.raise) raiseMummies(z, z.T.raise - (z.raised || 0));   // the Mummy King's last mummies climb out (js/bosses.js)
   if (z.T.carry) bailOut(z);                     // the troops still in a wrecked vehicle jump out (js/bosses.js)
   if (z.T.mini) splitZombie(z);                  // slime blobs split in two (js/specials.js)
+  if (z.T.pool === 'fire' && !z.T.fly) G.pools.push({ kind: 'fire', x: z.x, y: groundAt(z.x), w: 46, t: 3, max: 3, dps: 30, tick: 0 });   // a Magma Zombie leaves burning lava (v0.17)
   if (z.T.bomb && !(z.boomT > 0)) z.boomT = BOMB.delay;   // the bomb goes off a moment later (so bombs set each other off one by one)
   z.fuse = z.screamT = z.rage = 0;
   if (z.T.boss) {
@@ -676,7 +699,7 @@ function drawZombieBars(c) {
 // Each one is drawn facing right with its feet at (0, 0), at its normal size (BASE_H tall), then scaled.
 const BASE_H = { dog: 30, sheep: 42, roo: 78, crow: 22, bear: 66, mower: 100, rat: 70, yeti: 146, gator: 64, bat: 20, slime: 36,
   penguin: 34, snake: 14, spider: 26, crab: 22, gull: 22, mascot: 160, catfish: 66, scorpion: 24, ztank: 110, mole: 26, groundhog: 36, worm: 120, beetle: 58,
-  bull: 74, bigfoot: 120, mammoth: 110, gorilla: 96, heli: 80, truck: 100, goat: 40, bgiant: 160 };
+  bull: 74, bigfoot: 120, mammoth: 110, gorilla: 96, heli: 80, truck: 100, goat: 40, bgiant: 160, golem: 120, dragon: 110 };
 function zEye(c, x, y, r, col, dead) {
   if (dead) {
     c.strokeStyle = '#1a1a1a'; c.lineWidth = 1.1;
@@ -698,7 +721,7 @@ function drawAnimal(c, z) {
   c.save(); c.translate(z.x, z.y);
   if (z.onGround && onSlope(z.x) && !z.T.fly && b !== 'goat' && b !== 'bgiant') c.rotate(Math.atan(slopeAt(z.x)));   // Mountain Peak: standing along the slope (the goat and the Boulder Giant do it themselves: slopeTilt in js/creatures.js)
   if (z.dead) {   // (a tank, the worm and the truck don't fall over; a helicopter nose-dives)
-    if (b === 'heli') c.rotate(-z.facing * Math.min(0.7, z.deadT * 1.6));
+    if (b === 'heli' || b === 'dragon') c.rotate(z.facing * Math.min(0.7, z.deadT * 1.6));   // a nose-dive (v0.17: it used to tip nose-up)
     else if (b !== 'ztank' && b !== 'worm' && b !== 'truck') c.rotate(-z.facing * Math.min(1, z.deadT * 3) * 1.45);
     c.globalAlpha = clamp((1.7 - z.deadT) / 0.6, 0, 1);
   }
@@ -706,7 +729,7 @@ function drawAnimal(c, z) {
   const atk = z.atkAnim > 0 ? Math.sin((1 - z.atkAnim / 0.35) * Math.PI) : 0;
   ({ dog: drawDog, sheep: drawSheep, roo: drawRoo, crow: drawCrow, bear: drawBear, mower: drawMower, rat: drawRat, yeti: drawYeti, gator: drawGator, bat: drawBat, slime: drawSlimeBlob,
     penguin: drawPenguin, snake: drawSnake, spider: drawSpider, crab: drawCrab, gull: drawGull, mascot: drawMascot, catfish: drawCatfish, scorpion: drawScorpion, ztank: drawZombieTank, mole: drawMole, groundhog: drawGroundhog, worm: drawWorm, beetle: drawBeetle,
-    bull: drawBull, bigfoot: drawBigfoot, mammoth: drawMammoth, gorilla: drawGorilla, heli: drawZombieHeli, truck: drawZombieTruck, goat: drawGoat, bgiant: drawBoulderGiant })[b](c, z, col, atk);
+    bull: drawBull, bigfoot: drawBigfoot, mammoth: drawMammoth, gorilla: drawGorilla, heli: drawZombieHeli, truck: drawZombieTruck, goat: drawGoat, bgiant: drawBoulderGiant, golem: drawGolem, dragon: drawDragon })[b](c, z, col, atk);
   c.restore();
 }
 function dogLeg(c, x, y, ang, color, len = 14) {

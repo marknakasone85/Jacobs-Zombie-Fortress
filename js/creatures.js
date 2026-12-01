@@ -2174,3 +2174,386 @@ function drawBoulderGiant(c, z, k, atk) {
   arm(TX(6, -50), TY(6, -50), nx, ny, true);
   c.restore();
 }
+
+// ---- v0.17 THE VOLCANO (stats in ZTYPES, js/zombies.js) -----------------------------------------------------------------
+//   Lava Golem          the Volcano's big one: a hulking golem of black basalt chunks held together by glowing magma
+//   The Zombie Dragon   the Volcano's boss: a huge rotten dragon with torn bony wings that hovers and breathes fire
+//   (the Magma Zombie is a humanoid with gear, and the Magma Blob a slime blob: js/specials.js, MAGMA_HOT and friends)
+// Colours made from a golem's rock and lava colours, once per pair (a big horde can bring a few golems at once).
+const GOLEM_COLS = {};
+const golemCols = (skin, lava) => GOLEM_COLS[skin + lava] || (GOLEM_COLS[skin + lava] = { lite: shade(skin, 0.45), deep: shade(skin, -0.6), cool: shade(lava, -0.5) });
+// A chunk of rock: a polygon (x, y, x, y, ...) filled, with a dark edge, and its first `hi` edges catching the light.
+function golemRock(c, pts, col, lite, deep, hi) {
+  c.beginPath(); c.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) c.lineTo(pts[i], pts[i + 1]); c.closePath();
+  c.fillStyle = col; c.fill(); c.strokeStyle = deep; c.lineWidth = 1.8; c.stroke();
+  if (!hi || !lite) return;
+  c.beginPath(); c.moveTo(pts[0], pts[1]); for (let i = 1; i <= hi; i++) c.lineTo(pts[i * 2], pts[i * 2 + 1]);
+  c.strokeStyle = lite; c.lineWidth = 1.8; c.stroke();
+}
+// A blob of glowing magma where two rocks meet (a joint): lava, with a white-hot middle.
+function golemJoint(c, x, y, r, lava, hot) { circle(c, x, y, r, lava); if (hot) circle(c, x, y, r * 0.5, hot); }
+// Glowing seams between the rocks (lists of x, y, ...): a soft wide glow, the lava and a white-hot thread.
+function golemSeams(c, lines, w, lava, hot, heat) {
+  const ga = c.globalAlpha;
+  c.beginPath();
+  for (const L of lines) { c.moveTo(L[0], L[1]); for (let i = 2; i < L.length; i += 2) c.lineTo(L[i], L[i + 1]); }
+  c.strokeStyle = lava;
+  if (heat > 0) { c.globalAlpha = ga * 0.3 * heat; c.lineWidth = w * 2.6; c.stroke(); c.globalAlpha = ga; }
+  c.lineWidth = w; c.stroke();
+  if (hot) { c.strokeStyle = hot; c.lineWidth = w * 0.38; c.stroke(); }
+}
+// The rocks of the golem's body, in the body's frame (the hips at (0, 0), up is -y, facing +x): [points, fill (0 = rock,
+// 1 = the darker far colour), how many edges catch the light]. The seams between them glow (GOLEM_SEAMS).
+const GOLEM_TORSO = [
+  [[-30, -28, -10, -24, -6, 4, -22, 4], 1, 1],                                  // lower back
+  [[-10, -24, 4, -30, 28, -24, 22, 4, -6, 4], 0, 2],                            // belly
+  [[-34, -52, -14, -45, 2, -46, 4, -30, -10, -24, -30, -28], 1, 2],             // middle of the back
+  [[-34, -52, -16, -64, 8, -64, 2, -46, -14, -45], 0, 2],                       // the hunched top of its back
+  [[8, -64, 32, -56, 37, -40, 28, -24, 4, -30, 2, -46], 0, 1],                  // the chest
+];
+const GOLEM_SEAMS = [[-30, -28, -10, -24, 4, -30, 28, -24], [-10, -24, -6, 4], [4, -30, 2, -46, 8, -64], [2, -46, -14, -45, -34, -52], [11, -40, 22, -46, 30, -45], [-5, -36, -20, -38]];
+const GOLEM_SHARDS = [[-30, -50, -0.75, 15], [-20, -60, -0.45, 19], [-6, -63, -0.2, 12]];   // [x, y, tilt, height] in the body's frame
+const GOLEM_CORE = [1, 0.78, 1.08, 0.86, 1.12, 0.8, 1.02, 0.9, 1.1], GOLEM_CX = 3, GOLEM_CY = -37;   // the molten core: its ragged edge, and its middle
+// The Lava Golem: about 80 wide and 120 tall (facing right, feet at (0, 0)). A hulking golem of dark basalt chunks (k.fur,
+// k.dark) held together by glowing magma (k.two): glowing seams between the rocks of its body, blobs of lava at every joint,
+// a molten core blazing in its chest, a small craggy head hunched low between its shoulders with glowing eyes and a glowing
+// crack of a mouth, long heavy arms with boulder fists, short thick legs. Embers float up off it, smoke curls off its
+// shoulders and lava drips from its elbow. A slow, heavy, stomping walk (z.walkT). Attacking (z.atkAnim, like the Boulder
+// Giant), it raises both fists high over its head, then SMASHES them down in front of it. Dead: the lava cools to a dull
+// red (drawAnimal tips it over). Light comes from the top left.
+function drawGolem(c, z, k, atk) {
+  const dead = z.dead, fl = k.fl, F = col => (fl ? '#ffffff' : col), K = golemCols(z.skin, z.shirt);
+  const rock = k.fur, far = k.dark, lite = fl ? null : K.lite, deep = F(K.deep);
+  const heat = fl ? 0 : dead ? Math.max(0, 1 - z.deadT * 1.5) : 0.8 + 0.2 * Math.sin(G.t * 3 + z.phase);
+  const lava = fl ? '#ffffff' : dead ? K.cool : k.two, hot = fl || dead ? null : MAGMA_HOT;
+  const t = dead ? 0 : z.walkT * 0.75, ph = z.phase || 0;
+  const u = z.atkAnim > 0 && !dead ? 1 - z.atkAnim / 0.35 : -1;   // the smash: both fists up high (to 0.45), DOWN (to 0.7), back
+  const up = u < 0 ? 0 : u < 0.45 ? u / 0.45 : u < 0.7 ? 1 - (u - 0.45) / 0.25 : 0, sm = u < 0.45 ? 0 : u < 0.7 ? (u - 0.45) / 0.25 : 1 - (u - 0.7) / 0.3;
+  const hx = -2 + sm * 4, hy = -44 - (dead ? 0 : Math.abs(Math.sin(t)) * 2.2), lean = (dead ? 0.05 : 0.14 + Math.sin(t * 2) * 0.02) - up * 0.2 + sm * 0.3;
+  const cl = Math.cos(lean), sl = Math.sin(lean), TX = (x, y) => hx + x * cl - y * sl, TY = (x, y) => hy + x * sl + y * cl;   // the body's frame
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  // A short thick leg from the hip: a lava hip joint, a thigh rock, a glowing knee, a shin rock and a flat slab of a foot.
+  const leg = (x, p, col) => {
+    const s = dead ? 0 : Math.sin(t + p), lift = dead ? 0 : Math.max(0, Math.cos(t + p)) * 5, a = s * 0.3;
+    c.save(); c.translate(x, hy - lift); c.rotate(-a);
+    golemJoint(c, 0, 1, 10, lava, hot); golemJoint(c, 0, 22, 8.5, lava, hot);
+    golemRock(c, [-11, 3, 11, 4, 10, 19, -10, 20], col, lite, deep, 1);
+    golemRock(c, [-10, 24, 10, 24, 12, 36, -11, 37], col, lite, deep, 1);
+    c.translate(0, 38); c.rotate(a);
+    golemSeams(c, [[-10, 0, 10, 0]], 2.4, lava, hot, heat);
+    golemRock(c, [-13, 0, 13, 0, 20, 2, 22, 6.5 + lift * 0.4, -14, 6.5 + lift * 0.4], col, lite, deep, 2);
+    c.restore();
+  };
+  // A long heavy arm from the shoulder (sx, sy) reaching its fist to (tx, ty): lava joints, two rocks, a boulder fist.
+  const arm = (sx, sy, tx, ty, col, near) => {
+    const [ex, ey, wx, wy] = limbIK(sx, sy, tx, ty, 30, 30, 1);
+    golemJoint(c, ex, ey, 8.5, lava, hot); golemJoint(c, wx, wy, 8, lava, hot);
+    const seg = (x0, y0, x1, y1, w0, w1) => {   // a rock along a bone, a little shorter, so the lava shows at both ends
+      const a = Math.atan2(y1 - y0, x1 - x0), L = Math.hypot(x1 - x0, y1 - y0);
+      c.save(); c.translate(x0, y0); c.rotate(a);
+      golemRock(c, [4, w0 * 0.55, L * 0.45, w1 * 0.62, L - 4, w1 * 0.5, L - 3, -w1 * 0.5, L * 0.5, -w1 * 0.6, 3, -w0 * 0.6], col, lite, deep, 0);
+      if (lite) { c.strokeStyle = lite; c.lineWidth = 1.8; c.beginPath(); c.moveTo(4, w0 * 0.55); c.lineTo(L * 0.45, w1 * 0.62); c.stroke(); }
+      c.restore();
+    };
+    seg(sx, sy, ex, ey, 22, 20); seg(ex, ey, wx, wy, 20, 25);
+    c.save(); c.translate(wx, wy); c.rotate(Math.atan2(wy - ey, wx - ex));   // the fist: a big knuckly boulder
+    golemRock(c, [-4, 11, 4, 15, 16, 12, 22, 3, 20, -9, 10, -14, -3, -12, -8, -2], col, lite, deep, 0);
+    if (!fl) { c.strokeStyle = deep; c.lineWidth = 1.6; c.beginPath(); c.moveTo(14, -10); c.lineTo(17, -2); c.lineTo(15, 7); c.stroke(); }
+    if (lite) { c.strokeStyle = lite; c.lineWidth = 1.8; c.beginPath(); c.moveTo(-4, 11); c.lineTo(4, 15); c.lineTo(16, 12); c.stroke(); }
+    c.restore();
+    if (near) {   // a big rock on its shoulder
+      golemJoint(c, sx, sy, 10, lava, hot);
+      golemRock(c, [sx - 13, sy + 2, sx - 9, sy - 12, sx + 3, sy - 16, sx + 15, sy - 9, sx + 15, sy + 5, sx + 3, sy + 11], col, lite, deep, 3);
+    }
+    return [ex, ey];
+  };
+  // Where the fists go: hanging low and swinging as it walks, both up over its head, or smashed down in front of it.
+  const fist = (sx, sy, side) => {
+    let x = sx + (side ? 20 : 8) + Math.sin(t) * (side ? 8 : -8), y = sy + 57;
+    if (up > 0) { x = lerp(x, TX(side ? 6 : -2, -118), up); y = lerp(y, TY(side ? 6 : -2, -118), up); }
+    if (sm > 0) { x = lerp(x, side ? 52 : 44, sm); y = lerp(y, side ? -16 : -12, sm); }
+    return [x, y];
+  };
+  leg(hx - 9, Math.PI, far);
+  const fs = [TX(-14, -56), TY(-14, -56)], ff = fist(fs[0], fs[1], 0);
+  arm(fs[0], fs[1], ff[0], ff[1], far, false);
+  leg(hx + 7, 0, rock);   // (the body hides the tops of its legs)
+  // The body: rocks with glowing seams, and the molten core in its chest.
+  c.save(); c.translate(hx, hy); c.rotate(lean);
+  golemJoint(c, 0, -3, 11, lava, null);   // lava showing at the waist, between the body and the legs
+  for (const [x, y, a, h] of GOLEM_SHARDS) {   // shards of black volcanic glass sticking out of its back
+    c.save(); c.translate(x, y); c.rotate(a);
+    golemRock(c, [-5, 4, -3, -h * 0.6, 1, -h, 5, -h * 0.5, 6, 4], F('#1c1820'), fl ? null : '#6a6478', deep, 0);
+    if (!fl) { c.strokeStyle = 'rgba(200,190,230,0.45)'; c.lineWidth = 1.2; c.beginPath(); c.moveTo(-2.5, 0); c.lineTo(0.5, -h * 0.85); c.stroke(); }
+    c.restore();
+  }
+  for (const [P, d, hi] of GOLEM_TORSO) golemRock(c, P, d ? far : rock, lite, deep, hi);
+  golemSeams(c, GOLEM_SEAMS, 3, lava, hot, heat);
+  const cr = 11.5 + (dead ? 0 : Math.sin(G.t * 3.4 + ph) * 0.9);   // the core: a ragged hole full of molten rock
+  c.beginPath();
+  for (let i = 0; i < GOLEM_CORE.length; i++) { const a = (i / GOLEM_CORE.length) * Math.PI * 2, r = cr * GOLEM_CORE[i]; if (i) c.lineTo(GOLEM_CX + Math.cos(a) * r * 1.1, GOLEM_CY + Math.sin(a) * r); else c.moveTo(GOLEM_CX + Math.cos(a) * r * 1.1, GOLEM_CY + Math.sin(a) * r); }
+  c.closePath(); c.fillStyle = lava; c.fill(); c.strokeStyle = deep; c.lineWidth = 2.2; c.stroke();
+  if (hot) {
+    c.fillStyle = hot; c.beginPath(); c.ellipse(GOLEM_CX, GOLEM_CY, cr * 0.6, cr * 0.5, 0, 0, Math.PI * 2); c.fill();
+    circle(c, GOLEM_CX - 1, GOLEM_CY - 1, cr * 0.26, '#fffbe8');
+    c.save(); c.globalCompositeOperation = 'lighter'; glow(c, GOLEM_CX, GOLEM_CY, 30, '255,120,30', 0.42 * heat); c.restore();
+  }
+  c.restore();
+  // The head: a small craggy rock hunched low between its shoulders, a ledge of a brow, glowing eyes and a glowing mouth.
+  c.save(); c.translate(TX(20, -56), TY(20, -56)); c.rotate(lean * 0.4 - 0.1 + up * 0.25 - sm * 0.1 + (dead ? 0.2 : Math.sin(G.t * 1.6 + ph) * 0.03));
+  c.scale(1.15, 1.15);
+  golemJoint(c, -1, 2, 8, lava, hot);   // the neck
+  golemRock(c, [-6, -14, 4, -22, 16, -20, 22, -11, 20, -1, 6, 3, -6, -2], rock, lite, deep, 3);
+  poly(c, [1, -15, 23, -13.5, 22, -9.5, 2, -11], deep);   // the brow
+  zEye(c, 9.5, -7.5, 2.1, z.eye, dead); zEye(c, 17.5, -7, 1.8, z.eye, dead);
+  const mo = 1 + up * 1.5 + sm * 2.5;   // a jagged crack of a mouth (it roars as it smashes)
+  golemSeams(c, [[6, -1.5, 9, -3 - mo * 0.4, 12, -1, 15, -3 - mo * 0.4, 19, -1.5]], 1.6 + mo * 0.7, lava, hot, heat);
+  c.restore();
+  // The near arm last, in front of everything.
+  const ns = [TX(20, -52), TY(20, -52)], nf = fist(ns[0], ns[1], 1), el = arm(ns[0], ns[1], nf[0], nf[1], rock, true);
+  if (dead || fl) { c.lineCap = 'butt'; c.lineJoin = 'miter'; return; }
+  const ga = c.globalAlpha, d = (G.t * 0.8 + ph) % 1;   // a drop of lava falling from its elbow
+  c.fillStyle = lava; circle(c, el[0], el[1] + 6 + d * d * 34, 2.2 - d);
+  c.fillStyle = '#3e3634';   // smoke curling up off its shoulders
+  for (let i = 0; i < 3; i++) { const v = (G.t * 0.35 + i / 3 + ph * 0.3) % 1; c.globalAlpha = ga * (1 - v) * 0.3; circle(c, TX(-20 + i * 14, -64) - v * 16 + Math.sin(v * 6 + i * 2) * 4, TY(-20 + i * 14, -64) - v * 44, 4 + v * 9); }
+  c.fillStyle = MAGMA_SPARK;   // embers floating up
+  for (let i = 0; i < 5; i++) { const v = (G.t * 0.6 + i / 5 + ph * 0.7) % 1; c.globalAlpha = ga * (1 - v); c.fillRect(-24 + i * 12 + Math.sin(v * 8 + i * 1.7) * 5 - v * 10, -100 - v * 50 + (i % 2) * 18, 2.2, 2.2); }
+  c.globalAlpha = ga; c.lineCap = 'butt'; c.lineJoin = 'miter';
+}
+
+// The Zombie Dragon (the Volcano's boss): about 220 wide, from the tip of its tail (x -112) to its nose (x +108), and 110
+// tall from its dangling claws (y 0) to the top of its head; as they flap, its wings sweep up to about y -165 and down to
+// y +20. A huge rotten dragon (scales k.fur and k.dark, a pale belly k.two) facing right: a long neck with bone spikes, a
+// horned head with a heavy brow, a glowing yellow eye (z.eye) and jaws full of teeth, a hole torn in its side where the
+// ribs show with fire burning inside, green rot patches with stitches, a spiked tail with a bony tip, claws dangling, and
+// huge bony wings with the leather (DRAGON_MEMB) torn and full of holes. The wings flap with z.walkT (one beat about every
+// 1.2 s; the body bobs with them), seen from the side: raised, then squashed flat as they point at you, then flipped down
+// under it. A fiery glow throbs in its throat and smoke curls out of its nostrils. pose 1 = BREATHING FIRE: the neck
+// stretches forward and down, the jaws open wide and the throat and mouth blaze (the fire itself is a stream of shots:
+// dragonFire in js/bosses.js); the change is eased over a moment, so it keeps a little state on the zombie (z.drB, z.drT).
+// Where its mouth is goes in z.drM ([x, y] in this frame, unscaled), for drawLavaGlows. Dead: its wings hang limp and
+// half folded and flutter, its neck droops and its jaw hangs open (drawAnimal turns it as it falls).
+const DRAGON_COLS = {};
+const dragonCols = skin => DRAGON_COLS[skin] || (DRAGON_COLS[skin] = { deep: shade(skin, -0.55), lite: shade(skin, 0.45) });
+const DRAGON_MEMB = ['#6e4a40', '#4e3430'];   // the wings' leather: near, far
+// The wing, drawn raised (up is -y) from the shoulder: the elbow, the wrist, the four finger tips, where the leather joins
+// its back, and the holes torn in it ([x, y, r]).
+const DWING = { E: [14, -38], W: [-4, -72], T: [[-16, -112], [-54, -104], [-88, -78], [-104, -40]], A: [-58, 10], holes: [[-42, -70, 7], [-76, -56, 5.5], [-58, -30, 4.5]] };
+// The neck's curve: [x, y] for its 4 control points, flying and breathing fire (pose 1) and dead.
+const DNECK = { fly: [[28, -62], [46, -70], [48, -92], [60, -94]], fire: [[28, -58], [54, -64], [72, -54], [84, -46]], dead: [[28, -60], [42, -58], [48, -60], [56, -64]] };
+const DHEAD = 1.3;   // the head is drawn this much bigger
+function drawDragon(c, z, k, atk) {
+  const dead = z.dead, fl = k.fl, F = col => (fl ? '#ffffff' : col), ph = z.phase || 0, ga = c.globalAlpha, K = dragonCols(z.skin);
+  const fur = k.fur, dark = k.dark, belly = k.two, deep = F(K.deep), lite = F(K.lite);
+  const bone = F('#ece2c6'), boneD = F('#bfb092'), rot = 'rgba(120,170,70,0.85)';
+  // The fire breath, eased in and out (z.drB, 0..1).
+  const want = z.pose === 1 && !dead ? 1 : 0, last = z.drT === undefined ? G.t : z.drT;
+  z.drB = z.drB === undefined ? want : z.drB + (want - z.drB) * Math.min(1, clamp(G.t - last, 0, 0.1) * 14); z.drT = G.t;
+  const e = z.drB * z.drB * (3 - 2 * z.drB);
+  const fp = z.walkT * 5.2 + ph, f = Math.sin(fp), bob = dead ? 0 : Math.cos(fp) * 3, tilt = dead ? 0.08 : -0.03 - e * 0.07;
+  const heat = fl || dead ? 0 : 0.4 + 0.15 * Math.sin(G.t * 5 + ph) + e * 0.45;   // the fire inside
+  c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
+  c.translate(0, bob); c.translate(-5, -50); c.rotate(tilt); c.translate(5, 50);
+  // A wing from the shoulder (sx, sy). lift 1 = raised, -1 = down; sc = how big (the far one is a little smaller).
+  const wing = (sx, sy, lift, sc, near) => {
+    const q = dead ? -0.55 + Math.sin(G.t * 17 + ph) * 0.06 : lift >= 0 ? Math.max(0.12, lift) : Math.min(-0.12, lift * 0.85);
+    const fold = dead ? 0.6 : 0, X = x => sx + x * sc, Y = y => sy + y * q * sc;
+    const ex = X(DWING.E[0]), ey = Y(DWING.E[1]), wx = X(DWING.W[0]), wy = Y(DWING.W[1]), ax = sx + DWING.A[0] * sc, ay = sy + DWING.A[1] * sc;
+    const tip = i => [X(lerp(DWING.T[i][0], DWING.W[0], fold)), Y(lerp(DWING.T[i][1], DWING.W[1], fold))];
+    // the leather: scalloped between the fingers, one big tear, and holes (cut out with the even-odd rule)
+    c.beginPath(); c.moveTo(sx, sy); c.lineTo(ex, ey); c.lineTo(wx, wy);
+    let [px, py] = tip(0); c.lineTo(px, py);
+    for (let i = 1; i <= 4; i++) {
+      const [nx, ny] = i < 4 ? tip(i) : [ax, ay], mx = (px + nx) / 2, my = (py + ny) / 2, cx = mx + (wx - mx) * 0.3, cy = my + (wy - my) * 0.3;
+      if (i === 2) { c.lineTo(lerp(px, cx, 0.55), lerp(py, cy, 0.55)); c.lineTo(lerp(mx, wx, 0.5), lerp(my, wy, 0.5)); c.lineTo(lerp(nx, cx, 0.5), lerp(ny, cy, 0.5)); c.lineTo(nx, ny); }
+      else c.quadraticCurveTo(cx, cy, nx, ny);
+      px = nx; py = ny;
+    }
+    c.closePath();
+    if (!dead) for (const [hx, hy, r] of DWING.holes) {
+      const x = X(hx), y = Y(hy), rx = r * sc, ry = r * sc * Math.abs(q);
+      c.moveTo(x + rx, y); c.lineTo(x + rx * 0.3, y + ry * 0.9); c.lineTo(x - rx * 0.8, y + ry * 0.5); c.lineTo(x - rx, y - ry * 0.4); c.lineTo(x + rx * 0.1, y - ry); c.closePath();
+    }
+    c.fillStyle = F(DRAGON_MEMB[near ? 0 : 1]); c.fill('evenodd'); c.strokeStyle = deep; c.lineWidth = 1.6; c.stroke();
+    if (!fl) {   // veins in the leather
+      c.strokeStyle = 'rgba(30,14,12,0.35)'; c.lineWidth = 1; c.beginPath();
+      for (let i = 0; i < 3; i++) { const [tx, ty] = tip(i), [ux, uy] = tip(i + 1); c.moveTo(lerp(wx, tx, 0.3), lerp(wy, ty, 0.3)); c.quadraticCurveTo(lerp(tx, ux, 0.5), lerp(ty, uy, 0.5), lerp(ux, ax, 0.25) * 0.5 + lerp(tx, ux, 0.5) * 0.5, lerp(uy, ay, 0.25) * 0.5 + lerp(ty, uy, 0.5) * 0.5); }
+      c.stroke();
+    }
+    // the bones: a thick arm in its scaly skin, then long bare finger bones and a hooked claw at the wrist
+    for (let i = 0; i < 4; i++) { const [tx, ty] = tip(i); taperPath(c, [[wx, wy], [tx, ty]], 5 * sc, 1.6 * sc, 1.5); c.fillStyle = near ? bone : boneD; c.fill(); }
+    c.beginPath(); capsule(c, sx, sy, ex, ey, 5.5 * sc); capsule(c, ex, ey, wx, wy, 4 * sc); c.fillStyle = near ? fur : dark; c.fill();
+    if (!fl) { c.strokeStyle = deep; c.lineWidth = 1.2; c.stroke(); }
+    circle(c, ex, ey, 5 * sc, near ? fur : dark);
+    poly(c, [X(-7), Y(-71), X(-1), Y(-88), X(2), Y(-70)], near ? bone : boneD);
+    circle(c, wx, wy, 3.6 * sc, near ? bone : boneD);
+  };
+  const lf = dead ? 0 : Math.sin(fp - 0.35);
+  wing(12, -70, lf, 0.9, false);   // the far wing, behind everything
+  // The tail: thick at the root, swaying, with bone spikes along the top and a bony three-pointed tip.
+  const tail = [];
+  for (let i = 0; i <= 12; i++) {
+    const u = i / 12, sw = dead ? u * u * 10 : Math.sin(G.t * 1.8 + ph - u * 2.6) * 8 * u;
+    tail.push([-44 - u * 54, -48 + Math.sin(u * Math.PI) * 10 - u * u * 12 + sw]);
+  }
+  for (let i = 2; i < 12; i += 2) {   // spikes along the top
+    const [x, y] = tail[i], dx = tail[i + 1][0] - tail[i - 1][0], dy = tail[i + 1][1] - tail[i - 1][1], l = Math.hypot(dx, dy), nx = dy / l, ny = -dx / l, hw = lerp(30, 6, i / 12) / 2, sz = 9 - i * 0.4;
+    poly(c, [x + nx * hw - dx / l * 3.5, y + ny * hw - dy / l * 3.5, x + nx * (hw + sz) + dx / l * 3, y + ny * (hw + sz) + dy / l * 3, x + nx * hw + dx / l * 3.5, y + ny * hw + dy / l * 3.5], boneD);
+  }
+  taperPath(c, tail, 30, 6, 3); c.fillStyle = fur; c.fill(); c.strokeStyle = deep; c.lineWidth = 2; c.stroke();
+  c.save(); c.translate(tail[12][0], tail[12][1]); c.rotate(Math.atan2(tail[12][1] - tail[11][1], tail[12][0] - tail[11][0]));
+  poly(c, [-2, -4, 15, -11, 9, -1.5, 19, 0, 9, 1.5, 15, 11, -2, 4], bone); if (!fl) { c.strokeStyle = deep; c.lineWidth = 1.2; c.stroke(); }
+  c.restore();
+  // Legs: big hind legs dangling with curled claws, and small front arms tucked up under its chest.
+  const hind = (x, y, col, sw) => {
+    c.save(); c.translate(x, y); c.rotate(sw + (dead ? 0.5 : 0));
+    c.fillStyle = col; c.beginPath(); c.ellipse(0, 2, 14, 19, -0.35, 0, Math.PI * 2); c.fill();
+    c.beginPath(); capsule(c, 3, 14, -5, 32, 6); c.fill();
+    c.translate(-5, 32); c.rotate(-0.3); fillRR(c, -6, -4, 19, 8, 4, col);
+    c.strokeStyle = bone; c.lineWidth = 2.6; c.beginPath();
+    for (const cx of [11, 5.5, 0]) { c.moveTo(cx + 1, 3); c.quadraticCurveTo(cx + 6, 6, cx + 2.5, 11); }
+    c.stroke(); c.restore();
+  };
+  const front = (x, y, col, sw) => {
+    c.save(); c.translate(x, y); c.rotate(sw);
+    c.fillStyle = col; c.beginPath(); capsule(c, 0, 0, 3, 13, 5.5); capsule(c, 3, 13, 13, 15, 4); c.fill();
+    c.strokeStyle = bone; c.lineWidth = 2.2; c.beginPath();
+    for (const dy of [-2.5, 1, 4.5]) { c.moveTo(14, 15 + dy * 0.6); c.quadraticCurveTo(20, 15 + dy, 19, 20 + dy); }
+    c.stroke(); c.restore();
+  };
+  const legSw = dead ? 0 : Math.sin(G.t * 1.4 + ph) * 0.08;
+  hind(-24, -44, dark, legSw - 0.1); front(36, -44, dark, -legSw + 0.1);
+  // The body: a big rump, a barrel middle and a deep chest, a pale scaly belly, bone spikes down its back.
+  const ell = (x, y, rx, ry, r) => { c.moveTo(x + rx * Math.cos(r), y + rx * Math.sin(r)); c.ellipse(x, y, rx, ry, r, 0, Math.PI * 2); };
+  const body = g => { c.beginPath(); ell(-6, -50, 44 + g, 23 + g, -0.05); ell(24, -56, 24 + g, 20 + g, -0.4); ell(-32, -47, 20 + g, 18 + g, 0.1); };
+  for (const x of [-42, -29, -16, -3, 10]) { const v = (x + 6) / 45, y = -51 - 23 * Math.sqrt(Math.max(0, 1 - v * v)); poly(c, [x - 5.5, y + 4, x - 3.5, y - 12 - (x === -16 ? 3 : 0), x + 4.5, y + 4], boneD); }
+  body(2); c.fillStyle = deep; c.fill(); body(0); c.fillStyle = fur; c.fill();
+  if (!fl) {
+    c.save(); body(0); c.clip();
+    c.fillStyle = belly; c.beginPath(); c.ellipse(-2, -26, 52, 12, -0.08, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = 'rgba(70,50,30,0.5)'; c.lineWidth = 1.4; c.beginPath(); for (let x = -42; x < 44; x += 7.5) { c.moveTo(x, -40); c.quadraticCurveTo(x + 2.5, -33, x + 1, -25); } c.stroke();   // its belly plates
+    c.fillStyle = 'rgba(0,0,0,0.16)'; for (let i = 0; i < 10; i++) { c.beginPath(); c.arc(-40 + i * 8.5 + (i % 2) * 3, -60 + (i % 3) * 6, 3.8, 0, Math.PI); c.fill(); }   // scales
+    c.strokeStyle = 'rgba(255,240,220,0.22)'; c.lineWidth = 3; c.beginPath(); c.ellipse(-6, -50, 42, 21, -0.05, Math.PI * 1.1, Math.PI * 1.85); c.stroke();   // a light rim, so it shows at night
+    c.restore();
+    dragonRibs(c, -12, -49, 15, 10.5, heat, bone);
+    rotPatch(c, -36, -55, 6.5, 4.5, 0.3, rot, fl); rotPatch(c, 20, -44, 5, 3.6, -0.4, rot, fl);
+    c.strokeStyle = 'rgba(20,12,16,0.8)'; c.lineWidth = 1.2; c.beginPath(); c.moveTo(6, -66); c.quadraticCurveTo(14, -57, 12, -46);   // a stitched gash
+    for (let i = 0; i < 4; i++) { const u = (i + 0.5) / 4, x = lerp(7, 12, u) + Math.sin(u * 3) * 2.5, y = lerp(-65, -47, u); c.moveTo(x - 2.5, y - 0.5); c.lineTo(x + 2.5, y + 0.5); }
+    c.stroke();
+  }
+  hind(-32, -41, fur, legSw);
+  // The neck: a curve from its chest to its head, bone spikes down the back, pale scales down the throat glowing with fire.
+  const N = dead ? DNECK.dead : null, NQ = [0, 1, 2, 3].map(i => N ? N[i] : [lerp(DNECK.fly[i][0], DNECK.fire[i][0], e), lerp(DNECK.fly[i][1], DNECK.fire[i][1], e) + (i === 3 && !dead ? Math.sin(fp + 1.2) * 2.5 : 0)]);
+  const NP = [];
+  for (let i = 0; i <= 8; i++) { const u = i / 8, v = 1 - u; NP.push([0, 1].map(j => v * v * v * NQ[0][j] + 3 * v * v * u * NQ[1][j] + 3 * v * u * u * NQ[2][j] + u * u * u * NQ[3][j])); }
+  const nrm = i => { const a = NP[Math.max(0, i - 1)], b = NP[Math.min(8, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; };   // towards the throat
+  for (let i = 1; i < 8; i += 2) {   // spikes down the back of the neck
+    const [x, y] = NP[i], [nx, ny] = nrm(i), hw = lerp(32, 20, i / 8) / 2;
+    poly(c, [x - nx * hw - ny * 3, y - ny * hw + nx * 3, x - nx * (hw + 8) + ny * 2, y - ny * (hw + 8) - nx * 2, x - nx * hw + ny * 3, y - ny * hw - nx * 3], boneD);
+  }
+  taperPath(c, NP, 32, 20); c.fillStyle = fur; c.fill(); c.strokeStyle = deep; c.lineWidth = 2; c.stroke();
+  if (!fl) {
+    const throat = w => { c.beginPath(); for (let i = 1; i <= 8; i++) { const [x, y] = NP[i], [nx, ny] = nrm(i), hw = lerp(32, 20, i / 8) / 2 * w; if (i === 1) c.moveTo(x + nx * hw, y + ny * hw); else c.lineTo(x + nx * hw, y + ny * hw); } };
+    throat(0.55); c.strokeStyle = belly; c.lineWidth = 8.5; c.stroke();
+    if (heat > 0) {
+      throat(0.5); c.strokeStyle = '#ff7a1a'; c.globalAlpha = ga * heat; c.lineWidth = 5; c.stroke();
+      c.strokeStyle = MAGMA_HOT; c.globalAlpha = ga * heat * (0.3 + e * 0.7); c.lineWidth = 2.2; c.stroke(); c.globalAlpha = ga;
+    }
+  }
+  // The head.
+  const H = NP[8], ah = dead ? 0.95 : lerp(0.14, 0.45, e) + Math.sin(fp + 1.2) * 0.03 - atk * 0.15;
+  const ja = dead ? 0.42 : lerp(0.07 + 0.08 * Math.max(0, Math.sin(G.t * 1.7 + ph)), 0.68 + Math.sin(G.t * 31) * 0.03, e) + atk * 0.35;
+  c.save(); c.translate(H[0], H[1]); c.rotate(ah); c.scale(DHEAD, DHEAD);
+  const horn = (pts, w, col) => { taperPath(c, pts, w, 1.5, 1.5); c.fillStyle = col; c.fill(); if (!fl) { c.strokeStyle = deep; c.lineWidth = 1.1; c.stroke(); } };
+  horn([[2, -9], [-8, -21], [-22, -28], [-33, -27]], 7, boneD);   // the far horn
+  poly(c, [-2, -3, -16, -10, -11, -2, -18, 4, -6, 7], F(DRAGON_MEMB[1]));   // a ragged frill behind its jaw
+  const jc = Math.cos(ja), js = Math.sin(ja), JX = (x, y) => 2 + (x - 2) * jc - (y - 3) * js, JY = (x, y) => 3 + (x - 2) * js + (y - 3) * jc;   // the jaw turns about its hinge (2, 3)
+  const jtx = JX(35, 1), jty = JY(35, 1);
+  poly(c, [2, 2, 39, 2, jtx, jty], F('#2a0606'));   // inside its mouth
+  if (heat > 0) {
+    c.globalAlpha = ga * heat; poly(c, [8, 3, 37, 2.5, lerp(8, jtx, 0.9), lerp(3, jty, 0.9)], '#ff7a1a');
+    c.globalAlpha = ga * heat * (0.25 + e * 0.75); poly(c, [12, 3.5, 36, 3, lerp(12, jtx, 0.85), lerp(3.5, jty, 0.75)], MAGMA_HOT); c.globalAlpha = ga;
+  }
+  c.save(); c.translate(2, 3); c.rotate(ja);   // the lower jaw, with teeth (and the bone showing through at the back)
+  for (const x of [11, 17, 23, 29]) poly(c, [x, -1.5, x + 1.7, -6, x + 3.4, -1.5], bone);
+  poly(c, [-3, -2, 33, -2, 35, 1, 29, 5, 6, 7, -3, 4], dark); if (!fl) { c.strokeStyle = deep; c.lineWidth = 1.3; c.stroke(); }
+  rotPatch(c, 9, 2.5, 4.2, 2.2, 0.05, rot, fl);
+  c.restore();
+  const skull = [-6, -8, 0, -13, 14, -14, 24, -10, 34, -8, 41, -5, 42, -1, 38, 2, 10, 3, -4, 6];
+  for (const x of [13, 19, 25, 31]) poly(c, [x, 1.5, x + 1.7, 6.5, x + 3.4, 1.5], bone);   // its teeth, and a big fang
+  poly(c, [35, 1.5, 37.2, 9.5, 39.4, 1], bone);
+  poly(c, skull, fur); if (!fl) { c.strokeStyle = deep; c.lineWidth = 1.6; c.stroke(); c.strokeStyle = lite; c.lineWidth = 1.4; c.beginPath(); c.moveTo(1, -12.4); c.lineTo(14, -13.4); c.lineTo(24, -9.4); c.lineTo(33.5, -7.4); c.stroke(); }
+  rotPatch(c, 4, -4, 3.6, 2.6, -0.3, rot, fl);
+  poly(c, [7, -12.5, 25.5, -10.5, 25, -6.5, 9, -8.6], deep);   // a heavy brow
+  zEye(c, 17.5, -5.5, 2.7 + e * 0.6, z.eye, dead);
+  if (!dead && !fl) circle(c, 18, -5.8, 1, '#fffbe8');
+  c.fillStyle = F('#1a0808'); c.beginPath(); c.ellipse(37.5, -4.5, 1.9, 1.2, 0.3, 0, Math.PI * 2); c.fill();   // a nostril
+  poly(c, [29, -8, 32.5, -16, 35.5, -7.6], bone);   // a horn on its nose
+  horn([[1, -10], [-10, -24], [-25, -32], [-39, -31]], 8.5, bone);   // the near horn, with rings round it
+  if (!fl) { c.strokeStyle = 'rgba(90,70,50,0.6)'; c.lineWidth = 1; c.beginPath(); for (const [x, y] of [[-4, -17], [-11, -24], [-19, -28]]) { c.moveTo(x - 2.5, y - 2.5); c.lineTo(x + 2, y + 2.5); } c.stroke(); }
+  const mx = 41, my = (2 + jty) / 2;   // the mouth (the fire comes out here)
+  if (!fl && !dead) {
+    if (e > 0.05) { c.save(); c.globalCompositeOperation = 'lighter'; glow(c, mx - 4, my, 22 + e * 20, '255,140,40', 0.6 * e); c.restore(); }
+    if (e < 0.95) vehPuffs(c, 38, -6, 3, 0.8, 12, -20, 1.6, 6.5, '70,64,60', 0.4 * (1 - e), ph);   // smoke curling out of its nostrils
+  }
+  c.restore();
+  // where the mouth is, in the frame it was called in (for drawLavaGlows)
+  const bx = H[0] + (Math.cos(ah) * mx - Math.sin(ah) * my) * DHEAD + 5, by = H[1] + (Math.sin(ah) * mx + Math.cos(ah) * my) * DHEAD + 50;
+  z.drM = [-5 + Math.cos(tilt) * bx - Math.sin(tilt) * by, -50 + Math.sin(tilt) * bx + Math.cos(tilt) * by + bob];
+  front(31, -42, fur, -legSw);
+  wing(2, -68, dead ? 0 : f, 1, true);   // the near wing, in front
+  c.restore();
+}
+// The hole in the dragon's side: a torn edge with green rot round it, the ribs across it, and fire burning inside.
+function dragonRibs(c, x, y, rx, ry, heat, bone) {
+  c.save(); c.translate(x, y);
+  const edge = g => {
+    c.beginPath();
+    for (let i = 0; i < 12; i++) { const t = (i / 12) * Math.PI * 2, r = (0.8 + 0.3 * hash(i * 7.3 + 2.1)) * (i % 2 ? 1 : 0.9); if (i) c.lineTo(Math.cos(t) * (rx * r + g), Math.sin(t) * (ry * r + g)); else c.moveTo(Math.cos(t) * (rx * r + g), Math.sin(t) * (ry * r + g)); }
+    c.closePath();
+  };
+  edge(2); c.fillStyle = 'rgba(120,170,70,0.9)'; c.fill();
+  edge(0); c.fillStyle = '#2a0a08'; c.fill();
+  if (heat > 0) {
+    c.save(); c.clip();
+    c.globalAlpha *= Math.min(1, 0.4 + heat * 0.6); c.fillStyle = '#ff7a1a'; c.beginPath(); c.ellipse(0, ry * 0.25, rx * 0.85, ry * 0.75, 0, 0, Math.PI * 2); c.fill();
+    c.fillStyle = MAGMA_HOT; c.beginPath(); c.ellipse(0, ry * 0.35, rx * 0.45, ry * 0.42, 0, 0, Math.PI * 2); c.fill();
+    c.restore();
+  }
+  c.strokeStyle = bone; c.lineWidth = 2.3; c.beginPath();
+  for (let i = 0; i < 4; i++) { const bx = -rx * 0.62 + i * rx * 0.41; c.moveTo(bx - 1, -ry * 1.05); c.quadraticCurveTo(bx + rx * 0.3, 0, bx - 0.5, ry * 1.05); }
+  c.stroke();
+  c.restore();
+}
+// ---- Lava glowing in the dark (optional: v0.17) ------------------------------------------------------------------------
+// The night darkens everything drawn before it (drawNight in js/fort.js), the lava zombies too. Called right after
+// drawNight (in world space, like drawFortLights), this adds a soft orange glow round every living Magma Zombie, Magma Blob
+// and Lava Golem on screen, and round the Zombie Dragon's mouth (z.drM; bigger while it breathes fire), so they glow in the
+// dark. One small glow picture, made once, drawn with 'lighter': cheap even with dozens of them. Nothing in the day.
+let LAVA_GLOW = null;
+function lavaGlowPic() {
+  if (LAVA_GLOW) return LAVA_GLOW;
+  const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+  const g = cv.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(255,170,70,1)'); gr.addColorStop(0.35, 'rgba(255,110,30,0.45)'); gr.addColorStop(1, 'rgba(255,80,20,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  return (LAVA_GLOW = cv);
+}
+const LAVA_GLOWS = { magma: [0.06, 0.58, 0.7, 0.45], ember: [0, 0.4, 1.6, 0.55], golem: [0.05, 0.67, 0.6, 0.6] };   // [forward, up, size (all x z.h), how bright]
+function drawLavaGlows(c) {
+  const n = (G.night || 0) * clamp(((G.level && G.level.dark) || 0.5) * 1.6 + 0.2, 0.4, 1);   // (less where the night isn't so dark)
+  if (n < 0.03) return;
+  const img = lavaGlowPic(), x0 = G.camX - 150, x1 = G.camX + VW + 150;
+  c.save(); c.globalCompositeOperation = 'lighter';
+  for (const z of G.zombies) {
+    if (z.dead || z.x < x0 || z.x > x1) continue;
+    const L = LAVA_GLOWS[z.type], th = 0.85 + 0.15 * Math.sin(G.t * 4 + z.phase);
+    let x, y, r, a;
+    if (L) { x = z.x + z.facing * L[0] * z.h; y = z.y - L[1] * z.h; r = L[2] * z.h; a = L[3]; }
+    else if (z.T.body === 'dragon' && z.drM) { const s = z.h / 110, b = z.drB || 0; x = z.x + z.facing * z.drM[0] * s; y = z.y + z.drM[1] * s; r = (45 + b * 55) * s; a = 0.35 + b * 0.55; }
+    else continue;
+    c.globalAlpha = Math.min(1, a * n * th);
+    c.drawImage(img, x - r, y - r, r * 2, r * 2);
+  }
+  c.restore();
+}

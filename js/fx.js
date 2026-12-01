@@ -7,7 +7,9 @@ function addPart(p) { if (G.particles.length < MAX_PARTS) { p.max = p.life; G.pa
 const GOO_COLS = Object.assign(Object.create(null), {   // no prototype: a Wi-Fi host names the colors
   zombie: ['#7bd64a', '#5fae3a', '#9be36a', '#4c8f2e'],
   slime: ['#e070f0', '#b03ad8', '#ff9af2', '#8a2fb8'],   // the sticky slime barrel (js/barrels.js)
+  lava: ['#ff7a1a', '#ffb02e', '#d8401a', '#3a2a26'],    // v0.17: Magma Zombies, Lava Golems, Magma Blobs and the dragon bleed lava
 });
+const gooPal = z => (z && z.T.fireproof ? 'lava' : 'zombie');
 function goo(x, y, n, dir = 0, big = 1, pal = 'zombie') {
   const cols = GOO_COLS[pal] || GOO_COLS.zombie;
   for (let i = 0; i < n; i++) addPart({ type: 'goo', x, y, vx: dir * rand(40, 240) + rand(-80, 80), vy: rand(-340, -60), g: 1400, life: rand(0.4, 0.9), size: rand(1.8, 4.2) * big, col: pick(cols), floor: true });

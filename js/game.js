@@ -49,6 +49,7 @@ const tagHtml = p => (G.players.length > 1 || Net.active ? `<span class="ptag p$
 function clearWorld() {
   for (const arr of [G.zombies, G.bullets, G.coins, G.particles, G.texts, G.beams, G.nades, G.pools, G.barrels, G.shots, G.diggers, G.boulders]) arr.length = 0;
   G.aval = null; G.snow = 0;   // (Mountain Peak, js/fort.js)
+  G.erupt = null; G.eruptCd = null;   // (the Volcano, js/fort.js)
   G.boss = null; G.banner = null; G.shake = 0; G.hurtFlash = 0; G.hitStop = 0; G.hitStopCd = 0; G.buildFocus = null; G.hoverPad = -1;
   G.waves = []; G.subWave = 0; G.subWaves = 1; G.waveBreak = 0;   // the waves of tonight (startWave)
   G.air = null; G.airCd = null;   // (js/air.js)
@@ -203,7 +204,8 @@ function updateBullets(dt) {
     else if (b.kind === 'ball') { b.vy += b.wp.lob * dt; b.trail = (b.trail || 0) - dt; if (b.trail <= 0) { b.trail = 0.03; smoke(b.x, b.y, 1, 5, '#8a8494'); } }   // cannonballs (js/fort.js)
     else if (b.kind === 'mortar') { const up = b.vy < 0; b.vy += b.wp.lob * dt; if (up && b.vy >= 0 && Math.random() < 0.5) Sound.play('whistle', b.x); }   // a mortar shell: up high, then whistling down (v0.16)
     else if (b.kind === 'drone') steerDrone(b, dt);   // the Drone Swarm's drones hunt (v0.16)
-    const boom = (b.kind === 'rocket' || b.kind === 'bolt' || b.kind === 'gl' || b.kind === 'ball' || b.kind === 'mortar' || b.kind === 'drone') && !(b.wp && b.wp.skewer), hrock = b.kind === 'hrocket';   // hrocket = the quad's rockets; skewer = the Heavy Crossbow's bolts go through instead (js/fort.js)
+    else if (b.kind === 'lava') { b.vy += b.wp.lob * dt; if (Math.random() < dt * 30) addPart({ type: 'fire', x: b.x, y: b.y, vx: rand(-30, 30), vy: rand(-30, 30), g: 0, life: 0.3, size: rand(4, 7) }); }   // a lava bomb from the Volcano (js/fort.js)
+    const boom = (b.kind === 'rocket' || b.kind === 'bolt' || b.kind === 'gl' || b.kind === 'ball' || b.kind === 'mortar' || b.kind === 'drone' || b.kind === 'lava') && !(b.wp && b.wp.skewer), hrock = b.kind === 'hrocket';   // hrocket = the quad's rockets; skewer = the Heavy Crossbow's bolts go through instead (js/fort.js)
     if (b.kind === 'rocket' || hrock) {
       const sp = Math.hypot(b.vx, b.vy), ns = Math.min(1300, sp + 900 * dt);
       b.vx *= ns / sp; b.vy *= ns / sp;
@@ -214,26 +216,26 @@ function updateBullets(dt) {
     for (let s = 0; s < steps && !dead; s++) {
       b.x += b.vx * dt / steps; b.y += b.vy * dt / steps; b.dist += stepLen / steps;
       for (const z of G.zombies) {
-        if (z.dead || b.hit.has(z)) continue;
+        if (z.dead || b.hit.has(z) || (isFlame(b.kind) && !burnK(z))) continue;   // (flames go right through fireproof zombies, v0.17)
         if (b.x > z.x - z.w / 2 && b.x < z.x + z.w / 2 && b.y > z.y - z.h && b.y < z.y) {
-          if (boom) { explode(b.x, b.y, b.wp); dead = true; break; }
+          if (boom) { boomAt(b, b.x, b.y); dead = true; break; }
           b.hit.add(z);
           const dir = Math.sign(b.vx) || 1;
           let blocked = false;   // a Riot Zombie's shield stops it (js/specials.js)
           if (isFlame(b.kind)) {   // fire doesn't flash, it sets them burning
-            blocked = hurtZombie(z, b.dmg * (z.T.burn || 1), dir * b.knock, 0, false, false);   // mummies burn like paper (burn in js/zombies.js)
+            blocked = hurtZombie(z, b.dmg * burnK(z), dir * b.knock, 0, false, false);   // mummies burn like paper, Magma Zombies not at all (burnK)
             if (!blocked && Math.random() < 0.35) addPart({ type: 'fire', x: z.x + rand(-z.w / 2, z.w / 2), y: z.y - rand(0, z.h), vx: rand(-20, 20), vy: rand(-120, -50), g: 0, life: rand(0.25, 0.5), size: rand(4, 8) });
           } else if (b.kind === 'ice') {   // Cryo Cannon: a few hits and it's frozen solid
-            blocked = hurtZombie(z, b.dmg, dir * b.knock, 0, true);
+            blocked = hurtZombie(z, b.dmg * (z.T.cold || 1), dir * b.knock, 0, true);   // (fire zombies: ice hurts them double, v0.17)
             if (!blocked && !z.dead) chillZombie(z, b.wp);
             sparks(b.x, b.y, 3, Math.atan2(b.vy, b.vx) + Math.PI, 0.9, '#dff8ff', 220);
           } else if (b.kind === 'harpoon' || b.kind === 'saw') {   // skewered, or sliced (the saw's blade throws goo)
             blocked = hurtZombie(z, b.dmg, dir * b.knock, b.kind === 'saw' ? -60 : 0, true);
-            if (!blocked) { goo(b.x, b.y, b.kind === 'saw' ? 7 : 5, dir); if (b.kind === 'harpoon' && !z.dead) pinZombie(z, b.wp.pin, dir); }
+            if (!blocked) { goo(b.x, b.y, b.kind === 'saw' ? 7 : 5, dir, 1, gooPal(z)); if (b.kind === 'harpoon' && !z.dead) pinZombie(z, b.wp.pin, dir); }
             if (b.kind === 'saw') { sparks(b.x, b.y, 4, -Math.PI / 2, 1.2, '#fff2c0', 260); if (Math.random() < 0.3) Sound.play('clink', b.x); }
           } else {
             blocked = hurtZombie(z, b.dmg, dir * b.knock, -40, true);
-            if (!blocked) goo(b.x, b.y, b.kind === 'slug' || b.kind === 'bolt' ? 6 : 3, dir);
+            if (!blocked) goo(b.x, b.y, b.kind === 'slug' || b.kind === 'bolt' ? 6 : 3, dir, 1, gooPal(z));
             if (hrock) sparks(b.x, b.y, 8, Math.atan2(b.vy, b.vx), 0.6, '#ffcf6a', 380);
           }
           if (blocked || --b.pierce <= 0) { if (hrock) explode(b.x, b.y, b.wp); dead = true; break; }   // a quad rocket blows up in the last one
@@ -241,7 +243,7 @@ function updateBullets(dt) {
       }
       const bb = !dead && G.barrels.length ? barrelAt(b.x, b.y) : null;   // js/barrels.js
       if (bb && !b.hit.has(bb)) {
-        if (boom) { explode(b.x, b.y, b.wp); dead = true; }
+        if (boom) { boomAt(b, b.x, b.y); dead = true; }
         else {
           b.hit.add(bb);
           hitBarrel(bb, isFlame(b.kind) ? b.dmg * 2 : b.dmg, Math.sign(b.vx) || 1);   // fire heats it up fast
@@ -249,7 +251,8 @@ function updateBullets(dt) {
         }
       }
       const gy = groundAt(b.x);   // (lower down a mountain slope, v0.16)
-      if (!dead && b.kind === 'saw' && b.y >= gy - SAW_R) {   // the blade hits the ground and rolls on along it (down a slope too)
+      if (!dead && b.kind === 'saw' && b.roll && G.level.moat && b.x > G.level.moat[0] && b.x < G.level.moat[1]) { smoke(b.x, gy - 6, 4, 8, '#5a4a4a'); sparks(b.x, gy - 4, 8, -Math.PI / 2, 1, '#ffb02e', 220); dead = true; }   // a saw blade rolling into lava melts (v0.17)
+      else if (!dead && b.kind === 'saw' && b.y >= gy - SAW_R) {   // the blade hits the ground and rolls on along it (down a slope too)
         if (!b.roll) { b.roll = true; b.vx = (Math.sign(b.vx) || 1) * b.wp.roll; b.vy = 0; dust(b.x, gy, 4); Sound.play('clink', b.x); }
         b.y = gy - SAW_R;
         if (Math.random() < 0.5) addPart({ type: 'spark', x: b.x - Math.sign(b.vx) * 6, y: gy - 2, vx: -Math.sign(b.vx) * rand(80, 220), vy: rand(-180, -60), g: 900, life: 0.3, size: 2, col: '#ffd27a' });
@@ -257,24 +260,24 @@ function updateBullets(dt) {
         if (b.kind === 'gl' && !b.bounced) {   // a launcher grenade bounces once, then blows up
           b.bounced = true; b.y = gy - 2; b.vy = -Math.abs(b.vy) * 0.42; b.vx *= 0.65; Sound.play('clink', b.x);
         } else {
-          if (boom || hrock) explode(b.x, gy - 4, b.wp);
+          if (boom || hrock) boomAt(b, b.x, gy - 4);
           else if (b.kind === 'ice') smoke(b.x, gy - 4, 1, 5, '#e8f8ff');
           else if (!isFlame(b.kind)) { sparks(b.x, gy - 1, 3, -Math.PI / 2, 1.2, '#ffd27a', 200); if (b.kind === 'harpoon') dust(b.x, gy, 5); }
           dead = true;
         }
       }
     }
-    if (!dead && b.life <= 0) { if (boom || hrock) explode(b.x, b.y, b.wp); dead = true; }
-    if (!dead && (b.x < -60 || b.x > G.level.worldW + 60 || b.y < (b.kind === 'mortar' ? -1200 : -200))) dead = true;   // (a mortar shell goes way up high)
+    if (!dead && b.life <= 0) { if (boom || hrock) boomAt(b, b.x, b.y); dead = true; }
+    if (!dead && (b.x < -60 || b.x > G.level.worldW + 60 || b.y < (b.kind === 'mortar' || b.kind === 'lava' ? -1200 : -200))) dead = true;   // (a mortar shell goes way up high)
     if (dead) bs.splice(i, 1);
   }
 }
 // Hurts every zombie near (x, y): full damage in the middle, half at the edge. onHit(z) runs for each one still standing.
 // A blast goes round a Riot Zombie's shield (G.noShield), and zombies that pop out of one it kills don't get hit by it too.
-function blastZombies(x, y, radius, dmg, knock, onHit) {
+function blastZombies(x, y, radius, dmg, knock, onHit, only) {   // only = which zombies it can hurt (all if not given)
   const was = G.noShield; G.noShield = true;
   for (const z of G.zombies.slice()) {
-    if (z.dead) continue;
+    if (z.dead || (only && !only(z))) continue;
     const cx = clamp(x, z.x - z.w / 2, z.x + z.w / 2), cy = clamp(y, z.y - z.h, z.y), d = Math.hypot(cx - x, cy - y);
     if (d >= radius) continue;
     const f = 1 - (d / radius) * 0.5;
@@ -339,6 +342,10 @@ function steerDrone(b, dt) {
   if (b.tgt) { const want = Math.atan2(b.tgt.y - b.tgt.h * 0.5 - b.y, b.tgt.x - b.x); a = angLerp(a, want, Math.min(1, DRONE.turn * dt)); }
   b.vx = Math.cos(a) * sp; b.vy = Math.sin(a) * sp;
 }
+// v0.17: how much fire hurts a zombie (mummies extra, fireproof ones not at all: Magma Zombies, the Lava Golem, the dragon).
+const burnK = z => (z.T.fireproof ? 0 : z.T.burn || 1);
+// What a bullet that blows up does: a Volcano lava bomb (lavaLand in js/fort.js), or a normal explosion.
+function boomAt(b, x, y) { if (b.kind === 'lava') lavaLand(x, y); else explode(x, y, b.wp); }
 // How far a straight beam (laser, lightning) goes before it hits the ground: the flat ground, or a mountain slope (v0.16).
 function rayGround(sx, sy, dx, dy, end) {
   if (!(G.level && G.level.slope)) return dy > 0 ? Math.min(end, (GROUND - sy) / dy) : end;
@@ -390,7 +397,7 @@ function fireLaser(p, sx, sy, mx, my, a, wp) {
     const t = rayBox(sx, sy, dx, dy, z.x - z.w / 2 - bw, z.y - z.h - bw, z.x + z.w / 2 + bw, z.y + bw);
     if (t !== null && t <= end) {
       hurtZombie(z, wp.dmg, (Math.sign(dx) || 1) * wp.knock, -60, true);
-      goo(sx + dx * t, sy + dy * t, wp.rail ? 7 : 4, Math.sign(dx));
+      goo(sx + dx * t, sy + dy * t, wp.rail ? 7 : 4, Math.sign(dx), 1, gooPal(z));
       sparks(sx + dx * t, sy + dy * t, 3, a + Math.PI, 0.9, wp.rail ? '#bfeaff' : '#ff6a4a', 240);
     }
   }
@@ -412,6 +419,7 @@ function drawBullets(c) {
     if (b.kind === 'ball') { circle(c, b.x, b.y, 7.5, '#16161c'); circle(c, b.x - 2.5, b.y - 2.5, 2.4, '#6a6a78'); }   // an iron cannonball
     else if (b.kind === 'mortar') { if (typeof drawMortarShell === 'function') drawMortarShell(c, b.x, b.y, a); }   // (js/weapons.js, v0.16)
     else if (b.kind === 'drone') { if (typeof drawDrone === 'function') drawDrone(c, b.x, b.y, a, G.t); }
+    else if (b.kind === 'lava') { if (typeof drawLavaBomb === 'function') drawLavaBomb(c, b.x, b.y, a, G.t); else circle(c, b.x, b.y, 8, '#ff7a1a'); }   // (js/fortart.js, v0.17)
     else if (b.kind === 'harpoon') drawHarpoon(c, b.x, b.y, a);
     else if (b.kind === 'saw') drawSawBlade(c, b.x, b.y, b.spin !== undefined ? b.spin : b.x / SAW_R, SAW_R);   // (guests: it turns as it goes)
     else if (b.kind === 'ice') drawIceShard(c, b.x, b.y, a, clamp(b.life / b.max, 0, 1));
@@ -665,7 +673,7 @@ const wavesIn = (k, wv) => Math.min(4, (k === 0 ? 2 : 3) + (wv.boss ? 1 : 0));
 //    host at the start of every night (G.fp; the HUD shows it), the day shows what it would be now.
 //  * DIFFICULTY: NORMAL / HARD / INSANE on the title screen (save.diff; the host's counts in a Wi-Fi game, G.diff).
 // HORDE_MAX = the most the night's ramp, firepower and difficulty may multiply a night by together.
-const FP_GUN = [50, 120, 300, 450, 520, 600, 700], FP_TOWER = [90, 150, 250, 400, 500, 600, 700], FP_MAX = 2.2, HORDE_MAX = 34;   // v0.13: 34 (the forts' own horde, L.horde, and INSANE go further)
+const FP_GUN = [50, 120, 300, 450, 480, 520, 600, 700], FP_TOWER = [90, 150, 250, 400, 450, 500, 600, 700], FP_MAX = 2.2, HORDE_MAX = 34;   // v0.13: 34 (the forts' own horde, L.horde, and INSANE go further)
 const DIFFS = [
   { name: 'NORMAL', horde: 1, hp: 1, speed: 1, alive: 100, every: 1, desc: 'The game as it was made.' },
   { name: 'HARD', horde: 1.6, hp: 1.2, speed: 1.05, alive: 130, every: 0.9, desc: 'About 1.6x the zombies, tougher and a bit faster.' },
@@ -718,6 +726,7 @@ function startWave(k) {
   G.bossPending = !!wv.boss; G.bossAt = Math.floor(G.waves[n - 1].length / 2);
   G.air = null; G.airCd = null;   // the first air strike comes a few seconds in (js/air.js)
   G.boulders.length = 0; G.aval = null; G.snow = AVAL.start; G.snowSaid = false;   // Mountain Peak: the snow starts building up again (js/fort.js)
+  G.erupt = null; G.eruptCd = null;   // the Volcano: the first eruption comes a little way into the night (js/fort.js)
   G.bigSeen = Object.create(null);   // which BIG zombies have come tonight (their name pops up the first time: spawnZombie)
   G.stormNight = !!wv.storm;   // a sandstorm night (Desert Fort): the guns on their own can't see far (STORM_SIGHT in js/fort.js)
   G.collectAll = false; G.levelDone = false;
@@ -858,7 +867,7 @@ function update(dt) {
   updateDiggers(dt);   // js/fort.js
   updateFort(dt);      // fixed weapons and traps (js/fort.js)
   updateAir(dt);       // the Super Fortress's jets, bombers and gunships (js/air.js)
-  if (!Net.isGuest) updateMountain(dt);   // Mountain Peak's boulders and avalanches (js/fort.js)
+  if (!Net.isGuest) { updateMountain(dt); updateMoat(dt); updateEruption(dt); }   // Mountain Peak's boulders and avalanches, the Volcano's lava moat and eruptions (js/fort.js)
   updateBullets(dt);
   updateShots(dt);   // snowballs and goo thrown by bosses (js/bosses.js)
   updateNades(dt);
@@ -902,7 +911,7 @@ function render() {
   if (inGame) {
     drawPools(c);
     drawBarrels(c, false);
-    for (const z of G.zombies) if (!z.dead) drawShadow(c, z.x, z.y, z.w);
+    for (const z of G.zombies) if (!z.dead && !(L.moat && inMoat(z))) drawShadow(c, z.x, z.y, z.w);   // (no shadow on the Volcano's lava)
     for (const p of G.players) if (!p.dead) drawShadow(c, p.x, p.y, 26);
     for (const z of G.zombies) if (z.dead) drawSunk(c, z);
     for (const z of G.zombies) if (!z.dead) drawSunk(c, z);
@@ -916,6 +925,7 @@ function render() {
   drawFortFront(c);   // the fixed weapons, wall health and the build signs
   drawNight(c);       // the dark of night, then everything that glows on top of it
   drawFortLights(c);
+  if (inGame && typeof drawLavaGlows === 'function') drawLavaGlows(c);   // the Volcano's glowing lava zombies, bright at night (js/creatures.js)
   drawFortHints(c);   // "jump up to fire it" under the towers
   if (inGame) {
     drawZombieBars(c);

@@ -20,6 +20,7 @@ const SHOT_KINDS = Object.assign(Object.create(null), {   // no prototype, like 
   rock: { r: 12, dmg: 18, knock: 1.4 },      // Bigfoot's rocks (v0.13)
   shell: { r: 10, dmg: 24, knock: 1.6, wall: 80, blast: 95 },   // the Zombie Tank's shells: they blow up (wall = damage to walls, half to the generator)
   bomb: { r: 9, dmg: 16, knock: 1.4, wall: 45, blast: 75 },     // v0.14: bombs from an empty Zombie Helicopter (they blow up like shells)
+  fire: { r: 10, dmg: 6, knock: 0.5, wall: 10, blast: 38, pool: { w: 40, t: 2.5, dps: 25 } },   // v0.17: the Zombie Dragon's fire breath (sets wooden walls alight)
 });
 const JUNK = ['brick', 'can', 'boot'];
 const SHOT_IDS = Object.keys(SHOT_KINDS);
@@ -57,6 +58,7 @@ function updateShots(dt) {
       if (p.dead || Math.abs(p.x - q.x) > p.w / 2 + S.r || q.y < p.y - p.h - S.r || q.y > p.y + S.r) continue;
       hurtPlayer(p, S.dmg, Math.sign(q.vx) || 1, S.knock); hit = true; break;
     }
+    if (!hit && q.kind === 'fire' && G.fort) for (const w of G.fort.pads) if (wallStanding(w) && Math.abs(q.x - w.x) < WALLS[w.kind].w / 2 + S.r && q.y > GROUND - WALLS[w.kind].h) { hit = true; break; }   // dragon fire splashes on a wall
     if (hit || q.y >= groundAt(q.x) - 4 || q.life <= 0 || q.x < -50 || q.x > G.level.worldW + 50) { shotSplat(q); G.shots.splice(i, 1); }
   }
 }
@@ -78,6 +80,13 @@ function shotSplat(q) {
     for (const p of G.players) if (!p.dead && Math.hypot(p.x - q.x, (p.y - 30) - y) < S.blast) hurtPlayer(p, S.dmg, Math.sign(p.x - q.x) || 1, S.knock);
     flashAt(q.x, y, 110); fireBurst(q.x, y, 20, 0.9); smoke(q.x, y, 10, 14, '#3e3846'); ring(q.x, y, S.blast, '#ffd27a', 0.4);
     G.shake = Math.max(G.shake, 9); Sound.play('boom', q.x);
+  } else if (q.kind === 'fire') {   // the dragon's fire: it splashes, scorches the walls, sets wood alight and leaves a little fire
+    const S = SHOT_KINDS.fire, P = S.pool;
+    fortBlast(q.x, y, S.blast, S.wall);
+    if (G.fort) for (const w of G.fort.pads) if (w.type === 'wall' && Math.abs(w.x - q.x) < S.blast + WALLS.wood.w) igniteWall(w);   // (js/fort.js)
+    for (const p of G.players) if (!p.dead && Math.hypot(p.x - q.x, (p.y - 30) - y) < S.blast) hurtPlayer(p, S.dmg, Math.sign(p.x - q.x) || 1, S.knock);
+    if (y > groundAt(q.x) - 12) G.pools.push({ kind: 'fire', x: q.x, y: groundAt(q.x), w: P.w, t: P.t, max: P.t, dps: P.dps, tick: 0 });
+    fireBurst(q.x, y, 5, 0.5);
   } else if (JUNK.includes(q.kind)) {   // clonk
     dust(q.x, y, 4, q.kind === 'brick' ? '#b8705a' : '#a8a4b0'); Sound.play('clink', q.x);
   } else {
@@ -92,6 +101,8 @@ function drawShots(c) {
       c.fillStyle = 'rgba(120,150,190,0.35)'; c.beginPath(); c.arc(0, 0, 13, 0.4, Math.PI - 0.4); c.fill();
     } else if (JUNK.includes(q.kind)) {
       drawJunk(c, q.kind);   // js/specials.js
+    } else if (q.kind === 'fire') {   // a blob of dragon fire (js/fortart.js)
+      if (typeof drawFireball === 'function') drawFireball(c, 0, 0, 10, G.t + q.x * 0.01); else circle(c, 0, 0, 9, '#ff9a2a');
     } else if (q.kind === 'shell') {   // a tank shell with a glowing tail
       c.globalCompositeOperation = 'lighter'; poly(c, [-8, -3, -26, 0, -8, 3], 'rgba(255,170,60,0.8)'); c.globalCompositeOperation = 'source-over';
       fillRR(c, -9, -4, 16, 8, 3, '#8a8a6a'); poly(c, [7, -4, 14, 0, 7, 4], '#b8a050'); c.fillStyle = '#5a5a44'; c.fillRect(-4, -4, 2, 8);
@@ -232,6 +243,52 @@ function heliAI(z, dt) {
   z.bombCd = rand(HELI.bomb[0], HELI.bomb[1]); z.pose = 1; z.doorT = 0.5;
   G.shots.push({ kind: 'bomb', x: z.x, y: z.y - 14, vx: z.vx * 0.5, vy: 40, rot: Math.PI / 2, life: 4 });
   Sound.play('whistle', z.x);
+}
+// v0.17 THE ZOMBIE DRAGON (ZTYPES.dragon, the Volcano's boss): it flies in, hovers in front of your outermost standing wall
+// (like the helicopter) and every few seconds BREATHES FIRE for DRAGON.burst seconds (pose 1): a stream of fire shots
+// (SHOT_KINDS.fire) at the nearest player in reach, or else at that wall, which sets wooden walls alight. Then it moves to a
+// new spot. Freeze or zap it and it drops (the stun code in js/zombies.js); shot down, it crashes (heliCrash).
+const DRAGON = { alt: [180, 240], front: [120, 380], breath: [2.4, 3.8], burst: 1.3, rate: 0.075, speed: 700, reach: 650, mouth: [0.64, 0.2] };   // (mouth: where its jaws are while breathing fire, from drawDragon)
+function dragonSpot() {
+  const F = G.fort, w = F && F.pads.filter(p => p.type === 'wall' && wallStanding(p) && p.side > 0).sort((a, b) => b.x - a.x)[0];
+  return clamp((w ? w.x : F ? F.gen.x + 200 : G.camX + VW * 0.6) + rand(DRAGON.front[0], DRAGON.front[1]), 80, G.level.worldW - 80);
+}
+const dragonMouth = z => [z.x + z.facing * z.w * DRAGON.mouth[0], z.y - z.h * DRAGON.mouth[1]];
+function dragonAI(z, dt) {
+  if (z.alt === undefined) { z.alt = rand(DRAGON.alt[0], DRAGON.alt[1]); z.breathCd = rand(1.5, 2.5); z.spot = dragonSpot(); }
+  const dx = z.spot - z.x, ty = GROUND - z.alt + Math.sin(G.t * 1.3 + z.phase) * 14;
+  z.vx = Math.abs(dx) < 6 ? 0 : Math.sign(dx) * Math.min(z.speed, Math.abs(dx) * 1.4 + 20);
+  z.facing = G.fort ? -1 : Math.sign(z.vx) || z.facing;   // it faces the fort
+  z.prevY = z.y; z.y += (ty - z.y) * Math.min(1, dt * 2); z.vy = 0;
+  z.x = clamp(z.x + (z.vx + z.kbx) * dt, 30, G.level.worldW - 30); z.kbx *= Math.exp(-3 * dt);
+  z.walkT += dt * (z.breathT > 0 ? 0.6 : 1); z.onGround = false;
+  if (z.breathT > 0) {   // FIRE!
+    z.breathT -= dt; z.pose = 1;
+    if ((z.fireCd -= dt) <= 0) { z.fireCd = DRAGON.rate; dragonFire(z); }
+    if (z.breathT <= 0) { z.pose = 0; z.spot = dragonSpot(); z.breathCd = rand(DRAGON.breath[0], DRAGON.breath[1]); }
+    return;
+  }
+  z.pose = 0;
+  if (Math.abs(dx) < 50 && (z.breathCd -= dt) <= 0) { z.breathT = DRAGON.burst; z.fireCd = 0; Sound.zombie(z, 'roar'); Sound.play('fireball', z.x); }
+}
+// The angle that lobs a shot at speed v from (x, y) onto (tx, ty) under the shots' gravity (the low arc), or null if it can't reach.
+function shotLob(x, y, tx, ty, v) {
+  const dx = tx - x, up = y - ty, d = Math.abs(dx), g = SHOT_G, disc = v ** 4 - g * (g * d * d + 2 * up * v * v);
+  if (disc < 0 || d < 1) return null;
+  const th = Math.atan((v * v - Math.sqrt(disc)) / (g * d));
+  return dx >= 0 ? -th : Math.PI + th;
+}
+function dragonFire(z) {
+  const [mx, my] = dragonMouth(z), sp = DRAGON.speed;
+  const F = G.fort, w = F && F.pads.filter(q => q.type === 'wall' && wallStanding(q) && q.side > 0).sort((a, b) => b.x - a.x)[0];
+  // A player in reach (that the fire can get to), else the outermost wall standing, else the generator.
+  const goals = G.players.filter(q => !q.dead && Math.hypot(q.x - mx, q.y - my) < DRAGON.reach).sort((a, b) => Math.abs(a.x - mx) - Math.abs(b.x - mx)).map(q => [q.x, q.y - 30]);
+  if (w) goals.push([w.x + 10, GROUND - WALLS[w.kind].h * 0.6]); else if (F) goals.push([F.gen.x, GROUND - 40]);
+  let a = null;
+  for (const [tx, ty] of goals) if ((a = shotLob(mx, my, tx, ty, sp)) !== null) break;
+  if (a === null) a = Math.PI * 0.75;   // (nothing in reach: down and forward)
+  a += rand(-0.05, 0.05);
+  G.shots.push({ kind: 'fire', x: mx, y: my, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, rot: 0, life: 2.2 });
 }
 // One paratrooper out of the door: a normal Paratrooper (its parachute opens at once, paraDrop in js/fort.js).
 function dropTrooper(z, i) {
