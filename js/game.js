@@ -762,8 +762,13 @@ const howMany = (type, n, more) => {
 // each fort sends: INSANE goes from about 3,000 zombies at the Farmhouse Fort to about 10,000 at the Military Base.
 // It builds up over the first nights (fortHorde: night 1 as before, the full L.horde from night 3), while you get coins.
 const fortHorde = k => (1 + (((G.level && G.level.horde) || 1) - 1) * Math.min(1, k / 2)) * (G.level && G.level.endless ? 1 + ENDLESS.grow * Math.max(0, k - 4) : 1);   // (Endless Survival: bigger every night, v0.28)
+// v0.30 (the owner: "keep each one to 4 nights... keep the same number of zombies, the first night is the easiest"): a fort's
+// nights ramp from HORDE[0] on the first to RAMP_LAST on its last, so the first is as small and the last as big as when the
+// forts had 5 nights (4 nights: 3, 3.67, 4.33, 5). The Super Fortress and Endless Survival keep the old ramp.
+const RAMP_LAST = 5;
+const nightRamp = k => { const L = G.level, n = L && L.waves ? L.waves.length : 0; return !L || L.endless || L.finale || n < 2 ? Math.min(HORDE[2], HORDE[0] + HORDE[1] * k) : HORDE[0] + (RAMP_LAST - HORDE[0]) * Math.min(1, k / (n - 1)); };
 const hordeOf = k => (1 + 0.3 * (Math.max(1, G.players.length) - 1)) *   // more players = more zombies too
-  Math.min(HORDE_MAX, Math.min(HORDE[2], HORDE[0] + HORDE[1] * k) * (G.fpNight || 1) * diffOf().horde * fortHorde(k));
+  Math.min(HORDE_MAX, nightRamp(k) * (G.fpNight || 1) * diffOf().horde * fortHorde(k));
 function startWave(k) {
   const L = G.level, wv = L.waves[k], team = Math.max(1, G.players.length);
   G.waveIndex = k;
@@ -817,7 +822,7 @@ function nextWave() {
 const bossTypeOf = wv => (typeof wv.boss === 'string' && ZTYPES[wv.boss] ? wv.boss : G.level.bossType || 'boss');
 // v0.29: every night has a boss now. The ones before the last night come with less health (BOSS_NIGHT_HP by night: a boss
 // is much tougher at the later forts, and Big Grizz on night 2 of the Military Base was too much); the last night's is full.
-const BOSS_NIGHT_HP = [0.5, 0.65, 0.8, 0.9, 1];
+const BOSS_NIGHT_HP = [0.5, 0.65, 0.8];
 // What the banner says when it comes (the fort's own boss says the fort's bossLine).
 // "Followed you" ones only come to forts after their own, on the way to the Super Fortress.
 const BOSS_LINES = Object.assign(Object.create(null), {
@@ -855,7 +860,7 @@ function updateSpawning(dt) {
     const wv = G.level.waves[G.waveIndex], type = bossTypeOf(wv), named = type === G.level.bossType;
     G.bossPending = false; G.shake = 12;
     const boss = spawnZombie(type);
-    const f = G.level.finale || G.level.endless ? 1 : BOSS_NIGHT_HP[Math.min(G.waveIndex, BOSS_NIGHT_HP.length - 1)];
+    const f = G.level.finale || G.level.endless || G.waveIndex >= G.level.waves.length - 1 ? 1 : BOSS_NIGHT_HP[Math.min(G.waveIndex, BOSS_NIGHT_HP.length - 1)];
     if (f < 1) { boss.hp *= f; boss.maxHp *= f; }   // the bosses before the last night are a bit weaker (v0.29)
     banner(boss.T.name.toUpperCase(), (named && G.level.bossLine) || BOSS_LINES[type] || 'Hit it with everything you have!', 2.4, '#ff5a5a');
     Sound.zombie(boss, 'roar');

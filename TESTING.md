@@ -1,8 +1,8 @@
-# Family test: version 0.29
+# Family test: version 0.30
 
-A checklist for testing everything that's new since 0.18: four new forts, seven new things in every fort, and the changes from your first test (0.29). Tick what you've tried, and write down anything odd (see **Telling us about a problem** at the bottom).
+A checklist for testing everything that's new since 0.18: four new forts, seven new things in every fort, and the changes from your tests (0.29 and 0.30). Tick what you've tried, and write down anything odd (see **Telling us about a problem** at the bottom).
 
-The title screen should say **PART 2 · VERSION 0.29**. If it shows an older number, reload the page (on a phone's home-screen game, open it once with internet).
+The title screen should say **PART 2 · VERSION 0.30**. If it shows an older number, reload the page (on a phone's home-screen game, open it once with internet).
 
 ## Getting to the new forts quickly (optional)
 
@@ -14,9 +14,9 @@ The new forts are far along the journey (forts 4, 11, 12 and 13). To jump straig
 ZF1-eyJwbGF5ZXJzIjpbeyJjb2lucyI6MjAwMCwib3duZWQiOlsicGlzdG9sIl0sImVxdWlwcGVkIjoicGlzdG9sIiwiYXJtb3JzIjpbXSwiYXJtb3IiOiIiLCJib29zdCI6MCwibmFkZXMiOnsiZnJhZyI6MywiaGUiOjAsImFjaWQiOjAsImNyeW8iOjB9LCJuYWRlIjoiZnJhZyJ9LHsiY29pbnMiOjIwMDAsIm93bmVkIjpbInBpc3RvbCJdLCJlcXVpcHBlZCI6InBpc3RvbCIsImFybW9ycyI6W10sImFybW9yIjoiIiwiYm9vc3QiOjAsIm5hZGVzIjp7ImZyYWciOjMsImhlIjowLCJhY2lkIjowLCJjcnlvIjowfSwibmFkZSI6ImZyYWcifV0sInVubG9ja2VkIjoxNCwiYmVhdGVuIjpbMF0sIm1lZGFscyI6WzFdLCJiZXN0IjpbXSwibnVtUGxheWVycyI6MSwiZm9ydCI6bnVsbCwiZ2lmdHMiOltdLCJ2IjoxMX0
 ```
 
-## New in 0.29 (from your first test)
+## New in 0.29 and 0.30 (from your tests)
 
-- [ ] **5 nights at every fort** (some had 6 or 7). If you were in the middle of a fort, it carries on (from night 5 if you were further along).
+- [ ] **4 nights at every fort** (0.30). The first night is the easiest, the last night as big as before. If you were in the middle of a fort, it carries on (from its last night if you were further along). Does a fort feel the right length now?
 - [ ] **A boss every night**, and big zombies every night. The banner says who's coming (bosses from Part 1, and bosses from forts you've held: "Big Grizz followed you out of the forest!"). The earlier nights' bosses are a bit weaker. Is night 1 of the Farmhouse Fort still OK with the starter SMG?
 - [ ] **Mountain Peak**: can you shoot the climbers on the slope now, from the towers and the walls? (Before, the edge of the mountain top hid them and your shots hit the snow.)
 

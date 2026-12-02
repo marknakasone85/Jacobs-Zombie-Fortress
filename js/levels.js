@@ -14,8 +14,10 @@
 //   waves      one wave per NIGHT. mix = how many of each zombie, every = seconds between zombies, max = most at once,
 //              boss: true = the fort's boss (bossType) shows up halfway through, or boss: 'ratking' = that boss.
 //              Since v0.29 (the owner: "up to 5 nights at each place and you can always have big zombies, and bosses for each
-//              night") every fort has 5 nights (the Super Fortress 3), each with a boss and big zombies: the fort's own boss on
-//              the last night, and before it bosses from Part 1 and from the forts behind you (they followed you).
+//              night") every night has a boss and big zombies: the fort's own boss on the last night, and before it bosses from
+//              Part 1 and from the forts behind you (they followed you). Since v0.30 (the owner: "keep each one to 4 nights with
+//              the different waves. keep the same number of zombies, the first night is the easiest") every fort has 4 nights
+//              (the Super Fortress 3); the nights ramp up to the same last night as before (nightRamp in js/game.js).
 //   boss       the boss's name, bossType = which boss (any boss in js/zombies.js), bossLine = what the banner says.
 //   zombies    every zombie from Part 1 (js/zombies.js, js/specials.js, js/creatures.js), plus the fort zombies:
 //              digger (tunnels under the walls and pops up inside), lumberjack (chops wooden walls 4x as fast),
@@ -62,21 +64,20 @@ function endlessWave(k) {
 }
 const LEVELS = [
   {
-    name: 'Farmhouse Fort', blurb: 'The rescue helicopter ran out of fuel over the farm. Build a fort round the farmhouse and hold it for 5 nights!', theme: 'farm',
+    name: 'Farmhouse Fort', blurb: 'The rescue helicopter ran out of fuel over the farm. Build a fort round the farmhouse and hold it for 4 nights!', theme: 'farm',
     horde: 1.75, worldW: 2300, hp: 1, speed: 1, dark: 0.72, boss: 'The Big Bad Ram', bossType: 'ram', bossLine: 'He wants IN! Hit him with everything!',
     platforms: [], coins: [],
     fort: { gen: 300, walls: [[760, 'wood'], [1080]], towers: [550, 670], traps: [940, 1200, 1350], barrels: [815, 1030] },
     waves: [
       { mix: { walker: 10, dog: 2, bull: 1 }, boss: 'mower', every: 1.5, max: 10 },
       { mix: { walker: 14, runner: 3, dog: 4, crow: 3, groundhog: 2, bull: 1 }, boss: 'ratking', every: 1.2, max: 12 },
-      { mix: { walker: 14, runner: 5, dog: 5, sheep: 3, crow: 5, digger: 2, mole: 2, groundhog: 2, bull: 1, brute: 1, truck: 1 }, boss: 'kingbloat', every: 1.1, max: 14 },
       { mix: { walker: 16, runner: 6, sheep: 4, crow: 6, bloater: 3, bombie: 2, digger: 2, mole: 3, groundhog: 2, bull: 2, brute: 1, heli: 1 }, boss: 'roadhulk', every: 1.0, max: 16 },
       { mix: { walker: 16, runner: 6, dog: 6, sheep: 5, crow: 6, bear: 1, bombie: 2, mole: 3, groundhog: 3, bull: 2, brute: 2, giant: 1, heli: 1, truck: 1 }, boss: true, every: 0.95, max: 18 },
     ],
   },
   {
     // Fort 2 since v0.2 (the owner asked for a forest fort): a double wooden palisade and lots of trap spots. Lumberjacks!
-    name: 'Forest Fort', blurb: 'A log fort deep in the pine forest, with a double wooden palisade and five trap spots. Wolves, spiders, LUMBERJACKS that chop through wood... and Big Grizz. 5 nights.', theme: 'forest',
+    name: 'Forest Fort', blurb: 'A log fort deep in the pine forest, with a double wooden palisade and five trap spots. Wolves, spiders, LUMBERJACKS that chop through wood... and Big Grizz. 4 nights.', theme: 'forest',
     horde: 1.75, worldW: 2400, hp: 1.3, speed: 1.04, dark: 0.55, boss: 'Big Grizz', bossType: 'grizz', bossLine: 'The king of the forest. Keep him off your walls!',
     platforms: [], coins: [],
     fort: { gen: 300, walls: [[750, 'wood'], [1080, 'wood']], towers: [550, 660],
@@ -84,7 +85,6 @@ const LEVELS = [
     waves: [
       { mix: { walker: 12, dog: 4, crow: 2, bigfoot: 1 }, boss: 'ratking', every: 1.3, max: 12 },
       { mix: { monkey: 2, walker: 14, runner: 4, dog: 6, lumberjack: 2, crow: 4, mole: 2, bigfoot: 1 }, boss: 'kingbloat', every: 1.15, max: 14 },
-      { mix: { monkey: 3, walker: 16, runner: 6, dog: 6, spider: 4, lumberjack: 3, digger: 2, mole: 3, groundhog: 2, bigfoot: 1, brute: 1, heli: 1 }, boss: 'roadhulk', every: 1.05, max: 16 },
       { mix: { monkey: 3, walker: 16, runner: 6, dog: 8, bear: 1, spider: 6, lumberjack: 4, bombie: 2, crow: 6, mole: 3, groundhog: 3, bigfoot: 2, truck: 1 }, boss: 'ram', every: 0.95, max: 18 },
       { mix: { monkey: 4, walker: 18, runner: 8, dog: 8, bear: 2, spider: 6, lumberjack: 5, digger: 3, mole: 4, groundhog: 3, beetle: 1, bigfoot: 2, giant: 1, heli: 1, truck: 1 }, boss: true, every: 0.9, max: 20 },
     ],
@@ -92,7 +92,7 @@ const LEVELS = [
   {
     // Fort 3 since v0.4 (the owner: "add a desert fort level next"): an old sandstone fort at an oasis. Its strong points:
     // QUICKSAND (only here) and six barrel spots. Mummies (burn them!), scorpions, sandstorm nights and The Mummy King.
-    name: 'Desert Fort', blurb: 'An old sandstone fort at a desert oasis. Only here: QUICKSAND that swallows small zombies whole, and lots of barrel spots! Mummies (they burn!), scorpions, sandstorms... and The Mummy King. 5 nights.', theme: 'desert',
+    name: 'Desert Fort', blurb: 'An old sandstone fort at a desert oasis. Only here: QUICKSAND that swallows small zombies whole, and lots of barrel spots! Mummies (they burn!), scorpions, sandstorms... and The Mummy King. 4 nights.', theme: 'desert',
     horde: 1.7, worldW: 2500, hp: 1.45, speed: 1.06, dark: 0.5, boss: 'The Mummy King', bossType: 'mummyking', bossLine: 'He raises mummies from the sand. BURN THEM!',
     platforms: [], coins: [],
     fort: { gen: 300, walls: [[740, 'wood'], [1060]], towers: [550, 650],
@@ -100,7 +100,6 @@ const LEVELS = [
     waves: [
       { mix: { walker: 12, scorpion: 4, snake: 2, bull: 1 }, boss: 'ratking', every: 1.3, max: 12 },
       { mix: { walker: 14, runner: 4, scorpion: 6, mummy: 2, crow: 3, brute: 1, worm: 1 }, boss: 'kingbloat', every: 1.15, max: 14 },
-      { mix: { walker: 14, runner: 5, scorpion: 6, mummy: 4, snake: 3, dog: 3, digger: 2, worm: 1, brute: 1, truck: 1 }, boss: 'roadhulk', every: 1.05, max: 16 },
       { mix: { walker: 16, runner: 6, scorpion: 8, mummy: 5, bombie: 2, thrower: 3, leaper: 3, mole: 3, giant: 1, brute: 1, worm: 1, heli: 1 }, storm: true, boss: 'grizz', every: 1.0, max: 18 },
       { mix: { walker: 18, runner: 8, scorpion: 10, mummy: 8, snake: 4, giant: 2, bombie: 3, lumberjack: 2, worm: 2, mole: 3, brute: 2, heli: 1, truck: 1 }, storm: true, boss: true, every: 0.9, max: 22 },
     ],
@@ -109,10 +108,10 @@ const LEVELS = [
     // Fort 4 (v0.22, the owner's list, built in auto): LAS VEGAS, between the Desert and the Dam. The big show on the neon
     // Strip, and the zombies came to watch. signs = [[x, kind], ...]: GIANT NEON SIGNS on tall poles out on the field
     // (js/neon.js). Blow up a sign's pole and it topples onto the horde (TIMBER!), then the neon shorts out through them.
-    // They're back up every night. Zombie Magicians vanish and pop up closer, Zombie Strongmen, The Mummy King on night 4...
+    // They're back up every night. Zombie Magicians vanish and pop up closer, Zombie Strongmen, The Mummy King on night 3...
     // and the boss, THE GREAT ZOMBINI, who pulls zombie bunnies out of his hat. (The first sign stands more than SIGN.len
     // past the outer wall, so a sign never lands on your walls.)
-    name: 'Las Vegas', blurb: 'The neon Strip in the desert, the night of the big show. Giant NEON SIGNS stand out on the field: blow up their poles and they come crashing down on the horde! Zombie magicians, strongmen... and THE GREAT ZOMBINI. 5 nights.', theme: 'vegas',
+    name: 'Las Vegas', blurb: 'The neon Strip in the desert, the night of the big show. Giant NEON SIGNS stand out on the field: blow up their poles and they come crashing down on the horde! Zombie magicians, strongmen... and THE GREAT ZOMBINI. 4 nights.', theme: 'vegas',
     horde: 1.75, worldW: 2500, hp: 1.48, speed: 1.06, dark: 0.25, boss: 'The Great Zombini', bossType: 'zombini', bossLine: 'He pulls zombie bunnies out of his hat... and vanishes!',
     signs: [[1460, 'cowboy'], [1760, 'guitar'], [2060, 'star']],
     platforms: [], coins: [],
@@ -120,7 +119,6 @@ const LEVELS = [
     waves: [
       { mix: { walker: 16, runner: 6, magician: 2, dog: 4, crow: 3, strongman: 1 }, boss: 'ratking', every: 1.0, max: 16 },
       { mix: { walker: 16, runner: 8, magician: 3, scorpion: 4, snake: 3, strongman: 1, crow: 3 }, boss: 'roadhulk', every: 0.95, max: 18 },
-      { mix: { walker: 18, runner: 8, magician: 3, bombie: 3, leaper: 4, strongman: 1, heli: 1, truck: 1 }, boss: 'grizz', every: 0.9, max: 20 },
       { mix: { walker: 18, runner: 10, magician: 4, mummy: 6, scorpion: 6, strongman: 2, brute: 1, truck: 1 }, boss: 'mummyking', every: 0.85, max: 22 },
       { mix: { walker: 22, runner: 12, magician: 5, screamer: 2, bombie: 4, strongman: 2, brute: 2, giant: 1, heli: 1, truck: 1 }, boss: true, every: 0.75, max: 26 },
     ],
@@ -131,7 +129,7 @@ const LEVELS = [
     // FLOODGATE LEVER (x lever) for FLOOD.hold seconds opens the floodgates: water bursts out of the spillway at x at, a wave
     // sweeps the riverbed (zombies swept back, small ones drown), and the riverbed stays flooded for a while: zombies wade
     // slowly, and lightning (Tesla Gun, zap barrels) jumps through the water to every wet zombie close by (js/fort.js).
-    name: 'The Dam', blurb: 'A fort on the river below a giant dam. Once a night, pull the FLOODGATE LEVER: a wall of water sweeps the zombies away, and the flood conducts electricity! Divers, baby gators, hippos... and King Croc. 5 nights.', theme: 'dam',
+    name: 'The Dam', blurb: 'A fort on the river below a giant dam. Once a night, pull the FLOODGATE LEVER: a wall of water sweeps the zombies away, and the flood conducts electricity! Divers, baby gators, hippos... and King Croc. 4 nights.', theme: 'dam',
     horde: 1.8, worldW: 2700, hp: 1.5, speed: 1.06, dark: 0.3, boss: 'King Croc', bossType: 'kingcroc', bossLine: 'The biggest croc in the river. A flood only makes him faster!',
     flood: { lever: 470, at: 1330 },
     platforms: [], coins: [],
@@ -139,20 +137,18 @@ const LEVELS = [
     waves: [
       { mix: { walker: 14, runner: 4, diver: 4, croc: 2, hippo: 1 }, boss: 'ratking', every: 1.05, max: 14 },
       { mix: { walker: 14, tiny: 8, diver: 5, croc: 3, dog: 4, crow: 3, hippo: 1 }, boss: 'kingbloat', every: 1.0, max: 16 },
-      { mix: { walker: 16, runner: 6, diver: 6, croc: 4, leaper: 4, bombie: 3, hippo: 1, heli: 1 }, boss: 'gator', every: 0.95, max: 18 },
       { mix: { walker: 18, runner: 6, diver: 6, croc: 4, brute: 2, bat: 6, riot: 2, hippo: 1, truck: 1 }, boss: 'zombini', every: 0.9, max: 20 },
       { mix: { walker: 20, runner: 10, diver: 8, croc: 6, brute: 3, giant: 2, bombie: 4, crow: 6, hippo: 2, heli: 2, truck: 1 }, boss: true, every: 0.8, max: 24 },
     ],
   },
   {
-    name: 'Arctic Outpost', blurb: 'An old stone outpost in the frozen forest, with three watchtowers. Penguins, wolves, bears... and the Yeti. 5 nights.', theme: 'snow',
+    name: 'Arctic Outpost', blurb: 'An old stone outpost in the frozen forest, with three watchtowers. Penguins, wolves, bears... and the Yeti. 4 nights.', theme: 'snow',
     horde: 1.9, worldW: 2500, hp: 1.6, speed: 1.08, dark: 0.35, boss: 'The Yeti', bossType: 'yeti', bossLine: 'Giant snowballs incoming!',
     platforms: [], coins: [],
     fort: { gen: 300, walls: [[860, 'stone'], [1160]], towers: [550, 660, 770], traps: [1015, 1260, 1410], barrels: [915, 1112] },
     waves: [
       { mix: { walker: 14, tiny: 8, penguin: 4, mammoth: 1 }, boss: 'kingbloat', every: 1.1, max: 14 },
       { mix: { walker: 14, tiny: 10, dog: 6, penguin: 6, crow: 4, mammoth: 1 }, boss: 'roadhulk', every: 1.0, max: 16 },
-      { mix: { walker: 16, runner: 6, dog: 6, penguin: 6, bear: 1, digger: 3, mole: 3, mammoth: 1, heli: 1 }, boss: 'grizz', every: 0.95, max: 18 },
       { mix: { walker: 18, tiny: 12, dog: 8, giant: 1, crow: 6, bombie: 3, riot: 2, lumberjack: 2, mammoth: 1, bear: 1, truck: 1 }, boss: 'kingcroc', every: 0.9, max: 20 },
       { mix: { walker: 20, tiny: 12, dog: 8, bear: 2, giant: 2, crow: 8, bombie: 3, beetle: 1, mammoth: 2, heli: 2, truck: 1 }, boss: true, every: 0.8, max: 24 },
     ],
@@ -162,7 +158,7 @@ const LEVELS = [
     // [x0, x1], js/fort.js) runs across the field: zombies wading through burn and slow down. volcano = ERUPTIONS: every
     // ERUPT.every seconds lava bombs rain down, mostly on the horde, a few on the fort, and the moat surges. Wooden walls catch
     // fire (from lava bombs, Magma Zombies, the dragon's breath): build stone here. Boss: The Zombie Dragon.
-    name: 'The Volcano', blurb: 'A fort at the foot of an erupting volcano, behind a river of LAVA. Zombies wading through it burn! When the volcano erupts, lava bombs rain down on the horde (and wooden walls catch fire). Magma Zombies, Lava Golems... and The Zombie Dragon. 5 nights.', theme: 'volcano',
+    name: 'The Volcano', blurb: 'A fort at the foot of an erupting volcano, behind a river of LAVA. Zombies wading through it burn! When the volcano erupts, lava bombs rain down on the horde (and wooden walls catch fire). Magma Zombies, Lava Golems... and The Zombie Dragon. 4 nights.', theme: 'volcano',
     horde: 2.1, worldW: 2700, hp: 1.7, speed: 1.08, dark: 0.22, boss: 'The Zombie Dragon', bossType: 'dragon', bossLine: 'It breathes fire on your walls. Shoot it out of the sky!',
     moat: [1290, 1410], volcano: true,
     platforms: [], coins: [],
@@ -170,7 +166,6 @@ const LEVELS = [
     waves: [
       { mix: { walker: 14, runner: 6, magma: 4, bat: 3, golem: 1 }, boss: 'ratking', every: 1.05, max: 14 },
       { mix: { walker: 14, tiny: 8, magma: 6, runner: 4, bat: 4, golem: 1 }, boss: 'kingbloat', every: 1.0, max: 16 },
-      { mix: { walker: 16, runner: 6, magma: 8, leaper: 4, bombie: 3, golem: 1, heli: 1 }, boss: 'yeti', every: 0.95, max: 18 },
       { mix: { walker: 18, runner: 8, magma: 8, brute: 2, bat: 6, riot: 2, golem: 1, truck: 1 }, boss: 'mummyking', every: 0.9, max: 20 },
       { mix: { walker: 20, runner: 10, magma: 10, brute: 3, giant: 2, bombie: 4, bat: 6, golem: 2, heli: 2, truck: 1 }, boss: true, every: 0.8, max: 24 },
     ],
@@ -182,7 +177,7 @@ const LEVELS = [
     // you see down the mountain. Its strong points: BOULDER PILES (only here, on the trap spots past the outer wall) roll
     // boulders down the slope, and avalanche = explosions on the slope load the snow until it breaks loose: an AVALANCHE
     // sweeps the slope (js/fort.js). Zombie Climbers climb wood and stone walls, Zombie Goats jump them: steel stops both.
-    name: 'Mountain Peak', blurb: 'A fort on top of a snowy mountain. The zombies have to CLIMB up to you! Only here: BOULDER PILES that roll boulders down the slope, and big explosions on the slope set off an AVALANCHE. Climbers, mountain goats, the Yeti... and The Boulder Giant. 5 nights.', theme: 'mountain',
+    name: 'Mountain Peak', blurb: 'A fort on top of a snowy mountain. The zombies have to CLIMB up to you! Only here: BOULDER PILES that roll boulders down the slope, and big explosions on the slope set off an AVALANCHE. Climbers, mountain goats, the Yeti... and The Boulder Giant. 4 nights.', theme: 'mountain',
     horde: 2.2, worldW: 2700, hp: 1.8, speed: 1.08, dark: 0.3, boss: 'The Boulder Giant', bossType: 'bgiant', bossLine: 'He pushes a HUGE boulder up the mountain. Smash it!',
     slope: [1320, 2700, 420, 0], lift: 170, look: 520, avalanche: true,   // look = how far ahead the camera looks (LOOK_AHEAD in js/game.js)
     platforms: [], coins: [],
@@ -190,13 +185,12 @@ const LEVELS = [
     waves: [
       { mix: { walker: 14, runner: 4, goat: 4, climber: 3, bigfoot: 1 }, boss: 'roadhulk', every: 1.05, max: 14 },
       { mix: { walker: 14, tiny: 8, goat: 5, climber: 4, dog: 4, crow: 3, bigfoot: 1 }, boss: 'grizz', every: 1.0, max: 16 },
-      { mix: { walker: 16, runner: 6, goat: 6, climber: 5, leaper: 4, bombie: 3, mammoth: 1, heli: 1 }, boss: 'dragon', every: 0.95, max: 18 },
       { mix: { walker: 18, runner: 6, climber: 6, goat: 6, brute: 2, crow: 6, bigfoot: 1, truck: 1 }, boss: 'yeti', every: 0.9, max: 20 },
       { mix: { walker: 20, runner: 10, climber: 8, goat: 8, brute: 3, giant: 2, bombie: 4, crow: 6, bigfoot: 2, mammoth: 2, heli: 2, truck: 1 }, boss: true, every: 0.8, max: 24 },
     ],
   },
   {
-    name: 'City Stronghold', blurb: 'A stronghold in the middle of downtown, with three rings of walls to build. Rats, riot zombies, diggers... and The Wall Breaker. 5 nights.', theme: 'city',
+    name: 'City Stronghold', blurb: 'A stronghold in the middle of downtown, with three rings of walls to build. Rats, riot zombies, diggers... and The Wall Breaker. 4 nights.', theme: 'city',
     horde: 1.75, worldW: 2700, hp: 2.2, speed: 1.12, dark: 0.3, boss: 'The Wall Breaker', bossType: 'breaker', bossLine: 'He smashes walls with a giant wrecking ball!',
     platforms: [], coins: [],
     fort: { gen: 300, walls: [[860, 'wood'], [1140], [1420]], towers: [550, 660, 770],
@@ -204,7 +198,6 @@ const LEVELS = [
     waves: [
       { mix: { walker: 16, runner: 6, rat: 8, dog: 4, gorilla: 1 }, boss: 'ratking', every: 1.0, max: 16 },
       { mix: { monkey: 2, walker: 16, runner: 8, leaper: 4, rat: 10, thrower: 3, crow: 4, gorilla: 1, truck: 1 }, boss: 'kingbloat', every: 0.95, max: 18 },
-      { mix: { monkey: 3, walker: 18, runner: 8, leaper: 6, brute: 2, riot: 3, bombie: 3, digger: 3, bat: 6, mole: 4, gorilla: 1, heli: 1 }, boss: 'gator', every: 0.9, max: 20 },
       { mix: { monkey: 3, walker: 18, runner: 8, dog: 8, rat: 12, screamer: 2, thrower: 4, gorilla: 2, brute: 1, truck: 1 }, boss: 'bgiant', every: 0.85, max: 22 },
       { mix: { monkey: 5, walker: 24, runner: 12, leaper: 8, brute: 4, giant: 2, riot: 4, bombie: 5, digger: 5, rat: 12, mole: 4, groundhog: 4, gorilla: 3, heli: 2, truck: 2, beetle: 1 }, boss: true, every: 0.7, max: 28 },
     ],
@@ -212,8 +205,8 @@ const LEVELS = [
   {
     // Fort 6 since v0.5 (the owner: "add a military base fort level next"): the last and toughest fort. Its strong points:
     // stone walls and two machine guns from the start, and ELECTRIC FENCES (only here). Paratroopers drop in from the sky,
-    // The Wall Breaker comes back on night 4, and The Zombie Tank shells your walls from far away.
-    name: 'Military Base', blurb: 'The army base, almost at the Super Fortress. Stone walls and two machine guns are ready, and only here can you build ELECTRIC FENCES. Paratrooper zombies drop in from the sky... and The Zombie Tank shells your walls from far away. 5 nights.', theme: 'military',
+    // The Wall Breaker comes back on night 3, and The Zombie Tank shells your walls from far away.
+    name: 'Military Base', blurb: 'The army base, almost at the Super Fortress. Stone walls and two machine guns are ready, and only here can you build ELECTRIC FENCES. Paratrooper zombies drop in from the sky... and The Zombie Tank shells your walls from far away. 4 nights.', theme: 'military',
     horde: 2.3, worldW: 2700, hp: 2.5, speed: 1.15, dark: 0.25, boss: 'The Zombie Tank', bossType: 'ztank', bossLine: 'It shells your walls from far away. Hit it with everything!',
     platforms: [], coins: [],
     fort: { gen: 300, walls: [[860, 'stone'], [1140, 'wood'], [1420]], towers: [[550, 'mg'], 660, [770, 'mg']],
@@ -221,7 +214,6 @@ const LEVELS = [
     waves: [
       { mix: { walker: 16, runner: 6, dog: 6, para: 3, truck: 1, juggernaut: 1 }, boss: 'roadhulk', every: 1.0, max: 16 },
       { mix: { walker: 16, runner: 8, leaper: 4, para: 4, riot: 3, crow: 4, juggernaut: 1, heli: 1 }, boss: 'grizz', every: 0.95, max: 18 },
-      { mix: { monkey: 2, walker: 18, runner: 8, para: 5, riot: 4, bombie: 3, digger: 3, bat: 6, thrower: 3, mole: 3, juggernaut: 1, brute: 1, heli: 1, truck: 1 }, boss: 'mummyking', every: 0.9, max: 20 },
       { mix: { monkey: 3, walker: 18, runner: 8, dog: 8, para: 6, screamer: 2, brute: 2, juggernaut: 1, heli: 1, truck: 1 }, boss: 'breaker', every: 0.85, max: 22 },
       { mix: { monkey: 4, walker: 24, runner: 12, leaper: 8, para: 8, brute: 4, giant: 2, riot: 4, bombie: 5, digger: 5, dog: 8, mole: 4, groundhog: 3, beetle: 1, juggernaut: 3, heli: 3, truck: 2 }, boss: true, every: 0.7, max: 28 },
     ],
@@ -232,7 +224,7 @@ const LEVELS = [
     // water), then climb the ladder (slope = a short steep ramp up from the sea to the deck). lift = the view sits higher, so
     // you see the sea. oil = [x0, x1], the OIL SLICK floating on the sea: an explosion or fire on it sets the sea on fire
     // (ignite in js/fort.js), it burns the swimmers, then slowly leaks back. Lightning jumps through the sea like the Dam's flood.
-    name: 'Oil Rig at Sea', blurb: 'An oil rig far out at sea: the last fuel for the Super Fortress! The zombies SWIM to you and climb the ladder. Blow up the OIL SLICK while they swim through it and the sea catches FIRE. Zombie boats, sharks, deep-sea divers... and THE KRAKEN. 5 nights.', theme: 'sea',
+    name: 'Oil Rig at Sea', blurb: 'An oil rig far out at sea: the last fuel for the Super Fortress! The zombies SWIM to you and climb the ladder. Blow up the OIL SLICK while they swim through it and the sea catches FIRE. Zombie boats, sharks, deep-sea divers... and THE KRAKEN. 4 nights.', theme: 'sea',
     horde: 2.4, worldW: 2800, hp: 2.6, speed: 1.15, dark: 0.25, boss: 'The Kraken', bossType: 'kraken', bossLine: 'Watch the water: its tentacles slam down where it ripples!',
     slope: [1260, 1300, 46], lift: 60, sea: 1300, oil: [1380, 1950],
     platforms: [], coins: [],
@@ -240,7 +232,6 @@ const LEVELS = [
     waves: [
       { mix: { walker: 16, runner: 6, diver: 4, shark: 3, zboat: 1, deepdiver: 1 }, boss: 'ratking', every: 1.0, max: 16 },
       { mix: { walker: 16, runner: 8, diver: 5, shark: 4, para: 3, croc: 3, deepdiver: 1, zboat: 1, heli: 1 }, boss: 'capcrab', every: 0.95, max: 18 },
-      { mix: { walker: 18, runner: 8, diver: 6, shark: 5, riot: 3, bombie: 3, para: 4, deepdiver: 1, zboat: 2, heli: 1 }, boss: 'gator', every: 0.9, max: 20 },
       { mix: { walker: 18, runner: 8, diver: 6, shark: 6, brute: 2, screamer: 2, croc: 4, deepdiver: 2, zboat: 2, heli: 1 }, boss: 'kingcroc', every: 0.85, max: 22 },
       { mix: { walker: 22, runner: 12, diver: 8, shark: 8, brute: 4, giant: 2, bombie: 5, para: 8, croc: 4, deepdiver: 3, zboat: 3, heli: 2 }, boss: true, every: 0.75, max: 26 },
     ],
@@ -250,8 +241,8 @@ const LEVELS = [
     // the army's secret weapon was left behind: THE GUARDIAN MECH, a giant robot suit (mech = { bay: x }, js/mech.js). At night
     // stand next to it and press DOWN to climb in: its cannon fires over your walls, missiles fly from its shoulders, and it
     // STOMPS the zombies that get inside. It runs on power, so pick your moment. Zombie Drummers make the horde march faster,
-    // Marble Statues shrug off bullets, the Zombie Tank comes back on night 4, and the boss is THE ZOMBIE MECH.
-    name: 'Washington DC', blurb: 'The capital, after the big parade. The army left its secret weapon here: the GUARDIAN MECH, a giant robot suit you can climb into at night. Zombie drummers, living marble statues... and THE ZOMBIE MECH. 5 nights.', theme: 'capital',
+    // Marble Statues shrug off bullets, the Zombie Tank comes back on night 3, and the boss is THE ZOMBIE MECH.
+    name: 'Washington DC', blurb: 'The capital, after the big parade. The army left its secret weapon here: the GUARDIAN MECH, a giant robot suit you can climb into at night. Zombie drummers, living marble statues... and THE ZOMBIE MECH. 4 nights.', theme: 'capital',
     horde: 2.3, worldW: 2700, hp: 2.6, speed: 1.15, dark: 0.3, boss: 'The Zombie Mech', bossType: 'zmech', bossLine: 'The OTHER giant robot... with a zombie at the controls!',
     mech: { bay: 425 },
     platforms: [], coins: [],
@@ -259,7 +250,6 @@ const LEVELS = [
     waves: [
       { mix: { walker: 16, runner: 6, drummer: 1, dog: 4, crow: 3, statue: 1 }, boss: 'kingbloat', every: 1.0, max: 16 },
       { mix: { walker: 16, runner: 8, para: 3, riot: 3, drummer: 2, statue: 1, heli: 1 }, boss: 'roadhulk', every: 0.95, max: 18 },
-      { mix: { walker: 18, runner: 8, riot: 4, bombie: 3, screamer: 2, drummer: 2, statue: 1, juggernaut: 1, truck: 1, heli: 1 }, boss: 'mummyking', every: 0.9, max: 20 },
       { mix: { walker: 18, runner: 10, dog: 6, para: 4, drummer: 3, statue: 2, brute: 2, truck: 1 }, boss: 'ztank', every: 0.85, max: 22 },
       { mix: { walker: 22, runner: 12, para: 8, riot: 5, drummer: 4, statue: 2, brute: 3, giant: 1, juggernaut: 1, heli: 2, truck: 1 }, boss: true, every: 0.75, max: 26 },
     ],
@@ -268,9 +258,9 @@ const LEVELS = [
     // Fort 12 (v0.21, the owner's list, built in auto): NEW YORK CITY. The zombies come down the street along the old subway
     // tracks: subway = { lever, buffer, tunnel } (js/subway.js). Stand at the SIGNAL LEVER inside the fort to call the EXPRESS
     // TRAIN: it roars out of the tunnel to the buffer stop in front of your walls and flattens everything on the tracks, and
-    // comes again every 45 seconds. Zombie Taxis, Construction Giants with jackhammers, rats, The Wall Breaker and The Zombie Mech...
+    // comes again every 45 seconds. Zombie Taxis, Construction Giants with jackhammers, rats, The Zombie Mech on night 3...
     // and the boss, THE ZOMBIE BLIMP.
-    name: 'New York City', blurb: 'The biggest city of all. The zombies come down the street along the old subway tracks... so pull the signal lever and send the EXPRESS TRAIN! Zombie taxis, construction giants... and THE ZOMBIE BLIMP. 5 nights.', theme: 'newyork',
+    name: 'New York City', blurb: 'The biggest city of all. The zombies come down the street along the old subway tracks... so pull the signal lever and send the EXPRESS TRAIN! Zombie taxis, construction giants... and THE ZOMBIE BLIMP. 4 nights.', theme: 'newyork',
     horde: 2.3, worldW: 2700, hp: 2.7, speed: 1.15, dark: 0.3, boss: 'The Zombie Blimp', bossType: 'blimp', bossLine: 'A giant blimp full of zombies... and bombs!',
     subway: { lever: 815, buffer: 1240, tunnel: 2350 },
     platforms: [], coins: [],
@@ -278,7 +268,6 @@ const LEVELS = [
     waves: [
       { mix: { walker: 16, runner: 6, rat: 8, crow: 3, taxi: 1, cgiant: 1 }, boss: 'ratking', every: 1.0, max: 16 },
       { mix: { monkey: 2, walker: 16, runner: 8, rat: 8, riot: 3, crow: 4, taxi: 1, heli: 1 }, boss: 'gator', every: 0.95, max: 18 },
-      { mix: { monkey: 3, walker: 18, runner: 8, riot: 4, bombie: 3, screamer: 2, rat: 6, cgiant: 1, taxi: 2, heli: 1 }, boss: 'breaker', every: 0.9, max: 20 },
       { mix: { monkey: 3, walker: 18, runner: 10, rat: 10, thrower: 4, cgiant: 2, gorilla: 1, taxi: 2, truck: 1 }, boss: 'zmech', every: 0.85, max: 22 },
       { mix: { monkey: 4, walker: 22, runner: 12, rat: 10, para: 8, riot: 5, cgiant: 2, brute: 3, giant: 1, juggernaut: 1, taxi: 2, heli: 1 }, boss: true, every: 0.75, max: 26 },
     ],
