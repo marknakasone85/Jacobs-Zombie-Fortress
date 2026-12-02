@@ -4068,3 +4068,241 @@ function mkySit(c, z, P, atk) {
     if (u < 0.6) { const bx = 19 + u * 16, by = -17 - u * 26 + u * u * 34; c.fillStyle = '#a8aeb6'; c.fillRect(bx - 1, by - 1, 2, 2); c.fillStyle = '#5a6068'; c.fillRect(bx - 0.4, by + 1, 0.8, 1.4); }
   }
 }
+
+// ---- v0.31 The Mountain Bunker: the Vent Crawler and the Rogue Drone (stats in ZTYPES in js/zombies.js; how they get in
+// and jam your guns: js/silo.js) ----------------------------------------------------------------------------------------------
+// The Vent Crawler: a skinny, pale zombie in a torn grey jumpsuit scuttling on all fours like a spider: its body slung low,
+// elbows and knees up high, hands and feet on the ground (y = 0), glowing red eyes; about 44 x 30 facing right. Diagonal pairs
+// step together (the near arm with the far leg) from z.walkT. atk = it lunges forward and bites; in the air (a leap) it
+// reaches out in front, legs trailing; dead = flat on its belly, arms and legs splayed (drawAnimal mustn't tip it over: see
+// the no-tip list there). Speed: the colours are made once per skin/suit and each set of limbs is one stroke.
+const CRW_COLS = {};
+const crwCols = (skin, suit) => CRW_COLS[skin + suit] || (CRW_COLS[skin + suit] = {
+  skinDk: shade(skin, -0.3), skinLt: shade(skin, 0.2), suitDk: shade(suit, -0.38), suitLt: shade(suit, 0.28), deep: shade(skin, -0.55) });
+const CRW_L = new Float64Array(24);   // the four limbs (0 far leg, 1 far arm, 2 near leg, 3 near arm): hip/shoulder x, y, knee/elbow x, y, foot/hand x, y
+const CRW_MOUTH = '#2a0f12', CRW_TOOTH = '#efe6cc', CRW_STITCH = '#2a1418';
+// A spider's joint: part way along from the root to the tip, lifted up (not real IK: the long thin limbs stretch a little).
+function crwLimb(i, rx, ry, tx, ty, along, up) {
+  const o = i * 6;
+  CRW_L[o] = rx; CRW_L[o + 1] = ry; CRW_L[o + 2] = rx + (tx - rx) * along; CRW_L[o + 3] = Math.min(ry, ty) - up; CRW_L[o + 4] = tx; CRW_L[o + 5] = ty;
+}
+// Two limbs' top halves (sleeves) or bottom halves (bare skin) in one stroke.
+function crwSegs(c, i, j, lower, col, w) {
+  c.strokeStyle = col; c.lineWidth = w; c.beginPath();
+  for (let q = 0; q < 2; q++) { const n = q ? j : i; const o = n * 6 + (lower ? 2 : 0); c.moveTo(CRW_L[o], CRW_L[o + 1]); c.lineTo(CRW_L[o + 2], CRW_L[o + 3]); }
+  c.stroke();
+}
+// Torn sleeve ends at the elbows/knees, and the bony hands and feet (claws on the ground).
+function crwEnds(c, i, j, suit, skin, fl) {
+  c.fillStyle = suit; c.beginPath();
+  for (let q = 0; q < 2; q++) { const n = q ? j : i;   // a ragged cuff: a little zigzag round the joint, pointing down the bare forearm/shin
+    const o = n * 6, jx = CRW_L[o + 2], jy = CRW_L[o + 3], dx = CRW_L[o + 4] - jx, dy = CRW_L[o + 5] - jy, l = Math.hypot(dx, dy) || 1, ux = dx / l, uy = dy / l;
+    c.moveTo(jx - uy * 2.1 - ux, jy + ux * 2.1 - uy); c.lineTo(jx + ux * 2.8 - uy * 1, jy + uy * 2.8 + ux * 1);
+    c.lineTo(jx + ux * 1.4, jy + uy * 1.4); c.lineTo(jx + ux * 2.4 + uy * 1.3, jy + uy * 2.4 - ux * 1.3); c.lineTo(jx + uy * 2.1 - ux, jy - ux * 2.1 - uy); c.closePath();
+  }
+  c.fill();
+  c.fillStyle = skin; c.beginPath();
+  for (let q = 0; q < 2; q++) { const n = q ? j : i; const o = n * 6, x = CRW_L[o + 4], y = CRW_L[o + 5], f = n & 1 ? 1 : -1; c.moveTo(x + 3 * f, y); c.ellipse(x + 0.6 * f, y - 0.9, 2.6, 1.3, 0, 0, Math.PI * 2); }
+  c.fill();
+  if (fl) return;
+  c.strokeStyle = skin; c.lineWidth = 0.9; c.beginPath();   // long fingers and toes
+  for (let q = 0; q < 2; q++) { const n = q ? j : i;
+    const o = n * 6, x = CRW_L[o + 4], y = CRW_L[o + 5], f = n & 1 ? 1 : -1;
+    c.moveTo(x + 2 * f, y - 1.2); c.lineTo(x + 5 * f, y - 0.2); c.moveTo(x + 2.2 * f, y - 0.4); c.lineTo(x + 5.4 * f, y + 0.3);
+  }
+  c.stroke();
+}
+function drawCrawler(c, z, k, atk) {
+  const fl = k.fl, dead = z.dead, air = !z.onGround && !dead, C = crwCols(z.skin, z.shirt), W = fl ? '#ffffff' : '';
+  const skin = k.fur, skinDk = k.dark, suit = k.two, suitDk = W || C.suitDk, suitLt = W || C.suitLt, skinLt = W || C.skinLt;
+  const t = z.walkT * 1.8, bob = dead || air ? 0 : -Math.abs(Math.sin(t)) * 1.1, lunge = atk * 3.5;
+  const up = air ? clamp(-(Number.isFinite(z.vy) ? z.vy : 0) / 400, -1, 1) : 0;
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  // the hip (back) and the shoulder (front), and where the hands and feet go
+  let hx = -9, hy = -11.5 + bob, sx = 5 + lunge, sy = -13 + bob - atk, headX = 19 + lunge * 1.6, headY = -12 + bob - atk * 2.5, nod = Math.sin(G.t * 2.6 + z.phase) * 0.06 - atk * 0.3;
+  if (dead) {
+    hx = -9; hy = -3.6; sx = 5; sy = -4; headX = 16.5; headY = -5.2; nod = 0.25;
+    crwLimb(0, hx, hy, -24, 0, 0.55, 1.6); crwLimb(2, hx + 1, hy, -21, 0, 0.55, 2);
+    crwLimb(1, sx, sy, 20, 0, 0.5, 1.4); crwLimb(3, sx + 1, sy, 23.5, 0, 0.5, 2);
+  } else if (air) {   // a leap: arms out in front to grab, legs kicked out behind
+    hy -= 1; sy -= 2 + up * 2; headY -= 2 + up * 2.5; nod = -0.15 * up;
+    crwLimb(0, hx, hy, -23, hy + 3 - up * 2, 0.5, 4); crwLimb(2, hx + 1, hy, -21, hy + 5 - up * 2, 0.5, 5);
+    crwLimb(1, sx, sy, sx + 15, sy - 1 - up * 3, 0.5, 4); crwLimb(3, sx + 1, sy, sx + 17, sy + 1 - up * 3, 0.5, 4.5);
+  } else {   // scuttling: each limb swings forward lifted, then pushes back on the ground
+    for (let i = 0; i < 4; i++) {
+      const a = t + (i === 1 || i === 2 ? Math.PI : 0), s = Math.sin(a), lift = Math.max(0, Math.cos(a)) * 3.2, arm = i & 1;
+      const rx = (arm ? sx : hx) + (i < 2 ? 0 : 1), ry = arm ? sy : hy;
+      crwLimb(i, rx, ry, arm ? sx + 8 + s * 4.5 + lunge * 0.6 : hx - 10 - s * 4.5, -lift, arm ? 0.4 : 0.5, (arm ? 7.5 : 8.5) + lift * 0.6);
+    }
+  }
+  // the far side: a darker leg and arm
+  crwSegs(c, 0, 1, true, skinDk, 2.2);
+  crwSegs(c, 0, 1, false, suitDk, 3.4);
+  crwEnds(c, 0, 1, suitDk, skinDk, fl);
+  // the body: a skinny torso in a grey jumpsuit, slung low between the shoulders and hips
+  const bx = (hx + sx) / 2, by = (hy + sy) / 2 - 1, ba = Math.atan2(sy - hy, sx - hx), bl = Math.hypot(sx - hx, sy - hy) / 2 + 4.5;
+  c.save(); c.translate(bx, by); c.rotate(ba);
+  c.fillStyle = suit; c.beginPath(); c.ellipse(0, 0, bl, 4.6, 0, 0, Math.PI * 2); c.fill();
+  c.fillStyle = suitDk; c.beginPath(); c.ellipse(0.5, 2.2, bl - 1.5, 2.2, 0, 0, Math.PI); c.fill();   // the shaded belly
+  poly(c, [-bl + 2, 1, -bl - 1.5, 4.5, -bl + 3.2, 3, -bl + 4.5, 6, -bl + 6.5, 3.5], suit);   // rags hanging off the hem
+  // a big rip down its back: bare skin and knobbly backbone
+  poly(c, [-6, -4.4, -3, -2.2, -1, -4.2, 1.5, -1.6, 4, -3.6, 6.5, -4.4], skinLt);
+  if (!fl) {
+    c.fillStyle = C.deep; c.beginPath(); for (let i = 0; i < 4; i++) { const x = -4.5 + i * 3; c.moveTo(x + 0.8, -3.6); c.arc(x, -3.6, 0.8, 0, Math.PI * 2); } c.fill();
+    c.fillStyle = suitLt; c.fillRect(-bl + 6, -3.6, 2.2, 0.9);   // a light seam along the shoulder
+    fillRR(c, -1.5, -0.4, 3.4, 2.2, 0.5, '#e4e4dc');   // a blank name tag
+    c.fillStyle = '#9a9a92'; c.fillRect(-1, 0.5, 2.4, 0.5);
+  }
+  c.restore();
+  // the near leg and arm
+  crwSegs(c, 2, 3, true, skin, 2.4);
+  crwSegs(c, 2, 3, false, suit, 3.6);
+  crwEnds(c, 2, 3, suit, skin, fl);
+  // the neck and the head: bald, a few stringy hairs, glowing red eyes, a wide toothy grin
+  c.strokeStyle = skin; c.lineWidth = 3.6; c.beginPath(); c.moveTo(sx - 0.5, sy - 0.2); c.lineTo(headX - 4.5, headY + 1); c.stroke();
+  c.save(); c.translate(headX, headY); c.rotate(nod);
+  if (!fl) { c.strokeStyle = '#2a2a26'; c.lineWidth = 0.8; c.beginPath(); c.moveTo(-3, -5.2); c.quadraticCurveTo(-7, -7, -9.5, -4 + Math.sin(G.t * 3 + z.phase)); c.moveTo(-0.5, -5.8); c.quadraticCurveTo(-4, -8.8, -7.5, -7.6 + Math.sin(G.t * 3.4 + z.phase)); c.stroke(); }
+  c.fillStyle = skin; c.beginPath(); c.ellipse(0, -0.3, 6.8, 5.6, 0.12, 0, Math.PI * 2); c.fill();
+  c.fillStyle = skinDk; c.beginPath(); c.ellipse(-4.4, 0.6, 2, 2.6, 0.2, 0, Math.PI * 2); c.fill();   // the ear
+  if (!fl) {
+    c.fillStyle = C.deep; c.beginPath(); c.ellipse(2.6, -1.4, 3.6, 1.9, 0.12, 0, Math.PI * 2); c.fill();   // sunken eye sockets
+    c.strokeStyle = CRW_STITCH; c.lineWidth = 0.6; c.beginPath(); c.moveTo(-2.4, -4.2); c.lineTo(0.6, -2.8);   // a stitched cut on its head
+    for (let i = 0; i < 3; i++) { const x = -1.9 + i * 1.1, y = -4 + i * 0.5; c.moveTo(x + 0.3, y - 0.9); c.lineTo(x - 0.3, y + 0.9); }
+    c.stroke();
+  }
+  // the grin: a dark mouth with little teeth (the jaw drops on a bite)
+  const open = dead ? 0.5 : atk;
+  c.fillStyle = CRW_MOUTH; c.beginPath(); c.moveTo(0.6, 2); c.lineTo(6.4, 1.2); c.lineTo(6, 2.4 + open * 2.6); c.lineTo(1.2, 3 + open * 1.4); c.closePath(); c.fill();
+  c.fillStyle = W || CRW_TOOTH; c.beginPath();
+  for (let i = 0; i < 4; i++) { const x = 1.3 + i * 1.3; c.rect(x, 1.85 - i * 0.12, 0.8, 0.9); c.rect(x + 0.4, 2.2 - i * 0.1 + open * 2.2, 0.8, 0.8); }
+  c.fill();
+  if (dead) zEye(c, 3.4, -1.4, 1.2, z.eye, true);
+  else if (!fl) {   // two glowing red eyes (one batch for the glow, one for the middles)
+    const ga = c.globalAlpha;
+    c.globalAlpha = ga * 0.35; c.fillStyle = z.eye; c.beginPath(); c.moveTo(6.3, -1.4); c.arc(4, -1.4, 2.3, 0, Math.PI * 2); c.moveTo(2.6, -1.6); c.arc(0.8, -1.6, 1.8, 0, Math.PI * 2); c.fill();
+    c.globalAlpha = ga; c.beginPath(); c.moveTo(5.2, -1.4); c.arc(4, -1.4, 1.2, 0, Math.PI * 2); c.moveTo(1.7, -1.6); c.arc(0.8, -1.6, 0.9, 0, Math.PI * 2); c.fill();
+  }
+  c.restore();
+  c.lineCap = 'butt'; c.lineJoin = 'miter';
+}
+
+// The Rogue Drone (drawRogueDrone; drawDrone is the Drone Swarm gun's little drone in js/weapons.js): one of the bunker's
+// grey security quadcopters, gone haywire. About 46 x 22 facing right: four rotors (blurs spinning with G.t; the far pair
+// smaller and darker), a grey shell with a light stripe, a gimbal camera with a red eye under its nose, an antenna bent
+// back, two loose wires sparking under its tail, and a little zapper prong underneath.
+// pose 0 = flying (nose tilted down, wobbling); pose 5 = hovering on a tower gun ZAPPING it: a flickering blue-white arc from
+// the prong's tip (0, RDR_ZAP[0]) down to (0, RDR_ZAP[1]) under its feet (both times its scale). dead = rotors stopped,
+// smoke rising (straight up on screen, however it's turned), the eye gone dark.
+const RDR_ZAP = [-1, 18];
+const RDR_COLS = {};
+const rdrCols = (body, two) => RDR_COLS[body + two] || (RDR_COLS[body + two] = { dk: shade(body, -0.38), lt: shade(body, 0.3), two: two, twoDk: shade(two, -0.3) });
+const RDR_SHELL = [-11.5, 0.5, -9.5, -4.2, 8.5, -4.6, 12, -1.6, 11, 2.2, 7, 3.6, -8.5, 3.6];
+const RDR_LID = [-8, -4.3, -5.5, -6.6, 5, -6.6, 7.8, -4.5];
+const RDR_ROTORS = [-16, -5.6, 7.2, 1, 16, -5.6, 7.2, 1, -11, -7.4, 5.6, 0.55, 11, -7.4, 5.6, 0.55];   // hub x, y, blur half-width, near (1) or far
+// A tiny random number from a frame number and an index (the arc's zigzag changes 24 times a second).
+const rdrRnd = (n, i) => { const v = Math.sin(n * 12.9898 + i * 78.233) * 43758.5453; return v - Math.floor(v); };
+function drawRogueDrone(c, z, k, atk) {
+  const fl = k.fl, dead = z.dead, zap = z.pose === 5 && !dead, ph = z.phase || 0, t = G.t, C = rdrCols(z.skin, z.shirt), W = fl ? '#ffffff' : '';
+  const body = k.fur, dk = W || C.dk, lt = W || C.lt, stripe = k.two, ga = c.globalAlpha;
+  const tilt = dead ? 0.1 : zap ? Math.sin(t * 9 + ph) * 0.03 : 0.17 + Math.sin(t * 5.3 + ph) * 0.05 + Math.sin(t * 13.1 + ph * 2) * 0.03;   // haywire: it never flies quite straight
+  const bob = dead ? 0 : Math.sin(t * 4 + ph) * 0.8 + (zap ? Math.sin(t * 31 + ph) * 0.35 : 0);
+  c.save(); c.translate(0, -11 + bob); c.rotate(tilt);
+  c.lineCap = 'round';
+  // the far arms and motors, then the near ones
+  for (let near = 0; near < 2; near++) {
+    c.strokeStyle = near ? dk : W || '#24282e'; c.lineWidth = near ? 2.4 : 1.8; c.beginPath();
+    for (let i = 0; i < 16; i += 4) if (RDR_ROTORS[i + 3] === near) { const x = RDR_ROTORS[i], y = RDR_ROTORS[i + 1]; c.moveTo(x * 0.35, y * 0.2); c.lineTo(x, y + 1.2); }
+    c.stroke();
+    c.fillStyle = near ? body : dk; c.beginPath();
+    for (let i = 0; i < 16; i += 4) if (RDR_ROTORS[i + 3] === near) { const x = RDR_ROTORS[i], y = RDR_ROTORS[i + 1]; c.rect(x - 1.7, y - 1.6, 3.4, 4); }
+    c.fill();
+  }
+  // the rotors: a see-through blur with a blade flicking across it (dead: two still blades)
+  if (dead) {
+    c.strokeStyle = W || '#1c1e22'; c.lineWidth = 1.1; c.beginPath();
+    for (let i = 0; i < 16; i += 4) { const x = RDR_ROTORS[i], y = RDR_ROTORS[i + 1] - 2, r = RDR_ROTORS[i + 2] * 0.9, a = 0.15 + i * 0.4; c.moveTo(x - r * Math.cos(a), y - r * Math.sin(a) * 0.25); c.lineTo(x + r * Math.cos(a), y + r * Math.sin(a) * 0.25); }
+    c.stroke();
+  } else {
+    c.fillStyle = fl ? 'rgba(255,255,255,0.7)' : 'rgba(205,215,225,0.3)'; c.beginPath();
+    for (let i = 0; i < 16; i += 4) { const x = RDR_ROTORS[i], y = RDR_ROTORS[i + 1] - 2, r = RDR_ROTORS[i + 2]; c.moveTo(x + r, y); c.ellipse(x, y, r, r * 0.2 + 0.4, 0, 0, Math.PI * 2); }
+    c.fill();
+    c.strokeStyle = fl ? '#ffffff' : 'rgba(235,240,245,0.75)'; c.lineWidth = 0.8; c.beginPath();
+    for (let i = 0; i < 16; i += 4) { const x = RDR_ROTORS[i], y = RDR_ROTORS[i + 1] - 2, e = RDR_ROTORS[i + 2] * Math.cos(t * 47 + i * 1.7 + ph); c.moveTo(x - e, y); c.lineTo(x + e, y); }
+    c.stroke();
+  }
+  // the antenna (bent back in a crash, a red tip)
+  c.strokeStyle = dk; c.lineWidth = 0.9; c.beginPath(); c.moveTo(-6.5, -6); c.lineTo(-8.5, -10); c.lineTo(-12, -11.2); c.stroke();
+  // loose wires hanging out of its tail, swinging (they spark now and then)
+  const sw = dead ? 0.5 : Math.sin(t * 6 + ph) * 1.6, sw2 = dead ? -0.5 : Math.sin(t * 5.2 + ph + 1) * 1.4;
+  c.lineWidth = 0.9;
+  c.strokeStyle = W || '#e04a3a'; c.beginPath(); c.moveTo(-9.5, 2.4); c.bezierCurveTo(-12.5, 4, -10, 7, -13.5 + sw, 8.5); c.stroke();
+  c.strokeStyle = W || '#f0c030'; c.beginPath(); c.moveTo(-8, 3.2); c.bezierCurveTo(-9.5, 6.5, -7, 7.5, -10 + sw2, 10); c.stroke();
+  if (!fl) { c.strokeStyle = '#d8a040'; c.lineWidth = 0.5; c.beginPath(); c.moveTo(-13.5 + sw, 8.5); c.lineTo(-14.6 + sw, 9.6); c.moveTo(-13.5 + sw, 8.5); c.lineTo(-13.2 + sw, 10); c.moveTo(-10 + sw2, 10); c.lineTo(-10.9 + sw2, 11.2); c.moveTo(-10 + sw2, 10); c.lineTo(-9.4 + sw2, 11.3); c.stroke(); }
+  // the shell: grey, a lighter lid, a pale stripe along its side, a dark belly
+  poly(c, RDR_SHELL, body);
+  poly(c, RDR_LID, lt);
+  c.fillStyle = stripe; c.beginPath(); c.moveTo(-10.2, -1.3); c.lineTo(11.4, -1.6); c.lineTo(11.6, 0); c.lineTo(-10.6, 0.2); c.closePath(); c.fill();
+  c.fillStyle = dk; c.fillRect(-8.5, 1.8, 15.5, 1.8);
+  if (!fl) {
+    c.fillStyle = '#1c1e22'; c.fillRect(-4, -1.1, 1, 0.9); c.fillRect(-1.8, -1.1, 1, 0.9); c.fillRect(0.4, -1.1, 1, 0.9);   // vents in the stripe
+    c.strokeStyle = 'rgba(20,22,26,0.7)'; c.lineWidth = 0.7; c.beginPath(); c.moveTo(3, -4); c.lineTo(4.6, -2.4); c.lineTo(4, -1.6); c.stroke();   // a crack in the lid
+    c.fillStyle = 'rgba(255,255,255,0.28)'; c.fillRect(-7, -4, 12, 0.8);   // shine
+    const led = Math.sin(t * 17 + ph) * Math.sin(t * 5 + ph * 3) > 0.05;   // a status light blinking all wrong
+    circle(c, -2, -7.2, 0.95, dead ? '#3a2a2a' : led ? '#ff4a3a' : '#5aff6a');
+    circle(c, -12, -11.2, 0.9, dead ? '#5a2a2a' : '#ff5a4a');
+  }
+  // the zapper prong underneath, and the gimbal camera with its red eye under the nose
+  c.fillStyle = dk; c.beginPath(); c.moveTo(-2.4, 3.4); c.lineTo(2.4, 3.4); c.lineTo(1.4, 6); c.lineTo(-1.4, 6); c.closePath(); c.fill();
+  c.fillStyle = W || '#1c1e22'; c.fillRect(-0.55, 5.6, 1.1, 3.2);
+  circle(c, 0, 9.2, 1.05, W || '#d8a040');
+  c.fillStyle = W || '#1e2126'; c.beginPath(); c.moveTo(6.6, 3.4); c.lineTo(9.6, 3.4); c.lineTo(9.2, 4.8); c.lineTo(7, 4.8); c.closePath(); c.fill();
+  circle(c, 8.6, 6.4, 2.6, W || '#2a2e34');
+  if (!fl) {
+    const hot = zap ? 0.55 + 0.35 * Math.sin(t * 22) : 0.3 + 0.12 * Math.sin(t * 6 + ph);
+    if (!dead) { c.globalAlpha = ga * hot; circle(c, 10, 6.6, 3.4, '#ff3a2e'); c.globalAlpha = ga; }
+    circle(c, 9.8, 6.6, 1.35, dead ? '#4a1a18' : '#ff3a2e');
+    circle(c, 10.2, 6.1, 0.45, dead ? '#6a5a5a' : '#ffe0d8');
+    if (zap) {   // the prong glows blue while it zaps
+      c.globalCompositeOperation = 'lighter'; c.globalAlpha = ga * (0.5 + 0.5 * rdrRnd(Math.floor(t * 24), 7));
+      circle(c, 0, 9.4, 2.6, '#7ac8ff'); c.globalAlpha = ga; c.globalCompositeOperation = 'source-over';
+    } else if (!dead && rdrRnd(Math.floor(t * 12 + ph * 7), 3) < 0.3) {   // a wire end sparks
+      const one = rdrRnd(Math.floor(t * 12 + ph * 7), 4) < 0.5, wx = one ? -14 + sw : -10.4 + sw2, wy = one ? 9.2 : 10.8;
+      c.strokeStyle = '#fff2a0'; c.lineWidth = 0.6; c.beginPath();
+      for (let i = 0; i < 4; i++) { const an = i * 1.57 + t * 9; c.moveTo(wx, wy); c.lineTo(wx + Math.cos(an) * 2.2, wy + Math.sin(an) * 2.2); }
+      c.stroke();
+    }
+  }
+  c.restore();
+  c.lineCap = 'butt';
+  if (zap) rdrArc(c, bob, t, ga);
+  if (dead) rdrSmoke(c, z, ga);
+}
+// pose 5: the crackling arc from the prong down into the gun (it flickers, zigzags 24 times a second and splashes at the bottom).
+function rdrArc(c, bob, t, ga) {
+  const n = Math.floor(t * 24), y0 = RDR_ZAP[0] + bob, y1 = RDR_ZAP[1], steps = 6;
+  if (rdrRnd(n, 99) < 0.12) return;   // a crackle: off for a moment
+  c.beginPath(); c.moveTo(0, y0);
+  for (let i = 1; i < steps; i++) c.lineTo((rdrRnd(n, i) - 0.5) * 6.5, y0 + (y1 - y0) * i / steps);
+  c.lineTo(0, y1);
+  const fy = y0 + (y1 - y0) * 2 / steps, fx = (rdrRnd(n, 2) - 0.5) * 6.5, side = rdrRnd(n, 11) < 0.5 ? -1 : 1;   // a fork off the side
+  c.moveTo(fx, fy); c.lineTo(fx + side * 4, fy + 4); c.lineTo(fx + side * 5.5 + (rdrRnd(n, 12) - 0.5) * 3, fy + 9);
+  c.lineCap = 'round'; c.lineJoin = 'round'; c.globalCompositeOperation = 'lighter';
+  c.strokeStyle = 'rgba(110,180,255,0.5)'; c.lineWidth = 3.4; c.stroke();
+  c.strokeStyle = '#f2f9ff'; c.lineWidth = 1.1; c.stroke();
+  c.globalAlpha = ga * (0.4 + 0.3 * rdrRnd(n, 21)); circle(c, 0, y1, 4.5, '#8ac8ff'); c.globalAlpha = ga;   // the splash where it hits
+  c.strokeStyle = '#e8f4ff'; c.lineWidth = 0.8; c.beginPath();
+  for (let i = 0; i < 4; i++) { const an = -Math.PI * (0.15 + 0.7 * rdrRnd(n, 30 + i)); c.moveTo(0, y1); c.lineTo(Math.cos(an) * 5, y1 + Math.sin(an) * 5); }
+  c.stroke();
+  c.globalCompositeOperation = 'source-over'; c.lineCap = 'butt'; c.lineJoin = 'miter';
+}
+// Smoke out of a shot-down drone: puffs rising straight up on the screen, however drawAnimal has turned it (from the canvas transform).
+function rdrSmoke(c, z, ga) {
+  const m = c.getTransform(), det = m.a * m.d - m.b * m.c, l = Math.hypot(m.a, m.c) || 1, sg = det < 0 ? -1 : 1;
+  const ux = m.c * sg / l, uy = -m.a * sg / l, k = clamp(1 - (z.deadT || 0) / 1.6, 0, 1);
+  for (let i = 0; i < 3; i++) {
+    const u = ((G.t * 1.1 + i / 3) % 1 + 1) % 1, d = 3 + u * 16, wob = Math.sin(G.t * 3 + i * 2) * 1.5;
+    c.globalAlpha = ga * (1 - u) * 0.55 * (0.4 + 0.6 * k);
+    circle(c, -2 + ux * d - uy * wob, -11 + uy * d + ux * wob, 2.2 + u * 4, i === 1 ? '#6a6a6e' : '#4a4a4e');
+  }
+  c.globalAlpha = ga;
+}

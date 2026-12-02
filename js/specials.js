@@ -120,6 +120,9 @@ function gearBody(c, z, tw, fl) {
   if (z.type === 'cgiant') { cgiantBody(c, z, tw, fl); return; }   // work boots, a hi-vis vest over a torn T-shirt, a tool belt (flashes white too)
   if (z.type === 'magician' || z.type === 'zombini') { lvzMagicBody(c, z, tw, fl); return; }   // a cape, a tailcoat's front, a bow tie, a white glove (flashes white too)
   if (z.type === 'strongman') { lvzStrongBody(c, z, tw, fl); return; }   // a leopard leotard over one shoulder, a belt, lace-up boots (flashes white too)
+  if (z.type === 'hazmat') { hazmatBody(c, z, tw, fl); return; }   // a baggy hazmat suit, rubber boots, gloves and the air tank on its back (flashes white too)
+  if (z.type === 'mutant') { mutantBody(c, z, tw, fl); return; }   // a bare hulking chest with glowing veins, torn scrubs and a lab coat off one shoulder
+  if (z.type === 'subject0') { s0Body(c, z, tw, fl); return; }    // a broken containment suit, straps, a stencilled 0 and glowing canisters on its back
   if (fl) return;
   if (z.type === 'riot') {   // a police uniform: belt, badge and shoulder patch
     c.fillStyle = '#16192a'; c.fillRect(-tw, -6, tw * 2, 3);
@@ -181,6 +184,9 @@ function gearHead(c, z, fl) {
   else if (z.type === 'cgiant') cgiantHat(c, z, fl);     // a yellow hard hat with a headlamp, a pencil behind the ear
   else if (z.type === 'magician' || z.type === 'zombini') lvzTopHat(c, z, fl);   // a top hat (a bunny inside), a curled moustache
   else if (z.type === 'strongman') lvzStrongHead(c, z, fl);   // bald and shiny, with a HUGE curly moustache
+  else if (z.type === 'hazmat') hazmatHead(c, z, fl);   // a hood, a gas mask with two big round lenses and a filter, and the air hose
+  else if (z.type === 'mutant') mutantHead(c, z, fl);   // a lumpy bulging skull with glowing veins, staples and tusks
+  else if (z.type === 'subject0') s0Head(c, z, fl);     // a cracked containment helmet, its visor broken off over the jaw
   else if (z.type === 'riot') {   // a riot helmet with a see-through visor
     c.fillStyle = W1 || '#1e2438'; c.beginPath(); c.ellipse(0.5, -6, 10, 7.5, 0, Math.PI, 0); c.fill();
     c.fillRect(-9.5, -6.5, 19.5, 3);
@@ -241,9 +247,11 @@ function gearArm(z, atk) {
   const walk = -0.06 + Math.sin(z.walkT) * 0.08 - atk * 1.15;
   if (z.type === 'cgiant') return cgGrip(z, atk)[3];   // the near hand on the jackhammer (dead ones too: they fall with it)
   if (z.type === 'strongman') return lvzLift(z)[0];     // the barbell up over his head (dead ones too), or SMASHED down in front of him
+  if (z.type === 'mutant' || (z.type === 'subject0' && (z.dead || z.pose !== 1))) return 0.3 + Math.sin(z.walkT) * 0.08 - atk * 1.5;   // a huge heavy arm hanging forward, then a clubbing swing
   if (z.dead) return walk;
   if (z.type === 'bombie') return z.pose === 1 ? -1.55 + Math.sin(G.t * 30) * 0.05 : 0.15;
   if (z.type === 'thrower' && z.pose === 1) return -2.5;
+  if (z.type === 'subject0') return -2.45 + Math.sin(G.t * 25) * 0.04;   // winding up to throw a blob of goo (pose 1: bossThrowAI in js/bosses.js)
   if (z.type === 'riot') return 0.1;   // holding the shield
   if (z.type === 'juggernaut') return 0.3 + Math.sin(z.walkT) * 0.1 - atk * 1.5;   // heavy arms hanging forward, then a big clubbing punch
   if (z.type === 'digger') return 0.5 + Math.sin(z.walkT) * 0.1 - atk * 1.4;   // a shovel over the shoulder, swung at walls
@@ -270,6 +278,9 @@ function gearHand(c, z, bw, a, fl) {
   if (z.type === 'cgiant') { cgiantArm(c, z, bw, a, fl); return; }    // a torn T-shirt sleeve and the JACKHAMMER (dead ones too)
   if (z.type === 'magician' || z.type === 'zombini') { lvzMagicArm(c, z, bw, a, fl); return; }   // a tailcoat sleeve, a white glove and the magic wand
   if (z.type === 'strongman') { lvzStrongArm(c, z, bw, a, fl); return; }   // a bulging bare arm, a wrist cuff and the GIANT barbell (dead ones too)
+  if (z.type === 'hazmat') { hazmatArm(c, z, bw, a, fl); return; }   // a baggy sleeve with a rip, taped at the wrist, and a black rubber glove
+  if (z.type === 'mutant') { mutantArm(c, z, bw, a, fl); return; }   // the HUGE mutated arm: glowing veins, a giant fist and a hospital wristband
+  if (z.type === 'subject0') { s0Arm(c, z, bw, a, fl); return; }     // a shoulder plate, a torn sleeve, a giant green arm with a broken cuff (and the goo it throws)
   if (z.dead) return;
   const hx = 2 * bw + Math.cos(a) * 24, hy = -21 + Math.sin(a) * 24;
   if (z.type === 'bombie') drawBombieBomb(c, hx + 2, hy + 4, z.pose === 1, fl);
@@ -2341,4 +2352,368 @@ function drawSoldier(c, x, y, o) {
   c.strokeStyle = P.scarf; c.lineWidth = 6.6; c.lineCap = 'butt'; c.beginPath(); c.moveTo(0.7, 2.4); c.lineTo(1.5, 4.2); c.stroke();
   c.fillStyle = P.skin; c.beginPath(); c.arc(8.2 - g, 4, 3.1, 0, Math.PI * 2); c.fill();   // the trigger hand
   c.restore();
+}
+
+// ---- v0.31 THE MOUNTAIN BUNKER: the Hazmat Zombie, the Lab Mutant and SUBJECT ZERO (stats in ZTYPES in js/zombies.js) ----------
+// Drawn on top of drawZombie's plain zombie through gearBody / gearHead / gearArm / gearHand (frames as described there).
+// Speed: the colours are made once per look (BNK_COLS), no gradients, and the glowing bits are a wide see-through stroke under
+// a thin bright one (no shadowBlur).
+const BNK_COLS = {};
+const bnkCols = (shirt, skin, pants) => BNK_COLS[shirt + skin + pants] || (BNK_COLS[shirt + skin + pants] = {
+  suitDk: shade(shirt, -0.2), suitDk2: shade(shirt, -0.4), suitLt: shade(shirt, 0.22), skinDk: shade(skin, -0.3), skinDk2: shade(skin, -0.5), skinLt: shade(skin, 0.18), pantsDk: shade(pants, -0.32) });
+const bnkAtk = z => (z.atkAnim > 0 && !z.dead ? Math.sin((1 - z.atkAnim / 0.35) * Math.PI) : 0);   // (drawZombie's atk; 0 for the dead)
+const bnkLean = z => 0.08 + Math.sin(G.t * 2 + z.phase) * 0.03;   // (drawZombie's body lean for a plain walker)
+const bnkGlow = (z, sp) => (z.dead ? Math.max(0, 0.5 - z.deadT) : 0.72 + 0.28 * Math.sin(G.t * (sp || 3) + z.phase));   // the green glow pulsing (fading out when dead)
+// Glowing veins: a path (already built) stroked twice, a soft wide green glow under a thin bright line.
+function bnkVeins(c, k, fl) {
+  const ga = c.globalAlpha;
+  if (fl) { c.strokeStyle = '#ffffff'; c.lineWidth = 1; c.stroke(); return; }
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  c.globalAlpha = ga * 0.38 * k; c.strokeStyle = '#8cff4a'; c.lineWidth = 2.6; c.stroke();
+  c.globalAlpha = ga * (0.35 + 0.65 * k); c.strokeStyle = '#d8ffa0'; c.lineWidth = 0.9; c.stroke();
+  c.globalAlpha = ga; c.lineCap = 'butt'; c.lineJoin = 'miter';
+}
+
+// A rounded rectangle as a new subpath (corners as quadratic curves: cheaper than arcTo, and these are drawn a lot), and one filled.
+function bnkRR(c, x, y, w, h, r) {
+  const x2 = x + w, y2 = y + h;
+  c.moveTo(x + r, y); c.lineTo(x2 - r, y); c.quadraticCurveTo(x2, y, x2, y + r); c.lineTo(x2, y2 - r); c.quadraticCurveTo(x2, y2, x2 - r, y2);
+  c.lineTo(x + r, y2); c.quadraticCurveTo(x, y2, x, y2 - r); c.lineTo(x, y + r); c.quadraticCurveTo(x, y, x + r, y); c.closePath();
+}
+function bnkFillRR(c, x, y, w, h, r, col) { c.fillStyle = col; c.beginPath(); bnkRR(c, x, y, w, h, r); c.fill(); }
+
+// ---- the Hazmat Zombie: a baggy yellow suit and hood, a gas mask, black gloves and boots, an air tank and hose -------------
+const HAZ = { tank: '#dfe4e6', tankDk: '#9ea8ae', valve: '#3a3c42', knob: '#d8402f', rubber: '#1e1f24', rubberLt: '#4a4d55', rim: '#70767e', glass: '#173230',
+  boot: '#202126', bootFar: '#141518', tape: '#34363c', hose: '#33353b', hoseLt: '#61656e', sym: '#1c1c1c', gas: '#a8ff5a' };
+// In the body's frame (gearBody): the air tank and its straps, rubber boots with the suit's baggy legs over them, the baggy
+// suit itself (a zip, creases, a warning symbol, rips with green skin showing), and the far arm's sleeve and glove.
+function hazmatBody(c, z, tw, fl) {
+  const K = bnkCols(z.shirt, z.skin, z.pants), W = fl ? '#ffffff' : '', bw = tw / 9, walk = z.dead ? 0 : Math.sin(z.walkT), bodyA = bnkLean(z), suit = W || z.shirt;
+  const bx = -3.5 * bw - 0.7, bx2 = 3.5 * bw + 0.7;
+  for (let i = 0; i < 2; i++) {   // the boots (they swing with the legs): the suit leg bunched over a black rubber boot
+    const lx = (i ? 3 : -3) * bw, la = (i ? -walk : walk) * 0.45 - bodyA;
+    c.translate(lx, -1); c.rotate(la);
+    c.fillStyle = W || (i ? HAZ.boot : HAZ.bootFar); c.beginPath(); c.moveTo(bx, 14); c.lineTo(bx2, 14); c.lineTo(bx2, 18.8); c.lineTo(bx2 + 2.2, 18.8);
+    c.quadraticCurveTo(bx2 + 5, 19.2, bx2 + 4.9, 24.4); c.lineTo(bx, 24.4); c.closePath(); c.fill();
+    c.fillStyle = i ? suit : W || K.suitDk; c.fillRect(bx - 0.8, 11.2, bx2 - bx + 1.6, 4);   // the baggy cuff
+    if (!fl) { c.fillStyle = HAZ.tape; c.fillRect(bx - 0.8, 13.6, bx2 - bx + 1.6, 1.2); if (i) { c.fillStyle = 'rgba(255,255,255,0.16)'; c.fillRect(bx + 1.1, 16, 1.1, 6); } }
+    c.rotate(-la); c.translate(-lx, 1);
+  }
+  // the air tank on its back, a valve with a red knob on top
+  bnkFillRR(c, -tw - 8, -27.5, 8.4, 21, 4, W || HAZ.tank);
+  c.fillStyle = W || HAZ.valve; c.beginPath(); c.rect(-tw - 5.4, -30.6, 3.4, 3.6);
+  if (!fl) { c.rect(-tw - 8, -20.5, 8.4, 1.6); c.rect(-tw - 8, -11.5, 8.4, 1.6); }   // (and the tank's straps)
+  c.fill();
+  circle(c, -tw - 3.7, -31.6, 1.5, W || HAZ.knob);
+  if (!fl) { c.fillStyle = 'rgba(255,255,255,0.55)'; c.fillRect(-tw - 3.2, -24.5, 1.2, 14); }
+  // the baggy suit over the body (a bit wider than it), shaded at the back
+  poly(c, [-tw - 1.2, -26.8, tw + 0.6, -26.8, tw + 1.9, -14, tw + 1.4, -3, tw * 0.55, 2.6, -tw * 0.35, 1.8, -tw - 1.6, 1.4, -tw - 1.9, -12], suit);
+  if (fl) { hazmatFarArm(c, z, bw, W, K); return; }
+  poly(c, [-tw - 1.2, -26.8, -tw * 0.35, -26.8, -tw * 0.45, -12, -tw * 0.3, 1.8, -tw - 1.6, 1.4, -tw - 1.9, -12], K.suitDk);
+  c.strokeStyle = K.suitDk2; c.lineWidth = 0.8; c.beginPath();
+  c.moveTo(tw * 0.22, -26.5); c.lineTo(tw * 0.28, -3); c.stroke();   // the zip
+  // a black warning symbol on the chest (three blades round a dot)
+  const sx = tw * 0.55, sy = -12.2;   // (below the near arm)
+  c.fillStyle = HAZ.sym; c.beginPath(); c.rect(tw * 0.22 - 0.8, -26.5, 1.8, 2.4);   // (and the zip's pull)
+  for (let i = 0; i < 3; i++) { const a = -Math.PI / 2 + i * 2.094; c.moveTo(sx + Math.cos(a - 0.5) * 0.9, sy + Math.sin(a - 0.5) * 0.9); c.lineTo(sx + Math.cos(a - 0.62) * 2.8, sy + Math.sin(a - 0.62) * 2.8); c.lineTo(sx + Math.cos(a + 0.62) * 2.8, sy + Math.sin(a + 0.62) * 2.8); c.lineTo(sx + Math.cos(a + 0.5) * 0.9, sy + Math.sin(a + 0.5) * 0.9); c.closePath(); }
+  c.moveTo(sx + 0.55, sy); c.arc(sx, sy, 0.55, 0, Math.PI * 2);
+  c.fill();
+  // rips: a torn, darker edge round green skin showing through
+  c.fillStyle = K.suitDk2; c.beginPath();
+  c.moveTo(-tw * 0.62, -17.2); c.lineTo(-tw * 0.3, -19.4); c.lineTo(-tw * 0.18, -16.6); c.lineTo(tw * 0.1, -15.8); c.lineTo(-tw * 0.06, -12.4); c.lineTo(-tw * 0.4, -10.6); c.lineTo(-tw * 0.66, -13); c.closePath();
+  c.moveTo(tw * 0.58, -6.4); c.lineTo(tw * 0.78, -7.6); c.lineTo(tw * 1.08, -5.4); c.lineTo(tw * 0.86, -2.2); c.lineTo(tw * 0.54, -3.4); c.closePath();
+  c.fill();
+  c.fillStyle = z.skin; c.beginPath();
+  c.moveTo(-tw * 0.52, -16.4); c.lineTo(-tw * 0.3, -18); c.lineTo(-tw * 0.2, -15.6); c.lineTo(-tw * 0.04, -15); c.lineTo(-tw * 0.16, -12.8); c.lineTo(-tw * 0.4, -11.6); c.lineTo(-tw * 0.54, -13.4); c.closePath();
+  c.moveTo(tw * 0.66, -5.9); c.lineTo(tw * 0.79, -6.6); c.lineTo(tw * 0.96, -5.2); c.lineTo(tw * 0.82, -3.2); c.lineTo(tw * 0.62, -4); c.closePath();
+  c.fill();
+  c.fillStyle = K.skinDk; c.fillRect(-tw * 0.42, -14.6, tw * 0.26, 0.9);   // a scratch on the skin
+  c.strokeStyle = HAZ.valve; c.lineWidth = 1.8; c.beginPath(); c.moveTo(-tw + 0.5, -24.5); c.quadraticCurveTo(tw * 0.05, -28.4, tw * 0.45, -24.5); c.stroke();   // the tank's shoulder strap
+  if (z.dead && z.deadT < 1.2) {   // the tank bursts: a puff of toxic gas out of the valve (the game makes the cloud: T.pool 'acid')
+    const ga = c.globalAlpha, u = z.deadT / 1.2;
+    c.globalAlpha = ga * (1 - u) * 0.6; c.fillStyle = HAZ.gas; c.beginPath();
+    for (let i = 0; i < 3; i++) { const d = 3 + i * 4 + u * 10, x = -tw - 4 - d * 0.6, y = -33 - d * 0.7; c.moveTo(x + 2 + i * 1.2 + u * 3, y); c.arc(x, y, 2 + i * 1.2 + u * 3, 0, Math.PI * 2); }
+    c.fill(); c.globalAlpha = ga;
+  }
+  hazmatFarArm(c, z, bw, W, K);
+}
+// The far arm (behind the body): a darker baggy sleeve and a black glove over the bare hand drawZombie drew.
+function hazmatFarArm(c, z, bw, W, K) {
+  const fa = -0.04 + Math.sin(z.walkT + 1) * 0.08 - bnkAtk(z) * 0.9;
+  c.translate(-bw, -21); c.rotate(fa);
+  bnkFillRR(c, 9.6, -3.9 * bw, 10.4, 7.8 * bw, 2.5, W || K.suitDk);
+  c.fillStyle = W || HAZ.bootFar; c.beginPath(); bnkRR(c, 19, -3.3 * bw, 6.4, 6.6 * bw, 2.6); c.rect(24, -2.6 * bw, 2.6, 1.5 * bw); c.rect(24, -0.6 * bw, 2.8, 1.5 * bw); c.fill();
+  c.rotate(-fa); c.translate(bw, 21);
+}
+// In the head's frame (gearHead): the hood, the air hose looping from the tank to the mask, the gas mask with two big round
+// lenses (green eyes glowing behind them; cracked when dead) and the filter on the front.
+function hazmatHead(c, z, fl) {
+  const K = bnkCols(z.shirt, z.skin, z.pants), W = fl ? '#ffffff' : '';
+  // the hose (from the tank's valve, behind the shoulder, round under the chin to the filter)
+  c.lineCap = 'round';
+  c.strokeStyle = W || HAZ.hose; c.lineWidth = 2.5; c.beginPath(); c.moveTo(-14.6, 6.2); c.bezierCurveTo(-14, 17.5, 3, 18, 9.6, 9); c.stroke();
+  c.lineCap = 'butt';
+  bnkFillRR(c, -10.6, -12.6, 21.2, 22.4, 9, W || z.shirt);   // the hood
+  if (!fl) {
+    poly(c, [-10.5, -4, -8.5, -10, -5.5, -12.4, -6.6, -5, -6.4, 9.6, -9, 8], K.suitDk);
+    c.strokeStyle = HAZ.rubber; c.lineWidth = 1.2; c.beginPath(); c.moveTo(-1.4, -6.2); c.lineTo(-9.6, -6.6); c.moveTo(-1, 5.4); c.lineTo(-9.2, 3.6); c.stroke();   // the mask's straps
+  }
+  // the mask: black rubber over the face
+  c.fillStyle = W || HAZ.rubber; c.beginPath(); c.ellipse(4.6, 0.4, 7, 8.2, 0.05, 0, Math.PI * 2); c.fill();
+  // the lenses: a grey rim, dark glass, the eyes glowing through, a glint
+  c.fillStyle = W || HAZ.rim; c.beginPath(); c.moveTo(3.3, -2.6); c.arc(0.6, -2.6, 2.7, 0, Math.PI * 2); c.moveTo(9.9, -2.2); c.arc(6.5, -2.2, 3.4, 0, Math.PI * 2); c.fill();
+  if (fl) { hazmatFilter(c, W); return; }
+  c.fillStyle = HAZ.glass; c.beginPath(); c.moveTo(2.6, -2.6); c.arc(0.6, -2.6, 2, 0, Math.PI * 2); c.moveTo(9.1, -2.2); c.arc(6.5, -2.2, 2.6, 0, Math.PI * 2); c.fill();
+  const ga = c.globalAlpha;
+  if (!z.dead) {
+    c.fillStyle = z.eye; c.globalAlpha = ga * 0.4; c.beginPath(); c.moveTo(2.3, -2.4); c.arc(0.8, -2.4, 1.5, 0, Math.PI * 2); c.moveTo(8.8, -2); c.arc(6.8, -2, 2, 0, Math.PI * 2); c.fill();
+    c.globalAlpha = ga; c.beginPath(); c.moveTo(1.5, -2.4); c.arc(0.8, -2.4, 0.7, 0, Math.PI * 2); c.moveTo(7.8, -2); c.arc(6.8, -2, 1, 0, Math.PI * 2); c.fill();
+  } else {   // cracked lenses
+    c.strokeStyle = '#d8e8e4'; c.lineWidth = 0.5; c.beginPath(); c.moveTo(4.8, -4.4); c.lineTo(6.4, -2.4); c.lineTo(5.8, -1); c.lineTo(7.6, 0.2); c.moveTo(6.4, -2.4); c.lineTo(8.4, -3.2); c.stroke();
+  }
+  c.fillStyle = 'rgba(255,255,255,0.55)'; c.fillRect(7, -4, 1.4, 0.8);   // a glint
+  hazmatFilter(c, W);
+}
+// The round filter canister on the front of the mask (a ribbed can, its end facing forward).
+function hazmatFilter(c, W) {
+  c.fillStyle = W || HAZ.rim; c.fillRect(7.4, 2.4, 5.2, 6.6);
+  c.fillStyle = W || HAZ.rubberLt; c.beginPath(); c.ellipse(12.6, 5.7, 1.3, 3.3, 0, 0, Math.PI * 2); c.fill();
+  if (W) return;
+  c.fillStyle = HAZ.rubber; c.beginPath(); c.rect(9, 2.4, 0.8, 6.6); c.rect(10.6, 2.4, 0.8, 6.6); c.fill();
+}
+// The near arm (gearHand): a baggy sleeve over drawZombie's arm (a rip at the elbow, green skin showing), taped at the wrist,
+// and a black rubber glove.
+function hazmatArm(c, z, bw, a, fl) {
+  const K = bnkCols(z.shirt, z.skin, z.pants), W = fl ? '#ffffff' : '';
+  c.translate(2 * bw, -21); c.rotate(a);
+  bnkFillRR(c, -2.6, -4.3 * bw, 22.2, 8.6 * bw, 3.6, W || z.shirt);
+  if (!fl) {
+    poly(c, [8.4, -4.3 * bw, 12.6, -4.3 * bw, 11.4, -2, 9.6, -1.2], z.skin);   // a rip at the elbow
+    c.strokeStyle = K.suitDk2; c.lineWidth = 0.7; c.beginPath(); c.moveTo(4, 2.5); c.quadraticCurveTo(6.5, 1, 8, 3.4); c.moveTo(13.5, 2.6); c.quadraticCurveTo(15.5, 1.2, 17, 3.2); c.stroke();
+    c.fillStyle = K.suitDk; c.fillRect(-2.6, 2.4 * bw, 22, 1.8 * bw);   // the shaded underside
+    c.fillStyle = HAZ.tape; c.fillRect(17.2, -4.3 * bw, 2.4, 8.6 * bw);   // tape round the wrist
+  }
+  c.fillStyle = W || HAZ.boot; c.beginPath(); bnkRR(c, 19, -3.6 * bw, 7, 7.2 * bw, 2.8);
+  c.rect(25, -3 * bw, 2.8, 1.6 * bw); c.rect(25, -0.6 * bw, 3.2, 1.6 * bw); c.rect(25, 1.6 * bw, 2.6, 1.4 * bw);   // fat rubber fingers
+  c.moveTo(22.6, -3.6 * bw); c.ellipse(21.4, -3.8 * bw, 1.6, 2.2, 0.6, 0, Math.PI * 2);   // the thumb
+  c.fill();
+  if (!fl) { c.fillStyle = 'rgba(255,255,255,0.2)'; c.fillRect(20, -2.8 * bw, 5, 0.9); }
+  c.rotate(-a); c.translate(-2 * bw, 21);
+}
+
+// ---- the Lab Mutant: a hulking bare-chested mutant with glowing green veins, torn hospital scrubs, a lab coat hanging off
+// its far shoulder, and ONE HUGE ARM (the near one) with a blank hospital wristband ---------------------------------------
+const MUT = { band: '#f4f4ee', label: '#cfd4dc', stain: '#8aa848', claw: '#e8e0c4', tooth: '#efe6cc', mouth: '#2a0f12', staple: '#9aa0a8' };
+const MUT_COAT = [-0.2, -29.5, -0.95, -28.6, -1.16, -18, -1.26, -4, -1.38, 9, -1.16, 7.2, -0.96, 10.2, -0.74, 7.4, -0.52, 9.8, -0.3, 7.6, -0.1, 9, -0.05, -4, 0.04, -16, -0.04, -26];   // x (x tw), y
+const MUT_COAT_DK = [-1.16, -18, -1.26, -4, -1.38, 9, -1.16, 7.2, -1.02, -4, -0.96, -18, -0.95, -28.6];   // its back edge, in shadow
+const MUT_VEINS = [[0.75, -26, 0.95, -21, 0.7, -16.5], [0.95, -21, 1.15, -18], [-0.2, -24, 0.05, -19, -0.05, -13], [0.05, -19, 0.38, -15.5], [0.6, -11, 0.85, -6.5, 0.55, -3.5]];
+// In the body's frame (gearBody): torn scrub trousers over bare shins, a bare hulking chest, glowing veins, the lab coat.
+function mutantBody(c, z, tw, fl) {
+  const K = bnkCols(z.shirt, z.skin, z.pants), W = fl ? '#ffffff' : '', bw = tw / 9, walk = z.dead ? 0 : Math.sin(z.walkT), bodyA = bnkLean(z), skin = W || z.skin;
+  for (let i = 0; i < 2; i++) {   // the trouser legs ripped off over bare green shins
+    const lx = (i ? 3 : -3) * bw, la = (i ? -walk : walk) * 0.45 - bodyA;
+    c.translate(lx, -1); c.rotate(la);
+    c.fillStyle = W || (i ? z.skin : K.skinDk); c.fillRect(-3.5 * bw + 0.4, 12.5, 7 * bw - 0.8, 8);
+    poly(c, [-3.5 * bw - 0.6, 8, 3.5 * bw + 0.6, 8, 3.5 * bw + 0.4, 15.5, 2 * bw, 13, 0.5 * bw, 16.4, -1 * bw, 13.2, -2.4 * bw, 15.8, -3.5 * bw - 0.6, 13.4], W || (i ? z.pants : K.pantsDk));
+    c.rotate(-la); c.translate(-lx, 1);
+  }
+  // the bare chest: hunched, the shoulders bulging forward
+  poly(c, [-tw - 0.6, -23, -tw + 2, -28.6, tw * 0.3, -29.8, tw + 2.4, -27.6, tw + 3.2, -20, tw + 1.4, -11, tw + 0.6, -3, -tw, -3], skin);
+  bnkFillRR(c, -tw - 0.5, -4.4, tw * 2 + 1.4, 5.6, 1.4, W || z.pants);   // the scrub trousers' waist
+  if (!fl) {
+    c.strokeStyle = K.skinDk; c.lineWidth = 1; c.beginPath();   // muscles: the chest and the belly
+    c.moveTo(tw * 0.05, -21.5); c.quadraticCurveTo(tw * 0.6, -16.5, tw + 2.6, -19.5);
+    c.moveTo(tw * 0.45, -14.5); c.lineTo(tw * 0.5, -5.5); c.moveTo(tw * 0.15, -11.5); c.lineTo(tw * 0.9, -11.8); c.moveTo(tw * 0.15, -8); c.lineTo(tw * 0.85, -8.2);
+    c.stroke();
+    c.fillStyle = K.skinDk; c.fillRect(-tw * 0.1, -3.4, tw * 1.2, 0.9);   // the drawstring
+    c.fillStyle = 'rgba(0,0,0,0.12)'; c.fillRect(-tw - 0.6, -22, tw * 0.8, 18);
+  }
+  c.beginPath();   // glowing green veins
+  for (const v of MUT_VEINS) { c.moveTo(v[0] * tw, v[1]); if (v.length > 4) c.quadraticCurveTo(v[2] * tw, v[3], v[4] * tw, v[5]); else c.lineTo(v[2] * tw, v[3]); }
+  bnkVeins(c, bnkGlow(z), fl);
+  // the torn lab coat hanging off the far shoulder, down the back, with a ragged hem and a goo stain
+  c.fillStyle = W || z.shirt; c.beginPath(); c.moveTo(MUT_COAT[0] * tw, MUT_COAT[1]);
+  for (let i = 2; i < MUT_COAT.length; i += 2) c.lineTo(MUT_COAT[i] * tw, MUT_COAT[i + 1]);
+  c.closePath(); c.fill();
+  if (fl) return;
+  c.fillStyle = K.suitDk; c.beginPath(); c.moveTo(MUT_COAT_DK[0] * tw, MUT_COAT_DK[1]); for (let i = 2; i < MUT_COAT_DK.length; i += 2) c.lineTo(MUT_COAT_DK[i] * tw, MUT_COAT_DK[i + 1]); c.closePath();
+  c.moveTo(-tw * 0.2, -29.5); c.lineTo(tw * 0.04, -25.5); c.lineTo(-tw * 0.06, -17); c.lineTo(-tw * 0.3, -22.5); c.closePath();   // the lapel, folded back
+  c.moveTo(-tw * 0.95, -28.6); c.lineTo(-tw * 0.62, -31.4); c.lineTo(-tw * 0.42, -27.6); c.closePath(); c.fill();   // the collar, turned up
+  c.strokeStyle = K.suitDk; c.lineWidth = 0.8; c.beginPath(); c.moveTo(-tw * 0.62, -24); c.quadraticCurveTo(-tw * 0.8, -6, -tw * 0.66, 8); c.moveTo(-tw * 0.3, -10); c.lineTo(-tw * 0.36, 7); c.stroke();   // folds
+  c.strokeRect(-tw * 1.0, -1, tw * 0.44, 4.4);   // a pocket
+  c.fillStyle = '#3a5a9a'; c.fillRect(-tw * 0.92, -3.2, 0.9, 2.6);   // a pen in it
+  c.globalAlpha *= 0.6; c.fillStyle = MUT.stain; c.beginPath(); c.ellipse(-tw * 0.75, -14, 2.4, 1.8, 0.4, 0, Math.PI * 2); c.ellipse(-tw * 0.45, 5, 1.6, 1.2, 0, 0, Math.PI * 2); c.fill(); c.globalAlpha /= 0.6;
+}
+// In the head's frame (gearHead): bald, a big lumpy skull bulging out the back, staples, a heavy brow, glowing veins and tusks.
+function mutantHead(c, z, fl) {
+  const K = bnkCols(z.shirt, z.skin, z.pants), W = fl ? '#ffffff' : '', skin = W || z.skin;
+  c.fillStyle = skin; c.beginPath(); c.rect(-7, -9, 9, 4); c.moveTo(3, -10.5); c.ellipse(-2.5, -9.5, 7, 5.6, -0.2, 0, Math.PI * 2); c.moveTo(-4.5, -3); c.ellipse(-8, -3.4, 4.2, 4.8, 0, 0, Math.PI * 2); c.fill();   // (covers drawZombie's hair)
+  if (fl) return;
+  c.fillStyle = K.skinDk; c.beginPath(); c.ellipse(3.6, -5.4, 6.2, 1.9, -0.06, 0, Math.PI * 2); c.fill();   // the heavy brow over the eyes
+  c.strokeStyle = MUT.staple; c.lineWidth = 0.7; c.beginPath(); c.moveTo(-8.5, -9); c.quadraticCurveTo(-4, -15.6, 1.5, -12.8);   // a scar with staples
+  for (let i = 0; i < 4; i++) { const x = -7 + i * 2.4, y = -12 - Math.sin((i + 0.5) / 4 * Math.PI) * 1.6; c.moveTo(x - 0.4, y - 1.1); c.lineTo(x + 0.4, y + 1.1); }
+  c.stroke();
+  c.beginPath(); c.moveTo(-9, -2); c.quadraticCurveTo(-6.5, -6, -5.5, -10); c.moveTo(-7.2, -4.6); c.lineTo(-4.4, -4); bnkVeins(c, bnkGlow(z), fl);
+  if (!z.dead) { const ga = c.globalAlpha; c.globalAlpha = ga * 0.22; circle(c, 5, -2, 4.6, z.eye); c.globalAlpha = ga; }   // the near eye glows brighter
+  c.fillStyle = MUT.mouth; c.fillRect(0.5, 2.6, 9, 3.4);   // an underbite with two tusks
+  c.fillStyle = MUT.tooth; c.beginPath(); c.moveTo(1.6, 6); c.lineTo(2.6, 1.6); c.lineTo(3.6, 6); c.moveTo(6.6, 6); c.lineTo(7.6, 2); c.lineTo(8.6, 6); c.fill();
+}
+// The near arm (gearHand): HUGE: a bulging shoulder, a big upper arm, a giant forearm with glowing veins, a fist with claws
+// and a blank white hospital wristband (it only just fits).
+function mutantArm(c, z, bw, a, fl) {
+  const K = bnkCols(z.shirt, z.skin, z.pants), W = fl ? '#ffffff' : '', skin = W || z.skin;
+  c.translate(2 * bw, -21); c.rotate(a);
+  c.beginPath();
+  c.ellipse(1.5, -0.4, 6.8, 6.4, 0, 0, Math.PI * 2);            // the shoulder
+  c.moveTo(15, 0.4); c.ellipse(7.5, 0.4, 7.6, 5.2, 0.05, 0, Math.PI * 2);   // the upper arm
+  c.moveTo(29, 1.2); c.ellipse(19.5, 1.2, 9.6, 6.9, 0.04, 0, Math.PI * 2);   // the giant forearm
+  c.moveTo(33.6, 1.6); c.arc(28.4, 1.6, 5.2, 0, Math.PI * 2);   // the fist
+  if (!fl) { c.strokeStyle = K.skinDk2; c.lineWidth = 1.8; c.stroke(); }   // a dark outline round it all, so the arm stands out against the body
+  c.fillStyle = skin; c.fill();
+  if (!fl) {
+    c.fillStyle = K.skinDk; c.beginPath(); c.ellipse(19.5, 5, 8.6, 3, 0.04, 0, Math.PI); c.ellipse(7.5, 3.4, 6.6, 2, 0.05, 0, Math.PI); c.fill();   // the shaded underside
+    c.lineWidth = 0.8; c.beginPath();
+    c.moveTo(31.5, -2.6); c.lineTo(31.8, 0.4); c.moveTo(32.6, 1.4); c.lineTo(32.8, 4.4); c.stroke();   // the fingers' creases
+    c.fillStyle = MUT.claw; c.beginPath();   // claws
+    for (let i = 0; i < 3; i++) { const y = -1.8 + i * 3; c.moveTo(33.2, y - 0.8); c.lineTo(36, y + 0.2); c.lineTo(33.2, y + 0.9); }
+    c.fill();
+  }
+  c.fillStyle = W || MUT.band; c.fillRect(24.4, -4.6, 2.6, 11.6);   // the wristband
+  if (!fl) { c.fillStyle = MUT.label; c.fillRect(24.8, -1.2, 1.8, 3.6); }
+  c.beginPath();   // glowing veins along the arm
+  c.moveTo(3, -3.5); c.quadraticCurveTo(8, -2.5, 12, -4.4); c.moveTo(12, 1.5); c.quadraticCurveTo(17, -2, 22.5, -1.5); c.moveTo(17, -1); c.quadraticCurveTo(19, -4.5, 22.6, -4.8);
+  c.moveTo(14, 3.6); c.quadraticCurveTo(18, 5.4, 23, 3.4);
+  bnkVeins(c, bnkGlow(z, 3.4), fl);
+  c.rotate(-a); c.translate(-2 * bw, 21);
+}
+
+// ---- SUBJECT ZERO: a giant mutant in a broken white-and-grey containment suit: a cracked helmet, straps and buckles, a
+// stencilled 0, glowing green canisters on its back (they pulse), and a giant green arm with a broken restraint cuff -----------
+const S0 = { plate: '#eef0f2', pad: '#dde2e7', plateDk: '#b6bcc2', plateDk2: '#868e96', strap: '#30343a', buckle: '#c8ccd2', stencil: '#3a4048', glass: '#16292e', glassLt: '#2c4a52',
+  can: '#1b3324', liquid: '#7dff4a', cap: '#6a7076', capDk: '#4a5056', tube: '#4a6a42', boot: '#5a6168', bootDk: '#3c4248', goo: '#7aa82a', gooLt: '#9acd32', gooHi: '#e0ff9a', mouth: '#2a0f12', tooth: '#efe6cc', chain: '#9aa0a8' };
+// In the body's frame (gearBody): knee plates and strapped boots, the canister pack on its back with tubes into its neck,
+// the chest plate (cracked, a hole with green skin and a vein), the accordion waist, the 0, the harness straps and buckles.
+function s0Body(c, z, tw, fl) {
+  const K = bnkCols(z.shirt, z.skin, z.pants), W = fl ? '#ffffff' : '', bw = tw / 9, walk = z.dead ? 0 : Math.sin(z.walkT), bodyA = bnkLean(z), glow = bnkGlow(z, 4), ga = c.globalAlpha;
+  for (let i = 0; i < 2; i++) {   // knee plates and heavy boots with a buckled strap
+    const lx = (i ? 3 : -3) * bw, la = (i ? -walk : walk) * 0.45 - bodyA;
+    c.translate(lx, -1); c.rotate(la);
+    bnkFillRR(c, -3.5 * bw - 0.8, 5.6, 7 * bw + 1.6, 6.4, 2.2, W || (i ? S0.plate : S0.plateDk));
+    bnkFillRR(c, -3.5 * bw - 0.9, 14, 7 * bw + 1.8, 7.5, 1.6, W || (i ? S0.boot : S0.bootDk));
+    bnkFillRR(c, -3.5 * bw - 0.9, 18.6, 7 * bw + 6.4, 6, 2.4, W || (i ? S0.boot : S0.bootDk));
+    if (!fl) {
+      c.fillStyle = S0.strap; c.fillRect(-3.5 * bw - 0.9, 15.6, 7 * bw + 1.8, 1.8); c.fillRect(-3.5 * bw - 0.9, 23.4, 7 * bw + 6.4, 1.2);
+      if (i) { c.fillStyle = S0.buckle; c.fillRect(1.4 * bw, 15.2, 2.2, 2.6); c.fillStyle = 'rgba(255,255,255,0.4)'; c.fillRect(-3.5 * bw, 7, 7 * bw, 1); }
+    }
+    c.rotate(-la); c.translate(-lx, 1);
+  }
+  // the canister pack on its back: a dark frame, two glass tubes of glowing green stuff, tubes running into its neck
+  bnkFillRR(c, -tw - 11.5, -31, 10.5, 25, 2.4, W || S0.strap);
+  for (let i = 0; i < 2; i++) {
+    const x = -tw - 10.4 + i * 4.6, y = -29 + i * 1.5, h = 17;
+    bnkFillRR(c, x, y, 4.2, h, 1.8, W || S0.can);
+    if (!fl) {
+      c.fillStyle = S0.liquid; c.globalAlpha = ga * (0.45 + 0.55 * glow * (0.85 + 0.15 * Math.sin(G.t * 6 + i * 2))); bnkFillRR(c, x + 0.7, y + 3.5 - i, 2.8, h - 4.5 + i, 1.2, S0.liquid);
+      c.globalAlpha = ga * 0.25 * glow; bnkFillRR(c, x - 1.4, y - 1, 7, h + 2, 3, S0.liquid);
+      c.globalAlpha = ga * 0.8; c.fillStyle = '#e8ffd0'; c.beginPath();   // bubbles rising
+      for (let b = 0; b < 2; b++) { const u = (G.t * 0.7 + b * 0.5 + i * 0.3) % 1, by = y + h - 2 - u * (h - 6); c.moveTo(x + 2.1 + 0.5, by); c.arc(x + 2.1 + Math.sin(u * 9 + b) * 0.6, by, 0.5, 0, Math.PI * 2); }
+      c.fill(); c.globalAlpha = ga;
+    }
+    c.fillStyle = W || S0.cap; c.fillRect(x - 0.5, y - 1.2, 5.2, 2.4); c.fillRect(x - 0.5, y + h - 1.2, 5.2, 2.4);
+  }
+  c.lineCap = 'round';
+  c.strokeStyle = W || S0.tube; c.lineWidth = 1.8; c.beginPath(); c.moveTo(-tw - 8.3, -30); c.quadraticCurveTo(-tw - 6, -37, -2, -30.5); c.moveTo(-tw - 3.7, -28.5); c.quadraticCurveTo(-tw, -34, 1, -28.5); c.stroke();
+  if (!fl) { c.strokeStyle = '#c8ff8a'; c.lineWidth = 0.7; c.globalAlpha = ga * glow; c.stroke(); c.globalAlpha = ga; }
+  c.lineCap = 'butt';
+  // the chest plate (white) over the grey suit, its side in shadow
+  poly(c, [-tw + 0.4, -27.4, tw + 1.6, -27.4, tw + 2.3, -16, tw + 0.9, -8.6, -tw + 0.4, -8.6], W || S0.plate);
+  if (!fl) {
+    poly(c, [-tw + 0.4, -27.4, -tw * 0.45, -27.4, -tw * 0.5, -8.6, -tw + 0.4, -8.6], S0.plateDk);
+    c.strokeStyle = S0.plateDk2; c.lineWidth = 0.8; c.beginPath();
+    for (let y = -6.4; y < 0; y += 2.2) { c.moveTo(-tw, y); c.lineTo(tw, y); }   // the accordion waist
+    c.moveTo(tw * 0.62, -27.2); c.lineTo(tw * 0.5, -23.5); c.lineTo(tw * 0.75, -21); c.lineTo(tw * 0.6, -17.5);   // cracks
+    c.moveTo(-tw * 0.35, -12); c.lineTo(-tw * 0.15, -14.5); c.lineTo(tw * 0.05, -13.2);
+    c.stroke();
+    // a hole broken in the plate: green skin and a glowing vein
+    poly(c, [tw * 0.3, -14.6, tw * 0.62, -16.2, tw * 0.95, -14, tw + 0.8, -11, tw * 0.7, -9.4, tw * 0.4, -10.6], z.skin);
+    c.strokeStyle = S0.plateDk2; c.lineWidth = 0.7; c.beginPath(); c.moveTo(tw * 0.3, -14.6); c.lineTo(tw * 0.62, -16.2); c.lineTo(tw * 0.95, -14); c.lineTo(tw + 0.8, -11); c.stroke();
+    c.beginPath(); c.moveTo(tw * 0.42, -11.6); c.quadraticCurveTo(tw * 0.62, -14.6, tw * 0.9, -12.8); bnkVeins(c, glow, false);
+    // the stencilled 0 (a stencil's gaps at the top and bottom)
+    c.strokeStyle = S0.stencil; c.lineWidth = 1.5; c.beginPath();
+    const ox = -tw * 0.4, oy = -21.4;   // (on the left of the chest: the near arm hangs in front of the right)
+    c.lineWidth = 2; c.ellipse(ox, oy, 2.5, 3.8, 0, -Math.PI / 2 + 0.24, Math.PI / 2 - 0.24); c.moveTo(ox + 2.5 * Math.cos(Math.PI / 2 + 0.24), oy + 3.8 * Math.sin(Math.PI / 2 + 0.24));
+    c.ellipse(ox, oy, 2.5, 3.8, 0, Math.PI / 2 + 0.24, Math.PI * 1.5 - 0.24); c.stroke();
+  }
+  // the harness: a strap over the far shoulder down to the hip, one round the chest, buckles; the helmet's neck ring
+  c.strokeStyle = W || S0.strap; c.lineWidth = 2.4; c.beginPath(); c.moveTo(-tw * 0.95, -25.5); c.lineTo(-tw * 0.12, -8.6); c.moveTo(-tw - 1, -15.4); c.lineTo(tw + 2.2, -15.4); c.stroke();
+  const kx = -tw * 0.95 + (9.9 / 16.9) * tw * 0.83;   // a buckle where the straps cross, and one on the chest strap
+  c.fillStyle = W || S0.buckle; c.fillRect(kx - 1.9, -17.3, 3.8, 3.8); c.fillRect(tw * 0.15 - 1.5, -17, 3, 3.2);
+  if (!fl) { c.fillStyle = S0.strap; c.fillRect(kx - 0.8, -16.3, 1.6, 1.8); c.fillRect(tw * 0.15 - 0.6, -16.2, 1.2, 1.6); }
+  bnkFillRR(c, -5.6, -30.4, 13.6, 4.2, 1.8, W || S0.plateDk2);
+}
+// In the head's frame (gearHead): a round containment helmet, cracked, its visor broken off over the jaw (the snarl shows),
+// green eyes glowing through the dark glass, a vent and a little light on the side.
+function s0Head(c, z, fl) {
+  const W = fl ? '#ffffff' : '', ga = c.globalAlpha;
+  bnkFillRR(c, -11.6, -15, 23.6, 23.4, 9.6, W || S0.plate);   // the helmet
+  if (!fl) {
+    poly(c, [-11.4, -4, -9, -12, -5.5, -14.8, -7, -4, -6.6, 8.2, -9.5, 6.5], S0.plateDk);
+    c.fillStyle = S0.plateDk2; c.fillRect(-11, 5.6, 12, 2.2);   // the rim
+    c.strokeStyle = S0.strap; c.lineWidth = 0.9; c.beginPath(); for (let i = 0; i < 3; i++) { c.moveTo(-4.4 + i * 1.6, -3); c.lineTo(-4.4 + i * 1.6, 2.6); } c.stroke();   // a vent
+    c.strokeStyle = S0.plateDk2; c.lineWidth = 0.7; c.beginPath(); c.moveTo(-6, -14); c.lineTo(-3.4, -10.6); c.lineTo(-4.6, -8); c.stroke();   // a crack in the shell
+    circle(c, -1.5, -12.4, 1.2, z.dead ? '#3a4a3a' : '#9aff4a');   // a light on top
+  }
+  poly(c, [0.6, -9.6, 9.6, -10, 12.4, -6.4, 12.3, 1.6, 0.4, 2.2], W || S0.glass);   // the visor
+  if (!fl) {
+    if (!z.dead) {   // the eyes glowing through the glass
+      c.fillStyle = z.eye; c.globalAlpha = ga * 0.45; c.beginPath(); c.moveTo(10.4, -3.6); c.arc(7.2, -3.6, 3.2, 0, Math.PI * 2); c.moveTo(5.2, -4); c.arc(2.6, -4, 2.6, 0, Math.PI * 2); c.fill();
+      c.globalAlpha = ga; c.beginPath(); c.moveTo(8.8, -3.6); c.arc(7.2, -3.6, 1.6, 0, Math.PI * 2); c.moveTo(3.9, -4); c.arc(2.6, -4, 1.3, 0, Math.PI * 2); c.fill();
+    }
+    c.fillStyle = S0.glassLt; c.beginPath(); c.moveTo(2, -9); c.lineTo(5, -9.2); c.lineTo(1.6, -5); c.lineTo(1, -6.8); c.closePath(); c.fill();
+    c.strokeStyle = '#e4f0f0'; c.lineWidth = 0.55; c.beginPath();   // cracks from a hit
+    c.moveTo(9.6, -7.6); c.lineTo(11.8, -9); c.moveTo(9.6, -7.6); c.lineTo(7.4, -9.6); c.moveTo(9.6, -7.6); c.lineTo(12.2, -5.4); c.moveTo(9.6, -7.6); c.lineTo(8, -5.4); c.lineTo(5.6, -5.8);
+    c.moveTo(9.6, -7.6); c.lineTo(10.6, -2); c.stroke();
+  }
+  // the visor broken off over the jaw: a jagged edge, and the snarl underneath
+  poly(c, [0.6, 2.2, 3, 0.6, 4.6, 2, 7, -0.2, 8.6, 1.4, 12.3, 1, 11.6, 6.6, 7, 8.6, 1, 8.2], W || z.skin);
+  if (fl) return;
+  c.fillStyle = S0.mouth; c.beginPath(); c.moveTo(2.4, 3.6); c.lineTo(11, 3.2); c.lineTo(10.2, 6.6); c.lineTo(3, 6.4); c.closePath(); c.fill();
+  c.fillStyle = S0.tooth; c.beginPath();
+  for (let i = 0; i < 4; i++) { const x = 3.2 + i * 1.9; c.moveTo(x, 3.5); c.lineTo(x + 0.8, 5.2); c.lineTo(x + 1.6, 3.4); c.moveTo(x + 0.4, 6.5); c.lineTo(x + 1.2, 5.1); c.lineTo(x + 2, 6.5); }
+  c.fill();
+}
+// The near arm (gearHand): a white shoulder plate, the suit's sleeve torn off at the elbow, a giant green forearm with glowing
+// veins, a fist, a broken restraint cuff with two chain links hanging down; in the throw (pose 1) a blob of goo in its fist.
+function s0Arm(c, z, bw, a, fl) {
+  const K = bnkCols(z.shirt, z.skin, z.pants), W = fl ? '#ffffff' : '', skin = W || z.skin;
+  c.translate(2 * bw, -21); c.rotate(a);
+  c.fillStyle = skin; c.beginPath(); c.moveTo(27.5, 0.8); c.ellipse(19, 0.8, 8.5, 5.8, 0.03, 0, Math.PI * 2); c.moveTo(31.6, 1.2); c.arc(27, 1.2, 4.6, 0, Math.PI * 2); c.fill();   // forearm and fist
+  if (!fl) { c.fillStyle = K.skinDk; c.beginPath(); c.ellipse(19, 3.8, 7.6, 2.6, 0.03, 0, Math.PI); c.fill(); }
+  bnkFillRR(c, -2.4, -4.8 * bw, 14.6, 9.6 * bw, 3.6, W || z.shirt);   // the sleeve
+  poly(c, [11.8, -4.8 * bw, 14.4, -3.6, 12.6, -1.4, 14.8, 1, 12.8, 3.4, 12.2, 4.8 * bw], W || z.shirt);   // torn off at the elbow
+  if (!fl) { c.fillStyle = K.suitDk; c.fillRect(-2.4, 2.6 * bw, 14, 2.2 * bw); }
+  c.fillStyle = W || S0.strap; c.fillRect(21.4, -4.8, 3.6, 11.4);   // the restraint cuff
+  if (!fl) {
+    c.fillStyle = S0.buckle; c.fillRect(22.2, -4.6, 2, 1.4);
+    // two chain links of the broken chain hanging straight down (turned back by the arm's angle)
+    const ca = Math.cos(-a), sa = Math.sin(-a), cx = 23.2, cy = 6.4, sw = Math.sin(G.t * 3 + z.phase) * 0.2;
+    c.strokeStyle = S0.chain; c.lineWidth = 0.9; c.beginPath();
+    for (let i = 0; i < 2; i++) { const d = 1.6 + i * 3, ox = cx + (-sa * d) + sw * d * ca, oy = cy + ca * d + sw * d * sa; c.moveTo(ox + 1, oy); c.ellipse(ox, oy, 1, 1.7, -a + sw, 0, Math.PI * 2); }
+    c.stroke();
+    c.beginPath(); c.moveTo(4, -3.6 * bw); c.lineTo(4, 3.6 * bw); c.stroke();   // a seam
+    c.beginPath(); c.moveTo(14.5, -1.5); c.quadraticCurveTo(17.5, -4.5, 21, -2.6); c.moveTo(15.5, 2.2); c.quadraticCurveTo(18, 0.4, 21, 1.6); bnkVeins(c, bnkGlow(z, 4), false);
+  }
+  c.beginPath(); c.ellipse(1.2, -2.4, 6, 5.4, -0.2, Math.PI * 0.85, Math.PI * 2.15); c.closePath();   // the shoulder plate
+  if (!fl) { c.strokeStyle = S0.plateDk2; c.lineWidth = 1.4; c.stroke(); }
+  c.fillStyle = W || S0.pad; c.fill();
+  if (!fl) { c.lineWidth = 0.8; c.beginPath(); c.ellipse(1.2, -2.4, 4.3, 3.7, -0.2, Math.PI * 1.05, Math.PI * 1.9); c.stroke(); c.fillStyle = S0.stencil; c.fillRect(-1.4, -6.6, 3.8, 1.1); }
+  if (z.pose === 1 && !z.dead) {   // the goo it's about to throw, oozing out of its fist
+    const wob = 1 + Math.sin(G.t * 12 + z.phase) * 0.06;
+    circle(c, 30, 0.6, 5.2 * wob, W || S0.goo);
+    if (!fl) {
+      circle(c, 29.4, 0, 4 * wob, S0.gooLt); circle(c, 28.4, -1.6, 1.3, S0.gooHi);
+      c.fillStyle = S0.goo; c.beginPath(); c.ellipse(26.2, 4.6, 1.2, 2.2, 0.3, 0, Math.PI * 2); c.ellipse(32.6, 4.2, 1, 1.8, -0.3, 0, Math.PI * 2); c.fill();
+    }
+  }
+  c.rotate(-a); c.translate(-2 * bw, 21);
 }

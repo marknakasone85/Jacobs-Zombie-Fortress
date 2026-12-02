@@ -190,6 +190,25 @@ const LEVELS = [
     ],
   },
   {
+    // Fort 9 (v0.31, the owner: "something at NORAD"; built in auto): THE MOUNTAIN BUNKER, a made-up command bunker inside a
+    // mountain, between Mountain Peak and the City. Its strong point: a steel blast-door inner wall from the start. Its trick
+    // (js/silo.js): THE BIG RED BUTTON. silo = { console, hatch }: a player on the ground at the LAUNCH CONSOLE presses DOWN, and
+    // after a countdown a missile flies up out of the silo behind the castle and comes down where they aim: one missile a wave.
+    // vents = air-vent grates inside the fort: Vent Crawlers crawl through the ducts and climb out of them. Rogue Drones fly to
+    // your tower guns and jam them, Hazmat Zombies burst into toxic clouds, Lab Mutants heal... and the boss is SUBJECT ZERO.
+    name: 'The Mountain Bunker', blurb: 'A secret command bunker inside a mountain. Stand at the LAUNCH CONSOLE and press the BIG RED BUTTON: a missile comes down on the horde! Rogue drones jam your guns, vent crawlers climb out of the air vents, lab mutants heal... and SUBJECT ZERO. 4 nights.', theme: 'bunker',
+    horde: 2.0, worldW: 2700, hp: 2.0, speed: 1.1, dark: 0.3, boss: 'Subject Zero', bossType: 'subject0', bossLine: 'It heals if you stop hitting it. KEEP SHOOTING!',
+    silo: { console: 455, hatch: 72 }, vents: [515, 705, 812],
+    platforms: [], coins: [],
+    fort: { gen: 300, walls: [[860, 'steel'], [1100]], towers: [550, 660, 770], traps: [980, 1180, 1300], barrels: [920, 1140] },
+    waves: [
+      { mix: { walker: 14, runner: 4, dog: 4, hazmat: 3, crawler: 2, drone: 2, mutant: 1 }, boss: 'mower', every: 1.0, max: 16 },
+      { mix: { walker: 16, runner: 6, dog: 6, hazmat: 4, crawler: 3, drone: 3, para: 3, mutant: 1, heli: 1 }, boss: 'yeti', every: 0.95, max: 18 },
+      { mix: { walker: 18, runner: 8, hazmat: 5, crawler: 4, drone: 5, riot: 3, bombie: 3, para: 4, mutant: 2, juggernaut: 1, truck: 1, heli: 1 }, boss: 'bgiant', every: 0.85, max: 22 },
+      { mix: { walker: 22, runner: 10, hazmat: 6, crawler: 5, drone: 6, riot: 4, bombie: 4, para: 6, brute: 3, giant: 1, mutant: 2, juggernaut: 1, heli: 2, truck: 1 }, boss: true, every: 0.75, max: 26 },
+    ],
+  },
+  {
     name: 'City Stronghold', blurb: 'A stronghold in the middle of downtown, with three rings of walls to build. Rats, riot zombies, diggers... and The Wall Breaker. 4 nights.', theme: 'city',
     horde: 1.75, worldW: 2700, hp: 2.2, speed: 1.12, dark: 0.3, boss: 'The Wall Breaker', bossType: 'breaker', bossLine: 'He smashes walls with a giant wrecking ball!',
     platforms: [], coins: [],

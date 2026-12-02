@@ -3563,3 +3563,286 @@ function drawNeonSign(c, x, kind, fall, hpK, night, t) {
     c.fillStyle = 'rgba(200,236,255,0.75)'; c.fill();
   }
 }
+
+// ---- THE MOUNTAIN BUNKER (v0.31): THE BIG RED BUTTON --------------------------------------------------------------------
+// The pictures for js/silo.js (the theme itself is js/bunker.js). All in world space, y down, the ground at GROUND:
+//   drawLaunchConsole(c, x, state, t)   inside the fort, standing on the ground at x (46 wide, about 60 tall with its
+//        siren): a steel cabinet with a little screen and blinking lights, and on top the BIG RED BUTTON under a flip-up
+//        safety cover. state 0 = ready (cover up, the button glowing and pulsing: press me!), 1 = launching (lights
+//        flashing red, the siren on top spinning, the button pressed in), 2 = used / reloading (cover down, button dark,
+//        a slow amber light, the screen filling up).
+//   drawSiloHatch(c, x, open, t)        the silo's hatch, flush in the ground at x (74 wide): a concrete rim with warning
+//        stripes, two steel doors that slide apart as open goes 0..1, the dark shaft; steam and red lights while open.
+//   drawSiloMissile(c, x, y, ang, t)    the missile, its nose at (x, y), pointing along ang (0 = right, -PI/2 = up): 94
+//        long, 16 wide, a red nose cone, four fins, a flickering flame and a short smoke trail. No flags, no writing.
+//        Anything below the ground (GROUND - 5) is cut off; while its tail is still in the silo, fire and smoke burst out
+//        of the ground where it comes up.
+//   drawSiloTarget(c, x, locked, t)     where it will land, flat on the ground at x: a red crosshair ring (120 wide) and a
+//        red beam with chevrons pointing down from the sky. locked = it's coming down: solid, blinking fast.
+//   drawVentGrate(c, x, rattle, t)      an air-vent grate flush in the ground at x (44 wide). rattle 0..1 = a Vent
+//        Crawler is close below: it shakes, dust and steam puff out, and close up two eyes glint under the slats.
+// Pictures that never change are drawn once at twice the size into little canvases (bsStamp).
+const BS_SPR = {}, BS_GL = {};
+let BS_GLC = null;
+function bsStamp(c, key, x, y, w, h, ox, oy, draw, a) {   // like cpStamp (js/capital.js): drawn once at twice the size, then stamped
+  let cv = BS_SPR[key];
+  if (!cv) {
+    cv = BS_SPR[key] = document.createElement('canvas'); cv.width = Math.ceil(w * 2); cv.height = Math.ceil(h * 2);
+    const g = cv.getContext('2d'); g.scale(2, 2); g.translate(ox - x, oy - y); draw(g, x, y, a);
+  }
+  c.drawImage(cv, x - ox, y - oy, w, h);
+}
+function bsGlow(c, x, y, rx, ry, a, rgb) {   // a soft light in any colour (one cached radial gradient per colour, scaled; 'lighter' is the caller's)
+  if (BS_GLC !== c) { BS_GLC = c; for (const k in BS_GL) delete BS_GL[k]; }
+  let gr = BS_GL[rgb];
+  if (!gr) { gr = BS_GL[rgb] = c.createRadialGradient(0, 0, 0, 0, 0, 1); gr.addColorStop(0, `rgba(${rgb},1)`); gr.addColorStop(0.4, `rgba(${rgb},0.35)`); gr.addColorStop(1, `rgba(${rgb},0)`); }
+  c.save(); c.translate(x, y); c.scale(rx, ry); c.globalAlpha = a; c.fillStyle = gr; c.fillRect(-1, -1, 2, 2); c.restore();
+}
+function bsPuffs(c, x, y, n, t, k, spread, rise, col) {   // little puffs rising from (x, y) and fading (n of them, k = how strong)
+  c.fillStyle = col;
+  for (let i = 0; i < n; i++) {
+    const ph = faFrac(t * (0.9 + 0.2 * hash(i * 3.1)) + i / n), px = x + (hash(i * 7.7) - 0.5) * spread + Math.sin(t * 2 + i) * 4 * ph;
+    c.globalAlpha = k * 0.55 * (1 - ph) * Math.min(1, ph * 6);
+    circle(c, px, y - ph * rise, 3 + ph * 9);
+  }
+  c.globalAlpha = 1;
+}
+
+// ---- The launch console ----
+function bsConsoleArt(c, x) {   // the parts that never change: the plinth, the cabinet, the screen's frame, switches, a key, the siren's post
+  const g = GROUND;
+  fillRR(c, x - 26, g - 7, 52, 9, 2, '#4a4e56'); c.fillStyle = '#6a6e78'; c.fillRect(x - 26, g - 7, 52, 2);   // the plinth
+  sfStripes(c, x - 24, g - 4, 48, 3, 3);
+  fillRR(c, x - 22, g - 48, 44, 42, 4, '#1e2228');   // the cabinet: a dark outline, blue-grey steel, a lit edge and a shady side
+  fillRR(c, x - 21, g - 47, 42, 40, 3, '#76828f');
+  c.fillStyle = '#9aa6b2'; c.fillRect(x - 20, g - 46, 2, 37); c.fillRect(x - 20, g - 46, 39, 2);
+  c.fillStyle = '#5e6874'; c.fillRect(x + 16, g - 45, 4, 37);
+  c.fillStyle = '#2a3038'; for (let i = 0; i < 4; i++) c.fillRect(x - 15, g - 17 + i * 2.6, 22, 1.2);   // a vent grille
+  sfRivet(c, x - 18, g - 11); sfRivet(c, x + 14, g - 11);
+  fillRR(c, x - 17, g - 43, 22, 16, 2, '#14181c');   // the screen's frame
+  fillRR(c, x + 7, g - 43, 11, 16, 2, '#2a3038');   // the lights' panel
+  c.fillStyle = '#2a3038'; c.fillRect(x - 17, g - 24, 24, 5);   // the switches
+  for (let i = 0; i < 4; i++) { c.fillStyle = '#d8dde4'; c.fillRect(x - 15 + i * 6, g - 27, 1.6, 4); c.fillStyle = i % 2 ? '#e8b830' : '#c8d0d8'; c.fillRect(x - 15.6 + i * 6, g - 28, 2.8, 2); }
+  circle(c, x + 13, g - 22, 2.8, '#2a3038'); circle(c, x + 13, g - 22, 1.6, '#d8b040'); c.fillStyle = '#d8b040'; c.fillRect(x + 12.4, g - 22, 1.2, 4); fillRR(c, x + 11, g - 18, 4, 3, 1, '#d8b040');   // a key in its lock
+  fillRR(c, x - 24, g - 51, 48, 5, 2, '#2e343c'); c.fillStyle = '#4e5662'; c.fillRect(x - 23, g - 51, 46, 1.4);   // the top
+  fillRR(c, x - 10, g - 55, 20, 5, 2, '#1a1a1e'); sfStripes(c, x - 9, g - 54.5, 18, 3.4, 2.5);   // the button's collar
+  c.fillStyle = '#3a4048'; c.fillRect(x - 19, g - 60, 3.4, 10);   // the siren's post
+  fillRR(c, x + 8, g - 55, 5, 4, 1, '#3a4048');   // the cover's hinge
+}
+function bsLid(c, x, open) {   // the button's clear plastic cover with a yellow frame, on its hinge at the button's right (open: flipped up)
+  c.save(); c.translate(x + 10, GROUND - 54); c.rotate(open ? 1.85 : 0);
+  c.fillStyle = 'rgba(255,236,170,0.32)'; c.fillRect(-21, -9, 21, 9);
+  c.strokeStyle = '#e8b830'; c.lineWidth = 1.4; c.strokeRect(-21, -9, 21, 9);
+  c.fillStyle = 'rgba(255,255,255,0.55)'; c.fillRect(-19, -7.5, 8, 1.4);
+  c.restore();
+}
+function drawLaunchConsole(c, x, state, t) {
+  const g = GROUND, st = state === 1 ? 1 : state === 2 ? 2 : 0;
+  const pulse = 0.5 + 0.5 * Math.sin(t * 5), fl = Math.sin(t * 16) > 0;
+  if (st === 0) {   // a glowing spot on the ground: stand here and press DOWN
+    c.save(); c.globalCompositeOperation = 'lighter';
+    c.fillStyle = '#ff5a3a'; c.globalAlpha = 0.12 + 0.12 * pulse; c.beginPath(); c.ellipse(x, g - 3, 38, 7, 0, 0, Math.PI * 2); c.fill();
+    c.restore();
+  }
+  bsStamp(c, 'console', x, g, 56, 70, 28, 66, bsConsoleArt);
+  // The screen: a radar sweep (ready), flashing red (launching), an amber bar filling up (reloading).
+  if (st === 0) {
+    fillRR(c, x - 16, g - 42, 20, 14, 1.5, '#0a2a1a');
+    c.strokeStyle = 'rgba(90,255,140,0.35)'; c.lineWidth = 0.7; c.beginPath(); c.arc(x - 6, g - 35, 5.5, 0, Math.PI * 2); c.moveTo(x - 15, g - 35); c.lineTo(x + 3, g - 35); c.moveTo(x - 6, g - 41.5); c.lineTo(x - 6, g - 28.5); c.stroke();
+    const a = t * 3; c.strokeStyle = '#7CFC4A'; c.lineWidth = 1.2; c.beginPath(); c.moveTo(x - 6, g - 35); c.lineTo(x - 6 + Math.cos(a) * 6.5, g - 35 + Math.sin(a) * 6.5); c.stroke();
+    if (faFrac(t * 0.7) < 0.6) circle(c, x - 2, g - 38, 1.1, '#b8ffb0');   // a blip
+  } else if (st === 1) {
+    fillRR(c, x - 16, g - 42, 20, 14, 1.5, fl ? '#c8221c' : '#5a0e0c');
+    poly(c, [x - 6, g - 40, x - 0.5, g - 30, x - 11.5, g - 30], fl ? '#ffe8a0' : '#c8221c'); c.fillStyle = fl ? '#c8221c' : '#5a0e0c'; c.fillRect(x - 6.6, g - 37, 1.2, 3.6); c.fillRect(x - 6.6, g - 32.4, 1.2, 1.2);   // a warning triangle
+  } else {
+    fillRR(c, x - 16, g - 42, 20, 14, 1.5, '#1e1608');
+    fillRR(c, x - 14, g - 36, 16, 3, 1, '#3a2a10'); fillRR(c, x - 14, g - 36, 16 * faFrac(t * 0.25), 3, 1, '#ffb02a');
+  }
+  // The lights: busy little blinks (ready), all flashing red (launching), dark with one slow amber light (reloading).
+  for (let i = 0; i < 6; i++) {
+    const lx = x + 10 + (i % 2) * 5, ly = g - 39 + Math.floor(i / 2) * 4.6;
+    let col = '#2a2e34';
+    if (st === 0) col = i === 0 ? '#7CFC4A' : hash(Math.floor(t * 3) * 1.7 + i * 3.1) < 0.5 ? ['#7CFC4A', '#ffd23f', '#5ab0ff'][i % 3] : '#2a3a2e';
+    else if (st === 1) col = (i + (fl ? 1 : 0)) % 2 ? '#ff3a2a' : '#5a1410';
+    else if (i === 0 && faFrac(t * 0.8) < 0.5) col = '#ffb02a';
+    circle(c, lx, ly, 1.6, col);
+  }
+  // The BIG RED BUTTON (pressed in while it launches), and its flip-up cover (up = ready to press; down = used).
+  const by = g - 55 + (st === 1 ? 1.4 : 0), red = st === 2 ? '#6a1a16' : st === 1 ? '#ff3a2a' : '#e02a22';
+  if (st !== 2) bsLid(c, x, true);
+  c.fillStyle = '#4a0e0c'; c.beginPath(); c.ellipse(x, by + 1, 7.5, 3, 0, 0, Math.PI * 2); c.fill();
+  c.fillStyle = red; c.beginPath(); c.ellipse(x, by, 7.5, 3, 0, 0, Math.PI * 2); c.fill();
+  c.beginPath(); c.ellipse(x, by, 7, 5.5, 0, Math.PI, 0); c.fill();
+  if (st !== 2) { c.fillStyle = 'rgba(255,255,255,0.6)'; c.beginPath(); c.ellipse(x - 2.6, by - 3, 2.2, 1.2, -0.3, 0, Math.PI * 2); c.fill(); }
+  if (st === 2) bsLid(c, x, false);
+  // The siren on its post: spinning red while it launches.
+  const sx = x - 17.3, sy = g - 62;
+  fillRR(c, sx - 4.5, sy + 1, 9, 3, 1, '#2a2e34');
+  c.fillStyle = st === 1 ? (fl ? '#ff4a3a' : '#c8221c') : '#6a2420'; c.beginPath(); c.ellipse(sx, sy + 1, 4, 5, 0, Math.PI, 0); c.fill();
+  c.fillStyle = 'rgba(255,255,255,0.5)'; c.fillRect(sx - 2.4, sy - 2.5, 1.2, 2.5);
+  c.save(); c.globalCompositeOperation = 'lighter';
+  if (st === 0) {   // the button glowing, and a ring of light growing out of it now and then: press me!
+    bsGlow(c, x, by - 1, 16 + 6 * pulse, 12 + 5 * pulse, 0.45 + 0.35 * pulse, '255,60,40');
+    const ph = faFrac(t * 0.9);
+    c.strokeStyle = '#ff6a4a'; c.globalAlpha = 0.6 * (1 - ph); c.lineWidth = 2; c.beginPath(); c.ellipse(x, by - 1, 8 + ph * 22, 4 + ph * 11, 0, 0, Math.PI * 2); c.stroke(); c.globalAlpha = 1;
+  } else if (st === 1) {
+    bsGlow(c, x, by - 1, 22, 16, fl ? 0.9 : 0.5, '255,60,40');
+    const sw = Math.cos(t * 9);   // the siren's beam sweeping round
+    c.fillStyle = '#ff4a3a'; c.globalAlpha = 0.28 * Math.abs(sw); c.beginPath(); c.moveTo(sx, sy); c.lineTo(sx + sw * 80, sy - 16); c.lineTo(sx + sw * 80, sy + 16); c.closePath(); c.fill(); c.globalAlpha = 1;
+    bsGlow(c, sx, sy, 26, 26, 0.7, '255,60,40');
+    bsGlow(c, x + 13, g - 34, 16, 14, fl ? 0.5 : 0.2, '255,60,40');
+  } else if (faFrac(t * 0.8) < 0.5) bsGlow(c, x + 10, g - 39, 9, 9, 0.6, '255,176,42');
+  c.restore();
+}
+
+// ---- The silo hatch ----
+function bsHatchArt(c, x) {   // the rim (concrete with warning stripes, seen from a little above), the shaft's dark mouth
+  const g = GROUND;
+  fillRR(c, x - 39, g - 14, 78, 17, 5, '#5e6268'); fillRR(c, x - 38, g - 13.4, 76, 15, 4.5, '#8c9096');
+  c.fillStyle = '#a8acb2'; c.fillRect(x - 35, g - 13.4, 70, 1.6);
+  c.save(); c.beginPath(); rr(c, x - 35, g - 12, 70, 12, 4); c.clip();
+  sfStripes(c, x - 35, g - 12, 70, 12, 4);
+  c.restore();
+  fillRR(c, x - 31, g - 10, 62, 8.6, 3, '#08090c');   // the shaft (its far wall a little lit)
+  c.fillStyle = '#2a2e36'; c.fillRect(x - 29, g - 10, 58, 2.4);
+  c.fillStyle = '#5a6068'; c.fillRect(x - 40, g + 2, 80, 2);   // the rim's front edge
+  for (const sx of [x - 36, x + 33]) { fillRR(c, sx, g - 16, 3.4, 4, 1, '#2a2e34'); }   // the warning lights' sockets
+}
+function drawSiloHatch(c, x, open, t) {
+  const g = GROUND, k = clamp(+open || 0, 0, 1), e = k * k * (3 - 2 * k);
+  bsStamp(c, 'hatch', x, g, 84, 26, 42, 20, bsHatchArt);
+  if (k > 0.05) {   // looking down the shaft: a red glow far below (the missile's lights) once it's open
+    c.save(); c.globalCompositeOperation = 'lighter'; bsGlow(c, x, g - 6, 26, 5, 0.35 * e, '255,90,60'); c.restore();
+  }
+  // The two doors, sliding apart under the rim: ribbed steel, yellow and black stripes along the edges where they meet.
+  c.save(); c.beginPath(); rr(c, x - 31, g - 11, 62, 10, 3); c.clip();
+  const hw = 31 * (1 - e);
+  for (const s of [-1, 1]) {
+    if (hw < 0.5) break;
+    const ex = x + s * 31 * e, ox = x + s * 33;   // the inner edge, the outer end (under the rim)
+    const a = Math.min(ex, ox), b = Math.max(ex, ox);
+    c.fillStyle = '#6e7680'; c.fillRect(a, g - 11, b - a, 10);
+    c.fillStyle = '#8c949e'; c.fillRect(a, g - 11, b - a, 2);
+    c.fillStyle = '#5a626c'; for (let rx = 0; rx < 31; rx += 5) { const px = ex + s * (rx + 3); if (px > a && px < b - 1) c.fillRect(px, g - 9, 1.6, 7); }
+    const sx = s < 0 ? ex - 4 : ex;   // the stripes on the meeting edge
+    c.save(); c.beginPath(); c.rect(sx, g - 11, 4, 10); c.clip(); sfStripes(c, sx, g - 11, 4, 10, 2); c.restore();
+  }
+  c.restore();
+  // Warning lights at its corners (flashing while it's open), steam puffing out of the shaft.
+  const on = k > 0.02 && faFrac(t * 3) < 0.5;
+  for (const lx of [x - 34.3, x + 34.7]) circle(c, lx, g - 17, 2.4, on ? '#ff3a2a' : '#6a1a16');
+  if (k > 0.02) {
+    bsPuffs(c, x, g - 8, 7, t * 1.2, e, 50, 70, '#e8ecf0');
+    c.save(); c.globalCompositeOperation = 'lighter';
+    if (on) for (const lx of [x - 34.3, x + 34.7]) bsGlow(c, lx, g - 17, 16, 16, 0.75, '255,60,40');
+    c.restore();
+  }
+}
+
+// ---- The missile ----
+function bsMissileArt(c) {   // nose at (0, 0) pointing right; the tail at -94 (drawn once: bsStamp at (0, 0))
+  poly(c, [-92, -2, -96, -5, -96, 5, -92, 2], '#3a3e46');   // the nozzle
+  poly(c, [-90, -6, -78, -6, -70, -18, -86, -18], '#b8221c'); poly(c, [-90, 6, -78, 6, -70, 18, -86, 18], '#b8221c');   // the fins (top and bottom)
+  c.fillStyle = '#8a1814'; c.fillRect(-88, -16, 12, 2); c.fillRect(-88, 14, 12, 2);
+  fillRR(c, -92, -8, 80, 16, 3, '#e8ebef');   // the body: white, a shady side, a shine
+  c.fillStyle = '#c2c8d0'; c.fillRect(-90, 2.6, 76, 5);
+  c.fillStyle = '#ffffff'; c.fillRect(-88, -5.6, 72, 2.4);
+  c.fillStyle = '#2a2e36'; c.fillRect(-68, -8, 3, 16); c.fillRect(-36, -8, 2, 16); c.fillRect(-52, -8, 1.4, 16);   // bands
+  c.fillStyle = '#7a1612'; c.fillRect(-91, -0.9, 16, 1.8);   // the fin seen edge-on
+  c.fillStyle = '#d8302a'; c.beginPath(); c.moveTo(-14, -8); c.quadraticCurveTo(-5, -7, 0, 0); c.quadraticCurveTo(-5, 7, -14, 8); c.closePath(); c.fill();   // the red nose cone
+  c.fillStyle = '#ff7a6a'; c.beginPath(); c.moveTo(-13, -6); c.quadraticCurveTo(-6, -5, -2, -1.2); c.lineTo(-13, -3.6); c.closePath(); c.fill();
+  c.fillStyle = '#8a1814'; c.fillRect(-14.5, -8, 1.4, 16);
+}
+function drawSiloMissile(c, x, y, ang, t) {
+  const cut = GROUND - 5, ca = Math.cos(ang), sa = Math.sin(ang), tx = x - ca * 96, ty = y - sa * 96;
+  if (y > cut + 2 && ty > cut + 2) return;   // (all of it still in the silo)
+  c.save();
+  c.beginPath(); c.rect(Math.min(x, tx) - 400, Math.min(y, ty) - 600, 800 + Math.abs(x - tx), cut - (Math.min(y, ty) - 600)); c.clip();
+  c.translate(x, y); c.rotate(ang);
+  const fk = 0.75 + 0.25 * Math.sin(t * 47) * Math.sin(t * 31 + 1), len = 40 + 18 * fk;
+  for (let i = 0; i < 6; i++) {   // the smoke trail behind it
+    const d = 100 + i * 22 + faFrac(t * 3) * 22, wob = Math.sin(t * 5 + i * 1.7) * (2 + i);
+    c.globalAlpha = 0.5 * (1 - i / 6); circle(c, -d, wob, 6 + i * 3.2, '#d8dce2');
+  }
+  c.globalAlpha = 1;
+  c.save(); c.globalCompositeOperation = 'lighter';   // the flame: orange round the outside, yellow, a white-hot core
+  bsGlow(c, -100, 0, 34, 22, 0.7, '255,150,60');
+  c.fillStyle = '#ff7a2a'; c.globalAlpha = 0.85; c.beginPath(); c.moveTo(-95, -6); c.quadraticCurveTo(-96 - len * 0.5, -9 * fk, -96 - len, 0); c.quadraticCurveTo(-96 - len * 0.5, 9 * fk, -95, 6); c.closePath(); c.fill();
+  c.fillStyle = '#ffd84a'; c.globalAlpha = 1; c.beginPath(); c.moveTo(-95, -4.4); c.quadraticCurveTo(-96 - len * 0.35, -5.5 * fk, -96 - len * 0.7, 0); c.quadraticCurveTo(-96 - len * 0.35, 5.5 * fk, -95, 4.4); c.closePath(); c.fill();
+  c.fillStyle = '#fffbe8'; c.beginPath(); c.moveTo(-95, -2.4); c.quadraticCurveTo(-98 - len * 0.15, -2.6, -98 - len * 0.32, 0); c.quadraticCurveTo(-98 - len * 0.15, 2.6, -95, 2.4); c.closePath(); c.fill();
+  c.restore();
+  bsStamp(c, 'missile', 0, 0, 102, 40, 98, 20, bsMissileArt);
+  c.restore();
+  if (ty > cut - 4 && sa < -0.5) {   // still coming up out of the silo: fire and smoke bursting out of the ground round it
+    const ex = x - ca * Math.max(0, (cut - y) / -sa), f = 0.8 + 0.2 * Math.sin(t * 40);
+    c.save(); c.globalCompositeOperation = 'lighter';
+    bsGlow(c, ex, cut - 4, 60, 26, 0.85 * f, '255,170,80');
+    c.fillStyle = '#ffd84a'; c.globalAlpha = 0.8; c.beginPath();
+    for (let i = 0; i < 7; i++) { const a = -Math.PI / 2 + (i - 3) * 0.42, l = 16 + 14 * hash(i + Math.floor(t * 20) * 0.37); c.moveTo(ex + Math.cos(a - 0.12) * 6, cut - 2); c.lineTo(ex + Math.cos(a) * l * 1.6, cut - 2 + Math.sin(a) * l); c.lineTo(ex + Math.cos(a + 0.12) * 6, cut - 2); }
+    c.fill(); c.restore();
+    bsPuffs(c, ex, cut - 4, 8, t * 2.4, 1, 90, 50, '#dfe3e8');
+  }
+}
+
+// ---- The target marker ----
+function drawSiloTarget(c, x, locked, t) {
+  const g = GROUND, blink = locked ? faFrac(t * 8) < 0.55 : true, p = 0.5 + 0.5 * Math.sin(t * (locked ? 14 : 4)), a = blink ? 1 : 0.35;
+  const top = (typeof VY0 === 'number' ? VY0 : 0) - 20;
+  c.save(); c.globalCompositeOperation = 'lighter';
+  c.fillStyle = '#ff3a2a'; c.globalAlpha = (locked ? 0.16 : 0.1) * a; c.beginPath(); c.moveTo(x - 6, top); c.lineTo(x + 6, top); c.lineTo(x + 22, g - 2); c.lineTo(x - 22, g - 2); c.closePath(); c.fill();   // the beam from the sky
+  c.globalAlpha = (locked ? 0.3 : 0.18) * a; c.beginPath(); c.moveTo(x - 1.5, top); c.lineTo(x + 1.5, top); c.lineTo(x + 4, g - 2); c.lineTo(x - 4, g - 2); c.closePath(); c.fill();
+  bsGlow(c, x, g - 2, 70, 14, (0.3 + 0.25 * p) * a, '255,60,40');
+  c.strokeStyle = '#ff5a3a'; c.lineWidth = 3; c.lineCap = 'round'; c.lineJoin = 'round'; c.beginPath();   // chevrons sliding down the beam
+  const sp = locked ? 260 : 120, gap = 46;
+  for (let i = 0; i < 4; i++) {
+    const cy = g - 40 - i * gap - (gap - faFrac(t * sp / gap) * gap), w = 9 + 3 * (1 - i / 4);
+    if (cy > g - 30) continue;
+    c.moveTo(x - w, cy - w * 0.7); c.lineTo(x, cy); c.lineTo(x + w, cy - w * 0.7);
+  }
+  c.globalAlpha = 0.9 * a; c.stroke();
+  c.restore();
+  // The crosshair, flat on the ground: an outer ring (dashed and turning until it locks), an inner ring, the cross, ticks.
+  c.save(); c.lineCap = 'round';
+  const R = 60, ry = 11;
+  c.strokeStyle = 'rgba(40,0,0,0.45)'; c.lineWidth = 5; c.beginPath(); c.ellipse(x, g - 1, R, ry, 0, 0, Math.PI * 2); c.stroke();   // a dark edge so it shows on the snow
+  c.strokeStyle = blink ? '#ff3a2a' : '#8a1a14'; c.lineWidth = 3;
+  if (!locked) { c.setLineDash([14, 8]); c.lineDashOffset = -t * 30; }
+  c.beginPath(); c.ellipse(x, g - 1, R, ry, 0, 0, Math.PI * 2); c.stroke(); c.setLineDash([]); c.lineDashOffset = 0;
+  c.lineWidth = 2; c.beginPath(); c.ellipse(x, g - 1, R * 0.5, ry * 0.5, 0, 0, Math.PI * 2);
+  c.moveTo(x - R - 12, g - 1); c.lineTo(x - R * 0.2, g - 1); c.moveTo(x + R * 0.2, g - 1); c.lineTo(x + R + 12, g - 1);
+  c.moveTo(x, g - 1 - ry - 4); c.lineTo(x, g - 1 - ry * 0.25); c.moveTo(x, g - 1 + ry * 0.25); c.lineTo(x, g - 1 + ry + 4);
+  c.stroke();
+  const s = 1 + 0.25 * (1 - faFrac(t * (locked ? 2.5 : 1.2)));   // a ring pulsing out
+  c.globalAlpha = (1 - faFrac(t * (locked ? 2.5 : 1.2))) * 0.8 * a; c.lineWidth = 2; c.beginPath(); c.ellipse(x, g - 1, R * s, ry * s, 0, 0, Math.PI * 2); c.stroke(); c.globalAlpha = 1;
+  circle(c, x, g - 1, 2.6, blink ? '#fff0e0' : '#ff3a2a');
+  c.restore();
+}
+
+// ---- The air-vent grates ----
+function bsVentArt(c, x) {   // a steel frame flush in the ground, the dark duct under slats
+  const g = GROUND;
+  fillRR(c, x - 23, g - 11, 46, 11, 2, '#3a3e46'); c.fillStyle = '#5a6068'; c.fillRect(x - 22, g - 11, 44, 1.4);
+  fillRR(c, x - 20, g - 9.4, 40, 7.6, 1.5, '#08090c');
+  c.fillStyle = '#5a6068'; c.fillRect(x - 24, g, 48, 2);
+}
+function drawVentGrate(c, x, rattle, t) {
+  const g = GROUND, k = clamp(+rattle || 0, 0, 1);
+  bsStamp(c, 'vent', x, g, 50, 16, 25, 13, bsVentArt);
+  if (k > 0.55) {   // two eyes glinting in the duct below
+    const on = faFrac(t * 0.7 + x * 0.01) < 0.85, ex = x - 6 + Math.sin(t * 1.3) * 5;
+    if (on) { c.fillStyle = '#c8ff5a'; c.globalAlpha = (k - 0.55) / 0.45; c.fillRect(ex - 3, g - 6.5, 2.4, 1.6); c.fillRect(ex + 2.6, g - 6.5, 2.4, 1.6); c.globalAlpha = 1; }
+  }
+  // The grate itself (it jumps and rattles): slats seen from a little above, two bolts.
+  const sh = k > 0.02 ? Math.sin(t * 57 + x) * 1.2 * k : 0, up = k > 0.02 ? -Math.abs(Math.sin(t * 23 + x)) * 2.2 * k : 0;
+  c.save(); c.translate(x + sh, up); if (k > 0.02) { c.translate(0, g); c.rotate(Math.sin(t * 31) * 0.03 * k); c.translate(0, -g); }
+  c.strokeStyle = '#8c949e'; c.lineWidth = 2.2; c.beginPath();
+  for (let i = -17; i <= 17; i += 4.25) { c.moveTo(i + 1, g - 9); c.lineTo(i - 1, g - 2); }
+  c.stroke();
+  c.strokeStyle = '#b8c0ca'; c.lineWidth = 0.8; c.beginPath();
+  for (let i = -17; i <= 17; i += 4.25) { c.moveTo(i + 0.6, g - 9); c.lineTo(i - 0.4, g - 6); }
+  c.stroke();
+  c.fillStyle = '#6a727c'; c.fillRect(-20, g - 10, 40, 1.8); c.fillRect(-20, g - 2.6, 40, 1.8);
+  circle(c, -19, g - 6, 1.3, '#c8d0d8'); circle(c, 19, g - 6, 1.3, '#c8d0d8');
+  c.restore();
+  if (k > 0.05) bsPuffs(c, x, g - 6, 4, t * 1.6, k, 34, 30, '#c8ccd2');   // dust and steam puffing out
+}

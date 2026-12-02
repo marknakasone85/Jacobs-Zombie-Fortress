@@ -54,7 +54,8 @@ const JOURNEY_STOPS = Object.assign(Object.create(null), {
   'Desert Fort': { x: 262, y: 290, icon: 'cactus', go: 'plane', story: 'An old cargo plane in the sand! It flies... mostly. BUMP! You land on a desert road, right in front of the brightest lights you have ever seen.' },
   'Arctic Outpost': { x: 222, y: 98, icon: 'snow', go: 'truck', story: 'A big snowplow digs you out of the outpost and heads south. The snow turns to ash... and in front of you, a VOLCANO!' },
   'The Volcano': { x: 292, y: 142, icon: 'volcano', go: 'train', story: 'The volcano rumbles... RUN! A mine train shoots you out of the tunnel just in time, up into the mountains to Mountain Peak.' },
-  'Mountain Peak': { x: 338, y: 206, icon: 'peak', go: 'boat', story: 'You slide all the way down the mountain on tin trays. WHEEE! At the bottom, a paddle steamer takes you down the river to the big city.' },
+  'Mountain Peak': { x: 338, y: 206, icon: 'peak', go: 'truck', story: 'You slide all the way down the mountain on tin trays. WHEEE! An old army truck gives you a lift to a huge steel door in the side of the next mountain...' },
+  'The Mountain Bunker': { x: 394, y: 180, icon: 'bunker', go: 'boat', story: 'The silo is empty and Subject Zero is down! At the river below the bunker, a paddle steamer takes you east to the big city.' },
   'City Stronghold': { x: 600, y: 176, icon: 'city', go: 'bus', story: 'A yellow school bus with the keys still in it! HONK HONK. The old army base is on the way east.' },
   'Military Base': { x: 668, y: 262, icon: 'tank', go: 'heli', story: "ACE flies you far out over the sea, to the last working oil rig. The Super Fortress's jets need its fuel!" },
   'The Super Fortress': { x: 870, y: 136, icon: 'superfort', go: '', story: '' },
@@ -218,6 +219,7 @@ function journeyIcon(c, kind) {
     // Forts that are coming later.
     case 'neon': c.fillStyle = STORY_INK; c.fillRect(-1, -2, 2, 12); fillRR(c, -10, -12, 20, 11, 3, '#e05a9a'); c.fillStyle = '#ffe9a0'; for (let x = -8; x <= 8; x += 4) { c.fillRect(x - 0.7, -11, 1.4, 1.4); c.fillRect(x - 0.7, -3.4, 1.4, 1.4); } storyStar(c, 0, -6.5, 3.5, '#ffe36b'); line(1); rr(c, -10, -12, 20, 11, 3); c.stroke(); break;
     case 'dam': poly(c, [-12, -8, -12, 9, 12, 9, 6, -8], '#b0aca0'); c.fillStyle = '#7a9aa4'; c.fillRect(-14, -6, 2, 15); c.fillStyle = '#a9c4c8'; for (const x of [-2, 3]) c.fillRect(x, 0, 2, 9); line(1.2); c.beginPath(); c.moveTo(-12, -8); c.lineTo(6, -8); c.lineTo(12, 9); c.lineTo(-12, 9); c.closePath(); c.stroke(); break;
+    case 'bunker': if (typeof drawBunkerMapIcon === 'function') drawBunkerMapIcon(c); break;
     case 'peak': poly(c, [-13, 9, 0, -12, 13, 9], '#a89474'); poly(c, [-5, -4, 0, -12, 5, -4, 2, -6, -2, -3], '#f6f2e6'); line(1.2); c.beginPath(); c.moveTo(-13, 9); c.lineTo(0, -12); c.lineTo(13, 9); c.stroke(); c.fillStyle = STORY_INK; c.fillRect(-0.5, -19, 1, 8); poly(c, [0.5, -19, 6, -17, 0.5, -15], '#c0392b'); break;
     case 'volcano': poly(c, [-13, 9, -4, -6, 4, -6, 13, 9], '#8a6a50'); poly(c, [-4, -6, -2, -2, 0, -5, 2, -1, 4, -6], '#e8502a'); line(1.2); c.beginPath(); c.moveTo(-13, 9); c.lineTo(-4, -6); c.lineTo(4, -6); c.lineTo(13, 9); c.stroke(); c.fillStyle = 'rgba(90,80,80,0.6)'; c.beginPath(); c.arc(0, -11, 3.5, 0, Math.PI * 2); c.arc(3, -16, 2.5, 0, Math.PI * 2); c.fill(); break;
     case 'oilrig': c.fillStyle = '#7a9aa4'; c.fillRect(-13, 7, 26, 3); line(1.2); c.beginPath(); for (const x of [-8, 8]) { c.moveTo(x, 9); c.lineTo(x, 0); } c.stroke(); c.fillStyle = '#9a8a7a'; c.fillRect(-11, -1, 22, 3); c.beginPath(); c.moveTo(-3, -1); c.lineTo(0, -14); c.lineTo(3, -1); c.moveTo(-2, -6); c.lineTo(2, -6); c.stroke(); poly(c, [5, -4, 12, -4, 12, -1, 5, -1], '#c8372b'); break;
@@ -418,10 +420,21 @@ const TALKS = Object.assign(Object.create(null), {
       ['scout', 'And look at all that snow on the slope. Blow it up and... AVALANCHE!'],
       ['you', 'An avalanche of snow on an avalanche of zombies. I LOVE this mountain.'],
       ['cmd', 'Careful: zombie CLIMBERS go right up wooden and stone walls, and the goats JUMP them. Steel stops both.']],
-    held: [['cmd', 'The Boulder Giant is down! The river at the bottom goes all the way to the big city.'],
+    held: [['cmd', 'The Boulder Giant is down! There is an old army bunker inside the next mountain. Go and see what is left.'],
       ['you', 'Great! Um... how do we get down there?'],
-      ['scout', 'I found some tin trays in the kitchen. Last one to the bottom is a rotten zombie!'],
-      ['scout', 'Oh, and the paddle steamer down there... it is full of zombie rats.']],
+      ['scout', 'I found some tin trays in the kitchen. Last one to the bottom is a rotten zombie!']],
+  },
+  'The Mountain Bunker': {
+    start: [['you', 'A giant steel door IN a mountain? What is this place?'],
+      ['cmd', 'An old command bunker. The lab down below had an... accident. Hold the entrance!'],
+      ['scout', 'Look at the LAUNCH CONSOLE by the castle! Stand at it and press DOWN: the BIG RED BUTTON!'],
+      ['cmd', 'A missile flies up out of the silo and comes down on the horde. Point with the mouse to pick the spot. One missile every wave.'],
+      ['you', 'Best. Button. EVER.'],
+      ['scout', 'Watch the air vents in the floor: things crawl through the ducts. And shoot those drones before they jam your guns!']],
+    held: [['cmd', 'Subject Zero is down for good. Nice work.'],
+      ['scout', 'There is a paddle steamer on the river down there. It goes all the way to the big city!'],
+      ['you', 'Is it full of zombies?'],
+      ['scout', 'Only zombie rats. Probably.']],
   },
   'City Stronghold': {
     start: [['cmd', 'The city is overrun! Hold the stronghold downtown. Three rings of walls, and diggers come from below.'],

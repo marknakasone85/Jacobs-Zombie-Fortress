@@ -1170,16 +1170,19 @@ function paraDrop(z, dt) {
 function updateDiggers(dt) {
   if (!G.fort) return;
   for (let i = G.diggers.length - 1; i >= 0; i--) {
-    const z = G.diggers[i], to = z.digTo !== undefined ? z.digTo : G.fort.gen.x, dir = Math.sign(to - z.x) || 1;
+    const z = G.diggers[i];
+    if (z.T.vent && z.digTo === undefined) z.digTo = G.level.vents && G.level.vents.length ? pick(G.level.vents) : G.fort.gen.x + 200;   // a Vent Crawler: out of one of the bunker's vents (v0.31, js/silo.js)
+    const to = z.digTo !== undefined ? z.digTo : G.fort.gen.x, dir = Math.sign(to - z.x) || 1;
     z.x += dir * z.speed * 0.9 * (z.T.digSpeed || 1.5) * dt; z.walkT += dt * 6;   // (1.5: the one-sided maps are long, v0.8)
-    if (Math.random() < dt * 10) addPart({ type: 'shell', x: z.x + rand(-14, 14), y: GROUND - 2, vx: rand(-60, 60), vy: rand(-200, -80), g: 1400, life: 0.6, size: rand(2, 4), col: '#6a5034', rot: 0, vr: 3, bounce: 0.2 });
+    if (!z.T.vent && Math.random() < dt * 10) addPart({ type: 'shell', x: z.x + rand(-14, 14), y: GROUND - 2, vx: rand(-60, 60), vy: rand(-200, -80), g: 1400, life: 0.6, size: rand(2, 4), col: '#6a5034', rot: 0, vr: 3, bounce: 0.2 });
     const inside = z.x > G.fort.lo + 70 && z.x < G.fort.hi - 70;
     if (z.digTo !== undefined ? Math.abs(z.x - z.digTo) < 14 : inside || Math.abs(z.x - G.fort.gen.x) < 160) {
       G.diggers.splice(i, 1);
       Object.assign(z, { y: GROUND, prevY: GROUND, vy: z.T.quake ? -200 : -460, onGround: false, kbx: 0, digTo: undefined, dive: false });
       if (z.T.burrow) z.upT = rand(z.T.burrow[0], z.T.burrow[1]);
       G.zombies.push(z);
-      dust(z.x, GROUND, 14); smoke(z.x, GROUND - 10, 6, 10, '#7a6048'); ring(z.x, GROUND - 10, 50, '#c8a070', 0.35);
+      if (z.T.vent) { smoke(z.x, GROUND - 6, 6, 10, '#9aa0a8'); sparks(z.x, GROUND - 4, 6, -Math.PI / 2, 1, '#d8dce0', 200); Sound.play('clang', z.x); }   // out of the vent grate
+      else { dust(z.x, GROUND, 14); smoke(z.x, GROUND - 10, 6, 10, '#7a6048'); ring(z.x, GROUND - 10, 50, '#c8a070', 0.35); }
       if (!z.popped) addText(z.x, GROUND - 90, z.T.pop || 'DIGGER!', '#ffb02e', 14);   // only the first time it pops up
       z.popped = true;
       if (z.T.quake) {   // the Sand Worm bursts out: everyone close is thrown back
@@ -1353,6 +1356,7 @@ function drawFortBack(c) {
   if (G.level.oil && G.oil && typeof drawOilSlick === 'function') drawOilSlick(c, G.level.oil[0], G.level.oil[1], G.oil.burnT > 0 ? 0 : G.oil.thick, G.t);   // the Oil Rig's slick (v0.19)
   if (G.level.subway) drawSubwayBack(c);   // New York: the subway tracks, the tunnel and the signal lever (js/subway.js)
   if (G.signs) drawNeonSigns(c, false);   // Las Vegas: the neon signs still standing (js/neon.js)
+  if (G.level.silo) drawSiloBack(c);   // the Mountain Bunker: the silo hatch, the vents and the launch console (v0.31, js/silo.js)
   if (G.level.flood) {   // the Dam: the floodgate lever, the water and the spillway (js/fortart.js)
     const FL = G.level.flood, fd = G.flood, on = floodOn();
     if (typeof drawFloodLever === 'function') drawFloodLever(c, FL.lever, !!(fd && fd.ready), fd ? fd.hold / FLOOD.hold : 0, on, G.t);
@@ -1389,7 +1393,7 @@ function drawFortBack(c) {
 function drawFortFront(c) {
   const F = G.fort;
   if (!F) return;
-  for (const z of G.diggers) drawDirtMound(c, z.x, G.t + z.phase);
+  for (const z of G.diggers) if (!(z.T && z.T.vent)) drawDirtMound(c, z.x, G.t + z.phase);   // (Vent Crawlers are in the air ducts: their vent rattles instead, js/silo.js)
   if (G.level.moat && typeof drawLavaMoat === 'function') drawLavaMoat(c, G.level.moat[0], G.level.moat[1], G.t, eruptSurge(), 'front');   // over the legs of zombies wading through it (v0.17)
   if (G.level.sea) {   // the Oil Rig (v0.19): the water over the swimmers, the sea on fire, the Kraken's tentacle (js/fortart.js, js/creatures.js)
     if (typeof drawSeaFront === 'function') drawSeaFront(c, G.level.sea, G.level.worldW, G.t);
@@ -1403,6 +1407,7 @@ function drawFortFront(c) {
   for (const p of F.pads) if (p.type === 'tower' && p.jamN > 0 && p.x > G.camX - 80 && p.x < G.camX + VW + 80) text(c, 'JAMMED!', p.x, turretBase(p) - 62 + Math.sin(G.t * 8) * 2, { size: 10, color: Math.sin(G.t * 10) > 0 ? '#ff7a59' : '#ffd23f', stroke: 'rgba(0,0,0,.75)', lw: 3 });   // a Zombie Monkey on the gun (v0.25)
   if (G.level.subway) drawSubwayFront(c);   // New York's express train, in front of the zombies it hits (v0.21, js/subway.js)
   if (G.signs) drawNeonSigns(c, true);   // Las Vegas: a sign falling onto the horde, or lying there (v0.22, js/neon.js)
+  if (G.level.silo) drawSiloFront(c);   // the Mountain Bunker's missile and its target (v0.31, js/silo.js)
   if (typeof drawWallFire === 'function') for (const p of F.pads) if (p.fire > 0 && wallStanding(p) && p.x > G.camX - 100 && p.x < G.camX + VW + 100) drawWallFire(c, p.x, WALLS[p.kind].w, WALLS[p.kind].h, G.t);   // burning wooden walls
   F.pads.forEach((p, i) => {
     if (p.x < G.camX - 200 || p.x > G.camX + VW + 200) return;
@@ -1449,7 +1454,7 @@ function drawFortHints(c) {
   const F = G.fort;
   if (!F) return;
   for (const p of F.pads) if (p.type === 'tower' && p.kind && p.x > G.camX - 200 && p.x < G.camX + VW + 200) drawTurret(c, p.x, turretBase(p), p.kind, p.lv, p.aim, p.recoil, !!p.manned, G.t);
-  if (F.pads.some(p => p.jamN > 0)) for (const z of G.zombies) if (!z.dead && z.pose === 5 && z.T.towerJam) drawZombie(c, z);   // a Zombie Monkey sitting on a gun goes over it, so you see it yank the wires (v0.26)
+  if (F.pads.some(p => p.jamN > 0)) for (const z of G.zombies) if (!z.dead && z.pose === 5 && (z.T.towerJam || z.T.droneJam)) drawZombie(c, z);   // a Zombie Monkey sitting on a gun goes over it, so you see it yank the wires (v0.26)
   for (const p of F.pads) {
     if (p.type !== 'tower' || !p.kind || p.fixed || p.x < G.camX - 100 || p.x > G.camX + VW + 100) continue;
     const nest = TURRETS[p.kind].nest, [tag, col] = (nest ? NEST_TAG : TOWER_TAG)[clamp(p.lv, 1, 3)], night = G.state === 'playing';
@@ -1523,13 +1528,14 @@ function fortSnap() {
   return {
     p: F.pads.map(p => [FORT_KINDS.indexOf(p.kind), p.lv, r2(p.maxHp ? clamp(p.hp / p.maxHp, 0, 1) : 1), (p.broken ? 1 : 0) | (p.manned ? 2 : 0) | (p.fire > 0 ? 4 : 0) | (p.jamN > 0 ? 8 : 0), r2(p.aim), r2(p.recoil), r2(p.flash),
       p.mines.reduce((m, on, k) => m | (on ? 1 << k : 0), 0), Object.values(p.paid).reduce((a, b) => a + b, 0), paidMask(p), r2(p.battery === undefined ? 1 : p.battery), r2(trapWear(p)), p.fixes || 0, r2(Math.max(0, p.fixT || 0)), troopSnap(p)]),   // (14: soldiers, v0.26)   // (12, 13: night repairs used, and how long the one going on still takes, v0.23)
-    g: [r2(clamp(F.gen.hp / F.gen.maxHp, 0, 1)), r2(F.gen.hurt)], d: G.diggers.map(z => Math.round(z.x)), n: r2(G.night || 0), st: r2(G.storm || 0),
+    g: [r2(clamp(F.gen.hp / F.gen.maxHp, 0, 1)), r2(F.gen.hurt)], d: G.diggers.filter(z => !z.T.vent).map(z => Math.round(z.x)), n: r2(G.night || 0), st: r2(G.storm || 0),
     er: G.erupt ? r2(G.erupt.t) : -1,   // the Volcano erupting (v0.17)
     fl: floodSnap(),   // the Dam's floodgates (v0.18)
     me: mechSnap(),    // Washington DC's Guardian Mech (v0.20, js/mech.js)
     gs: r2(G.genShield || 0),   // the generator's shield bubble (v0.24)
     tr: trainSnap(),   // New York's subway train (v0.21, js/subway.js)
     sg: signSnap(),    // Las Vegas's neon signs (v0.22, js/neon.js)
+    si: siloSnap(), vc: G.level && G.level.vents ? G.diggers.filter(z => z.T.vent).map(z => Math.round(z.x)) : 0,   // the Mountain Bunker's missile and the Vent Crawlers in the ducts (v0.31, js/silo.js)
     oi: oilSnap(), kr: G.krak ? [Math.round(G.krak.x), Math.round(G.krak.t * 100) / 100] : 0,   // the Oil Rig's slick and the Kraken's tentacle (v0.19)
     bo: G.boulders.map(b => [Math.round(b.x), Math.round(b.y), b.r, r2(b.rot)]), av: G.level && G.level.avalanche ? [r2(clamp(G.snow || 0, 0, 1)), G.aval ? r2(G.aval.t) : -1] : 0,   // Mountain Peak (v0.16)
   };
@@ -1564,6 +1570,8 @@ function applyFortSnap(s) {
   G.genShield = clamp(+s.gs || 0, 0, GEN.shield);   // the generator's shield bubble (v0.24)
   applyTrainSnap(s.tr);   // New York (v0.21)
   applySignSnap(s.sg);    // Las Vegas (v0.22)
+  applySiloSnap(s.si);    // the Mountain Bunker (v0.31)
+  G.ventX = Array.isArray(s.vc) ? s.vc.slice(0, 60).filter(Number.isFinite).map(x => clamp(x, -500, 9000)) : null;
   G.krak = Array.isArray(s.kr) && Number.isFinite(+s.kr[0]) && Number.isFinite(+s.kr[1]) ? { x: clamp(+s.kr[0], 0, G.level.worldW), t: clamp(+s.kr[1], 0, 5) } : null;
   G.erupt = G.level.volcano && Number.isFinite(+s.er) && +s.er >= 0 ? { t: clamp(+s.er, 0, eruptLen), next: 0, bombs: [] } : null;   // the Volcano (v0.17)
   const av = Array.isArray(s.av) && G.level.avalanche && G.level.slope ? s.av : null;
