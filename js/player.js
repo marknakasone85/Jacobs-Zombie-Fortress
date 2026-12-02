@@ -107,9 +107,11 @@ function updateAim(p, dt) {
     const dy = (z.y - z.h * 0.5) - sh.y, d = Math.hypot(dx, dy);
     if (d > range || Math.abs(Math.atan2(dy, Math.abs(dx))) > (z.T.fly || !p.onGround || p.onPlat || p.mech ? 1.45 : 0.8)) continue;   // crows can be high up; from a wall or tower you shoot down
     if (wp.lob && d < bd && lobAim(sh, z, wp) === null) continue;   // a lobbed gun only picks one its arc can reach (it used to lob short)
-    if (!wp.lob && d < bd && !clearShot(sh.x, sh.y, z)) continue;   // a straight shot: not one hidden below the edge of Mountain Peak (v0.29)
+    if (!wp.lob && d < bd && !clearShot(sh.x, sh.y, z)) continue;
+    if (d < bd && G.level.cave && !caveSees(z)) continue;   // Crystal Caverns: only the ones you can see (v0.32)   // a straight shot: not one hidden below the edge of Mountain Peak (v0.29)
     if (d < bd) { bd = d; best = z; }
   }
+  if (G.crystals) { const cr = ripeCrystal(sh.x, p.facing, range); if (cr && (!wp.lob || lobAim(sh, crystalTarget(cr), wp) !== null)) best = crystalTarget(cr); }   // Crystal Caverns: a crowd round a ready crystal in the dark? Shoot the crystal (js/caverns.js)
   if (wp.lob && G.signs) { const rs = ripeSign(sh.x, p.facing, range); if (rs && lobAim(sh, signTarget(rs), wp) !== null) best = signTarget(rs); }   // Las Vegas: a crowd under a neon sign? Lob it at the pole (js/neon.js)
   const lob = wp.lob && best ? lobAim(sh, best, wp) : null;   // the grenade launcher aims up so its arc lands on them
   const target = best ? (lob !== null ? lob : Math.atan2((best.y - best.h * 0.5) - sh.y, best.x - sh.x)) : (p.facing > 0 ? 0 : Math.PI);

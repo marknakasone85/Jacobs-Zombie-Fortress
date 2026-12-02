@@ -3846,3 +3846,163 @@ function drawVentGrate(c, x, rattle, t) {
   c.restore();
   if (k > 0.05) bsPuffs(c, x, g - 6, 4, t * 1.6, k, 34, 30, '#c8ccd2');   // dust and steam puffing out
 }
+
+// ==== v0.32 CRYSTAL CAVERNS: the giant crystals you shoot, and the lanterns (js/caverns.js, js/cave.js) ===============
+// The cave's darkness is drawn by js/caverns.js on top; these give off a little light of their own so you can find them
+// in the dark. Pictures that never change are drawn once into little canvases (ccrStamp).
+const CCR_SPR = {}, CCR_GL = {};
+let CCR_GLC = null;
+function ccrStamp(c, key, x, y, w, h, ox, oy, draw, a) {   // like bsStamp: drawn once at twice the size, then stamped
+  let cv = CCR_SPR[key];
+  if (!cv) {
+    cv = CCR_SPR[key] = document.createElement('canvas'); cv.width = Math.ceil(w * 2); cv.height = Math.ceil(h * 2);
+    const g = cv.getContext('2d'); g.scale(2, 2); g.translate(ox, oy); draw(g, a);
+  }
+  c.drawImage(cv, x - ox, y - oy, w, h);
+}
+function ccrGrad(c, rgb) {   // a soft round light in any colour, radius 1 round the origin (cached per colour; gradients belong to one canvas)
+  if (CCR_GLC !== c) { CCR_GLC = c; for (const k in CCR_GL) delete CCR_GL[k]; }
+  let gr = CCR_GL[rgb];
+  if (!gr) { gr = CCR_GL[rgb] = c.createRadialGradient(0, 0, 0, 0, 0, 1); gr.addColorStop(0, `rgba(${rgb},1)`); gr.addColorStop(0.35, `rgba(${rgb},0.4)`); gr.addColorStop(1, `rgba(${rgb},0)`); }
+  return gr;
+}
+function ccrGlow(c, x, y, rx, ry, a, rgb) {   // that light, rx by ry at (x, y) ('lighter' is the caller's)
+  const gr = ccrGrad(c, rgb);
+  c.save(); c.translate(x, y); c.scale(rx, ry); c.globalAlpha = clamp(a, 0, 1); c.fillStyle = gr; c.fillRect(-1, -1, 2, 2); c.restore();
+}
+function ccrSparkle(c, x, y, s) {   // a four-pointed twinkle (added to the current path)
+  const k = s * 0.16;
+  c.moveTo(x, y - s); c.lineTo(x + k, y - k); c.lineTo(x + s, y); c.lineTo(x + k, y + k); c.lineTo(x, y + s); c.lineTo(x - k, y + k); c.lineTo(x - s, y); c.lineTo(x - k, y - k); c.closePath();
+}
+
+// ---- The giant crystal --------------------------------------------------------------------------------------------
+// A cluster of long hexagonal crystal spikes on a mound of rock, about 70 wide and 110 tall (foot at the ground, x in the
+// middle). Each spike is a prism seen from the side: three faces (a dark left one, a bright middle one, a middle-dark right
+// one) and a pointed tip with its own three facets. Three versions, each stamped: 0 = glowing (ready), 1 = white-hot
+// (blazing), 2 = dull and dark (recharging). The spikes: [foot x, foot height, lean, length, width, colour set].
+const CCR_SPIKES = [[-24, 8, -0.62, 44, 12, 1], [25, 8, 0.56, 50, 13, 1], [-13, 11, -0.24, 80, 19, 0], [13, 11, 0.26, 68, 17, 0],
+  [0, 13, 0.03, 106, 25, 0], [-31, 4, -1.0, 24, 9, 2], [34, 4, 1.05, 22, 8, 2], [7, 3, 0.5, 30, 10, 2], [-6, 2, -0.42, 22, 8, 1]];
+const CCR_TIPS = CCR_SPIKES.map(([fx, fy, a, len]) => [fx + Math.sin(a) * len, -fy - Math.cos(a) * len]);   // where each spike's tip is (from the foot)
+// Colours: [left face, middle face, right face, left tip, middle tip, right tip, the edges, the outline], per colour set
+// (blue-white, teal, pale violet), per version.
+const CCR_COLS = [
+  [['#3f8fd0', '#bdeaff', '#78c4f2', '#6cb0e6', '#f2fcff', '#a4d8fc', '#ffffff', '#16406e'],
+    ['#1a9696', '#8cf2e2', '#48cec4', '#38b6b0', '#d8fff8', '#84e8dc', '#effffc', '#0a4a4c'],
+    ['#7660c6', '#dccbff', '#a68eea', '#9880de', '#f6f0ff', '#c4b0f6', '#ffffff', '#36286e']],
+  [['#bfe6ff', '#ffffff', '#e2f6ff', '#dff2ff', '#ffffff', '#f0faff', '#ffffff', '#5aa4e0'],
+    ['#b8fff4', '#ffffff', '#dcfffa', '#d4fff8', '#ffffff', '#ecfffc', '#ffffff', '#3ab8b0'],
+    ['#e2d8ff', '#ffffff', '#f0eaff', '#ece4ff', '#ffffff', '#f8f4ff', '#ffffff', '#8a74e0']],
+  [['#16243a', '#2e4a66', '#213850', '#203450', '#3e5e7c', '#2a425c', '#56809e', '#080e18'],
+    ['#10282a', '#25504e', '#1a3c3c', '#18383a', '#346462', '#224a4a', '#4a8a86', '#061214'],
+    ['#1e1838', '#3c3264', '#2c244c', '#2a2248', '#4a3e76', '#362c5a', '#6a5a9a', '#0c0a18']],
+];
+function ccrPrism(g, fx, fy, a, len, w, C) {   // one spike: foot (fx, -fy), leaning a, len long, w wide, colours C
+  const tl = w * 0.95, yo = -(len - tl), yi = -(len - tl * 0.55), ax = w * 0.06, ay = -len, h = w / 2, q = w / 4;
+  g.save(); g.translate(fx, -fy); g.rotate(a);
+  const face = (pts, col) => { g.fillStyle = col; g.beginPath(); g.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) g.lineTo(pts[i], pts[i + 1]); g.closePath(); g.fill(); };
+  g.fillStyle = C[7]; g.beginPath(); g.moveTo(-h - 1.2, 2); g.lineTo(-h - 1.2, yo); g.lineTo(ax, ay - 1.8); g.lineTo(h + 1.2, yo); g.lineTo(h + 1.2, 2); g.closePath(); g.fill();   // the outline
+  face([-h, 2, -q, 2, -q, yi, -h, yo], C[0]); face([-q, 2, q, 2, q, yi, -q, yi], C[1]); face([q, 2, h, 2, h, yo, q, yi], C[2]);
+  face([-h, yo, -q, yi, ax, ay], C[3]); face([-q, yi, q, yi, ax, ay], C[4]); face([q, yi, h, yo, ax, ay], C[5]);
+  g.strokeStyle = C[6]; g.globalAlpha = 0.55; g.lineWidth = 0.9; g.beginPath();   // the edges between the faces
+  g.moveTo(-q, 2); g.lineTo(-q, yi); g.lineTo(ax, ay); g.lineTo(q, yi); g.lineTo(q, 2); g.moveTo(-q, yi); g.lineTo(q, yi); g.stroke();
+  g.globalAlpha = 0.6; g.fillStyle = C[6]; g.fillRect(-q * 0.55, yi * 0.85, Math.max(1, w * 0.07), -yi * 0.6);   // a streak of light inside the middle face
+  g.globalAlpha = 0.3; g.fillStyle = '#000'; g.fillRect(-h, -len * 0.16, w, len * 0.16 + 2);   // darker where it grows out of the rock
+  g.globalAlpha = 1; g.restore();
+}
+function ccrArt(g, v) {   // version v: the rock mound, the spikes (the ones at the back first), pebbles in front
+  const C = CCR_COLS[v];
+  g.fillStyle = '#26223a'; g.beginPath(); g.moveTo(-42, 2); g.lineTo(-36, -8); g.lineTo(-22, -15); g.lineTo(-4, -19); g.lineTo(16, -17); g.lineTo(32, -10); g.lineTo(42, 2); g.closePath(); g.fill();
+  g.fillStyle = '#3a3552'; g.beginPath(); g.moveTo(-36, -8); g.lineTo(-22, -15); g.lineTo(-4, -19); g.lineTo(16, -17); g.lineTo(32, -10); g.lineTo(18, -12); g.lineTo(-4, -14); g.lineTo(-24, -10); g.closePath(); g.fill();
+  for (const i of [0, 1, 5, 6, 2, 3, 4, 7, 8]) { const [fx, fy, a, len, w, k] = CCR_SPIKES[i]; ccrPrism(g, fx, fy, a, len, w, C[k]); }
+  g.fillStyle = '#2e2a44'; for (const [px, py, r] of [[-30, -1, 6], [-18, 1, 5], [20, 0, 7], [33, 0, 4.5], [4, 2, 4]]) { g.beginPath(); g.ellipse(px, py, r, r * 0.6, 0, 0, Math.PI * 2); g.fill(); }
+  g.fillStyle = '#4a4466'; for (const [px, py, r] of [[-31, -3, 3], [19, -3, 3.4], [3, 0, 2]]) { g.beginPath(); g.ellipse(px, py, r, r * 0.45, 0, 0, Math.PI * 2); g.fill(); }
+}
+// drawCaveCrystal(c, x, glow, ready, t, charge): the giant crystal standing on the ground at x.
+//   glow 0..1 = blazing right now (1 = just shot, fading to 0): white-hot, very bright, rays and sparkles.
+//   ready = it can be shot: it glows and shimmers (a band of light runs up it now and then), sparkles, a ring pulses at
+//           its foot ("shoot me").
+//   not ready and not blazing = recharging: dull and dark, a faint slow glow; charge 0..1 (optional) = how far it has
+//           recharged: the light fills it back up from the bottom.
+function drawCaveCrystal(c, x, glow, ready, t, charge) {
+  const g = GROUND, gl = clamp(+glow || 0, 0, 1), heart = g - 58, H = 126, f = 0.93 + 0.07 * Math.sin(t * 13 + x) * Math.sin(t * 7.3);
+  const stamp = (v, a) => { if (a <= 0.01) return; c.globalAlpha = Math.min(1, a); ccrStamp(c, 'ccr' + v, x, g, 104, 132, 52, 127, ccrArt, v); c.globalAlpha = 1; };
+  c.save(); c.globalCompositeOperation = 'lighter';
+  if (gl > 0) {   // blazing: a big halo and rays turning slowly behind it
+    ccrGlow(c, x, heart, 96 + 130 * gl, 80 + 96 * gl, (0.45 + 0.45 * gl) * f, '150,220,255');
+    ccrGlow(c, x, g - 4, 130 + 120 * gl, 18 + 8 * gl, 0.5 * gl * f, '170,230,255');   // light on the floor round it
+    const R = 110 + 150 * gl;   // (the rays fade out: each pass is drawn where the cached glow gradient is as long as its rays)
+    for (let pass = 0; pass < 2; pass++) {
+      const k = pass ? 0.62 : 1;
+      c.save(); c.translate(x, heart); c.scale(R * k, R * k);
+      c.fillStyle = ccrGrad(c, '210,240,255'); c.globalAlpha = (pass ? 0.3 : 0.36) * gl * f; c.beginPath();
+      for (let i = pass; i < 14; i += 2) {   // (fanned out above the floor)
+        const a = -Math.PI * (i + 0.5) / 14 + Math.sin(t * 0.35 + i * 2.1) * 0.08, len = 0.85 + 0.15 * Math.sin(t * 2 + i), wd = i % 3 ? 0.035 : 0.06;
+        c.moveTo(0, 0); c.lineTo(Math.cos(a - wd) * len, Math.sin(a - wd) * len); c.lineTo(Math.cos(a + wd) * len, Math.sin(a + wd) * len); c.closePath();
+      }
+      c.fill(); c.restore();
+    }
+  } else if (ready) {
+    const p = 0.5 + 0.5 * Math.sin(t * 2.2 + x * 0.01);
+    ccrGlow(c, x, heart, 64 + 10 * p, 66 + 10 * p, 0.3 + 0.14 * p, '110,200,255');
+  } else ccrGlow(c, x, heart, 46, 52, 0.08 + 0.05 * (charge === undefined ? 0.5 + 0.5 * Math.sin(t * 0.7 + x) : charge), '90,160,230');
+  c.restore();
+  if (gl > 0) { stamp(0, 1); stamp(1, Math.min(1, gl * 1.4) * f); }
+  else if (ready) { stamp(0, 1); }
+  else {
+    stamp(2, 1);
+    const k = charge === undefined ? -1 : clamp(+charge || 0, 0, 1);
+    if (k < 0) stamp(0, 0.1 + 0.08 * Math.sin(t * 0.7 + x));   // a faint slow glow
+    else if (k > 0) {   // the light filling it back up from the bottom
+      const top = g - 6 - k * (H - 10);
+      c.save(); c.beginPath(); c.rect(x - 60, top, 120, g - top + 8); c.clip(); stamp(0, 0.55 + 0.1 * Math.sin(t * 3)); c.restore();
+      c.save(); c.globalCompositeOperation = 'lighter'; c.fillStyle = '#8fd8ff'; c.globalAlpha = 0.5; c.fillRect(x - 26, top - 0.8, 52, 1.6); c.restore(); c.globalAlpha = 1;
+    }
+  }
+  c.save(); c.globalCompositeOperation = 'lighter';
+  if (ready && gl <= 0) {   // "shoot me": a band of light running up it now and then, a ring pulsing out at its foot
+    const k = faFrac(t / 2.6 + x * 0.003), by = g + 10 - k * 1.6 * (H + 30);
+    if (k < 0.62) { c.save(); c.beginPath(); c.moveTo(x - 60, by + 6); c.lineTo(x + 60, by - 14); c.lineTo(x + 60, by - 40); c.lineTo(x - 60, by - 20); c.closePath(); c.clip(); stamp(1, 0.75); c.restore(); }
+    const rk = faFrac(t / 2.6 + x * 0.003 + 0.5);
+    c.strokeStyle = '#8fdcff'; c.globalAlpha = 0.5 * (1 - rk); c.lineWidth = 2; c.beginPath(); c.ellipse(x, g - 3, 34 + 40 * rk, 5 + 6 * rk, 0, 0, Math.PI * 2); c.stroke(); c.globalAlpha = 1;
+  }
+  if (gl > 0) ccrGlow(c, x, heart + 6, 34, 50, 0.55 * gl * f, '230,250,255');   // the white-hot heart
+  // Sparkles on the tips and edges: a few when it's ready, lots when it blazes.
+  const n = gl > 0 ? 9 : ready ? 4 : 0;
+  if (n) {
+    c.fillStyle = '#ffffff'; c.beginPath();
+    for (let i = 0; i < n; i++) {
+      const per = 1.3 + faFrac(i * 0.618) * 1.2, k = faFrac(t / per + i * 0.37 + x * 0.01);
+      if (k > 0.35) continue;
+      const s = Math.sin(k / 0.35 * Math.PI) * (gl > 0 ? 7 + 5 * gl : 5.5), [tx, ty] = CCR_TIPS[(i * 4 + Math.floor(t / per)) % CCR_TIPS.length], j = (i % 3) * 0.18;
+      ccrSparkle(c, x + tx * (1 - j), g + ty * (1 - j) - 2, s);
+    }
+    c.globalAlpha = gl > 0 ? 0.95 : 0.85; c.fill(); c.globalAlpha = 1;
+  }
+  c.restore();
+}
+
+// ---- A lantern ------------------------------------------------------------------------------------------------------
+// drawCaveLantern(c, x, y, t): a small iron lantern (about 14 wide, 26 tall) hanging from (x, y) (its ring), a warm flame
+// flickering inside, its glow.
+function ccrLanternArt(g) {   // the iron frame (origin = the ring), drawn over the lit glass
+  g.strokeStyle = '#26222c'; g.lineWidth = 1.4; g.beginPath(); g.arc(0, 2, 2, 0, Math.PI * 2); g.stroke();
+  poly(g, [-3, 4, 3, 4, 7, 9, -7, 9], '#2e2a34'); g.fillStyle = '#4a4552'; g.fillRect(-6, 8, 12, 1.6);   // the cap
+  g.fillStyle = '#2e2a34'; g.fillRect(-7, 9, 14, 1.8); g.fillRect(-7, 21, 14, 2);   // the frame's top and bottom rims
+  g.fillRect(-7, 9, 1.6, 14); g.fillRect(5.4, 9, 1.6, 14); g.fillRect(-0.7, 9, 1.4, 14);   // the bars
+  poly(g, [-6, 23, 6, 23, 3, 26, -3, 26], '#2e2a34');   // the base
+  g.fillStyle = 'rgba(255,255,255,0.35)'; g.fillRect(-4.6, 10.6, 1.2, 8);   // a glint on the glass
+}
+function drawCaveLantern(c, x, y, t) {
+  const f = 0.82 + 0.1 * Math.sin(t * 11 + x) + 0.08 * Math.sin(t * 23.7 + x * 1.7), sw = Math.sin(t * 1.3 + x * 0.07) * 0.5;
+  c.save(); c.globalCompositeOperation = 'lighter';
+  ccrGlow(c, x, y + 16, 46 * f, 40 * f, 0.5 * f, '255,180,90');
+  c.restore();
+  fillRR(c, x - 5.6, y + 10.6, 11.2, 10.6, 1.5, '#ffbe58');   // the lit glass
+  c.fillStyle = '#ffe9a8'; c.globalAlpha = 0.6 + 0.3 * f; c.fillRect(x - 4, y + 12, 8, 8); c.globalAlpha = 1;
+  c.fillStyle = '#ff9a2a'; c.beginPath(); c.moveTo(x - 2.4, y + 19); c.quadraticCurveTo(x - 2.6, y + 15.5, x + sw, y + 12 - 1.5 * f); c.quadraticCurveTo(x + 2.6, y + 15.5, x + 2.4, y + 19); c.closePath(); c.fill();   // the flame
+  c.fillStyle = '#fffbe0'; c.beginPath(); c.moveTo(x - 1.1, y + 19); c.quadraticCurveTo(x - 1.2, y + 16.5, x + sw * 0.5, y + 14.6 - f); c.quadraticCurveTo(x + 1.2, y + 16.5, x + 1.1, y + 19); c.closePath(); c.fill();
+  ccrStamp(c, 'lantern', x, y, 18, 30, 9, 1, ccrLanternArt);
+  c.save(); c.globalCompositeOperation = 'lighter';
+  ccrGlow(c, x, y + 15, 12, 11, 0.7 * f, '255,230,160');
+  c.restore();
+}

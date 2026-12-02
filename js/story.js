@@ -56,7 +56,8 @@ const JOURNEY_STOPS = Object.assign(Object.create(null), {
   'The Volcano': { x: 292, y: 142, icon: 'volcano', go: 'train', story: 'The volcano rumbles... RUN! A mine train shoots you out of the tunnel just in time, up into the mountains to Mountain Peak.' },
   'Mountain Peak': { x: 338, y: 206, icon: 'peak', go: 'truck', story: 'You slide all the way down the mountain on tin trays. WHEEE! An old army truck gives you a lift to a huge steel door in the side of the next mountain...' },
   'The Mountain Bunker': { x: 394, y: 180, icon: 'bunker', go: 'boat', story: 'The silo is empty and Subject Zero is down! At the river below the bunker, a paddle steamer takes you east to the big city.' },
-  'City Stronghold': { x: 600, y: 176, icon: 'city', go: 'bus', story: 'A yellow school bus with the keys still in it! HONK HONK. The old army base is on the way east.' },
+  'City Stronghold': { x: 600, y: 176, icon: 'city', go: 'bus', story: 'A yellow school bus with the keys still in it! HONK HONK. The road east goes right into a giant cave. Lights on!' },
+  'Crystal Caverns': { x: 636, y: 222, icon: 'cave', go: 'bus', story: 'Out of the dark at last! The school bus rattles on east to the old army base.' },
   'Military Base': { x: 668, y: 262, icon: 'tank', go: 'heli', story: "ACE flies you far out over the sea, to the last working oil rig. The Super Fortress's jets need its fuel!" },
   'The Super Fortress': { x: 870, y: 136, icon: 'superfort', go: '', story: '' },
   // Coming in later versions (drawn once they are in LEVELS; their places on the map are kept free):
@@ -220,6 +221,7 @@ function journeyIcon(c, kind) {
     case 'neon': c.fillStyle = STORY_INK; c.fillRect(-1, -2, 2, 12); fillRR(c, -10, -12, 20, 11, 3, '#e05a9a'); c.fillStyle = '#ffe9a0'; for (let x = -8; x <= 8; x += 4) { c.fillRect(x - 0.7, -11, 1.4, 1.4); c.fillRect(x - 0.7, -3.4, 1.4, 1.4); } storyStar(c, 0, -6.5, 3.5, '#ffe36b'); line(1); rr(c, -10, -12, 20, 11, 3); c.stroke(); break;
     case 'dam': poly(c, [-12, -8, -12, 9, 12, 9, 6, -8], '#b0aca0'); c.fillStyle = '#7a9aa4'; c.fillRect(-14, -6, 2, 15); c.fillStyle = '#a9c4c8'; for (const x of [-2, 3]) c.fillRect(x, 0, 2, 9); line(1.2); c.beginPath(); c.moveTo(-12, -8); c.lineTo(6, -8); c.lineTo(12, 9); c.lineTo(-12, 9); c.closePath(); c.stroke(); break;
     case 'bunker': if (typeof drawBunkerMapIcon === 'function') drawBunkerMapIcon(c); break;
+    case 'cave': if (typeof drawCaveMapIcon === 'function') drawCaveMapIcon(c); break;
     case 'peak': poly(c, [-13, 9, 0, -12, 13, 9], '#a89474'); poly(c, [-5, -4, 0, -12, 5, -4, 2, -6, -2, -3], '#f6f2e6'); line(1.2); c.beginPath(); c.moveTo(-13, 9); c.lineTo(0, -12); c.lineTo(13, 9); c.stroke(); c.fillStyle = STORY_INK; c.fillRect(-0.5, -19, 1, 8); poly(c, [0.5, -19, 6, -17, 0.5, -15], '#c0392b'); break;
     case 'volcano': poly(c, [-13, 9, -4, -6, 4, -6, 13, 9], '#8a6a50'); poly(c, [-4, -6, -2, -2, 0, -5, 2, -1, 4, -6], '#e8502a'); line(1.2); c.beginPath(); c.moveTo(-13, 9); c.lineTo(-4, -6); c.lineTo(4, -6); c.lineTo(13, 9); c.stroke(); c.fillStyle = 'rgba(90,80,80,0.6)'; c.beginPath(); c.arc(0, -11, 3.5, 0, Math.PI * 2); c.arc(3, -16, 2.5, 0, Math.PI * 2); c.fill(); break;
     case 'oilrig': c.fillStyle = '#7a9aa4'; c.fillRect(-13, 7, 26, 3); line(1.2); c.beginPath(); for (const x of [-8, 8]) { c.moveTo(x, 9); c.lineTo(x, 0); } c.stroke(); c.fillStyle = '#9a8a7a'; c.fillRect(-11, -1, 22, 3); c.beginPath(); c.moveTo(-3, -1); c.lineTo(0, -14); c.lineTo(3, -1); c.moveTo(-2, -6); c.lineTo(2, -6); c.stroke(); poly(c, [5, -4, 12, -4, 12, -1, 5, -1], '#c8372b'); break;
@@ -441,7 +443,17 @@ const TALKS = Object.assign(Object.create(null), {
       ['you', 'Zombies in the sewers, zombies on the roofs... does ANYONE here not want to eat us?'],
       ['scout', 'The pizza guy. He is a zombie too, but he still delivers.']],
     held: [['scout', 'I found a yellow school bus with the keys still in it! Everybody in!'],
-      ['cmd', 'Drive east to the old army base. Gear up there, and I will send help. Over.']],
+      ['cmd', 'Drive east. The road goes right through a giant cave, then on to the old army base. Over.']],
+  },
+  'Crystal Caverns': {
+    start: [['you', 'It is SO dark in here. Is that... a pair of glowing eyes out there?'],
+      ['cmd', 'You are deep inside Crystal Caverns. The road goes right through it. Hold the fort until morning!'],
+      ['scout', 'Your guns can only hit what they can SEE. Point your flashlight at them!'],
+      ['scout', 'See the giant glowing crystals out there? Shoot one and it BLAZES: it lights up the whole field and zaps the zombies round it!'],
+      ['cmd', 'Watch the ceiling too. Things crawl along the roof of this cave...']],
+    held: [['cmd', 'The Bat Queen is down! The tunnel out of the cave is clear.'],
+      ['you', 'Daylight! I never thought I would miss the sun this much.'],
+      ['scout', 'Back on the bus, everyone! Next stop: the old army base.']],
   },
   'Military Base': {
     start: [['cmd', 'Welcome to the army base! The machine guns are ready, and only here can you build ELECTRIC FENCES.'],

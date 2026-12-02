@@ -6,11 +6,11 @@
   window.onerror = (m, src, l) => { document.title = 'ERR ' + m + ' @' + l; };
   setTimeout(() => {
     try {
-      save.unlocked = LEVELS.length; save.numPlayers = 1; save.help = true; save.fort = null; save.gifts = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14];
-      save.view = sc === 'super' || sc === 'mountain' || sc === 'dam' || sc === 'rig' || sc === 'nyc' ? 2 : sc === 'dc' || sc === 'vegas' || sc === 'bunker' ? 1 : 0; applyView();   // (the pictures were set up for the CLOSE view; the Super Fortress, Mountain Peak, the Dam and the Oil Rig are HUGE, Washington DC WIDE)
+      save.unlocked = LEVELS.length; save.numPlayers = 1; save.help = true; save.fort = null; save.gifts = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
+      save.view = sc === 'super' || sc === 'mountain' || sc === 'dam' || sc === 'rig' || sc === 'nyc' ? 2 : sc === 'dc' || sc === 'vegas' || sc === 'bunker' || sc === 'cave' ? 1 : 0; applyView();   // (the pictures were set up for the CLOSE view; the Super Fortress, Mountain Peak, the Dam and the Oil Rig are HUGE, Washington DC WIDE)
       const suits = ['military', 'space'];
       save.players.forEach((pr, i) => { pr.owned = ['pistol', 'rifle', 'harpoon', 'saw', 'cryo', 'tesla', 'minigun', 'rocket', 'quad']; pr.coins = 9000; pr.armors = ARMORS.map(a => a.id); pr.armor = suits[i % 2]; });
-      const lvl = { night: 0, build: 0, wifi: 0, forest: 1, desert: 2, vegas: 3, dam: 4, arctic: 5, volcano: 6, mountain: 7, bunker: 8, city: 9, base: 10, rig: 11, dc: 12, nyc: 13, big: 5, vehicles: 10, guns: 2, super: 14, journey: 4 }[sc];
+      const lvl = { night: 0, build: 0, wifi: 0, forest: 1, desert: 2, vegas: 3, dam: 4, arctic: 5, volcano: 6, mountain: 7, bunker: 8, city: 9, cave: 10, base: 11, rig: 12, dc: 13, nyc: 14, big: 5, vehicles: 11, guns: 2, super: 15, journey: 4 }[sc];
       startLevel(lvl, true);
       const p = G.players[0];
       const pad = (type, x) => G.fort.pads.findIndex(q => q.type === type && q.x === x);
@@ -295,6 +295,25 @@
         run(+extra || 0.3, hold); hold(); calm();
         for (const z of G.zombies) if (!z.dead) z.hp = z.maxHp;   // (no health bars)
         cam = 520;
+      } else if (sc === 'cave') {   // v0.32: Crystal Caverns (WIDE view): the player's flashlight cutting into the dark, a crystal blazing out on the field, glowing eyes in the dark, a Ceiling Crawler on the roof and one dropping, a Glowshroom Zombie and a Cave Troll, the Bat Queen screeching
+        build('tower', 660, 'nest', 1); build('tower', 770, 'mg', 1); build('wall', 1140, 'wood'); build('wall', 1140, 'stone'); build('trap', 1220, 'spike');
+        night();
+        const tough = { hp: 1e5, maxHp: 1e5 };
+        for (let i = 0; i < 4; i++) place(pick(['walker', 'runner', 'walker']), 1168 + i * 20, Object.assign({ facing: -1, atkCd: rand(0, 0.9) }, tough));   // at the outer wall
+        for (let i = 0; i < 7; i++) place(pick(['walker', 'runner', 'shroom', 'walker']), 1600 + i * 34 + Math.random() * 10, Object.assign({ facing: -1 }, tough));   // round the blazing crystal
+        for (let i = 0; i < 6; i++) place(pick(['walker', 'runner', 'rat']), 1320 + i * 30, Object.assign({ facing: -1 }, tough));   // in the dark: only their eyes
+        place('troll', 1830, Object.assign({ facing: -1 }, tough));
+        const d1 = place('dropper', 1250, tough), d2 = place('dropper', 720, tough);
+        const q = place('batqueen', 1480, Object.assign({ facing: -1 }, tough)); q.y = q.prevY = CAVE_CEIL + QUEEN.below; q.spot = 1480; q.screechCd = 99;
+        G.crystals[1].glow = 0.85; G.crystals[1].cd = 40;
+        const hold = () => {
+          Object.assign(p, { x: 660, y: G.fort.pads[pad('tower', 660)].plat.top, vy: 0, onGround: true, facing: 1, aim: -0.12 });
+          Object.assign(d1, { ceil: true, x: 1250, y: CAVE_CEIL, pose: 4, dropX: 600 }); Object.assign(d2, { ceil: false, falling: true, x: 720, y: GROUND - 150, vy: 60, pose: 3 });
+          Object.assign(q, { x: 1480, spot: 1480, pose: 1, screechT: 1 });
+        };
+        run(+extra || 0.3, hold); hold(); calm();
+        for (const z of G.zombies) if (!z.dead) z.hp = z.maxHp;   // (no health bars)
+        cam = 560;
       } else if (sc === 'rig') {   // v0.19: the Oil Rig (HUGE view): the sea on fire, zombies swimming and climbing the ladder, a shark leaping onto the deck, a Zombie Boat, the Deep-Sea Diver, The Kraken slamming the outer wall
         build('tower', 660, 'nest', 1); build('tower', 770, 'flame'); build('wall', 1100, 'wood'); build('wall', 1100, 'stone'); build('trap', 1180, 'spike');
         night();

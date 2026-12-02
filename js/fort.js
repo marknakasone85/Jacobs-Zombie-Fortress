@@ -1251,7 +1251,8 @@ function updateTurret(pad, i, dt) {
       const dx = z.x - px, dy = (z.y - z.h * 0.5) - py, d = Math.hypot(dx, dy);
       if (d > (man ? T.range : autoRange(pad, T, auto) * (G.storm > 0.5 ? STORM_SIGHT : 1)) || d < 30) continue;   // on its own: out past the outer wall (less in a sandstorm)
       if (man && dx * man.facing < -20 && G.zombies.length > 1) continue;   // a player at the gun aims the way they face
-      if (d < bd && !T.lob && !clearShot(px, py, z)) continue;   // (not one hidden below the edge of Mountain Peak: it would only hit the snow, v0.29)
+      if (d < bd && !T.lob && !clearShot(px, py, z)) continue;
+      if (d < bd && G.level.cave && !caveSees(z)) continue;   // (Crystal Caverns: not one in the dark, v0.32)   // (not one hidden below the edge of Mountain Peak: it would only hit the snow, v0.29)
       if (d < bd) { bd = d; target = z; }
     }
     if (target) {
@@ -1356,7 +1357,8 @@ function drawFortBack(c) {
   if (G.level.oil && G.oil && typeof drawOilSlick === 'function') drawOilSlick(c, G.level.oil[0], G.level.oil[1], G.oil.burnT > 0 ? 0 : G.oil.thick, G.t);   // the Oil Rig's slick (v0.19)
   if (G.level.subway) drawSubwayBack(c);   // New York: the subway tracks, the tunnel and the signal lever (js/subway.js)
   if (G.signs) drawNeonSigns(c, false);   // Las Vegas: the neon signs still standing (js/neon.js)
-  if (G.level.silo) drawSiloBack(c);   // the Mountain Bunker: the silo hatch, the vents and the launch console (v0.31, js/silo.js)
+  if (G.level.silo) drawSiloBack(c);
+  if (G.crystals) drawCaveCrystals(c);   // Crystal Caverns: the giant crystals out on the field (v0.32, js/caverns.js)   // the Mountain Bunker: the silo hatch, the vents and the launch console (v0.31, js/silo.js)
   if (G.level.flood) {   // the Dam: the floodgate lever, the water and the spillway (js/fortart.js)
     const FL = G.level.flood, fd = G.flood, on = floodOn();
     if (typeof drawFloodLever === 'function') drawFloodLever(c, FL.lever, !!(fd && fd.ready), fd ? fd.hold / FLOOD.hold : 0, on, G.t);
@@ -1535,6 +1537,7 @@ function fortSnap() {
     gs: r2(G.genShield || 0),   // the generator's shield bubble (v0.24)
     tr: trainSnap(),   // New York's subway train (v0.21, js/subway.js)
     sg: signSnap(),    // Las Vegas's neon signs (v0.22, js/neon.js)
+    ca: caveSnap(),   // Crystal Caverns' crystals, spores and lights (v0.32, js/caverns.js)
     si: siloSnap(), vc: G.level && G.level.vents ? G.diggers.filter(z => z.T.vent).map(z => Math.round(z.x)) : 0,   // the Mountain Bunker's missile and the Vent Crawlers in the ducts (v0.31, js/silo.js)
     oi: oilSnap(), kr: G.krak ? [Math.round(G.krak.x), Math.round(G.krak.t * 100) / 100] : 0,   // the Oil Rig's slick and the Kraken's tentacle (v0.19)
     bo: G.boulders.map(b => [Math.round(b.x), Math.round(b.y), b.r, r2(b.rot)]), av: G.level && G.level.avalanche ? [r2(clamp(G.snow || 0, 0, 1)), G.aval ? r2(G.aval.t) : -1] : 0,   // Mountain Peak (v0.16)
@@ -1571,6 +1574,7 @@ function applyFortSnap(s) {
   applyTrainSnap(s.tr);   // New York (v0.21)
   applySignSnap(s.sg);    // Las Vegas (v0.22)
   applySiloSnap(s.si);    // the Mountain Bunker (v0.31)
+  applyCaveSnap(s.ca);    // Crystal Caverns (v0.32)
   G.ventX = Array.isArray(s.vc) ? s.vc.slice(0, 60).filter(Number.isFinite).map(x => clamp(x, -500, 9000)) : null;
   G.krak = Array.isArray(s.kr) && Number.isFinite(+s.kr[0]) && Number.isFinite(+s.kr[1]) ? { x: clamp(+s.kr[0], 0, G.level.worldW), t: clamp(+s.kr[1], 0, 5) } : null;
   G.erupt = G.level.volcano && Number.isFinite(+s.er) && +s.er >= 0 ? { t: clamp(+s.er, 0, eruptLen), next: 0, bombs: [] } : null;   // the Volcano (v0.17)

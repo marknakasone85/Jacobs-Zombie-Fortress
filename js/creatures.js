@@ -4306,3 +4306,281 @@ function rdrSmoke(c, z, ga) {
   }
   c.globalAlpha = ga;
 }
+
+// ---- v0.32 Crystal Caverns: the Ceiling Crawler and The Bat Queen ------------------------------------------------------------
+// The Ceiling Crawler (drawDropper): a pale, bony cave zombie with very long thin arms and legs, big glowing yellow eyes (z.eye)
+// with slit pupils, pointy ears, needle teeth, long claws and a torn grey rag (k.two) round its hips. About 34 wide.
+// pose 0 = on the ground: a hunched, spidery scuttle on all fours, its knees and elbows sticking up above its back (feet at
+// y 0, the knees up to about y -36), the head hung low and forward (eyes about (15, -23)). pose 4 = crawling UPSIDE DOWN along
+// the cave roof: (0, 0) is where its hands and feet grip the roof and it hangs below it, down to about y +38; its head is
+// twisted round the right way up and looks down at you (eyes about (15, +24): drawCaveEyes). pose 3 = falling: arms and legs
+// flung out and flailing, eyes and mouth wide open ("WHOA"). In the air otherwise (a leap): reaching out in front, legs
+// trailing. atk = a claw swipe with the near arm and a snap of the jaws. dead = flat on its belly, limbs splayed (drawAnimal
+// mustn't tip it over); a dead one still falling has its limbs trailing up. Speed: colours made once per look, the far pair
+// and the near pair of limbs are one stroke each, no gradients.
+const DRP_COLS = {};
+const drpCols = (skin, rag) => DRP_COLS[skin + rag] || (DRP_COLS[skin + rag] = { deep: shade(skin, -0.55), lite: shade(skin, 0.1), mid: shade(skin, -0.15), ragDk: shade(rag, -0.3) });
+const DRP_L = new Float64Array(24);   // the four limbs (0 far leg, 1 far arm, 2 near leg, 3 near arm): root x, y, joint x, y, tip x, y
+const DRP_CLAW = '#f2ead2', DRP_MOUTH = '#1e0a0e', DRP_TOOTH = '#f4eedc', DRP_PUPIL = '#2a1a06', DRP_ROT = 'rgba(120,150,80,0.7)';
+function drpLimb(i, rx, ry, jx, jy, tx, ty) { const o = i * 6; DRP_L[o] = rx; DRP_L[o + 1] = ry; DRP_L[o + 2] = jx; DRP_L[o + 3] = jy; DRP_L[o + 4] = tx; DRP_L[o + 5] = ty; }
+// Two limbs (i, j) as one stroke each part: the thigh/upper arm thicker, the long shin/forearm thinner, a knobbly joint, claws.
+function drpPair(c, i, j, col, knob, fl) {
+  c.strokeStyle = col; c.lineWidth = 2.7; c.beginPath();
+  for (let q = 0; q < 2; q++) { const o = (q ? j : i) * 6; c.moveTo(DRP_L[o], DRP_L[o + 1]); c.lineTo(DRP_L[o + 2], DRP_L[o + 3]); }
+  c.stroke();
+  c.lineWidth = 1.9; c.beginPath();
+  for (let q = 0; q < 2; q++) { const o = (q ? j : i) * 6; c.moveTo(DRP_L[o + 2], DRP_L[o + 3]); c.lineTo(DRP_L[o + 4], DRP_L[o + 5]); }
+  c.stroke();
+  c.fillStyle = knob; c.beginPath();   // knobbly knees and elbows, and the bony hands and feet
+  for (let q = 0; q < 2; q++) { const o = (q ? j : i) * 6; c.moveTo(DRP_L[o + 2] + 1.7, DRP_L[o + 3]); c.arc(DRP_L[o + 2], DRP_L[o + 3], 1.7, 0, Math.PI * 2);
+    c.moveTo(DRP_L[o + 4] + 2.3, DRP_L[o + 5] - 0.6); c.ellipse(DRP_L[o + 4] + 0.6, DRP_L[o + 5] - 0.6, 2.3, 1.4, 0, 0, Math.PI * 2); }
+  c.fill();
+  c.strokeStyle = fl ? '#ffffff' : DRP_CLAW; c.lineWidth = 0.75; c.beginPath();   // three long claws on each, pointing along the forearm/shin
+  for (let q = 0; q < 2; q++) {
+    const o = (q ? j : i) * 6, x = DRP_L[o + 4], y = DRP_L[o + 5], dx = x - DRP_L[o + 2], dy = y - DRP_L[o + 3], l = Math.hypot(dx, dy) || 1;
+    let ux = dx / l, uy = dy / l;
+    if (uy > 0.55) { ux = 0.94; uy = 0.34; }   // a hand or foot on the ground: the claws lie forward along it
+    for (let n = -1; n <= 1; n++) { const sx = x + ux * 1.6 - uy * n * 0.9, sy = y - 0.6 + uy * 1.6 + ux * n * 0.9; c.moveTo(sx, sy); c.quadraticCurveTo(sx + ux * 3 - uy * n * 0.7, sy + uy * 3 + ux * n * 0.7, sx + ux * 4.6 + uy * 1.2, sy + uy * 4.6 - ux * 0.2 + 1); }
+  }
+  c.stroke();
+}
+// The head (in its own frame, facing right, upright; (0, 0) = the middle of the skull): a pointy ear, a bald knobbly skull, big glowing
+// yellow eyes with slit pupils, and a wide mouth of needle teeth (open = 0..1).
+function drpHead(c, z, skin, skinDk, deep, lite, open, wide, dead, fl) {
+  c.fillStyle = skin; c.beginPath(); c.ellipse(0, -0.4, 6.4, 5.4, 0.08, 0, Math.PI * 2); c.fill();   // the skull
+  poly(c, [0.5, 1.6, 7.8, 0.2, 7.6, 3.6 + open * 2.6, 1.6, 5.2 + open * 1.4], skin);   // a long jutting jaw
+  poly(c, [-1, -2.8, -8.8, -8.8, -6, -3.2, -7.2, -1, -2.2, 1.4], skinDk);   // a long pointy ear, swept back
+  if (!fl) {
+    poly(c, [-2.2, -1.8, -6.8, -5.8, -4.9, -2.3, -2.6, 0.2], deep);   // (inside it)
+    c.fillStyle = 'rgba(0,0,0,0.14)'; c.beginPath(); c.ellipse(-0.6, 2.4, 2.6, 2.2, 0, 0, Math.PI * 2); c.fill();   // a hollow cheek
+    c.fillStyle = lite; c.beginPath(); c.ellipse(-1.4, -3.8, 2.4, 1, -0.25, 0, Math.PI * 2); c.fill();   // shine on its bald head
+    c.fillStyle = deep; c.beginPath(); c.ellipse(3, -1.4, 3.9, 3.3, 0, 0, Math.PI * 2); c.fill();   // deep eye sockets
+    c.fillRect(7.1, 0.2, 0.9, 1.1);   // a slit of a nose
+  }
+  // the mouth: a dark slot of needle teeth (the jaw drops when it bites or falls)
+  c.fillStyle = DRP_MOUTH; c.beginPath(); c.moveTo(1.4, 2.4); c.lineTo(7.4, 1.7); c.lineTo(7.2, 2.6 + open * 2.6); c.lineTo(1.8, 3.4 + open * 1.4); c.closePath(); c.fill();
+  c.fillStyle = fl ? '#ffffff' : DRP_TOOTH; c.beginPath();
+  for (let i = 0; i < 4; i++) { const x = 2.2 + i * 1.35; c.moveTo(x, 2.3 - i * 0.1); c.lineTo(x + 0.4, 3.5 - i * 0.1); c.lineTo(x + 0.8, 2.2 - i * 0.1); c.moveTo(x + 0.3, 3.4 + open * 2 - i * 0.12); c.lineTo(x + 0.7, 2.6 + open * 2 - i * 0.12); c.lineTo(x + 1.1, 3.3 + open * 2 - i * 0.12); }
+  c.fill();
+  if (dead) { zEye(c, 3.4, -1.4, 1.5, z.eye, true); return; }
+  if (fl) return;
+  const ga = c.globalAlpha, r1 = 2.5 * wide, r0 = 1.9 * wide;   // two BIG glowing yellow eyes (the far one peeks over the near one)
+  c.fillStyle = z.eye; c.globalAlpha = ga * 0.3; c.beginPath(); c.moveTo(4.2 + r1 * 1.7, -1.3); c.arc(4.2, -1.3, r1 * 1.7, 0, Math.PI * 2); c.fill();
+  c.globalAlpha = ga; c.beginPath(); c.moveTo(1 + r0, -1.9); c.arc(1, -1.9, r0, 0, Math.PI * 2); c.moveTo(4.2 + r1, -1.3); c.arc(4.2, -1.3, r1, 0, Math.PI * 2); c.fill();
+  c.fillStyle = '#fffbe0'; c.fillRect(4.6, -2.9, 1, 1);   // a glint
+  c.fillStyle = DRP_PUPIL; c.beginPath(); c.ellipse(4.7, -1.2, 0.5, 1.6 * wide, 0, 0, Math.PI * 2); c.ellipse(1.4, -1.8, 0.4, 1.2 * wide, 0, 0, Math.PI * 2); c.fill();   // slit pupils
+}
+function drawDropper(c, z, k, atk) {
+  const fl = k.fl, dead = z.dead, C = drpCols(z.skin, z.shirt), W = fl ? '#ffffff' : '';
+  const skin = k.fur, skinDk = k.dark, deep = W || C.deep, lite = W || C.lite, mid = W || C.mid, rag = k.two, ragDk = W || C.ragDk;
+  const up = !dead && z.pose === 4, fall = !dead && z.pose === 3, air = !dead && !up && !fall && !z.onGround, dAir = dead && !z.onGround;
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  if (up) c.scale(1, -1);   // on the cave roof: drawn upside down, hanging from its grip at y 0
+  const t = z.walkT * 1.7, fv = G.t * 17 + z.phase;
+  let hx, hy, sx, sy, headX, headY, rot, open = atk, wide = 1;
+  if (dead) {
+    hx = -9; hy = -4; sx = 6; sy = -4.5; headX = 17; headY = -4.6; rot = 0.2; open = 0.6;
+    const r = dAir ? -7 : 0, j = dAir ? -9 : -2.2;
+    drpLimb(0, hx, hy, -17, hy + j, -25, r); drpLimb(2, hx + 1, hy, -14, hy + j - 0.5, -21, r * 0.7);
+    drpLimb(1, sx, sy, 12, sy + j, 20, r); drpLimb(3, sx + 1, sy, 15, sy + j - 0.5, 24, r * 0.7);
+  } else if (fall) {   // WHOA: flung out like a starfish, flailing
+    hx = -8; hy = -21; sx = 7; sy = -23; headX = 18; headY = -27; rot = -0.35; open = 1; wide = 1.25;
+    const f0 = Math.sin(fv), f1 = Math.sin(fv + 2), f2 = Math.sin(fv + 4), f3 = Math.sin(fv + 1);
+    drpLimb(1, sx, sy, sx + 2, sy - 11 + f1, sx + 11 + f1 * 2, sy - 18 + f1 * 2);
+    drpLimb(3, sx + 1, sy, sx + 10, sy - 5 + f3, sx + 17 + f3, sy - 11 + f3 * 3);
+    drpLimb(0, hx, hy, hx - 6, hy - 10 + f0, hx - 15 + f0, hy - 15 + f0 * 2);
+    drpLimb(2, hx + 1, hy, hx - 10, hy - 3 + f2, hx - 19 + f2, hy - 7 + f2 * 3);
+  } else if (air) {   // a leap: arms out in front to grab, legs kicked out behind
+    hx = -9; hy = -19; sx = 6; sy = -22; headX = 17; headY = -24; rot = -0.15; open = 0.5;
+    drpLimb(0, hx, hy, hx - 8, hy - 7, hx - 17, hy + 2); drpLimb(2, hx + 1, hy, hx - 6, hy - 9, hx - 16, hy - 3);
+    drpLimb(1, sx, sy, sx + 7, sy - 7, sx + 16, sy - 4); drpLimb(3, sx + 1, sy, sx + 9, sy - 5, sx + 18, sy);
+  } else {   // scuttling on all fours (on the ground, or upside down on the roof): each limb lifts and swings forward, then pushes back
+    const bob = -Math.abs(Math.sin(t)) * 1.2;
+    hx = -9; hy = -17 + bob; sx = 6 + atk * 1.5; sy = -20 + bob - atk * 2.5; headX = 16 + atk * 3; headY = -22 + bob - atk * 2; rot = 0.3 + Math.sin(G.t * 2.4 + z.phase) * 0.06 - atk * 0.35;
+    for (let i = 0; i < 4; i++) {
+      const a = t + (i === 1 || i === 2 ? Math.PI : 0), s = Math.sin(a), lift = Math.max(0, Math.cos(a)) * 3.4, arm = i & 1, near = i > 1;
+      const rx = (arm ? sx : hx) + (near ? 1.5 : 0), ry = arm ? sy : hy;
+      if (arm && near && atk > 0) { drpLimb(i, rx, ry, rx + 3 + atk * 3, ry - 10 - atk * 3, rx + 9 + atk * 8, lerp(-lift, ry - 4, atk)); continue; }   // the claw swipe
+      const tx = arm ? sx + 10 + s * 5 + (near ? 2 : 0) : hx - 8 - s * 5 + (near ? 2 : -1), ty = -lift;
+      drpLimb(i, rx, ry, arm ? lerp(rx, tx, 0.35) - 2.5 : lerp(rx, tx, 0.4) + 1, Math.min(ry, ty) - (arm ? 11 : 14) - lift * 0.4, tx, ty);
+    }
+  }
+  // the far arm and leg (darker), behind the body
+  drpPair(c, 0, 1, skinDk, skinDk, fl);
+  // the body: a skinny hunched back with the spine and ribs showing, a torn rag round its hips
+  const bx = (hx + sx) / 2, by = (hy + sy) / 2, ba = Math.atan2(sy - hy, sx - hx), bl = Math.hypot(sx - hx, sy - hy) / 2 + 4;
+  c.save(); c.translate(bx, by); c.rotate(ba);
+  c.fillStyle = skin; c.beginPath(); c.moveTo(-bl, 1.5); c.quadraticCurveTo(-bl + 1, -6, -2, -6.8); c.quadraticCurveTo(bl - 2, -6.6, bl + 0.5, -1.5);
+  c.quadraticCurveTo(bl, 3.4, bl - 4, 3.6); c.quadraticCurveTo(0, 2.4, -bl + 3, 4.4); c.closePath(); c.fill();   // (the back humps up in the middle)
+  if (!fl) {
+    c.fillStyle = mid; c.beginPath(); c.moveTo(-bl + 3, 4.4); c.quadraticCurveTo(0, 2.4, bl - 4, 3.6); c.quadraticCurveTo(0, 0.2, -bl + 2, 2.2); c.closePath(); c.fill();   // the shaded belly
+    c.fillStyle = DRP_ROT; c.beginPath(); c.ellipse(-bl + 9.5, -3.2, 2.6, 1.7, 0.2, 0, Math.PI * 2); c.fill();   // a rotten patch
+    c.strokeStyle = mid; c.lineWidth = 0.8; c.beginPath();   // ribs
+    for (let i = 0; i < 3; i++) { const x = -1.6 + i * 2.8; c.moveTo(x, -4.2); c.quadraticCurveTo(x + 1.4, -1.2, x + 0.4, 1.8); }
+    c.stroke();
+    c.fillStyle = lite; c.beginPath();   // knobbly spine bumps along the top of its back
+    for (let i = 0; i < 5; i++) { const x = -bl + 4 + i * (bl * 2 - 8) / 4, y = -5.6 - Math.sin((i + 0.5) / 5 * Math.PI) * 1.4; c.moveTo(x + 1.1, y); c.arc(x, y, 1.1, 0, Math.PI * 2); }
+    c.fill();
+  }
+  poly(c, [-bl - 1, -3.5, -bl + 7, -4.8, -bl + 8.5, 3, -bl + 7, 6.6, -bl + 5.6, 4.2, -bl + 4, 7.4, -bl + 2.6, 4.4, -bl + 0.6, 6.8, -bl - 0.6, 3.6], rag);   // the rag (a ragged hem)
+  if (!fl) { c.fillStyle = ragDk; c.fillRect(-bl - 0.6, -2.2, 9, 1.3); }   // a knotted rope belt
+  c.restore();
+  // the near arm and leg
+  drpPair(c, 2, 3, skin, mid, fl);
+  // the neck and the head (on the roof the head is twisted round the right way up, looking down at you)
+  c.strokeStyle = skin; c.lineWidth = 3; c.beginPath(); c.moveTo(sx, sy - 0.5); c.lineTo(headX - 4, headY + 1.5); c.stroke();
+  c.save(); c.translate(headX, up ? headY - 2 : headY);
+  if (up) { c.scale(1, -1); c.rotate(0.45 + Math.sin(G.t * 2 + z.phase) * 0.08); } else c.rotate(rot);
+  drpHead(c, z, skin, skinDk, deep, lite, open, wide, dead, fl);
+  c.restore();
+  c.lineCap = 'butt'; c.lineJoin = 'miter';
+}
+
+// THE BAT QUEEN (drawBatQueen, the Crystal Caverns' boss): a giant zombie bat seen from the front, her head turned a little
+// towards where she's going (right). About 190 wide with her wings spread and 110 tall from her dangling claws (y 0) to her
+// ears; as they flap her wing tips sweep from about y -150 to y -10. Ragged dark fur (k.fur, k.dark) with a pale belly and a
+// rotten patch where her ribs show, big pointed ears (one torn), glowing red eyes (z.eye), a bat's leaf nose, two long fangs,
+// a CROWN of glowing crystals, a white fur collar with a gold clasp and a torn royal cape (k.two) hanging off her shoulders,
+// and huge tattered leathery wings full of holes. They flap with z.walkT (one beat about every second at walkT += dt x 1.2;
+// her body bobs with them). pose 1 = SCREECH: her wings thrown up and back, her head back, her mouth WIDE open, and sound rings
+// rolling out in front of her mouth. atk = a bite (the head dips, the jaws open). dead = her wings folded shut and hanging,
+// her eyes out, the crystals gone dark (drawAnimal turns her as she falls: put her in the nose-dive list). Where her eyes are:
+// about (6, -90) (for drawCaveEyes). Speed: colours made once per look, no gradients; each wing is one fill and two strokes.
+const BQN_COLS = {};
+const bqnCols = (skin, cape) => BQN_COLS[skin + cape] || (BQN_COLS[skin + cape] = { memb: shade(skin, 0.8), membDk: shade(skin, 0.45), bone: shade(skin, 1.35),
+  belly: shade(skin, 0.6), deep: shade(skin, -0.5), lite: shade(skin, 0.3), capeDk: shade(cape, -0.38), capeLt: shade(cape, 0.3) });
+const BQN_GEM = ['#7af0ff', '#d49aff', '#ff8ad8', '#9affd0', '#86b8ff'], BQN_GEM_DEAD = '#4a5260', BQN_GOLD = '#d8b03e', BQN_GOLD_DK = '#8a6a1e';
+const BQN_CROWN = [-7.5, 7, -3, 10, 1.5, 14, 6, 10, 10.5, 7];   // the crystals: x, height (colours BQN_GEM in order)
+const BQN_INK = '#1a0a12', BQN_TOOTH = '#f4ecd8', BQN_PINK = '#c46a86', BQN_RING = '#ffb8c8', BQN_FUR = '#d8d4cc', BQN_ROT = '#5a7a4a';
+// A wing, in its own frame: the shoulder at (0, 0), spread out to the right. The elbow, the wrist, the four finger tips, where
+// the leather joins her side, and the holes torn in it ([x, y, r]).
+const BQN_WING = { E: [22, -13], W: [44, -21], T: [78, -12, 73, 16, 54, 34, 27, 38], A: [1, 30], holes: [56, 1, 3.6, 39, 15, 2.8, 22, 16, 2.2] };
+const BQN_P = new Float64Array(8);   // this wing's finger tips (folded towards the wrist)
+// lift: 1 = up, -1 = down (it turns about the shoulder); fold 0 = spread, 1 = shut; side 1 = her right, -1 = her left.
+function bqnWing(c, x, y, side, lift, fold, memb, bone, edge, fl, dead) {
+  const B = BQN_WING, T = BQN_P, wx = B.W[0], wy = B.W[1];
+  c.save(); c.translate(x, y); c.scale(side, 1); c.rotate(-lift * 0.62);
+  for (let i = 0; i < 8; i += 2) { T[i] = lerp(B.T[i], wx, fold); T[i + 1] = lerp(B.T[i + 1], wy + 14, fold); }
+  // the leather: scalloped between the fingers, ragged at the edge (one big tear), with holes (cut out by the even-odd rule)
+  c.beginPath(); c.moveTo(0, 0); c.lineTo(B.E[0], B.E[1]); c.lineTo(wx, wy); c.lineTo(T[0], T[1]);
+  let px = T[0], py = T[1];
+  for (let i = 2; i <= 8; i += 2) {
+    const nx = i < 8 ? T[i] : B.A[0], ny = i < 8 ? T[i + 1] : B.A[1], mx = (px + nx) / 2, my = (py + ny) / 2, cx = mx + (wx - mx) * 0.32, cy = my + (wy - my) * 0.32;
+    if (i === 4) {   // a ragged tear
+      c.lineTo(lerp(px, cx, 0.45), lerp(py, cy, 0.45)); c.lineTo(lerp(mx, wx, 0.42), lerp(my, wy, 0.42)); c.lineTo(lerp(px, nx, 0.62), lerp(py, ny, 0.62) - 2);
+      c.lineTo(lerp(nx, cx, 0.4), lerp(ny, cy, 0.4) + 3); c.lineTo(nx, ny);
+    } else if (i === 8) { c.quadraticCurveTo(cx, cy, lerp(px, nx, 0.5) + 2, lerp(py, ny, 0.5) + 4); c.lineTo(lerp(px, nx, 0.62), lerp(py, ny, 0.62) - 1); c.quadraticCurveTo(cx, cy, nx, ny); }
+    else c.quadraticCurveTo(cx, cy, nx, ny);
+    px = nx; py = ny;
+  }
+  c.closePath();
+  if (!dead && fold < 0.5) for (let i = 0; i < 9; i += 3) {
+    const hx = B.holes[i], hy = B.holes[i + 1], r = B.holes[i + 2];
+    c.moveTo(hx + r, hy); c.lineTo(hx + r * 0.2, hy + r); c.lineTo(hx - r, hy + r * 0.3); c.lineTo(hx - r * 0.6, hy - r); c.closePath();
+  }
+  c.fillStyle = memb; c.fill('evenodd');
+  if (!fl) { c.strokeStyle = edge; c.lineWidth = 1.2; c.stroke(); }
+  // the bones: four long fingers from the wrist, and the thick arm (shoulder, elbow, wrist), knuckles and a hooked thumb claw
+  c.strokeStyle = bone; c.lineWidth = 1.8; c.beginPath();
+  for (let i = 0; i < 8; i += 2) { c.moveTo(wx, wy); c.quadraticCurveTo(lerp(wx, T[i], 0.5) - 1, lerp(wy, T[i + 1], 0.5) - 2, T[i], T[i + 1]); }
+  c.stroke();
+  c.lineWidth = 4.6; c.beginPath(); c.moveTo(0, 0); c.lineTo(B.E[0], B.E[1]); c.lineTo(wx, wy); c.stroke();
+  c.fillStyle = bone; c.beginPath(); c.moveTo(B.E[0] + 3, B.E[1]); c.arc(B.E[0], B.E[1], 3, 0, Math.PI * 2); c.moveTo(wx + 3.4, wy); c.arc(wx, wy, 3.4, 0, Math.PI * 2);
+  c.moveTo(wx + 1, wy - 2); c.quadraticCurveTo(wx + 2, wy - 9, wx + 7, wy - 9.5); c.lineTo(wx + 3.5, wy - 6.5); c.lineTo(wx + 2.6, wy - 1.5); c.fill();   // the thumb claw
+  c.restore();
+}
+function drawBatQueen(c, z, k, atk) {
+  const fl = k.fl, dead = z.dead, C = bqnCols(z.skin, z.shirt), F = col => (fl ? '#ffffff' : col), ph = z.phase || 0, ga = c.globalAlpha;
+  const fur = k.fur, dark = k.dark, cape = k.two, deep = F(C.deep), lite = F(C.lite), belly = F(C.belly), bone = F(C.bone);
+  const scr = !dead && z.pose === 1, fp = z.walkT * 5.2 + ph, f = Math.sin(fp);
+  const lift = dead ? 1.95 : scr ? 1.25 + Math.sin(G.t * 30) * 0.04 : f, fold = dead ? 0.9 : scr ? 0 : Math.max(0, f) * 0.18;
+  const bob = dead ? 0 : scr ? -3 : Math.cos(fp) * 3.5, open = dead ? 0.35 : scr ? 1 : atk * 0.75;
+  c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
+  c.translate(0, bob); c.rotate(dead ? 0 : Math.sin(G.t * 1.3 + ph) * 0.04);
+  // the wings, behind everything (the far one, her left, a little darker and smaller)
+  bqnWing(c, -14, -70, -1, lift, fold, F(C.membDk), F(C.lite), deep, fl, dead);
+  bqnWing(c, 15, -70, 1, lift, fold, F(C.memb), bone, deep, fl, dead);
+  // the torn royal cape hanging behind her from the shoulders, a gold edge along its ragged hem
+  const sw = dead ? 0 : Math.sin(G.t * 2.2 + ph) * 2;
+  c.fillStyle = cape; c.beginPath(); c.moveTo(-17, -76); c.lineTo(18, -76); c.quadraticCurveTo(30, -50, 29 + sw, -16);
+  c.lineTo(24 + sw, -22); c.lineTo(19 + sw, -9); c.lineTo(12 + sw, -19); c.lineTo(5 + sw, -6); c.lineTo(-2 + sw, -17); c.lineTo(-9 + sw, -8); c.lineTo(-15 + sw, -20); c.lineTo(-21 + sw, -10); c.lineTo(-26 + sw, -19);
+  c.quadraticCurveTo(-30, -50, -17, -76); c.closePath(); c.fill();
+  if (!fl) { c.strokeStyle = BQN_GOLD; c.lineWidth = 1.4; c.stroke(); c.fillStyle = C.capeDk; c.beginPath(); c.moveTo(-24, -44); c.quadraticCurveTo(-26, -30, -24 + sw, -19); c.lineTo(-19, -24); c.quadraticCurveTo(-20, -36, -18, -48); c.fill(); }
+  // the body: a fat furry egg with ragged tufts, a pale belly and a rotten patch where the ribs show
+  c.fillStyle = fur; c.beginPath(); c.ellipse(0, -50, 20, 27, 0, 0, Math.PI * 2);
+  c.moveTo(-19, -60); c.lineTo(-25, -55); c.lineTo(-20, -50); c.lineTo(-25, -44); c.lineTo(-19, -39); c.lineTo(-22, -32); c.lineTo(-15, -30);
+  c.moveTo(19, -60); c.lineTo(25, -54); c.lineTo(20, -49); c.lineTo(24, -42); c.lineTo(18, -38); c.lineTo(21, -31); c.lineTo(14, -30);
+  c.moveTo(-10, -26); c.lineTo(-6, -19); c.lineTo(-2, -25); c.lineTo(3, -19); c.lineTo(7, -25); c.lineTo(11, -20); c.lineTo(13, -27); c.fill();
+  c.fillStyle = belly; c.beginPath(); c.ellipse(2, -45, 11.5, 18, 0, 0, Math.PI * 2); c.fill();
+  if (!fl) {
+    c.strokeStyle = C.lite; c.lineWidth = 0.9; c.beginPath();   // fur strokes down the belly
+    for (let i = 0; i < 4; i++) { const x = -5 + i * 4.4; c.moveTo(x, -58 + Math.abs(i - 1.5) * 2); c.lineTo(x + 0.8, -50 + Math.abs(i - 1.5) * 2); }
+    c.stroke();
+    c.fillStyle = C.deep; c.strokeStyle = BQN_ROT; c.lineWidth = 1.6; c.beginPath(); c.ellipse(-6.5, -37, 5.6, 4.8, 0.3, 0, Math.PI * 2); c.fill(); c.stroke();   // a rotten hole...
+    c.strokeStyle = '#e8e0c8'; c.lineWidth = 1.1; c.beginPath(); for (let i = 0; i < 3; i++) { c.moveTo(-11 + i * 0.6, -40.5 + i * 3); c.quadraticCurveTo(-6.5, -42.5 + i * 3, -2.4 + i * 0.4, -39.5 + i * 3); } c.stroke();   // ...with her ribs showing
+  }
+  // two little hind feet dangling under her, with hooked claws (curled up tight when she's dead)
+  c.strokeStyle = dark; c.lineWidth = 3.4; c.beginPath(); c.moveTo(-8, -27); c.lineTo(-9, -8); c.moveTo(8, -27); c.lineTo(9.5, -8); c.stroke();
+  c.strokeStyle = bone; c.lineWidth = 1.3; c.beginPath();
+  for (const fx of [-9, 9.5]) for (let i = -1; i <= 1; i++) { const x = fx + i * 2.4; c.moveTo(x, -8); c.quadraticCurveTo(x + i * 1.5, -2, x + 1.6 + i, dead ? -4 : 0); }
+  c.stroke();
+  // the fur collar (grubby white, with black spots) and its gold clasp with a crystal
+  c.fillStyle = F(BQN_FUR); c.beginPath(); c.ellipse(1, -73, 21, 7, 0, 0, Math.PI * 2); c.fill();
+  if (!fl) {
+    c.fillStyle = 'rgba(70,60,60,0.45)'; c.beginPath(); c.ellipse(1, -70, 19, 3.6, 0, 0, Math.PI); c.fill();   // grubby underneath
+    c.fillStyle = BQN_INK; c.beginPath(); for (const [x, y] of [[-15, -74], [-7, -71], [9, -71], [16, -74], [-1, -76.5]]) { c.moveTo(x + 1.1, y); c.ellipse(x, y, 1.1, 1.6, 0, 0, Math.PI * 2); } c.fill();
+    circle(c, 4, -68, 3.6, BQN_GOLD); circle(c, 4, -68, 2.2, BQN_GEM[1]);
+  }
+  // the head: turned a little to the right, tilted back for a screech, dipped for a bite
+  c.save(); c.translate(3, -86); c.rotate(dead ? 0.35 : scr ? -0.32 : atk * 0.3 + Math.sin(G.t * 2 + ph) * 0.04);
+  const ew = dead ? 0 : Math.sin(G.t * 3.1 + ph) * 0.05;   // ears twitch
+  // big pointed ears: the far (left) one torn at the tip, pink inside
+  c.fillStyle = fur; c.beginPath(); c.moveTo(-13, -3); c.lineTo(-27, -30 + ew * 20); c.lineTo(-21.5, -26.5); c.lineTo(-21, -33 + ew * 20); c.lineTo(-3, -10); c.closePath();
+  c.moveTo(4, -11); c.lineTo(22, -35 - ew * 20); c.lineTo(18, -4); c.closePath(); c.fill();
+  c.fillStyle = F(BQN_PINK); c.beginPath(); c.moveTo(-11, -6); c.lineTo(-22.5, -26); c.lineTo(-5.5, -10); c.closePath(); c.moveTo(6.5, -10); c.lineTo(19.5, -28.5 - ew * 20); c.lineTo(15.5, -6.5); c.closePath(); c.fill();
+  c.fillStyle = fur; c.beginPath(); c.ellipse(0, 0, 15, 13, 0, 0, Math.PI * 2); c.fill();   // the head
+  c.fillStyle = lite; c.beginPath(); c.ellipse(7.5, 4, 8.5, 7, 0.1, 0, Math.PI * 2); c.fill();   // the muzzle
+  if (!fl) {
+    c.strokeStyle = BQN_INK; c.lineWidth = 0.7; c.beginPath(); c.moveTo(-11, -5); c.lineTo(-4, -9);   // a stitched scar
+    for (let i = 0; i < 3; i++) { const x = -9.5 + i * 2.5, y = -6 - i * 1.3; c.moveTo(x - 0.6, y - 1.2); c.lineTo(x + 0.6, y + 1.2); }
+    c.stroke();
+  }
+  // the leaf nose, and the mouth: fangs, and wide open for a screech
+  poly(c, [9, -1.5, 11, -6.5, 13, -1.5, 11, 0.5], deep);
+  c.fillStyle = BQN_INK; c.beginPath(); c.ellipse(9, 6 + open * 3, 6.4 - open * 0.6, 1.4 + open * 5.2, 0, 0, Math.PI * 2); c.fill();
+  if (open > 0.3 && !fl) { c.fillStyle = BQN_PINK; c.beginPath(); c.ellipse(9, 8 + open * 5, 3.4, 1.2 + open * 1.6, 0, 0, Math.PI * 2); c.fill(); }   // her tongue
+  c.fillStyle = F(BQN_TOOTH); c.beginPath();
+  c.moveTo(4.6, 5); c.lineTo(6, 11 + open * 1.5); c.lineTo(7.4, 5); c.moveTo(10.6, 5); c.lineTo(12, 11 + open * 1.5); c.lineTo(13.4, 5);   // two long fangs
+  c.moveTo(8, 5.2); c.lineTo(9, 7.4); c.lineTo(10, 5.2); c.moveTo(6.6, 7 + open * 6); c.lineTo(7.6, 5 + open * 5.6); c.lineTo(8.6, 7 + open * 6); c.moveTo(9.8, 7 + open * 6); c.lineTo(10.8, 5 + open * 5.6); c.lineTo(11.8, 7 + open * 6); c.fill();
+  // glowing red eyes, angry (the near one bigger), with a dark brow over them
+  if (dead) { zEye(c, 1, -4, 2, z.eye, true); zEye(c, 11, -3.5, 2.3, z.eye, true); }
+  else if (!fl) {
+    c.fillStyle = z.eye; c.globalAlpha = ga * 0.32; c.beginPath(); c.moveTo(6.4, -3.8); c.arc(1, -3.8, 5.4, 0, Math.PI * 2); c.moveTo(17.2, -3.4); c.arc(11, -3.4, 6.2, 0, Math.PI * 2); c.fill();
+    c.globalAlpha = ga; c.beginPath(); c.ellipse(1, -3.8, 3, 2.2, 0.25, 0, Math.PI * 2); c.moveTo(14.4, -3.4); c.ellipse(11, -3.4, 3.4, 2.5, -0.25, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#ffe0d0'; c.fillRect(1.2, -4.8, 1.1, 1.1); c.fillRect(11.4, -4.4, 1.2, 1.2);
+    poly(c, [-3, -8.2, 5, -6, 4.6, -5, -2.6, -6.4], deep); poly(c, [7, -6, 15.6, -8.2, 15.8, -6.4, 7.4, -5], deep);
+  }
+  // the crown: a battered gold band, and glowing crystals growing out of it
+  c.fillStyle = F(BQN_GOLD); c.beginPath(); c.moveTo(-11, -9); c.quadraticCurveTo(1.5, -14, 14, -9); c.lineTo(14, -12.5); c.quadraticCurveTo(1.5, -17.5, -11, -12.5); c.closePath(); c.fill();
+  const glow = dead ? 0 : 0.75 + 0.25 * Math.sin(G.t * 3 + ph);
+  if (glow && !fl) {   // a soft halo round each crystal (no blur: a bigger see-through shard)
+    c.globalAlpha = ga * 0.28 * glow;
+    for (let i = 0; i < 10; i += 2) { const x = BQN_CROWN[i], h = BQN_CROWN[i + 1] + 5, b = -12 - Math.abs(x - 1.5) * 0.09; poly(c, [x - 4.5, b + 2, x - 3.6, b - h * 0.62, x, b - h, x + 3.6, b - h * 0.62, x + 4.5, b + 2], BQN_GEM[i / 2]); }
+    c.globalAlpha = ga;
+  }
+  for (let i = 0; i < 10; i += 2) {
+    const x = BQN_CROWN[i], h = BQN_CROWN[i + 1], b = -12.5 - Math.abs(x - 1.5) * 0.09, col = fl ? '#ffffff' : dead ? BQN_GEM_DEAD : BQN_GEM[i / 2];
+    poly(c, [x - 2.4, b, x - 2, b - h * 0.65, x, b - h, x + 2, b - h * 0.65, x + 2.4, b], col);
+    if (!fl) { c.fillStyle = dead ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.6)'; c.beginPath(); c.moveTo(x - 1.6, b - 0.5); c.lineTo(x - 1.3, b - h * 0.62); c.lineTo(x - 0.1, b - h * 0.92); c.lineTo(x - 0.3, b - 0.5); c.fill(); }   // a shiny facet
+  }
+  if (!fl) { c.fillStyle = BQN_GOLD_DK; c.fillRect(-11, -10.4, 25, 1.2); }
+  c.restore();
+  // SCREECH: sound rings rolling out in front of her mouth
+  if (scr && !fl) {
+    c.strokeStyle = BQN_RING; c.lineWidth = 3;
+    for (let i = 0; i < 3; i++) { const u = (G.t * 2.6 + i / 3) % 1, r = 12 + u * 60; c.globalAlpha = ga * Math.min(1, (1 - u) * 1.6); c.beginPath(); c.arc(12, -77, r, -0.7, 0.7); c.stroke(); }
+    c.globalAlpha = ga;
+  }
+  c.restore();
+  c.lineCap = 'butt'; c.lineJoin = 'miter';
+}

@@ -204,6 +204,10 @@ function raiseMummies(z, n) {
   for (let i = 0; i < n; i++) {
     z.raised = (z.raised || 0) + 1;
     const hat = z.T.raiseType === 'bunny';   // The Great Zombini (v0.22): bunnies jump out of his hat, not out of the sand
+    if (ZTYPES[z.T.raiseType] && ZTYPES[z.T.raiseType].fly) {   // The Bat Queen (v0.32): bats fly out from under her wings
+      const b = spawnZombie(z.T.raiseType), x = clamp(z.x + rand(-z.w * 0.4, z.w * 0.4), 30, G.level.worldW - 30), y = z.y - z.h * rand(0.3, 0.7);
+      Object.assign(b, { x, y, prevY: y, vy: 0, kbx: -rand(80, 200), facing: -1 }); smoke(x, y, 3, 8, '#6a4a7a'); continue;
+    }
     const m = spawnZombie(z.T.raiseType || 'mummy'), x = clamp(hat ? z.x + rand(-10, 10) : z.x - z.facing * (60 + i * 55) + rand(-15, 15), 30, G.level.worldW - 30);
     const y = hat ? z.y - z.h * 1.2 : GROUND;
     Object.assign(m, { x, y, prevY: y, vy: hat ? -rand(300, 420) : -360, onGround: false, kbx: hat ? z.facing * rand(60, 200) : 0, facing: z.facing });

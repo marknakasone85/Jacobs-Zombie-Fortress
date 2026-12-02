@@ -123,6 +123,8 @@ function gearBody(c, z, tw, fl) {
   if (z.type === 'hazmat') { hazmatBody(c, z, tw, fl); return; }   // a baggy hazmat suit, rubber boots, gloves and the air tank on its back (flashes white too)
   if (z.type === 'mutant') { mutantBody(c, z, tw, fl); return; }   // a bare hulking chest with glowing veins, torn scrubs and a lab coat off one shoulder
   if (z.type === 'subject0') { s0Body(c, z, tw, fl); return; }    // a broken containment suit, straps, a stencilled 0 and glowing canisters on its back
+  if (z.type === 'shroom') { shrmBody(c, z, tw, fl); return; }    // glowing mushrooms on its back and shoulders, glowing spots on its mossy rags
+  if (z.type === 'troll') { cvtBody(c, z, tw, fl); return; }      // thick bare legs, the far arm, a hunched mossy body with crystals, a rag and a loincloth
   if (fl) return;
   if (z.type === 'riot') {   // a police uniform: belt, badge and shoulder patch
     c.fillStyle = '#16192a'; c.fillRect(-tw, -6, tw * 2, 3);
@@ -187,6 +189,8 @@ function gearHead(c, z, fl) {
   else if (z.type === 'hazmat') hazmatHead(c, z, fl);   // a hood, a gas mask with two big round lenses and a filter, and the air hose
   else if (z.type === 'mutant') mutantHead(c, z, fl);   // a lumpy bulging skull with glowing veins, staples and tusks
   else if (z.type === 'subject0') s0Head(c, z, fl);     // a cracked containment helmet, its visor broken off over the jaw
+  else if (z.type === 'shroom') shrmHead(c, z, fl);     // a BIG glowing mushroom cap growing out of the top of its head
+  else if (z.type === 'troll') cvtHead(c, z, fl);       // a small lumpy troll head: a big nose, tusks, little glowing eyes, a mossy tuft
   else if (z.type === 'riot') {   // a riot helmet with a see-through visor
     c.fillStyle = W1 || '#1e2438'; c.beginPath(); c.ellipse(0.5, -6, 10, 7.5, 0, Math.PI, 0); c.fill();
     c.fillRect(-9.5, -6.5, 19.5, 3);
@@ -247,6 +251,7 @@ function gearArm(z, atk) {
   const walk = -0.06 + Math.sin(z.walkT) * 0.08 - atk * 1.15;
   if (z.type === 'cgiant') return cgGrip(z, atk)[3];   // the near hand on the jackhammer (dead ones too: they fall with it)
   if (z.type === 'strongman') return lvzLift(z)[0];     // the barbell up over his head (dead ones too), or SMASHED down in front of him
+  if (z.type === 'troll') return cvtSwing(z);           // the stalactite club held up, then wound back and SMASHED down (dead ones too)
   if (z.type === 'mutant' || (z.type === 'subject0' && (z.dead || z.pose !== 1))) return 0.3 + Math.sin(z.walkT) * 0.08 - atk * 1.5;   // a huge heavy arm hanging forward, then a clubbing swing
   if (z.dead) return walk;
   if (z.type === 'bombie') return z.pose === 1 ? -1.55 + Math.sin(G.t * 30) * 0.05 : 0.15;
@@ -281,6 +286,8 @@ function gearHand(c, z, bw, a, fl) {
   if (z.type === 'hazmat') { hazmatArm(c, z, bw, a, fl); return; }   // a baggy sleeve with a rip, taped at the wrist, and a black rubber glove
   if (z.type === 'mutant') { mutantArm(c, z, bw, a, fl); return; }   // the HUGE mutated arm: glowing veins, a giant fist and a hospital wristband
   if (z.type === 'subject0') { s0Arm(c, z, bw, a, fl); return; }     // a shoulder plate, a torn sleeve, a giant green arm with a broken cuff (and the goo it throws)
+  if (z.type === 'shroom') { shrmArm(c, z, bw, a, fl); return; }     // little mushrooms on its arm, and glowing spores drifting up off it
+  if (z.type === 'troll') { cvtArm(c, z, bw, a, fl); return; }       // a huge bare arm, moss on the shoulder, and the STALACTITE club in its fist
   if (z.dead) return;
   const hx = 2 * bw + Math.cos(a) * 24, hy = -21 + Math.sin(a) * 24;
   if (z.type === 'bombie') drawBombieBomb(c, hx + 2, hy + 4, z.pose === 1, fl);
@@ -2715,5 +2722,244 @@ function s0Arm(c, z, bw, a, fl) {
       c.fillStyle = S0.goo; c.beginPath(); c.ellipse(26.2, 4.6, 1.2, 2.2, 0.3, 0, Math.PI * 2); c.ellipse(32.6, 4.2, 1, 1.8, -0.3, 0, Math.PI * 2); c.fill();
     }
   }
+  c.rotate(-a); c.translate(-2 * bw, 21);
+}
+
+// ---- v0.32 CRYSTAL CAVERNS: the Glowshroom Zombie and the Cave Troll (stats in ZTYPES in js/zombies.js) -------------------------
+// Drawn on top of drawZombie's plain zombie through gearBody / gearHead / gearArm / gearHand (frames as described there).
+
+// ---- the Glowshroom Zombie: glowing mushrooms growing all over it: a big cap out of the top of its head, little ones on its back,
+// shoulder, belly, head and arm, glowing spots on its mossy rags, and glowing spores drifting up off it. The glow is light colours
+// (and a see-through halo round the big cap: no blur, no gradients), so it reads in the dark of the cave; it fades when it dies.
+// Speed: all the little mushrooms are drawn last (shrmArm), each layer one path built across the body's, head's and arm's frames.
+const SHRM = { cap: '#8af5dc', capLt: '#dcfff4', capDk: '#3aa88e', gill: '#2a7a68', stem: '#e2eedc', halo: '#5affd0', spot: '#f4fffa', moss: '#56702f', mossLt: '#7e9a4a', spore: '#c4fff0' };
+// The little mushrooms as [x, y, size, angle (0 = growing straight up)]: in the body's frame, in the head's frame, along the near arm.
+const SHRM_BODY = [-6.8, -24.6, 3, -0.7, -9.4, -16.5, 3.4, -1.3, -9.2, -6.5, 2.4, -1.65, 8.6, -11, 2.2, 1.25];
+const SHRM_HEAD = [-7.6, -1.5, 2.2, -1.35];
+const SHRM_ARM = [12, -2.6, 2.3, -0.1];
+const SHRM_SPOTS = [3, -21, 1, -3, -12, 0.8, 6, -5, 0.9, -7.5, -21.5, 0.8, 1, -16, 0.7];   // glowing spots on its body: x (x tw / 9), y, size
+const SHRM_HEAD_SPOTS = [-7, -3, 1.5, -1.5, -6, 1.9, 4.5, -4.2, 1.3, 8.6, -1.6, 1, 1.5, -2, 0.9];   // the big cap's spots: along its rim, up, size
+const shrmGlow = z => (z.dead ? Math.max(0, 1 - z.deadT * 1.4) : 0.78 + 0.22 * Math.sin(G.t * 2.6 + z.phase));
+// One layer of a list of little mushrooms as subpaths in the current frame: 0 = stems, 1 = caps (domes), 2 = spots (tiny: squares).
+function shrmAdd(c, M, layer) {
+  for (let i = 0; i < M.length; i += 4) {
+    const x = M[i], y = M[i + 1], r = M[i + 2], a = M[i + 3], dx = Math.sin(a), dy = -Math.cos(a), l = r * 1.05, cx = x + dx * l, cy = y + dy * l;
+    if (layer === 0) { const w = r * 0.3; c.moveTo(x + dy * w, y - dx * w); c.lineTo(cx + dy * w * 0.8, cy - dx * w * 0.8); c.lineTo(cx - dy * w * 0.8, cy + dx * w * 0.8); c.lineTo(x - dy * w, y + dx * w); c.closePath(); }
+    else if (layer === 1) { c.moveTo(cx + dy * r, cy - dx * r); c.ellipse(cx, cy, r, r * 0.78, a, Math.PI, Math.PI * 2); c.closePath(); }
+    else for (let j = 0; j < 2; j++) { const ox = j ? 0.34 * r : -0.38 * r, oy = j ? -0.48 * r : -0.36 * r, q = r * (j ? 0.15 : 0.19); c.rect(cx - ox * dy - oy * dx - q, cy + ox * dx - oy * dy - q, q * 2, q * 2); }
+  }
+}
+// In the body's frame (gearBody): moss on its rags and glowing spots (its mushrooms come later: shrmArm).
+function shrmBody(c, z, tw, fl) {
+  if (fl) return;
+  const glow = shrmGlow(z), ga = c.globalAlpha, k = tw / 9;
+  c.fillStyle = SHRM.moss; c.beginPath();   // moss growing over its rags
+  c.ellipse(-tw * 0.55, -19, 4, 5.5, 0.3, 0, Math.PI * 2); c.moveTo(tw * 0.7 + 3.5, -4); c.ellipse(tw * 0.7, -4, 3.5, 3, 0, 0, Math.PI * 2); c.moveTo(-tw * 0.2 + 2.6, -8); c.ellipse(-tw * 0.2, -8, 2.6, 2, 0, 0, Math.PI * 2); c.fill();
+  c.fillStyle = SHRM.mossLt; c.beginPath(); c.ellipse(-tw * 0.5, -20.5, 2.2, 2.8, 0.3, 0, Math.PI * 2); c.moveTo(tw * 0.75 + 1.6, -5); c.ellipse(tw * 0.75, -5, 1.6, 1.3, 0, 0, Math.PI * 2); c.fill();
+  c.globalAlpha = ga * (0.45 + 0.55 * glow); c.fillStyle = SHRM.capLt; c.beginPath();   // glowing freckles
+  for (let i = 0; i < SHRM_SPOTS.length; i += 3) { const x = SHRM_SPOTS[i] * k, y = SHRM_SPOTS[i + 1], r = SHRM_SPOTS[i + 2] * 1.3; c.moveTo(x - r, y); c.lineTo(x, y - r); c.lineTo(x + r, y); c.lineTo(x, y + r); c.closePath(); }   // (little diamonds)
+  c.fill(); c.globalAlpha = ga;
+}
+// In the head's frame (gearHead): a BIG mushroom cap growing out of the top of its head, tilted back, with a soft glow round it,
+// gills under it and big spots on it.
+function shrmHead(c, z, fl) {
+  const glow = shrmGlow(z), ga = c.globalAlpha, sw = z.dead ? 0 : Math.sin(G.t * 2.2 + z.phase) * 0.05, a = -0.22 + sw, ca = Math.cos(a), sa = Math.sin(a);
+  const cx = -1.5 + sa * 4, cy = -9 - ca * 4;   // the middle of the big cap's rim
+  if (!fl && glow > 0) { c.globalAlpha = ga * 0.17 * glow; c.fillStyle = SHRM.halo; c.beginPath(); c.ellipse(cx + sa * 3, cy - ca * 3, 15, 10.5, a, 0, Math.PI * 2); c.fill(); c.globalAlpha = ga; }
+  c.fillStyle = fl ? '#ffffff' : SHRM.stem; c.beginPath(); c.moveTo(-5, -6.5); c.lineTo(cx - ca * 2.8, cy - sa * 2.8); c.lineTo(cx + ca * 2.8, cy + sa * 2.8); c.lineTo(3, -7); c.closePath(); c.fill();   // its thick stem, flaring into its head
+  c.fillStyle = fl ? '#ffffff' : SHRM.cap; c.beginPath(); c.moveTo(cx - 11.5 * ca, cy - 11.5 * sa); c.ellipse(cx, cy, 11.5, 8, a, Math.PI, Math.PI * 2);
+  c.quadraticCurveTo(cx + 12.5 * ca - 1.5 * sa, cy + 12.5 * sa + 1.5 * ca, cx + 9 * ca, cy + 9 * sa); c.closePath(); c.fill();   // (the rim curls under at the front)
+  if (fl) return;
+  c.fillStyle = SHRM.gill; c.beginPath(); c.moveTo(cx + 11 * ca, cy + 11 * sa); c.ellipse(cx, cy, 11, 2.4, a, 0, Math.PI); c.fill();   // the gills underneath...
+  c.strokeStyle = SHRM.capDk; c.lineWidth = 0.6; c.beginPath();
+  for (let i = -3; i <= 3; i++) { const u = i * 3; c.moveTo(cx + u * 0.4 * ca, cy + u * 0.4 * sa); c.lineTo(cx + u * ca - 1.9 * sa, cy + u * sa + 1.9 * ca); }
+  c.stroke();
+  c.fillStyle = SHRM.spot; c.beginPath();   // a shine on top, and big glowing spots
+  c.ellipse(cx - 2.5 * ca + 5.6 * sa, cy - 2.5 * sa - 5.6 * ca, 5, 1.6, a - 0.1, 0, Math.PI * 2);
+  for (let i = 0; i < SHRM_HEAD_SPOTS.length; i += 3) { const u = SHRM_HEAD_SPOTS[i], v = SHRM_HEAD_SPOTS[i + 1], r = SHRM_HEAD_SPOTS[i + 2], px = cx + u * ca - v * sa, py = cy + u * sa + v * ca; c.moveTo(px + r, py); c.arc(px, py, r, 0, Math.PI * 2); }
+  c.fill();
+}
+// The near arm (gearHand), drawn last: ALL the little mushrooms (on its back, shoulder and belly, on its head, along this arm),
+// each layer one path through the three frames, and a few glowing spores drifting up off the zombie.
+function shrmArm(c, z, bw, a, fl) {
+  const hr = 0.14 + Math.sin(G.t * 3 + z.phase) * 0.08;   // (drawZombie's head turn)
+  for (let layer = 0; layer < (fl ? 2 : 3); layer++) {
+    c.fillStyle = fl ? '#ffffff' : layer === 0 ? SHRM.stem : layer === 1 ? SHRM.cap : SHRM.spot;
+    c.beginPath();
+    shrmAdd(c, SHRM_BODY, layer);
+    c.translate(3, -34); c.rotate(hr); shrmAdd(c, SHRM_HEAD, layer); c.rotate(-hr); c.translate(-3, 34);
+    c.translate(2 * bw, -21); c.rotate(a); shrmAdd(c, SHRM_ARM, layer); c.rotate(-a); c.translate(-2 * bw, 21);
+    c.fill();
+  }
+  if (z.dead || fl) return;
+  const ga = c.globalAlpha; c.globalAlpha = ga * 0.8; c.fillStyle = SHRM.spore; c.beginPath();
+  for (let i = 0; i < 4; i++) {
+    const u = (G.t * 0.45 + i * 0.25 + z.phase * 0.13) % 1, r = 1.7 * (u < 0.15 ? u / 0.15 : 1 - u * 0.7);
+    c.rect(-9 + i * 5.5 + Math.sin(u * 7 + i * 2 + z.phase) * 3.5, -26 - u * 34 - (i & 1) * 4, r, r);
+  }
+  c.fill(); c.globalAlpha = ga;
+}
+
+// ---- the Cave Troll: a huge hunched grey-green troll: thick bare arms and legs with big flat feet, a pot belly, a hump on its back
+// covered in moss with little crystals growing out of it, a rag over one shoulder and a loincloth on a rope belt, a small lumpy
+// head (a big drooping nose, tusks, little glowing eyes under a heavy brow) and a STALACTITE for a club: held up in its fist,
+// wound back over its head and SMASHED down when it attacks (cvtSwing). Speed: colours made once per look, no gradients.
+const CVT = { moss: '#56862f', mossLt: '#78a840', rope: '#8a7a50', ropeDk: '#5a4e30', tusk: '#efe6cc', nail: '#d8d0b0', mouth: '#2a0f12', nose: '#a09676', noseDk: '#5e5440',
+  rock: '#a89c8a', rockLt: '#d2c9b6', rockDk: '#6e6456', gem: ['#7af0ff', '#d49aff', '#9affd0'], gemHalo: '#9af6ff' };
+const CVT_COLS = {};
+const cvtCols = (skin, rag, cloth) => CVT_COLS[skin + rag + cloth] || (CVT_COLS[skin + rag + cloth] = {
+  skinDk: shade(skin, -0.25), skinDk2: shade(skin, -0.45), skinLt: shade(skin, 0.16), ragDk: shade(rag, -0.32), clothDk: shade(cloth, -0.35) });
+const CVT_GEMS = [-10.5, -35.5, 3.6, -0.5, -15.2, -29, 2.8, -1.05, -5.5, -37.5, 2.4, 0.05];   // crystals on its hump: x, y, size, angle (0 = up)
+const cvtLean = z => 0.08 + Math.sin(G.t * 2 + z.phase) * 0.03;   // (drawZombie's body lean)
+const cvtAtk = z => (z.atkAnim > 0 && !z.dead ? Math.sin((1 - z.atkAnim / 0.35) * Math.PI) : 0);   // (drawZombie's atk)
+// The near arm's angle (gearArm): the club held up; when it attacks, wound right back over its head, then SMASHED down.
+function cvtSwing(z) {
+  if (z.dead) return 0.55;
+  const rest = 0.4 + Math.sin(z.walkT) * 0.07;
+  if (!(z.atkAnim > 0)) return rest;
+  const u = 1 - z.atkAnim / 0.35;
+  if (u < 0.4) return lerp(rest, -2.1, Math.sin(u / 0.4 * Math.PI / 2));   // wind up
+  if (u < 0.58) return lerp(-2.1, 1.05, (u - 0.4) / 0.18);                  // SMASH
+  return lerp(1.05, rest, (u - 0.58) / 0.42);
+}
+// A crystal shard (x, y = its root, s = size, a = angle), as a subpath (gem colour) and its shine (white) in a second list.
+function cvtShard(c, x, y, s, a) {
+  const dx = Math.sin(a), dy = -Math.cos(a), px = -dy, py = dx;
+  c.moveTo(x + px * s * 0.42, y + py * s * 0.42); c.lineTo(x + px * s * 0.36 + dx * s * 1.2, y + py * s * 0.36 + dy * s * 1.2); c.lineTo(x + dx * s * 1.8, y + dy * s * 1.8);
+  c.lineTo(x - px * s * 0.36 + dx * s * 1.2, y - py * s * 0.36 + dy * s * 1.2); c.lineTo(x - px * s * 0.42, y - py * s * 0.42); c.closePath();
+}
+// In the body's frame (gearBody): the legs, the far arm, the hunched body, moss and crystals, the rag and the loincloth.
+// (A path's points are fixed as they're added, so one colour's shapes in different frames, like both legs, are one fill.)
+function cvtLeg(c, i, z, bw, f) {   // into leg i's frame (f = 1) or back out of it (f = -1)
+  const la = (i ? -1 : 1) * (z.dead ? 0 : Math.sin(z.walkT)) * 0.45 - cvtLean(z), lx = (i ? 3 : -3) * bw;
+  if (f > 0) { c.translate(lx, -1); c.rotate(la); } else { c.rotate(-la); c.translate(-lx, 1); }
+}
+const CVT_LEG = [-6.4, 1, -4.6, -2.2, 4.6, -2.2, 6.4, 1, 6.2, 11, 5.6, 19, 4, 21.6, -3.8, 21.6, -5.6, 19, -6.2, 11];   // a thick leg, hip to ankle (one polygon)
+const CVT_FOOT = [-6.4, 22, -4.8, 19.4, 7, 19.4, 10.4, 20.6, 13.4, 22.6, 13.4, 25.4, -5.2, 25.4];   // a big flat foot
+function cvtPoly(c, P) { c.moveTo(P[0], P[1]); for (let i = 2; i < P.length; i += 2) c.lineTo(P[i], P[i + 1]); c.closePath(); }
+function cvtLegPath(c) { cvtPoly(c, CVT_LEG); }
+function cvtFootPath(c) { cvtPoly(c, CVT_FOOT); c.moveTo(11.2, 23.2); c.arc(9.4, 23.2, 1.8, Math.PI, 0); c.moveTo(13.8, 23.8); c.arc(12.2, 23.8, 1.6, Math.PI, 0); }   // (and its big toes)
+function cvtBody(c, z, tw, fl) {
+  const K = cvtCols(z.skin, z.shirt, z.pants), W = fl ? '#ffffff' : '', bw = tw / 9, skin = W || z.skin, skinDk = W || K.skinDk;
+  // thick bare legs and big flat feet with big toes: the far foot, then the far leg with the near foot, then the near leg
+  c.fillStyle = W || K.skinDk2; c.beginPath(); cvtLeg(c, 0, z, bw, 1); cvtFootPath(c); cvtLeg(c, 0, z, bw, -1); c.fill();
+  c.fillStyle = skinDk; c.beginPath(); cvtLeg(c, 0, z, bw, 1); cvtLegPath(c); cvtLeg(c, 0, z, bw, -1); cvtLeg(c, 1, z, bw, 1); cvtFootPath(c); cvtLeg(c, 1, z, bw, -1); c.fill();
+  c.fillStyle = skin; c.beginPath(); cvtLeg(c, 1, z, bw, 1); cvtLegPath(c); cvtLeg(c, 1, z, bw, -1); c.fill();
+  // the far arm: a huge bare arm reaching forward (over drawZombie's thin one)
+  const fa = -0.04 + Math.sin(z.walkT + 1) * 0.08 - cvtAtk(z) * 0.9;
+  c.translate(-bw, -21); c.rotate(fa);
+  c.fillStyle = skinDk; c.beginPath(); c.ellipse(1.5, 0, 6.6, 6.2, 0, 0, Math.PI * 2); c.moveTo(16, 0.4); c.ellipse(8.5, 0.4, 7.6, 5.4, 0.04, 0, Math.PI * 2);
+  c.moveTo(28.5, 1); c.ellipse(19.5, 1, 9, 6, 0.04, 0, Math.PI * 2); c.moveTo(32.2, 1.4); c.arc(27.4, 1.4, 4.8, 0, Math.PI * 2); c.fill();
+  c.rotate(-fa); c.translate(bw, 21);
+  // the body: hunched, a big hump on its back, a barrel chest and a pot belly
+  c.fillStyle = skin; c.beginPath(); c.moveTo(-tw - 1.2, 2); c.lineTo(-tw - 2.4, -13); c.quadraticCurveTo(-tw - 4.5, -29, -tw + 3.5, -33.5);
+  c.quadraticCurveTo(-1.5, -37, tw * 0.5, -31); c.quadraticCurveTo(tw + 3.5, -29, tw + 3.4, -20); c.quadraticCurveTo(tw + 9.5, -9, tw + 1.5, 2); c.closePath(); c.fill();
+  if (!fl) {
+    c.fillStyle = K.skinDk; c.beginPath(); c.moveTo(-tw - 1.2, 2); c.lineTo(-tw - 2.4, -13); c.quadraticCurveTo(-tw - 4.5, -29, -tw + 3.5, -33.5); c.quadraticCurveTo(-tw - 0.5, -22, -tw + 3.5, 2); c.closePath(); c.fill();   // shadow down its back
+    c.fillStyle = K.skinLt; c.beginPath(); c.ellipse(tw - 0.5, -9.5, 7.2, 8.6, -0.15, 0, Math.PI * 2); c.fill();   // the pot belly
+    c.fillStyle = K.skinDk2; c.beginPath();   // the chest's crease, the belly button and warts
+    c.moveTo(tw * 0.1, -22.4); c.quadraticCurveTo(tw * 0.6, -17.9, tw + 3, -19.9); c.lineTo(tw + 3, -19.1); c.quadraticCurveTo(tw * 0.6, -17.1, tw * 0.1, -21.6); c.closePath();
+    c.rect(tw + 1.5, -8.2, 1.2, 0.8); c.moveTo(-tw * 0.3 + 1.1, -14); c.arc(-tw * 0.3, -14, 1.1, 0, Math.PI * 2); c.moveTo(tw * 0.35 + 0.8, -25); c.arc(tw * 0.35, -25, 0.8, 0, Math.PI * 2); c.fill();
+    // moss over its hump and shoulders, a couple of clumps hanging off it
+    const sw = Math.sin(G.t * 2 + z.phase) * 0.6;
+    c.fillStyle = CVT.moss; c.beginPath();
+    for (let i = 0; i < CVT_MOSS.length; i += 4) { const x = CVT_MOSS[i], y = CVT_MOSS[i + 1], r = CVT_MOSS[i + 2]; c.moveTo(x + r * 1.4, y); c.ellipse(x, y, r * 1.4, r * 0.75, CVT_MOSS[i + 3], 0, Math.PI * 2); }
+    c.moveTo(-tw - 2.4, -22); c.ellipse(-tw - 3 + sw, -19.5, 0.9, 3.4, sw * 0.2, 0, Math.PI * 2); c.moveTo(-tw - 0.2, -18); c.ellipse(-tw - 0.8 + sw, -15.6, 0.8, 2.8, sw * 0.2, 0, Math.PI * 2);
+    c.fill();
+    c.fillStyle = CVT.mossLt; c.beginPath();
+    for (let i = 0; i < CVT_MOSS.length; i += 8) { const x = CVT_MOSS[i], y = CVT_MOSS[i + 1], r = CVT_MOSS[i + 2]; c.moveTo(x + r * 0.5, y - r * 0.3); c.ellipse(x - r * 0.1, y - r * 0.3, r * 0.6, r * 0.3, CVT_MOSS[i + 3], 0, Math.PI * 2); }
+    c.fill();
+    // little crystals growing out of its hump (a soft glow round them, then the shards and their shine)
+    const ga = c.globalAlpha;
+    c.globalAlpha = ga * (0.22 + 0.08 * Math.sin(G.t * 3 + z.phase)); c.fillStyle = CVT.gemHalo; c.beginPath();
+    for (let i = 0; i < CVT_GEMS.length; i += 4) cvtShard(c, CVT_GEMS[i], CVT_GEMS[i + 1], CVT_GEMS[i + 2] * 1.7, CVT_GEMS[i + 3]);
+    c.fill(); c.globalAlpha = ga;
+    c.fillStyle = CVT.gem[0]; c.beginPath(); cvtShard(c, CVT_GEMS[0], CVT_GEMS[1], CVT_GEMS[2], CVT_GEMS[3]); cvtShard(c, CVT_GEMS[8], CVT_GEMS[9], CVT_GEMS[10], CVT_GEMS[11]); c.fill();
+    c.fillStyle = CVT.gem[1]; c.beginPath(); cvtShard(c, CVT_GEMS[4], CVT_GEMS[5], CVT_GEMS[6], CVT_GEMS[7]); c.fill();
+    c.fillStyle = 'rgba(255,255,255,0.65)'; c.beginPath();
+    for (let i = 0; i < CVT_GEMS.length; i += 4) cvtShard(c, CVT_GEMS[i] - Math.cos(CVT_GEMS[i + 3]) * CVT_GEMS[i + 2] * 0.15, CVT_GEMS[i + 1] - Math.sin(CVT_GEMS[i + 3]) * CVT_GEMS[i + 2] * 0.15, CVT_GEMS[i + 2] * 0.45, CVT_GEMS[i + 3]);
+    c.fill();
+  }
+  // a torn rag over the far shoulder, across its chest
+  poly(c, [-tw + 2, -34, -tw + 7.5, -34.5, tw + 3.8, -6, tw + 2.4, -1.5, tw - 1.5, -2.5, tw - 2, 0.5, tw - 5.5, -3, -tw + 1.5, -27], W || z.shirt);
+  if (!fl) { c.strokeStyle = K.ragDk; c.lineWidth = 0.8; c.beginPath(); c.moveTo(-tw + 4.5, -32); c.lineTo(tw + 1.5, -5.5); c.moveTo(-1, -19); c.lineTo(2.5, -19.5); c.stroke(); }
+  // the loincloth on a rope belt: a ragged flap in front and one behind
+  c.fillStyle = W || z.pants; c.beginPath();
+  c.moveTo(1, -1); c.lineTo(tw + 2.4, -1); c.lineTo(tw + 1.8, 11); c.lineTo(tw - 1, 8.5); c.lineTo(tw - 3.5, 12.5); c.lineTo(tw - 6.5, 9); c.lineTo(1.5, 11.5); c.closePath();
+  c.moveTo(-tw - 1.6, -1); c.lineTo(-2.5, -1); c.lineTo(-3.5, 10); c.lineTo(-6.5, 7.5); c.lineTo(-9, 11.5); c.lineTo(-tw - 1, 9); c.closePath(); c.fill();
+  if (!fl) { c.fillStyle = K.clothDk; c.beginPath(); c.rect(1.5, 1.5, tw, 1.4); c.rect(-tw - 1, 1.5, tw - 2, 1.4); c.fill(); }
+  c.fillStyle = W || CVT.rope; c.beginPath(); bnkRR(c, -tw - 2, -3.2, tw * 2 + 4.6, 3.6, 1.6); c.moveTo(tw + 3.7, -1.4); c.arc(tw + 1.5, -1.4, 2.2, 0, Math.PI * 2); c.fill();   // the rope belt, knotted at the front
+  if (!fl) { c.fillStyle = CVT.ropeDk; c.beginPath(); for (let x = -tw - 1; x < tw - 1; x += 3.2) { c.moveTo(x, -3); c.lineTo(x + 1.6, 0.2); c.lineTo(x + 2.3, 0.2); c.lineTo(x + 0.7, -3); } c.fill(); }
+}
+const CVT_MOSS = [-14.5, -26.5, 3, -1.1, -10.5, -32.6, 3.4, -0.6, -5.5, -35.2, 3, -0.15, -0.5, -35.2, 2.4, 0.05, -16, -19, 2.4, -1.4, 3, -32.8, 1.8, 0.3];   // x, y, size, angle
+// In the head's frame (gearHead): a small lumpy troll head over drawZombie's: a low skull, a heavy jaw with an underbite and
+// two tusks, a big drooping nose, little glowing eyes under a heavy brow, a droopy ear and a mossy tuft on top.
+function cvtHead(c, z, fl) {
+  const K = cvtCols(z.skin, z.shirt, z.pants), W = fl ? '#ffffff' : '', skin = W || z.skin, dead = z.dead;
+  if (!fl) {   // a dark edge round its head, so it stands out against its body (a bigger dark shape under it)
+    c.fillStyle = K.skinDk2; c.beginPath(); c.ellipse(0.5, -2.5, 10.5, 10.5, 0, 0, Math.PI * 2);
+    c.moveTo(-9.4, -0.6); c.lineTo(11.4, -1.4); c.lineTo(12.6, 8.1); c.lineTo(4.1, 10.9); c.lineTo(-7.2, 10.9); c.closePath(); c.fill();
+  }
+  c.fillStyle = skin; c.beginPath(); c.ellipse(0.5, -2.5, 9.6, 9.6, 0, 0, Math.PI * 2);
+  c.moveTo(-8.5, 0); c.lineTo(10.5, -0.5); c.lineTo(11.6, 7.4); c.lineTo(4, 10); c.lineTo(-6.5, 10); c.closePath(); c.fill();   // the skull and the heavy jaw
+  c.fillStyle = W || K.skinDk; c.beginPath();   // a droopy ear and a heavy brow
+  c.moveTo(-5.5, -4.6); c.lineTo(-11.5, 0.6); c.lineTo(-10, 2.4); c.lineTo(-5, 1);
+  c.moveTo(-2.2, -7.4); c.lineTo(2.6, -9.8); c.lineTo(8.8, -9.6); c.lineTo(11.4, -6.4); c.lineTo(9.4, -5.4); c.lineTo(3.6, -6.8); c.lineTo(-1.4, -5.4); c.fill();
+  if (!fl) {   // deep-set eye sockets and warts
+    c.fillStyle = K.skinDk2; c.beginPath(); c.ellipse(6, -3.9, 2.1, 1.6, 0, 0, Math.PI * 2); c.moveTo(3, -4.2); c.ellipse(1.2, -4.2, 1.8, 1.4, 0, 0, Math.PI * 2);
+    c.moveTo(-2.6, -6.5); c.arc(-3.5, -6.5, 0.9, 0, Math.PI * 2); c.moveTo(-0.2, 6.5); c.arc(-1, 6.5, 0.8, 0, Math.PI * 2); c.fill();
+  }
+  // the mouth: an underbite, the bottom teeth showing, two tusks pointing up
+  c.fillStyle = CVT.mouth; c.beginPath(); c.moveTo(1.5, 2); c.quadraticCurveTo(6.5, 1.2, 11.4, 1); c.lineTo(11.4, 2.8); c.quadraticCurveTo(6.5, 3.4, 1.5, 3.4); c.closePath(); c.fill();
+  c.fillStyle = W || CVT.tusk; c.beginPath();
+  c.moveTo(2.4, 3.6); c.lineTo(3.2, -2.4); c.lineTo(4.8, 3.4); c.moveTo(8.4, 3.2); c.lineTo(9.4, -3); c.lineTo(10.8, 3);   // tusks
+  c.rect(5.6, 2.2, 1.1, 1.2); c.rect(7, 2.1, 1.1, 1.2); c.fill();
+  // little glowing amber eyes, and the big nose drooping over the mouth
+  if (dead) { zEye(c, 6, -3.9, 1.3, z.eye, true); zEye(c, 1.2, -4.2, 1.1, z.eye, true); }
+  else if (!fl) {
+    const ga = c.globalAlpha;
+    c.fillStyle = z.eye; c.globalAlpha = ga * 0.4; c.beginPath(); c.moveTo(8.2, -3.9); c.arc(6, -3.9, 2.2, 0, Math.PI * 2); c.moveTo(3, -4.2); c.arc(1.2, -4.2, 1.8, 0, Math.PI * 2); c.fill();
+    c.globalAlpha = ga; c.beginPath(); c.moveTo(7.1, -3.9); c.arc(6, -3.9, 1.1, 0, Math.PI * 2); c.moveTo(2.1, -4.2); c.arc(1.2, -4.2, 0.9, 0, Math.PI * 2); c.fill();
+  }
+  if (!fl) {   // (its dark edge first)
+    c.fillStyle = CVT.noseDk; c.beginPath(); c.moveTo(7.8, -6.2); c.quadraticCurveTo(13.2, -6, 14.9, -1.6); c.quadraticCurveTo(17.6, 2.6, 13.3, 3.8); c.quadraticCurveTo(9.8, 4, 8.6, 1.2); c.closePath(); c.fill();
+  }
+  c.fillStyle = W || CVT.nose; c.beginPath(); c.moveTo(8.2, -5.5); c.quadraticCurveTo(12.6, -5.2, 14.2, -1.4); c.quadraticCurveTo(16.6, 2.2, 13.2, 3); c.quadraticCurveTo(10.4, 3.2, 9.4, 1); c.lineTo(8.2, -1); c.closePath(); c.fill();
+  if (fl) return;
+  c.fillStyle = CVT.noseDk; c.beginPath(); c.ellipse(12, 1.9, 1.3, 0.7, 0.15, 0, Math.PI * 2); c.moveTo(11.6, -2.4); c.arc(11.1, -2.4, 0.55, 0, Math.PI * 2); c.fill();   // a nostril and a wart
+  c.fillStyle = CVT.moss; c.beginPath(); c.ellipse(-2.5, -11, 5.5, 2.4, -0.1, 0, Math.PI * 2); c.moveTo(4.6, -11); c.ellipse(2.5, -11.2, 2.2, 1.5, 0.2, 0, Math.PI * 2); c.fill();   // a mossy tuft on top
+}
+// The near arm (gearHand): a huge bare arm over drawZombie's thin one, moss on the shoulder, and the STALACTITE club in its fist.
+function cvtArm(c, z, bw, a, fl) {
+  const K = cvtCols(z.skin, z.shirt, z.pants), W = fl ? '#ffffff' : '', skin = W || z.skin;
+  c.translate(2 * bw, -21); c.rotate(a);
+  if (!fl) {   // a dark edge (a bigger dark shape under it), so the arm stands out against the body
+    c.fillStyle = K.skinDk2; c.beginPath(); c.ellipse(2, 0.6, 7.4, 6.8, 0, 0, Math.PI * 2); c.moveTo(17.8, 0.6); c.ellipse(8.8, 0.6, 9, 6.4, 0.04, 0, Math.PI * 2);
+    c.moveTo(29.8, 1); c.ellipse(19.5, 1, 10.3, 7.4, 0.04, 0, Math.PI * 2); c.moveTo(33.2, 1.2); c.arc(27, 1.2, 6.2, 0, Math.PI * 2); c.fill();
+  }
+  c.fillStyle = skin; c.beginPath(); c.ellipse(2, 0.6, 6.6, 6, 0, 0, Math.PI * 2); c.moveTo(17, 0.6); c.ellipse(8.8, 0.6, 8.2, 5.6, 0.04, 0, Math.PI * 2);
+  c.moveTo(29, 1); c.ellipse(19.5, 1, 9.5, 6.6, 0.04, 0, Math.PI * 2); c.fill();
+  if (!fl) {
+    c.fillStyle = K.skinDk; c.beginPath(); c.ellipse(19.5, 4.4, 8.6, 2.6, 0.04, 0, Math.PI); c.ellipse(8.8, 3.2, 7, 2.2, 0.04, 0, Math.PI); c.fill();   // the shaded underside
+    c.fillStyle = CVT.moss; c.beginPath(); c.ellipse(-0.5, -1.6, 3.6, 2.6, -0.5, 0, Math.PI * 2); c.moveTo(12.2, -3.6); c.ellipse(10.4, -3.6, 1.8, 1.1, 0, 0, Math.PI * 2); c.fill();   // moss on its shoulder
+  }
+  // the club: a stalactite gripped near its point, the thick broken end out (rings in the rock, little crystals stuck on it)
+  const ca = -1.45 + (z.dead ? 1 : 0);
+  c.translate(27, 1.2); c.rotate(ca);
+  poly(c, [0, -2.4, 9, -3.2, 17, -4.4, 22.5, -5.2, 23.4, -3, 25, -1.6, 23.6, 0.4, 25.2, 2.4, 23, 5.2, 17, 4.6, 9, 3.4, 0, 2.4], W || CVT.rock);
+  c.fillStyle = W || CVT.rockDk; c.beginPath();
+  c.moveTo(0, -2.4); c.lineTo(-8.5, -0.4); c.lineTo(0, 2.4); c.closePath();   // the point, sticking out of its fist
+  if (!fl) {
+    c.moveTo(1, 0.8); c.lineTo(9, 1.4); c.lineTo(17, 2.4); c.lineTo(22.6, 3.4); c.lineTo(23, 5.2); c.lineTo(17, 4.6); c.lineTo(9, 3.4); c.lineTo(0, 2.4); c.closePath();   // the shaded side
+    for (let i = 0; i < 3; i++) { const x = 6.5 + i * 5.5, h = 2.9 + x * 0.09; c.moveTo(x, -h); c.quadraticCurveTo(x + 1.2, 0, x, h); c.lineTo(x + 0.8, h); c.quadraticCurveTo(x + 2, 0, x + 0.8, -h); c.closePath(); }   // rings
+  }
+  c.fill();
+  if (!fl) {
+    poly(c, [1, -1.6, 9, -2.4, 17, -3.5, 22, -4.2, 22, -3, 17, -2.4, 9, -1.4, 1, -0.9], CVT.rockLt);   // a shine along the top
+    c.fillStyle = CVT.gem[0]; c.beginPath(); cvtShard(c, 19, -4.6, 1.8, -0.35); cvtShard(c, 15.5, 4.2, 1.5, 2.9); c.fill();
+  }
+  c.rotate(-ca); c.translate(-27, -1.2);
+  c.fillStyle = skin; c.beginPath(); c.arc(27, 1.2, 5.4, 0, Math.PI * 2); c.fill();   // the fist round it
+  if (!fl) { c.strokeStyle = K.skinDk2; c.lineWidth = 0.8; c.beginPath(); for (let i = 0; i < 3; i++) { c.moveTo(28.6 + i * 0.4, -3.4 + i * 2.6); c.quadraticCurveTo(31.6, -2.4 + i * 2.6, 31.8 + i * 0.2, -0.4 + i * 2.4); } c.stroke(); }
   c.rotate(-a); c.translate(-2 * bw, 21);
 }

@@ -44,6 +44,7 @@ SCENES = {
     'nyc': ('new-york', 4000),
     'vegas': ('las-vegas', 4000),
     'bunker': ('mountain-bunker', 4000),
+    'cave': ('crystal-caverns', 4000),
 }
 
 

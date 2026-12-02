@@ -373,6 +373,26 @@ const ZTYPES = {
   subject0: { name: 'Subject Zero', boss: true, gear: true, regen: [0.035, 2], throws: 'goo', wallDmg: 4,
     w: 92, h: 160, hp: 3400, speed: [38, 44], dmg: 36, coins: [90, 100], jump: 0, mass: 14, atk: 1.3, eye: '#9aff4a', heart: 1,
     skins: ['#8ab86a'], shirts: ['#c8ccd0'], pants: ['#4a5258'] },
+  // ---- v0.32 CRYSTAL CAVERNS. The cave is DARK: past your walls you only see zombies in the light (js/caverns.js).
+  // The Ceiling Crawler: a pale, long-limbed zombie that crawls upside down along the CAVE ROOF (T.ceiling, pose 4) and DROPS
+  // into your fort. Shoot it off the ceiling!
+  dropper: { name: 'Ceiling Crawler', body: 'dropper', ceiling: true, news: true, pop: 'CEILING CRAWLERS!', popLine: 'They crawl along the cave roof and DROP into your fort. Shoot them off the ceiling!',
+    w: 34, h: 40, hp: 60, speed: [70, 84], dmg: 11, coins: [3, 5], jump: 480, mass: 0.9, atk: 0.85, eye: '#ffe14a', heart: 0.05,
+    skins: ['#c8d0c0', '#b8c4b0'], shirts: ['#5a5a6a'] },
+  // The Glowshroom Zombie: glowing mushrooms grow all over it. It GLOWS (T.glow = how far its light reaches), lighting up the
+  // zombies round it in the dark, and when it falls it bursts into glowing spores that light the place up for a while.
+  shroom: { name: 'Glowshroom Zombie', gear: true, glow: 95, news: true, pop: 'GLOWSHROOM ZOMBIES!', popLine: 'They glow in the dark... and light up the zombies around them!',
+    w: 32, h: 64, hp: 90, speed: [36, 46], dmg: 12, coins: [4, 6], jump: 420, mass: 1.1, atk: 1, eye: '#7affd8', heart: 0.05,
+    skins: ['#7fae6a', '#8cb874'], shirts: ['#4a5a3a'], pants: ['#3a3a2a'] },
+  // The Cave Troll (the Crystal Caverns' big one): a huge mossy troll with a stalactite for a club. Smashes walls three times as hard.
+  troll: { name: 'Cave Troll', gear: true, big: true, pop: 'CAVE TROLL!', popLine: 'A huge troll with a stalactite club. It smashes walls!', wallDmg: 3, knock: 1.9,
+    w: 62, h: 112, hp: 760, speed: [26, 32], dmg: 34, coins: [18, 22], jump: 0, mass: 9, atk: 1.4, eye: '#ffb02e', heart: 0.5,
+    skins: ['#7a8a6a', '#6a7a5c'], shirts: ['#6a5a40'], pants: ['#4a3a2a'] },
+  // THE BAT QUEEN (the Crystal Caverns' boss): a giant zombie bat with a crown of crystals. She hovers under the cave roof in
+  // front of your walls and SCREECHES: your lights go out for a moment and bats pour out of her wings (T.raise with raiseType
+  // 'bat'; batQueenAI in js/caverns.js). Freeze or zap her and she drops. Her crystal crown lights her up (T.glow), so you can see her in the dark.
+  batqueen: { name: 'The Bat Queen', body: 'batqueen', boss: true, fly: true, glow: 130, raise: 24, raiseType: 'bat', w: 190, h: 110, hp: 3000, speed: [110, 130], dmg: 24, coins: [90, 100], jump: 0, mass: 18, atk: 1, eye: '#ff3a2e', heart: 1,
+    skins: ['#3a2a3a', '#40303e'], shirts: ['#6a4a7a'] },
 };
 // How hard each kind of animal knocks you back when it hits you.
 const KNOCK = { sheep: 1.4, roo: 1.9, bear: 1.5, mower: 1.8, rat: 1.4, yeti: 1.6, gator: 1.8, ztank: 2, mech: 2 };
@@ -461,6 +481,7 @@ function updateZombies(dt) {
     if (z.T.blink) magicBlink(z);   // Las Vegas's magicians vanish and pop up somewhere else when hurt (js/neon.js)
     if (z.T.body === 'heli' || z.T.body === 'blimp') { heliAI(z, dt); zombieGroan(z, dt); continue; }   // flies over the field and drops paratroopers (js/bosses.js)
     if (z.T.body === 'dragon' && !(z.frozen > 0 || z.shocked > 0)) { dragonAI(z, dt); zombieGroan(z, dt); continue; }   // hovers and breathes fire (v0.17; frozen or zapped, it drops)
+    if (z.T.body === 'batqueen' && !(z.frozen > 0 || z.shocked > 0)) { batQueenAI(z, dt); zombieGroan(z, dt); continue; }   // hovers under the cave roof and screeches (v0.32, js/caverns.js; frozen or zapped, she drops)
     if (z.T.body === 'kraken') {   // the Oil Rig's Kraken: in the sea, slamming its tentacles (v0.19, js/bosses.js; frozen or zapped, it can't)
       if (z.frozen > 0) z.frozen = Math.max(0, z.frozen - dt);
       if (z.pinned > 0) z.pinned = Math.max(0, z.pinned - dt);
@@ -487,6 +508,7 @@ function updateZombies(dt) {
       land(z); fortClamp(z);
       continue;
     }
+    if (z.T.ceiling && ceilingCrawl(z, dt)) { zombieGroan(z, dt); continue; }   // a Ceiling Crawler up on the cave roof (v0.32, js/caverns.js)
     if (z.T.droneJam && droneAI(z, dt)) { zombieGroan(z, dt); continue; }   // a Rogue Drone flying to a tower gun to jam it (v0.31, js/silo.js)
     if (z.climbW) { climbWall(z, dt); zombieGroan(z, dt); continue; }   // a Zombie Climber going up a wall (js/fort.js)
     if (z.towerP) { towerClimb(z, dt); zombieGroan(z, dt); continue; }   // a Zombie Monkey up a tower, jamming its gun (v0.25, js/fort.js)
@@ -723,6 +745,7 @@ function killZombie(z, kx) {
   if (z.T.fly && (z.T.body === 'heli' || z.T.body === 'dragon')) z.kbx += z.facing * 170;   // it keeps going forward as it falls
   if (z.T.mini) splitZombie(z);                  // slime blobs split in two (js/specials.js)
   if (z.T.pool === 'fire' && !z.T.fly) G.pools.push({ kind: 'fire', x: z.x, y: groundAt(z.x), w: 46, t: 3, max: 3, dps: 30, tick: 0 });   // a Magma Zombie leaves burning lava (v0.17)
+  else if (z.T.glow && G.level.cave) caveSpores(z);   // a Glowshroom Zombie bursts into glowing spores (v0.32, js/caverns.js)
   else if (z.T.pool === 'acid') {   // a Hazmat Zombie's air tank bursts: a toxic cloud that hurts the zombies walking through it (v0.31)
     G.pools.push({ kind: 'acid', x: z.x, y: groundAt(z.x), w: 90, t: 4, max: 4, dps: 40, tick: 0 });
     smoke(z.x, z.y - z.h * 0.5, 8, 16, '#9be36a'); Sound.play('hiss', z.x);
@@ -780,7 +803,7 @@ function zArm(c, x, y, ang, skin, sleeve, bw) {
 function drawZombie(c, z) {
   if (z.rage > 0 && !z.dead) drawRage(c, z);   // a Screamer made it go wild (js/specials.js)
   if (z.T.body) { drawAnimal(c, z); return; }
-  const s = z.h / 62, king = z.type === 'kingbloat', road = z.type === 'roadhulk', big = z.type === 'brute' || z.type === 'boss' || z.type === 'giant' || z.type === 'breaker' || z.type === 'mummyking' || z.type === 'juggernaut' || z.type === 'deepdiver' || z.type === 'statue' || z.type === 'drummer' || z.type === 'cgiant' || z.type === 'strongman' || z.type === 'zombini' || z.type === 'mutant' || z.type === 'subject0' || road;
+  const s = z.h / 62, king = z.type === 'kingbloat', road = z.type === 'roadhulk', big = z.type === 'brute' || z.type === 'boss' || z.type === 'giant' || z.type === 'breaker' || z.type === 'mummyking' || z.type === 'juggernaut' || z.type === 'deepdiver' || z.type === 'statue' || z.type === 'drummer' || z.type === 'cgiant' || z.type === 'strongman' || z.type === 'zombini' || z.type === 'mutant' || z.type === 'subject0' || z.type === 'troll' || road;
   const gear = z.T.gear;   // the Sewer update's zombies have extra things to draw (js/specials.js)
   const bw = king ? 1.6 : road ? 1.5 : big ? 1.4 : z.type === 'bloater' ? 1.5 : z.type === 'runner' ? 0.85 : z.type === 'tiny' ? 0.95 : 1;
   const fl = z.flash > 0;
@@ -845,7 +868,7 @@ function drawZombie(c, z) {
 }
 function drawZombieBars(c) {
   for (const z of G.zombies) {
-    if (z.dead || z.T.boss || z.hp >= z.maxHp) continue;
+    if (z.dead || z.T.boss || z.hp >= z.maxHp || (G.level.cave && !caveSees(z))) continue;   // (not in the dark of a cave)
     const w = z.w + 10, x = z.x - w / 2, y = z.y - z.h - 16;
     fillRR(c, x - 1, y - 1, w + 2, 6, 3, 'rgba(0,0,0,.55)');
     fillRR(c, x, y, w * clamp(z.hp / z.maxHp, 0, 1), 4, 2, '#ff5a5a');
@@ -856,7 +879,7 @@ function drawZombieBars(c) {
 // Each one is drawn facing right with its feet at (0, 0), at its normal size (BASE_H tall), then scaled.
 const BASE_H = { dog: 30, sheep: 42, roo: 78, crow: 22, bear: 66, mower: 100, rat: 70, yeti: 146, gator: 64, bat: 20, slime: 36,
   penguin: 34, snake: 14, spider: 26, crab: 22, gull: 22, mascot: 160, catfish: 66, scorpion: 24, ztank: 110, mole: 26, groundhog: 36, worm: 120, beetle: 58,
-  bull: 74, bigfoot: 120, mammoth: 110, gorilla: 96, heli: 80, truck: 100, goat: 40, bgiant: 160, golem: 120, dragon: 110, hippo: 80, boat: 60, shark: 34, kraken: 160, mech: 170, taxi: 56, blimp: 110, bunny: 30, crawler: 30, drone: 22, monkey: 40 };
+  bull: 74, bigfoot: 120, mammoth: 110, gorilla: 96, heli: 80, truck: 100, goat: 40, bgiant: 160, golem: 120, dragon: 110, hippo: 80, boat: 60, shark: 34, kraken: 160, mech: 170, taxi: 56, blimp: 110, bunny: 30, crawler: 30, drone: 22, dropper: 40, batqueen: 110, monkey: 40 };
 function zEye(c, x, y, r, col, dead) {
   if (dead) {
     c.strokeStyle = '#1a1a1a'; c.lineWidth = 1.1;
@@ -878,15 +901,15 @@ function drawAnimal(c, z) {
   c.save(); c.translate(z.x, z.y);
   if (z.onGround && onSlope(z.x) && !z.T.fly && b !== 'goat' && b !== 'bgiant') c.rotate(Math.atan(slopeAt(z.x)));   // Mountain Peak: standing along the slope (the goat and the Boulder Giant do it themselves: slopeTilt in js/creatures.js)
   if (z.dead) {   // (a tank, the worm and the truck don't fall over; a helicopter nose-dives)
-    if (b === 'heli' || b === 'dragon' || b === 'blimp' || b === 'drone') c.rotate(z.facing * Math.min(0.7, z.deadT * 1.6));   // a nose-dive (v0.17: it used to tip nose-up)
-    else if (b !== 'ztank' && b !== 'worm' && b !== 'truck' && b !== 'boat' && b !== 'shark' && b !== 'kraken' && b !== 'mech' && b !== 'taxi' && b !== 'crawler') c.rotate(-z.facing * Math.min(1, z.deadT * 3) * 1.45);
+    if (b === 'heli' || b === 'dragon' || b === 'blimp' || b === 'drone' || b === 'batqueen') c.rotate(z.facing * Math.min(0.7, z.deadT * 1.6));   // a nose-dive (v0.17: it used to tip nose-up)
+    else if (b !== 'ztank' && b !== 'worm' && b !== 'truck' && b !== 'boat' && b !== 'shark' && b !== 'kraken' && b !== 'mech' && b !== 'taxi' && b !== 'crawler' && b !== 'dropper') c.rotate(-z.facing * Math.min(1, z.deadT * 3) * 1.45);
     c.globalAlpha = clamp((1.7 - z.deadT) / 0.6, 0, 1);
   }
   c.scale(z.facing * s, s);
   const atk = z.atkAnim > 0 ? Math.sin((1 - z.atkAnim / 0.35) * Math.PI) : 0;
   ({ dog: drawDog, sheep: drawSheep, roo: drawRoo, crow: drawCrow, bear: drawBear, mower: drawMower, rat: drawRat, yeti: drawYeti, gator: drawGator, bat: drawBat, slime: drawSlimeBlob,
     penguin: drawPenguin, snake: drawSnake, spider: drawSpider, crab: drawCrab, gull: drawGull, mascot: drawMascot, catfish: drawCatfish, scorpion: drawScorpion, ztank: drawZombieTank, mole: drawMole, groundhog: drawGroundhog, worm: drawWorm, beetle: drawBeetle,
-    bull: drawBull, bigfoot: drawBigfoot, mammoth: drawMammoth, gorilla: drawGorilla, heli: drawZombieHeli, truck: drawZombieTruck, goat: drawGoat, bgiant: drawBoulderGiant, golem: drawGolem, dragon: drawDragon, hippo: drawHippo, boat: drawZombieBoat, shark: drawShark, kraken: drawKraken, mech: drawZombieMech, taxi: drawZombieTaxi, blimp: drawZombieBlimp, bunny: drawZombieBunny, crawler: drawCrawler, drone: drawRogueDrone, monkey: drawMonkey })[b](c, z, col, atk);
+    bull: drawBull, bigfoot: drawBigfoot, mammoth: drawMammoth, gorilla: drawGorilla, heli: drawZombieHeli, truck: drawZombieTruck, goat: drawGoat, bgiant: drawBoulderGiant, golem: drawGolem, dragon: drawDragon, hippo: drawHippo, boat: drawZombieBoat, shark: drawShark, kraken: drawKraken, mech: drawZombieMech, taxi: drawZombieTaxi, blimp: drawZombieBlimp, bunny: drawZombieBunny, crawler: drawCrawler, drone: drawRogueDrone, dropper: drawDropper, batqueen: drawBatQueen, monkey: drawMonkey })[b](c, z, col, atk);
   c.restore();
 }
 function dogLeg(c, x, y, ang, color, len = 14) {

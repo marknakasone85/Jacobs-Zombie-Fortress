@@ -56,6 +56,7 @@ function clearWorld() {
   G.train = null;   // (New York's subway, js/subway.js)
   G.signs = null;   // (Las Vegas's neon signs, js/neon.js)
   G.silo = null; G.ventX = null;   // (the Mountain Bunker's missile silo and vents, js/silo.js)
+  G.crystals = null; G.glows = []; G.caveFlash = []; G.lightsOut = 0;   // (Crystal Caverns, js/caverns.js)
   G.boss = null; G.banner = null; G.shake = 0; G.hurtFlash = 0; G.hitStop = 0; G.hitStopCd = 0; G.buildFocus = null; G.hoverPad = -1;
   G.waves = []; G.subWave = 0; G.subWaves = 1; G.waveBreak = 0;   // the waves of tonight (startWave)
   G.air = null; G.airCd = null;   // (js/air.js)
@@ -223,6 +224,7 @@ function updateBullets(dt) {
     for (let s = 0; s < steps && !dead; s++) {
       b.x += b.vx * dt / steps; b.y += b.vy * dt / steps; b.dist += stepLen / steps;
       if (G.signs) neonChip(b);   // Las Vegas: bullets flying past a neon sign's pole chip it (js/neon.js)
+      if (G.crystals && !Net.isGuest && crystalHit(b)) { dead = true; break; }   // Crystal Caverns: a shot at a ready crystal makes it blaze (js/caverns.js)
       for (const z of G.zombies) {
         if (z.dead || b.hit.has(z) || (isFlame(b.kind) && !burnK(z))) continue;   // (flames go right through fireproof zombies, v0.17)
         if (b.x > z.x - z.w / 2 && b.x < z.x + z.w / 2 && b.y > z.y - z.h && b.y < z.y) {
@@ -316,7 +318,7 @@ function blastDiggers(x, y, radius) {
 // A blast shakes the world too (explode, hand grenades in js/grenades.js, exploding barrels in js/barrels.js): Mountain Peak's
 // snow on the slope (snowLoad), the Oil Rig's oil slick (igniteOil), Las Vegas's neon sign poles (neonBlast). (v0.22: hand
 // grenades and barrels used to skip these, so a grenade never lit the oil or loaded the snow, as the README says it does.)
-function worldBlast(x, y, dmg) { snowLoad(x, dmg); igniteOil(x, y); neonBlast(x, y, dmg); }
+function worldBlast(x, y, dmg) { snowLoad(x, dmg); igniteOil(x, y); neonBlast(x, y, dmg); caveBlast(x, y); }   // (and a cave lights up, v0.32)
 function explode(x, y, wp) {
   blastZombies(x, y, wp.radius, wp.blast || wp.dmg, wp.knock);
   worldBlast(x, y, wp.blast || wp.dmg || 0);
@@ -383,6 +385,7 @@ function fireTesla(p, sx, sy, mx, my, a, wp) {
     const t = rayBox(sx, sy, dx, dy, z.x - z.w / 2 - 10, z.y - z.h - 10, z.x + z.w / 2 + 10, z.y + 10);
     if (t !== null && t <= end) { end = t; best = z; }
   }
+  if (G.crystals && !Net.isGuest) crystalRay(sx, sy, dx, dy, end);   // Crystal Caverns: lightning at a ready crystal makes it blaze (v0.32)
   const ex = best ? best.x : sx + dx * end, ey = best ? best.y - best.h * 0.5 : sy + dy * end;
   zapArc(mx, my, ex, ey); zapArc(mx, my, ex, ey);
   if (best) { G.noShield = true; zapChain(ex, ey, { radius: 24, dmg: wp.dmg, knock: wp.knock, arcs: wp.arcs }, 0); G.noShield = false; }
@@ -410,6 +413,7 @@ function fireLaser(p, sx, sy, mx, my, a, wp) {
   const dx = Math.cos(a), dy = Math.sin(a);
   let end = wp.range;
   end = rayGround(sx, sy, dx, dy, end);
+  if (G.crystals && !Net.isGuest) crystalRay(sx, sy, dx, dy, end);   // Crystal Caverns: a laser or railgun beam through a ready crystal (v0.32)
   G.noShield = true;   // lasers burn right through a riot shield
   const bw = wp.beam || 0;   // a thick beam also catches zombies just off the line
   for (const z of G.zombies.slice()) {
@@ -604,6 +608,7 @@ function startLevel(i, fresh = false) {
   mechSetup(G.level);   // Washington DC: the Guardian Mech in its bay (js/mech.js)
   neonSetup();   // Las Vegas: the neon signs standing (js/neon.js)
   siloSetup();   // the Mountain Bunker: a missile in the silo (js/silo.js)
+  caveSetup();   // Crystal Caverns: the crystals ready (js/caverns.js)
   G.numPlayers = Net.isHost ? 1 : save.numPlayers;
   G.run = { kills: 0, coins: [0, 0, 0, 0] };
   const sx = G.fort.gen.x - 40;
@@ -698,7 +703,7 @@ const wavesIn = (k, wv) => Math.min(4, (k === 0 ? 2 : 3) + (wv.boss ? 1 : 0));
 //    host at the start of every night (G.fp; the HUD shows it), the day shows what it would be now.
 //  * DIFFICULTY: NORMAL / HARD / INSANE on the title screen (save.diff; the host's counts in a Wi-Fi game, G.diff).
 // HORDE_MAX = the most the night's ramp, firepower and difficulty may multiply a night by together.
-const FP_GUN = [50, 120, 300, 340, 380, 450, 480, 520, 560, 600, 700, 750, 800, 850], FP_TOWER = [90, 150, 250, 285, 320, 400, 450, 500, 550, 600, 700, 750, 800, 850], FP_MAX = 2.2, HORDE_MAX = 34;   // v0.13: 34 (the forts' own horde, L.horde, and INSANE go further)
+const FP_GUN = [50, 120, 300, 340, 380, 450, 480, 520, 560, 600, 650, 700, 750, 800, 850], FP_TOWER = [90, 150, 250, 285, 320, 400, 450, 500, 550, 600, 650, 700, 750, 800, 850], FP_MAX = 2.2, HORDE_MAX = 34;   // v0.13: 34 (the forts' own horde, L.horde, and INSANE go further)
 const DIFFS = [
   { name: 'NORMAL', horde: 1, hp: 1, speed: 1, alive: 100, every: 1, desc: 'The game as it was made. Hold a fort for a BRONZE medal.' },
   { name: 'HARD', horde: 1.6, hp: 1.2, speed: 1.05, alive: 130, every: 0.9, desc: 'About 1.6x the zombies, tougher and a bit faster. Hold a fort for a SILVER medal.' },
@@ -796,6 +801,7 @@ function startWave(k) {
   mechNight();   // Washington DC: the Guardian Mech repaired and charged (js/mech.js)
   G.genShield = 0; G.genShieldUsed = false; G.genZapT = 2;   // the generator's shield bubble is ready again (v0.24, js/fort.js)
   if (L.signs) neonSetup();   // Las Vegas: the neon signs back up, good as new (js/neon.js)
+  if (L.cave) { caveSetup(); if (!G.caveTip) { G.caveTip = true; setTimeout(() => toast('It is DARK out there! Shoot the glowing CRYSTALS to light up the field.'), 3200); } }   // Crystal Caverns (js/caverns.js)
   if (L.silo) { siloSetup(); if (!G.siloTip) { G.siloTip = true; setTimeout(() => toast('Stand at the LAUNCH CONSOLE and press DOWN: the BIG RED BUTTON fires a missile at the horde!'), 3200); } }   // the Mountain Bunker: one missile a wave (js/silo.js)
   if (L.subway) { G.train = null; if (!G.trainTip) { G.trainTip = true; setTimeout(() => toast('Stand at the SIGNAL LEVER inside the fort to call the EXPRESS TRAIN!'), 3200); } }   // New York: the first train is ready (js/subway.js)
   if (L.flood) { G.flood = { t: -1, ready: true, hold: 0, id: (G.flood && G.flood.id) || 0 }; if (!G.leverTip) { G.leverTip = true; setTimeout(() => toast('The FLOODGATES are ready! Stand at the red lever inside the fort to open them.'), 3200); } }   // the Dam: one flood a night
@@ -962,7 +968,7 @@ function update(dt) {
   updateDiggers(dt);   // js/fort.js
   updateFort(dt);      // fixed weapons and traps (js/fort.js)
   updateAir(dt);       // the Super Fortress's jets, bombers and gunships (js/air.js)
-  if (!Net.isGuest) { updateMountain(dt); updateMoat(dt); updateEruption(dt); updateFlood(dt); updateSea(dt); updateMech(dt); updateSubway(dt); updateNeon(dt); updateSilo(dt); updateSoldiers(dt); }   // Mountain Peak's boulders and avalanches, the Volcano's lava moat and eruptions, the Dam's floodgates, the Oil Rig's sea (js/fort.js)
+  if (!Net.isGuest) { updateMountain(dt); updateMoat(dt); updateEruption(dt); updateFlood(dt); updateSea(dt); updateMech(dt); updateSubway(dt); updateNeon(dt); updateSilo(dt); updateCave(dt); updateSoldiers(dt); }   // Mountain Peak's boulders and avalanches, the Volcano's lava moat and eruptions, the Dam's floodgates, the Oil Rig's sea (js/fort.js)
   updateBullets(dt);
   updateShots(dt);   // snowballs and goo thrown by bosses (js/bosses.js)
   updateNades(dt);
@@ -1020,6 +1026,7 @@ function render() {
   drawFortFront(c);   // the fixed weapons, wall health and the build signs
   drawNight(c);       // the dark of night, then everything that glows on top of it
   drawFortLights(c);
+  if (L.cave) drawCaveDark(c);   // Crystal Caverns: the dark of the cave, with holes for every light, and eyes in the dark (js/caverns.js)
   if (inGame && typeof drawLavaGlows === 'function') drawLavaGlows(c);   // the Volcano's glowing lava zombies, bright at night (js/creatures.js)
   drawFortHints(c);   // "jump up to fire it" under the towers
   if (inGame) {
@@ -1325,7 +1332,7 @@ function toTitle(mode) {
   G.levelIndex = show; G.level = LEVELS[show];
   clearWorld();
   G.players = [];
-  G.fort = loadFort(G.level, fortSaved(show)); mechSetup(G.level); neonSetup(); siloSetup(); refreshFort(true); G.night = 0.75;
+  G.fort = loadFort(G.level, fortSaved(show)); mechSetup(G.level); neonSetup(); siloSetup(); caveSetup(); refreshFort(true); G.night = 0.75;
   writeSave();
   $('netErr').textContent = '';
   renderTitle(); showOverlay('title');

@@ -222,6 +222,26 @@ const LEVELS = [
     ],
   },
   {
+    // Fort 11 (v0.32, the owner: "maybe a cave level"; built in auto): CRYSTAL CAVERNS, a fort deep inside a giant cave, between
+    // the City and the Military Base. Its trick (js/caverns.js): LIGHT. cave = past your walls it's DARK: you (and your tower
+    // guns' auto-fire) only see zombies in the light: the fort's lamps (up to just past the outer wall), everybody's flashlight
+    // (where they aim), Glowshroom Zombies and their spores, fire... and the giant CRYSTALS out on the field (crystals = [x]):
+    // shoot one and it BLAZES, lighting up the field round it and dazzling the zombies there, then it recharges. Ceiling
+    // Crawlers crawl along the cave roof and drop into the fort, bats fly in, Cave Trolls smash... and THE BAT QUEEN screeches
+    // your lights out.
+    name: 'Crystal Caverns', blurb: 'A fort deep inside a giant cave. It is DARK out there: you only see zombies in your light! Shoot the giant glowing CRYSTALS to light up the field. Ceiling crawlers drop into your fort, glowshroom zombies glow, cave trolls smash... and THE BAT QUEEN. 4 nights.', theme: 'cave',
+    horde: 1.9, worldW: 2700, hp: 2.3, speed: 1.12, dark: 0.35, boss: 'The Bat Queen', bossType: 'batqueen', bossLine: 'Her screech knocks your lights out. Shoot her down!',
+    cave: true, crystals: [1380, 1700, 2050],
+    platforms: [], coins: [],
+    fort: { gen: 300, walls: [[860, 'wood'], [1140]], towers: [550, 660, 770], traps: [1015, 1220, 1290], barrels: [915, 1195] },
+    waves: [
+      { mix: { walker: 14, runner: 4, rat: 6, bat: 4, shroom: 3, dropper: 2, troll: 1 }, boss: 'ratking', every: 1.0, max: 16 },
+      { mix: { walker: 16, runner: 6, rat: 8, bat: 6, shroom: 4, dropper: 3, mole: 2, troll: 1 }, boss: 'gator', every: 0.95, max: 18 },
+      { mix: { walker: 18, runner: 8, bat: 8, shroom: 5, dropper: 4, riot: 3, bombie: 3, digger: 3, troll: 1 }, boss: 'grizz', every: 0.85, max: 22 },
+      { mix: { walker: 22, runner: 10, bat: 10, shroom: 6, dropper: 5, riot: 4, bombie: 4, digger: 4, mole: 3, brute: 3, giant: 1, troll: 2 }, boss: true, every: 0.75, max: 26 },
+    ],
+  },
+  {
     // Fort 6 since v0.5 (the owner: "add a military base fort level next"): the last and toughest fort. Its strong points:
     // stone walls and two machine guns from the start, and ELECTRIC FENCES (only here). Paratroopers drop in from the sky,
     // The Wall Breaker comes back on night 3, and The Zombie Tank shells your walls from far away.
