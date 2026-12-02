@@ -69,7 +69,7 @@
       } else if (sc === 'desert') {   // the Desert Fort: quicksand swallowing scorpions, mummies in the flames, The Mummy King raising more
         build('tower', 650, 'flame', 1); build('tower', 550, 'mg', 1);
         build('trap', 895, 'quick', 1); build('trap', 1240, 'quick'); build('barrel', 795, 'oil'); build('wall', 1060, 'wood');
-        night(5);   // the last night: The Mummy King's night, in a sandstorm
+        night(4);   // the last night: The Mummy King's night, in a sandstorm
         onTower(p, 650);
         const K = place('mummyking', 1380, { raiseCd: 99, raised: 0, facing: -1 });
         for (let i = 0; i < 3; i++) place('mummy', 770 + i * 30, { atkCd: rand(0, 0.9) });   // at the inner wall, in the flames
@@ -90,7 +90,7 @@
       } else if (sc === 'base') {   // the Military Base: The Zombie Tank shelling the wall, paratroopers dropping in, a missile salvo, the electric fence
         build('tower', 660, 'missile', 1); fortAct(0, pad('tower', 770), 'up', '');
         build('trap', 1015, 'fence'); build('barrel', 915, 'boom');
-        night(6);   // the last night: The Zombie Tank's night
+        night(4);   // the last night: The Zombie Tank's night
         onTower(p, 660);
         const T = place('ztank', 1470, { tankCd: 99, facing: -1 });
         const zapped = [place('riot', 1000, { facing: -1 }), place('walker', 1030), place('runner', 1055)];
@@ -107,7 +107,7 @@
       } else if (sc === 'arctic') {   // the Arctic Outpost: stone walls, three towers, penguins, a bear and the Yeti
         build('tower', 770, 'flame', 1); build('tower', 660, 'mg', 1); build('tower', 550, 'cannon', 1);
         build('trap', 1015, 'spike'); build('barrel', 1112, 'ice');
-        night(5);   // the last night: the Yeti's night
+        night(4);   // the last night: the Yeti's night
         onTower(p, 660); p.weapon = 'minigun';
         place('yeti', 940, { throwCd: 99, facing: -1 });
         place('bear', 1060); place('dog', 1190, { facing: -1 }); place('dog', 1300, { facing: -1 });
@@ -139,7 +139,7 @@
         fortAct(0, pad('wall', 860), 'build', 'stone'); fortAct(0, pad('wall', 860), 'build', 'steel');
         build('tower', 770, 'mg', 1); build('tower', 550, 'cannon');   // (at the back: its blasts would hide the boss)
         build('trap', 1295, 'slime'); build('trap', 1015, 'spike'); build('barrel', 1195, 'goo');
-        night(6);   // the last night: The Wall Breaker's night
+        night(4);   // the last night: The Wall Breaker's night
         outer.hp = 0; outer.broken = true; G.platforms = fortPlatforms();   // the outer wall is already down
         onTower(p, 770); p.weapon = 'minigun';
         const wb = place('breaker', 1220, { atkCd: 99, facing: -1 });

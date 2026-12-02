@@ -1,7 +1,7 @@
 'use strict';
 // Shared constants, helpers, input, save data and world state for JACOB'S ZOMBIE FORTRESS (Part 2 of Jacob's Zombie Survival).
 
-const VERSION = '0.28';            // shown on the title screen; tools/make_release.py names the download after it
+const VERSION = '0.29';            // shown on the title screen; tools/make_release.py names the download after it
 const W = 960, H = 540;            // the game is always drawn at 960x540 (16:9), then scaled to fit
 // v0.15 VIEW (the owner: "show even more"): the world can be drawn zoomed out (save.view, VIEWS in js/game.js).
 // ZOOM = how big the world is drawn (1 = as before), VW = how much of the world fits across the screen, VY0 = the
@@ -16,19 +16,29 @@ const mouseWX = () => G.camX + mouse.sx / ZOOM, mouseWY = () => VY0 + mouse.sy /
 const RES = 2;                     // canvas pixels per game pixel (keeps everything sharp)
 const GROUND = 468;                // y of the ground everybody walks on
 const GRAV = 1900;                 // gravity, pixels per second per second
-// v0.16 THE MOUNTAIN SLOPE (Mountain Peak, L.slope = [x0, x1, drop]): the ground is flat up to x0 (the mountain top,
-// where the fort is), then falls away to the right, steep at the edge and gentler further down, drop px lower at x1
-// (and flat past it). Everything that lands, rolls or bounces on the ground asks groundAt(x); in every other fort it's GROUND.
+// v0.16 THE MOUNTAIN SLOPE (Mountain Peak, L.slope = [x0, x1, drop, bend]): the ground is flat up to x0 (the mountain
+// top, where the fort is), then falls away to the right, drop px lower at x1 (and flat past it). bend = how much steeper
+// it is at the edge than further down: 1 (left out) = steep at the edge, gentler further down (the Oil Rig's ladder);
+// 0 = an even slope all the way down (Mountain Peak since v0.29: the owner found it "a little hard to shoot down", because
+// the steep edge hid the climbers from the towers and walls, so their shots hit the snow at the edge).
+// Everything that lands, rolls or bounces on the ground asks groundAt(x); in every other fort it's GROUND.
+const slopeBend = S => (S[3] === undefined ? 1 : S[3]);
 function groundAt(x) {
   const S = G.level && G.level.slope;
   if (!S || x <= S[0]) return GROUND;
-  const u = Math.min(1, (x - S[0]) / (S[1] - S[0]));
-  return GROUND + S[2] * (1 - (1 - u) * (1 - u));
+  const u = Math.min(1, (x - S[0]) / (S[1] - S[0])), b = slopeBend(S);
+  return GROUND + S[2] * ((1 - b) * u + b * (1 - (1 - u) * (1 - u)));
 }
 function slopeAt(x) {   // how steep it is there (how much lower per pixel to the right; 0 on flat ground)
   const S = G.level && G.level.slope;
   if (!S || x <= S[0] || x >= S[1]) return 0;
-  return 2 * S[2] * (1 - (x - S[0]) / (S[1] - S[0])) / (S[1] - S[0]);
+  const u = (x - S[0]) / (S[1] - S[0]), b = slopeBend(S);
+  return S[2] * ((1 - b) + 2 * b * (1 - u)) / (S[1] - S[0]);
+}
+function slopeX(S, dy) {   // the other way round: where on slope S the ground is dy below the top
+  const y = Math.min(1, Math.max(0, dy / S[2])), b = slopeBend(S);
+  const u = b > 1e-6 ? ((1 + b) - Math.sqrt(Math.max(0, (1 + b) * (1 + b) - 4 * b * y))) / (2 * b) : y;
+  return S[0] + (S[1] - S[0]) * u;
 }
 const onSlope = x => !!(G.level && G.level.slope && x > G.level.slope[0]);
 const FONT = "'Bungee', 'Arial Black', Impact, sans-serif";

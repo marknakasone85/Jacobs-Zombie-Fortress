@@ -107,6 +107,7 @@ function updateAim(p, dt) {
     const dy = (z.y - z.h * 0.5) - sh.y, d = Math.hypot(dx, dy);
     if (d > range || Math.abs(Math.atan2(dy, Math.abs(dx))) > (z.T.fly || !p.onGround || p.onPlat || p.mech ? 1.45 : 0.8)) continue;   // crows can be high up; from a wall or tower you shoot down
     if (wp.lob && d < bd && lobAim(sh, z, wp) === null) continue;   // a lobbed gun only picks one its arc can reach (it used to lob short)
+    if (!wp.lob && d < bd && !clearShot(sh.x, sh.y, z)) continue;   // a straight shot: not one hidden below the edge of Mountain Peak (v0.29)
     if (d < bd) { bd = d; best = z; }
   }
   if (wp.lob && G.signs) { const rs = ripeSign(sh.x, p.facing, range); if (rs && lobAim(sh, signTarget(rs), wp) !== null) best = signTarget(rs); }   // Las Vegas: a crowd under a neon sign? Lob it at the pole (js/neon.js)

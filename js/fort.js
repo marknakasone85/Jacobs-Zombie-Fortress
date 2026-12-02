@@ -252,7 +252,14 @@ function loadFort(L, s) {
   });
   return F;
 }
-const fortSaved = i => save.fort && save.fort.lv === i && Number.isInteger(save.fort.night) && save.fort.night >= 0 && save.fort.night < LEVELS[i].waves.length ? save.fort : null;
+// (v0.29: every fort went down to 5 nights, from 6 or 7: a fort saved on a night it no longer has carries on from its last
+// night, with everything still built on it.)
+function fortSaved(i) {
+  const f = save.fort;
+  if (!f || f.lv !== i || !LEVELS[i] || !Number.isInteger(f.night) || f.night < 0) return null;
+  if (f.night >= LEVELS[i].waves.length) f.night = LEVELS[i].waves.length - 1;
+  return f;
+}
 
 // ---- Who paid for what ------------------------------------------------------------------------------------
 // pad.paid = { owner: coins }. Owners: 'l0' / 'l1' = the players on this computer (in a Wi-Fi game the host is 'l0'),
@@ -1241,6 +1248,7 @@ function updateTurret(pad, i, dt) {
       const dx = z.x - px, dy = (z.y - z.h * 0.5) - py, d = Math.hypot(dx, dy);
       if (d > (man ? T.range : autoRange(pad, T, auto) * (G.storm > 0.5 ? STORM_SIGHT : 1)) || d < 30) continue;   // on its own: out past the outer wall (less in a sandstorm)
       if (man && dx * man.facing < -20 && G.zombies.length > 1) continue;   // a player at the gun aims the way they face
+      if (d < bd && !T.lob && !clearShot(px, py, z)) continue;   // (not one hidden below the edge of Mountain Peak: it would only hit the snow, v0.29)
       if (d < bd) { bd = d; target = z; }
     }
     if (target) {

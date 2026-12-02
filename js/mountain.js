@@ -298,7 +298,7 @@ THEMES.mountain = {
     // Where the rock layers come out on the slope: little ledges with snow on them. The lip, and rocks on the slope.
     for (let k = 0; k < 12; k++) {
       const dy = 30 + k * 42; if (dy >= S[2] - 6) break;
-      const x = lip + (S[1] - lip) * (1 - Math.sqrt(1 - dy / S[2]));
+      const x = slopeX(S, dy);
       if (!vis(x, 40)) continue;
       const y = groundAt(x) + 6, s = 0.7 + hash(k * 5.7) * 0.4;
       poly(c, [x - 20 * s, y + 10, x - 10 * s, y - 8 * s, x + 12 * s, y - 6 * s, x + 24 * s, y + 8], '#55607e');

@@ -364,6 +364,13 @@ function rayGround(sx, sy, dx, dy, end) {
   for (let t = 0; t <= end; t += 12) if (sy + dy * t >= groundAt(sx + dx * t)) return t;
   return end;
 }
+// v0.29: can a straight shot from (sx, sy) reach zombie z, or is the mountain in the way? On Mountain Peak, auto-aim, the
+// tower guns and the soldiers pick a zombie they can really hit, not one hidden below the edge (they used to shoot the snow).
+function clearShot(sx, sy, z) {
+  if (!(G.level && G.level.slope)) return true;
+  const dx = z.x - sx, dy = (z.y - z.h * 0.5) - sy, d = Math.hypot(dx, dy);
+  return d < 24 || rayGround(sx, sy, dx / d, dy / d, d) >= d - 12;
+}
 // Tesla Gun: the lightning hits the first zombie in line, then jumps on through the crowd (zapChain in js/barrels.js),
 // right round riot shields. Missed? It crackles out at the end of its reach.
 function fireTesla(p, sx, sy, mx, my, a, wp) {
@@ -808,6 +815,22 @@ function nextWave() {
 }
 // Which boss comes on a night: boss: true = the fort's boss, or boss: 'ratking' = that one.
 const bossTypeOf = wv => (typeof wv.boss === 'string' && ZTYPES[wv.boss] ? wv.boss : G.level.bossType || 'boss');
+// v0.29: every night has a boss now. The ones before the last night come with less health (BOSS_NIGHT_HP by night: a boss
+// is much tougher at the later forts, and Big Grizz on night 2 of the Military Base was too much); the last night's is full.
+const BOSS_NIGHT_HP = [0.5, 0.65, 0.8, 0.9, 1];
+// What the banner says when it comes (the fort's own boss says the fort's bossLine).
+// "Followed you" ones only come to forts after their own, on the way to the Super Fortress.
+const BOSS_LINES = Object.assign(Object.create(null), {
+  mower: 'He mows down everything in his way!', ratking: 'The king of the rats. Watch out for his GIANT pounce!',
+  kingbloat: 'Pop him and four little bloaters burst out!', roadhulk: 'The biggest biker on the road. Keep him off your walls!',
+  ram: 'The Big Bad Ram followed you from the farm!', grizz: 'Big Grizz followed you out of the forest!',
+  mummyking: 'He raises mummies from the ground. BURN THEM!', zombini: 'The Great Zombini followed you from Las Vegas!',
+  gator: 'The Sewer Gator crawled out of the drains!', kingcroc: 'King Croc swam after you!',
+  yeti: 'The Yeti followed you from the snow. Giant snowballs incoming!', dragon: 'The Zombie Dragon flew after you from the volcano!',
+  bgiant: 'The Boulder Giant came down the mountain after you!', breaker: 'He smashes walls with a giant wrecking ball!',
+  ztank: 'It shells your walls from far away!', zmech: 'The Zombie Mech followed you from Washington!',
+  capcrab: 'A giant pirate crab! Look out for flying coconuts!',
+});
 // How many zombies night k sends with this many players (the same sum as startWave), plus the boss
 // and the little zombies that come out of them (King Bloat's bloaters, the slime blobs' little blobs).
 // brood (js/zombies.js) = how many kills one zombie is worth with everything that pops out of it.
@@ -832,7 +855,9 @@ function updateSpawning(dt) {
     const wv = G.level.waves[G.waveIndex], type = bossTypeOf(wv), named = type === G.level.bossType;
     G.bossPending = false; G.shake = 12;
     const boss = spawnZombie(type);
-    banner(boss.T.name.toUpperCase(), (named && G.level.bossLine) || 'Hit it with everything you have!', 2.4, '#ff5a5a');
+    const f = G.level.finale || G.level.endless ? 1 : BOSS_NIGHT_HP[Math.min(G.waveIndex, BOSS_NIGHT_HP.length - 1)];
+    if (f < 1) { boss.hp *= f; boss.maxHp *= f; }   // the bosses before the last night are a bit weaker (v0.29)
+    banner(boss.T.name.toUpperCase(), (named && G.level.bossLine) || BOSS_LINES[type] || 'Hit it with everything you have!', 2.4, '#ff5a5a');
     Sound.zombie(boss, 'roar');
   }
   const cleared = !G.queue.length && aliveZombies() === 0 && !G.diggers.length;
