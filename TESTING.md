@@ -1,8 +1,8 @@
-# Family test: version 0.38
+# Family test: version 0.39
 
 A checklist for testing everything that's new since 0.18: ten new forts, seven new things in every fort, and the changes from your tests (0.29 and 0.30). Tick what you've tried, and write down anything odd (see **Telling us about a problem** at the bottom).
 
-The title screen should say **PART 2 · VERSION 0.38**. If it shows an older number, reload the page (on a phone's home-screen game, open it once with internet).
+The title screen should say **PART 2 · VERSION 0.39**. If it shows an older number, reload the page (on a phone's home-screen game, open it once with internet).
 
 ## Getting to the new forts quickly (optional)
 
@@ -13,6 +13,12 @@ The new forts are far along the journey (forts 4, 9, 11, 13, 14, 15, 16, 17, 18 
 ```text
 ZF1-eyJwbGF5ZXJzIjpbeyJjb2lucyI6MjAwMCwib3duZWQiOlsicGlzdG9sIl0sImVxdWlwcGVkIjoicGlzdG9sIiwiYXJtb3JzIjpbXSwiYXJtb3IiOiIiLCJib29zdCI6MCwibmFkZXMiOnsiZnJhZyI6MywiaGUiOjAsImFjaWQiOjAsImNyeW8iOjB9LCJuYWRlIjoiZnJhZyJ9LHsiY29pbnMiOjIwMDAsIm93bmVkIjpbInBpc3RvbCJdLCJlcXVpcHBlZCI6InBpc3RvbCIsImFybW9ycyI6W10sImFybW9yIjoiIiwiYm9vc3QiOjAsIm5hZGVzIjp7ImZyYWciOjMsImhlIjowLCJhY2lkIjowLCJjcnlvIjowfSwibmFkZSI6ImZyYWcifV0sInVubG9ja2VkIjoyMCwiYmVhdGVuIjpbMF0sIm1lZGFscyI6WzFdLCJiZXN0IjpbXSwibnVtUGxheWVycyI6MSwiZm9ydCI6bnVsbCwiZ2lmdHMiOltdLCJ2IjoxN30
 ```
+
+## New in 0.39 (from your tests)
+
+- [ ] Build a **Flame Turret** on your front tower and fire it: does the fire reach out over your outer wall now? After **POWER UP**, does it reach further still? (At the City and the Military Base, whose outer walls are far out, the powered-up jet reaches about the outer wall.)
+- [ ] In **Texas** on a dry night, aim the Flame Turret at the grass past your outer wall: does the prairie catch fire? (In the rain it shouldn't.)
+- [ ] On **INSANE**, do you meet the **Giant Zombie Beetle** more often (from night 2 at forts where zombies dig in, three of them on the last night of the Forest, the Arctic, the City and the Military Base)? On NORMAL and HARD it should be as rare as before.
 
 ## New in 0.38: Texas Ranch (fort 14)
 

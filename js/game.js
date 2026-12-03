@@ -211,7 +211,7 @@ function updateBullets(dt) {
   for (let i = bs.length - 1; i >= 0; i--) {
     const b = bs[i]; let dead = false;
     b.life -= dt;
-    if (b.kind === 'flame') { const k = Math.exp(-2.2 * dt); b.vx *= k; b.vy = b.vy * k - 90 * dt; }
+    if (b.kind === 'flame') { const w = b.wp || TURRETS.flame, k = Math.exp(-(w.drag || 2.2) * dt); b.vx *= k; b.vy = b.vy * k - (w.rise ?? 90) * dt; }   // fire slows down and floats up (the Flame Turret's long jet: drag 1, rise 30, v0.39)
     if (b.kind === 'bolt') b.vy += 650 * dt;   // crossbow bolts arc down
     else if (b.kind === 'harpoon') b.vy += b.wp.lob * dt;   // a heavy harpoon drops a little
     else if (b.kind === 'saw') { if (!b.roll) b.vy += b.wp.lob * dt; b.spin = (b.spin || 0) + dt * (b.roll ? 40 : 24) * (Math.sign(b.vx) || 1); }   // a saw blade arcs down, then rolls
@@ -282,6 +282,7 @@ function updateBullets(dt) {
           if (boom || hrock) boomAt(b, b.x, gy - 4);
           else if (b.kind === 'ice') smoke(b.x, gy - 4, 1, 5, '#e8f8ff');
           else if (!isFlame(b.kind)) { sparks(b.x, gy - 1, 3, -Math.PI / 2, 1.2, '#ffd27a', 200); if (b.kind === 'harpoon') dust(b.x, gy, 5); }
+          else if (G.ranch && G.level.prairie && b.x >= G.level.prairie[0]) prairieIgnite(b.x - 8, b.x + 8);   // Texas: fire on the dry grass lights it (v0.39: the Flame Turret reaches it now)
           dead = true;
         }
       }
@@ -776,6 +777,18 @@ function firepower(k = G.waveIndex) {
 // How many of a kind come: the night's mix times the horde, except rare ones (T.rare, like the Giant Beetle: exactly as many as the mix says).
 // rare ones aren't multiplied by the horde; big ones (v0.13) only by its square root: more of them, still big moments.
 // v0.14 vehicles (T.vehicle): exactly the mix's number on NORMAL, 1.5x on HARD, 2x on INSANE (a few big moments, not a horde of them).
+// v0.39 (the owner: "I guess that beetle can be more common on insane mode as well"): on INSANE the Giant Zombie Beetle comes
+// `times` at once on a night that has one, and from the night `from` (0 = the first) it also comes on every night whose ground
+// other diggers dig through (a ground digger in the mix: T.dig, not a Vent Crawler). The Super Fortress and Endless Survival
+// keep their own. startWave and waveSize both use mixOf, so the kill counter stays exact.
+const INSANE_BEETLES = { times: 3, extra: 1, from: 1 };
+function mixOf(k) {
+  const L = G.level, wv = L.waves[k];
+  if (Math.floor(+G.diff || 0) < 2 || L.finale || L.endless) return wv.mix;
+  const digs = Object.keys(wv.mix).some(t => t !== 'beetle' && ZTYPES[t] && ZTYPES[t].dig && !ZTYPES[t].vent);
+  const n = wv.mix.beetle ? wv.mix.beetle * INSANE_BEETLES.times : digs && k >= INSANE_BEETLES.from ? INSANE_BEETLES.extra : 0;
+  return n ? Object.assign({}, wv.mix, { beetle: n }) : wv.mix;
+}
 const howMany = (type, n, more) => {
   const T = ZTYPES[type];
   return T && (T.rare || T.boss) ? n : T && T.vehicle ? Math.round(n * (1 + 0.5 * clamp(Math.floor(+G.diff || 0), 0, 2))) : T && T.big ? Math.round(n * Math.sqrt(more)) : Math.round(n * more);
@@ -798,7 +811,7 @@ function startWave(k) {
   G.fp = G.fpNight = firepower(k);   // fixed for the whole night, so the kill counter stays exact
   const more = hordeOf(k), D = diffOf(), big = Math.sqrt(G.fpNight * D.horde * fortHorde(k));   // a bigger horde comes in faster, so the night isn't endless
   const all = [];
-  for (const [type, n] of Object.entries(wv.mix)) for (let i = 0; i < howMany(type, n, more); i++) all.push(type);
+  for (const [type, n] of Object.entries(mixOf(k))) for (let i = 0; i < howMany(type, n, more); i++) all.push(type);
   shuffle(all);
   // Split the night into waves that grow: 2 parts, then 3, 4, 5 (so the last wave is the biggest).
   const n = wavesIn(k, wv), weights = Array.from({ length: n }, (_, i) => 2 + i), total = weights.reduce((x, y) => x + y, 0);
@@ -871,7 +884,7 @@ const BOSS_LINES = Object.assign(Object.create(null), {
 function waveSize(k) {
   const more = hordeOf(k), wv = G.level.waves[k];
   const boss = wv.boss ? brood(bossTypeOf(wv)) : 0;
-  return Object.entries(wv.mix).reduce((n, [type, c]) => n + howMany(type, c, more) * brood(type), 0) + boss;
+  return Object.entries(mixOf(k)).reduce((n, [type, c]) => n + howMany(type, c, more) * brood(type), 0) + boss;
 }
 const aliveZombies = () => G.zombies.reduce((n, z) => n + (z.dead ? 0 : 1), 0);
 const laterWaves = () => (G.waves || []).slice(G.subWave + 1).reduce((n, w) => n + w.length, 0);

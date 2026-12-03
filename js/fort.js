@@ -37,8 +37,11 @@ const TURRETS = Object.assign(Object.create(null), {
   // the tower, where you fire YOUR OWN gun harder and further (NEST, by level). up = [SANDBAGS price, SCOPE price].
   nest: { name: "Gunner's Nest", nest: true, price: 60, up: [90, 140], cd: 1, dmg: 0, range: 0, kind: 'bullet', sfx: null,
     desc: 'Sandbags up on the tower: fire YOUR OWN gun from up high, 30% harder and further. It never fires by itself.' },
-  flame: { name: 'Flame Turret', price: 120, up: [130, 150], kind: 'flame', cd: 0.035, dmg: 9, pierce: 3, speed: 560, life: 0.5, spread: 0.1, knock: 10, sfx: null, range: 290,
-    desc: 'A wall of fire for zombies right below the walls.' },
+  // v0.39 (the owner: "the flamethrower has a really short range even when it's fully upgraded"): its fire used to fly
+  // about 250 px (speed 560, life 0.5, drag 2.2), so even from Tower 3 it never reached the outer wall. Now a long jet of
+  // burning fuel (drag/rise: updateBullets) that reaches past the outer wall; POWER UP makes it reach `reach` times further.
+  flame: { name: 'Flame Turret', price: 120, up: [130, 150], kind: 'flame', cd: 0.035, dmg: 9, pierce: 3, speed: 1000, life: 0.85, drag: 1, rise: 30, spread: 0.1, knock: 10, sfx: null, range: 600, reach: 1.25,
+    desc: 'A long jet of fire that reaches out over your walls and burns right through the crowd (mummies burn extra!).' },
 });
 // Traps outside the walls. up = the price of level 2. w = how wide (level 1, level 2).
 const TRAPS = Object.assign(Object.create(null), {
@@ -372,7 +375,7 @@ function buildOptions(p) {
       if (T.nest) out.push({ act: 'up', kind: '', name: auto ? 'Level 2: SANDBAGS' : 'Level 3: SCOPE', price: T.up[p.lv - 1], icon: p.kind,
         desc: auto ? 'Thicker sandbags: zombies hurt you half as much up there, and your gun hits 60% harder.' : 'A scope and a gun rest: your gun hits twice as hard, further and faster.' });
       else out.push({ act: 'up', kind: '', name: auto ? 'Level 2: AUTO-FIRE' : 'Level 3: POWER UP', price: T.up[p.lv - 1], icon: auto ? 'auto' : 'power',
-        desc: auto ? 'A sensor box: it fires all by itself when nobody is up there (slower, weaker, and only as long as its battery lasts: stand on the tower to recharge it).' : '60% more damage, and it fires faster. The best there is!' });
+        desc: auto ? 'A sensor box: it fires all by itself when nobody is up there (slower, weaker, and only as long as its battery lasts: stand on the tower to recharge it).' : T.reach ? `60% more damage, it fires faster, and its fire reaches ${Math.round((T.reach - 1) * 100)}% further. The best there is!` : '60% more damage, and it fires faster. The best there is!' });
     }
   } else if (p.type === 'trap') {
     if (!p.kind) { for (const [k, T] of Object.entries(TRAPS)) if (trapHere(k, G.level, p)) out.push({ act: 'build', kind: k, name: T.name, price: T.price, desc: T.desc, icon: k }); }
@@ -1225,7 +1228,8 @@ function burrowDown(z) {
 // ---- Fixed weapons and traps (every frame of a night, on the host) -----------------------------------
 function turretStats(kind, lv) {
   const T = TURRETS[kind];
-  return lv >= 3 ? Object.assign({}, T, { dmg: T.dmg * 1.6, blast: T.blast && T.blast * 1.6, cd: T.cd / 1.3 }) : T;
+  return lv >= 3 ? Object.assign({}, T, { dmg: T.dmg * 1.6, blast: T.blast && T.blast * 1.6, cd: T.cd / 1.3 },
+    T.reach ? { range: T.range * T.reach, speed: T.speed * T.reach } : null) : T;   // (the Flame Turret's jet also reaches further, v0.39)
 }
 function updateFort(dt) {
   const F = G.fort;
