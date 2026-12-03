@@ -1,18 +1,25 @@
-# Family test: version 0.32
+# Family test: version 0.33
 
 A checklist for testing everything that's new since 0.18: four new forts, seven new things in every fort, and the changes from your tests (0.29 and 0.30). Tick what you've tried, and write down anything odd (see **Telling us about a problem** at the bottom).
 
-The title screen should say **PART 2 · VERSION 0.32**. If it shows an older number, reload the page (on a phone's home-screen game, open it once with internet).
+The title screen should say **PART 2 · VERSION 0.33**. If it shows an older number, reload the page (on a phone's home-screen game, open it once with internet).
 
 ## Getting to the new forts quickly (optional)
 
-The new forts are far along the journey (forts 4, 9, 11, 13, 14 and 15). To jump straight there, use this test save. It opens every fort, gives each player 2,000 coins and the starter SMG, and counts the Farmhouse Fort as held (so Endless Survival opens).
+The new forts are far along the journey (forts 4, 9, 11, 13, 14, 15 and 16). To jump straight there, use this test save. It opens every fort, gives each player 2,000 coins and the starter SMG, and counts the Farmhouse Fort as held (so Endless Survival opens).
 
 **It replaces your own progress.** So first press **Move my progress** on the title screen, **COPY MY SAVE CODE** and keep it somewhere (a note or an email to yourself). Then paste the test code below into **Paste a save code** and press **LOAD THIS SAVE**. To get your own game back afterwards, paste your own code the same way.
 
 ```text
 ZF1-eyJwbGF5ZXJzIjpbeyJjb2lucyI6MjAwMCwib3duZWQiOlsicGlzdG9sIl0sImVxdWlwcGVkIjoicGlzdG9sIiwiYXJtb3JzIjpbXSwiYXJtb3IiOiIiLCJib29zdCI6MCwibmFkZXMiOnsiZnJhZyI6MywiaGUiOjAsImFjaWQiOjAsImNyeW8iOjB9LCJuYWRlIjoiZnJhZyJ9LHsiY29pbnMiOjIwMDAsIm93bmVkIjpbInBpc3RvbCJdLCJlcXVpcHBlZCI6InBpc3RvbCIsImFybW9ycyI6W10sImFybW9yIjoiIiwiYm9vc3QiOjAsIm5hZGVzIjp7ImZyYWciOjMsImhlIjowLCJhY2lkIjowLCJjcnlvIjowfSwibmFkZSI6ImZyYWcifV0sInVubG9ja2VkIjoxNCwiYmVhdGVuIjpbMF0sIm1lZGFscyI6WzFdLCJiZXN0IjpbXSwibnVtUGxheWVycyI6MSwiZm9ydCI6bnVsbCwiZ2lmdHMiOltdLCJ2IjoxMX0
 ```
+
+## New in 0.33: Uncle Bo's Roadside Zoo (fort 13)
+
+- [ ] **Shoot the padlock** on an animal pen: does Rosie the rhino (or Big Bertha the elephant) charge out and trample the zombies, then go back in? Can you let her out again later?
+- [ ] **Zombie Raccoons** steal your coins and run: can you shoot them to get the coins back?
+- [ ] Do the **parrots** squawk BRAINS!? Do the **ostriches** jump your wooden walls?
+- [ ] **The Silverback King** beats his chest: do the zombies around him go wild? Does Uncle Bo's talk make you laugh?
 
 ## New in 0.32: Crystal Caverns (fort 11)
 
@@ -37,9 +44,9 @@ ZF1-eyJwbGF5ZXJzIjpbeyJjb2lucyI6MjAwMCwib3duZWQiOlsicGlzdG9sIl0sImVxdWlwcGVkIjoi
 ## The new forts
 
 - [ ] **Las Vegas** (fort 4): shoot a rocket or throw a grenade at a giant neon sign's pole when **BLOW IT UP!** shows over it. Does it fall onto the zombies and zap them? Do the Zombie Magicians vanish and pop up closer? Does The Great Zombini pull bunnies out of his hat?
-- [ ] **Oil Rig at Sea** (fort 13): wait for zombies to swim into the oil slick, then blow it up: **the sea catches fire**. Do the sharks leap onto the deck? Do the boats unload at the ladder? Does the Kraken slam its tentacles down on your walls?
-- [ ] **Washington DC** (fort 14): at night, stand next to the Guardian Mech and press **DOWN** (on a phone, the **▼** button) to climb in. Walk it, fire its cannon and missiles, stomp zombies inside the fort, then climb out. Does its power bar run down?
-- [ ] **New York City** (fort 15): stand at the signal lever inside the fort until the **EXPRESS TRAIN** comes. Does it flatten the zombies on the tracks? Does it come again after the wait?
+- [ ] **Oil Rig at Sea** (fort 14): wait for zombies to swim into the oil slick, then blow it up: **the sea catches fire**. Do the sharks leap onto the deck? Do the boats unload at the ladder? Does the Kraken slam its tentacles down on your walls?
+- [ ] **Washington DC** (fort 15): at night, stand next to the Guardian Mech and press **DOWN** (on a phone, the **▼** button) to climb in. Walk it, fire its cannon and missiles, stomp zombies inside the fort, then climb out. Does its power bar run down?
+- [ ] **New York City** (fort 16): stand at the signal lever inside the fort until the **EXPRESS TRAIN** comes. Does it flatten the zombies on the tracks? Does it come again after the wait?
 
 ## New things in every fort
 

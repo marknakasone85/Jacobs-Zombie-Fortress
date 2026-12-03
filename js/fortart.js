@@ -4006,3 +4006,423 @@ function drawCaveLantern(c, x, y, t) {
   ccrGlow(c, x, y + 15, 12, 11, 0.7 * f, '255,230,160');
   c.restore();
 }
+
+// ==== v0.33 UNCLE BO'S ROADSIDE ZOO: the animal pens, Rosie the rhino and Big Bertha the elephant (js/pens.js) ========
+// Friendly zoo animals on YOUR side (healthy colours, no wounds: they never turned). Pictures that never change are drawn
+// once into little canvases (rzaStamp); the moving bits are drawn live.
+const RZA_SPR = {}, RZA_GL = {};
+let RZA_GLC = null;
+const rzaFontOK = () => !document.fonts || !document.fonts.check || document.fonts.check('12px ' + FONT);
+function rzaStamp(c, key, x, y, w, h, ox, oy, draw, a, b) {   // drawn once at twice the size round its own origin (ox, oy into the box), then stamped at (x, y)
+  let cv = RZA_SPR[key];
+  if (!cv) {
+    if (!rzaFontOK()) { c.save(); c.translate(x, y); draw(c, a, b); c.restore(); return; }   // (writing waits for the game's font)
+    cv = RZA_SPR[key] = document.createElement('canvas'); cv.width = Math.ceil(w * 2); cv.height = Math.ceil(h * 2);
+    const g = cv.getContext('2d'); g.scale(2, 2); g.translate(ox, oy); draw(g, a, b);
+  }
+  c.drawImage(cv, x - ox, y - oy, w, h);
+}
+function rzaGlow(c, x, y, rx, ry, a, rgb) {   // a soft light (one cached radial gradient per colour, scaled; 'lighter' is the caller's)
+  if (RZA_GLC !== c) { RZA_GLC = c; for (const k in RZA_GL) delete RZA_GL[k]; }
+  let gr = RZA_GL[rgb];
+  if (!gr) { gr = RZA_GL[rgb] = c.createRadialGradient(0, 0, 0, 0, 0, 1); gr.addColorStop(0, `rgba(${rgb},1)`); gr.addColorStop(0.4, `rgba(${rgb},0.35)`); gr.addColorStop(1, `rgba(${rgb},0)`); }
+  c.save(); c.translate(x, y); c.scale(rx, ry); c.globalAlpha = clamp(a, 0, 1); c.fillStyle = gr; c.fillRect(-1, -1, 2, 2); c.restore();
+}
+const rzaFrac = v => v - Math.floor(v);
+function rzaQuad(x0, y0, x1, y1, x2, y2, n) {   // points along a curve (for the elephant's trunk)
+  const out = [];
+  for (let i = 0; i <= n; i++) { const u = i / n, a = (1 - u) * (1 - u), b = 2 * u * (1 - u), d = u * u; out.push([a * x0 + b * x1 + d * x2, a * y0 + b * y1 + d * y2]); }
+  return out;
+}
+function rzaTube(c, pts, w0, w1, fill, edge) {   // a tube along pts, w0 wide at the start and w1 at the end, with a dark edge
+  const Lf = [], Rt = [], n = pts.length - 1;
+  for (let i = 0; i <= n; i++) {
+    const [x, y] = pts[i], [ax, ay] = pts[Math.max(0, i - 1)], [bx, by] = pts[Math.min(n, i + 1)];
+    let nx = ay - by, ny = bx - ax; const l = Math.hypot(nx, ny) || 1, w = lerp(w0, w1, i / n) / 2; nx /= l; ny /= l;
+    Lf.push(x + nx * w, y + ny * w); Rt.push(x - nx * w, y - ny * w);
+  }
+  c.beginPath(); c.moveTo(Lf[0], Lf[1]);
+  for (let i = 2; i < Lf.length; i += 2) c.lineTo(Lf[i], Lf[i + 1]);
+  const [ex, ey] = pts[n]; c.arc(ex, ey, w1 / 2, Math.atan2(Lf[Lf.length - 1] - ey, Lf[Lf.length - 2] - ex), Math.atan2(Rt[Rt.length - 1] - ey, Rt[Rt.length - 2] - ex));
+  for (let i = Rt.length - 2; i >= 0; i -= 2) c.lineTo(Rt[i], Rt[i + 1]);
+  c.closePath();
+  c.lineJoin = 'round'; c.strokeStyle = edge; c.lineWidth = 2.4; c.stroke(); c.fillStyle = fill; c.fill();
+}
+function rzaPuffs(c, x, y, t, k, dir, n, col) {   // dust kicked up behind running feet (k = how much)
+  c.fillStyle = col;
+  for (let i = 0; i < n; i++) {
+    const ph = rzaFrac(t * 2.2 + i / n), r = 3 + ph * 9 * k;
+    c.globalAlpha = (1 - ph) * 0.55 * k; c.beginPath(); c.arc(x - dir * (ph * 40 + i * 6), y - 2 - ph * 12 - (i % 2) * 4, r, 0, Math.PI * 2); c.fill();
+  }
+  c.globalAlpha = 1;
+}
+
+// ---- The pen ---------------------------------------------------------------------------------------------------------
+// drawZooPen(c, x, kind, open, ready, t, part): a sturdy wooden pen standing on the ground, centred on x (about 156 wide
+// and 70 tall), seen a little from above (the back fence is higher up), its GATE at the right-hand end (two leaves, the
+// animal charges out to the right). The PADLOCK hangs on the chain where the leaves meet: its middle is at
+// (x + RZA_LOCK[0], GROUND + RZA_LOCK[1]) = (x + 60, GROUND - 40), about 14 x 18. Inside: straw, a water trough, hay.
+// A hand-painted sign on a post in front: ROSIE THE RHINO / BIG BERTHA THE ELEPHANT.
+//   kind 'rhino' | 'elephant'. open 0..1 = the gate swinging open (1 = wide open, the padlock lies broken on the ground).
+//   ready = the padlock shines and pulses ("shoot me!"), and the animal (inside, its head over the fence) is wide awake.
+//   Not ready and open 0 = the animal is resting inside: a sleepy head over the fence, Zzz now and then.
+//   (With open > 0 the pen is empty: the game draws the animal itself, drawZooRhino / drawZooElephant.)
+//   part (optional): 'back' = the back fence, the floor, the trough, the hay, the resting animal's body and the far gate
+//   leaf; 'front' = the front fence, the sign, the resting animal's head, the near gate leaf, the chain and the padlock.
+//   Draw 'back', then the animal, then 'front' and it looks like it's inside the pen; left out = both.
+const RZA_PEN = { fl: -72, fr: 42, dx: 36, dy: -14, post: 54, rails: [12, 28, 46] };   // the front fence from fl to fr (from x), the depth (the back fence is dx right and dy up), post height, rail heights
+const RZA_LOCK = [60, -40];   // the padlock's middle (from x, GROUND)
+const RZA_WOOD = ['#86603c', '#5a3e24', '#a07a50'];   // fence: wood, its dark edge, the lit top
+const RZA_GATE = ['#9a6236', '#5e3a1e', '#b8804c'];
+function rzaRail(c, x0, y0, x1, y1, w, C) {   // a plank from (x0, y0) to (x1, y1), w thick (its dark edge, the wood, a lit top)
+  c.lineCap = 'butt';
+  c.strokeStyle = C[1]; c.lineWidth = w + 1.6; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
+  c.strokeStyle = C[0]; c.lineWidth = w; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
+  c.strokeStyle = C[2]; c.lineWidth = 1; c.beginPath(); c.moveTo(x0, y0 - w / 2 + 0.6); c.lineTo(x1, y1 - w / 2 + 0.6); c.stroke();
+}
+function rzaPost(c, x, y, h, w, C) {   // a post with a cut top
+  fillRR(c, x - w / 2 - 0.8, y - h - 0.8, w + 1.6, h + 0.8, 1.2, C[1]);
+  c.fillStyle = C[0]; c.fillRect(x - w / 2, y - h, w, h);
+  c.fillStyle = C[2]; c.fillRect(x - w / 2, y - h, w, 1.6); c.fillRect(x - w / 2, y - h, 1.2, h);
+  c.fillStyle = 'rgba(0,0,0,0.25)'; c.fillRect(x - w / 2, y - 4, w, 4);
+}
+function rzaPenBackArt(c) {   // (origin = the pen's middle on the ground)
+  const P = RZA_PEN, bx0 = P.fl + P.dx, bx1 = P.fr + P.dx, by = P.dy;
+  c.fillStyle = 'rgba(30,20,10,0.25)'; c.beginPath(); c.moveTo(P.fl - 6, 3); c.lineTo(P.fr + 6, 3); c.lineTo(bx1 + 8, by); c.lineTo(bx0 - 4, by); c.closePath(); c.fill();   // shadow
+  c.fillStyle = '#b4965e'; c.beginPath(); c.moveTo(P.fl, 0); c.lineTo(P.fr, 0); c.lineTo(bx1, by); c.lineTo(bx0, by); c.closePath(); c.fill();   // the straw floor
+  c.strokeStyle = '#d8bc6a'; c.lineWidth = 1; c.beginPath();
+  for (let i = 0; i < 26; i++) { const u = hash(i * 3.1), v = hash(i * 7.7), sx = lerp(P.fl + 4, P.fr, u) + v * P.dx, sy = v * by + 1; c.moveTo(sx, sy); c.lineTo(sx + 5 + hash(i) * 4, sy - 1 + hash(i * 2) * 2); }
+  c.stroke();
+  for (let k = 0; k < 4; k++) rzaPost(c, bx0 + k * (bx1 - bx0) / 3, by, P.post, 5, RZA_WOOD);   // the back fence
+  for (const h of P.rails) rzaRail(c, bx0, by - h, bx1, by - h, 4.4, RZA_WOOD);
+  for (const h of P.rails) rzaRail(c, P.fl, -h, bx0, by - h, 4, RZA_WOOD);   // the left end
+  rzaPost(c, P.fl + P.dx / 2, by / 2, P.post, 4.4, RZA_WOOD);
+  // the water trough (a tin tub) along the back, hay piled in the corner
+  fillRR(c, -54, -18, 38, 12, 3, '#5e666e'); fillRR(c, -53, -17, 36, 10, 3, '#8a949c');
+  c.fillStyle = '#5a9ac8'; c.beginPath(); c.ellipse(-35, -16.5, 16, 2.6, 0, 0, Math.PI * 2); c.fill();
+  c.fillStyle = 'rgba(255,255,255,0.5)'; c.fillRect(-44, -17.4, 8, 1);
+  c.fillStyle = '#6e7880'; c.fillRect(-50, -11, 30, 1.4);
+  c.fillStyle = '#c8a24a'; c.beginPath(); c.moveTo(4, -6); c.quadraticCurveTo(14, -30, 34, -24); c.quadraticCurveTo(52, -26, 58, -10); c.lineTo(56, -6); c.closePath(); c.fill();
+  c.fillStyle = '#e2c46a'; c.beginPath(); c.moveTo(10, -8); c.quadraticCurveTo(18, -26, 34, -21); c.quadraticCurveTo(48, -22, 52, -10); c.closePath(); c.fill();
+  c.strokeStyle = '#f2dc8a'; c.lineWidth = 1; c.beginPath(); for (let i = 0; i < 9; i++) { const sx = 12 + i * 5; c.moveTo(sx, -12 - hash(i) * 8); c.lineTo(sx + 4 - hash(i * 3) * 8, -22 - hash(i * 5) * 6); } c.stroke();
+}
+function rzaPenFrontArt(c) {
+  const P = RZA_PEN;
+  for (let k = 0; k < 4; k++) rzaPost(c, P.fl + k * (P.fr - P.fl) / 3, 0, P.post, 6, RZA_WOOD);
+  for (const h of P.rails) rzaRail(c, P.fl, -h, P.fr, -h, 5, RZA_WOOD);
+  c.fillStyle = '#5a3e24'; for (let k = 0; k < 4; k++) for (const h of P.rails) circle(c, P.fl + k * (P.fr - P.fl) / 3 + 1.2, -h, 0.9);   // nails
+}
+function rzaSignArt(c, kind) {   // the sign on its post (origin = the post's foot)
+  const el = kind === 'elephant', name = el ? 'BIG BERTHA' : 'ROSIE', sub = el ? 'THE ELEPHANT' : 'THE RHINO';
+  rzaPost(c, 0, 0, 72, 4.4, RZA_WOOD);
+  c.save(); c.translate(0, -68); c.rotate(el ? 0.04 : -0.05);
+  const hw = el ? 48 : 42;
+  fillRR(c, -hw - 2, -14, hw * 2 + 4, 28, 3, '#3e2a18'); fillRR(c, -hw, -12, hw * 2, 24, 2, el ? '#f6e8c8' : '#fbe4e8');
+  c.fillStyle = 'rgba(120,80,40,0.25)'; c.fillRect(-hw, -2, hw * 2, 1); c.fillRect(-hw, 6, hw * 2, 1);   // the planks
+  text(c, name, el ? -2 : -2, -4, { size: el ? 10.5 : 13, color: el ? '#3a5aa8' : '#c83a6a' });
+  text(c, sub, 0, 7, { size: 6, color: '#5a3a24' });
+  c.fillStyle = el ? '#e8402e' : '#ff7ab0'; c.beginPath(); heartPath(c, hw - 6, -10, 6); c.fill();   // a painted heart
+  c.fillStyle = '#5a3e24'; circle(c, -hw + 3, -9, 1); circle(c, hw - 3, 9, 1);
+  c.restore();
+}
+function rzaLeaf(c, hx, hy, ux, uy, C) {   // one gate leaf from its hinge (hx, hy), its bottom edge going (ux, uy): stiles, three rails, a brace
+  const h = 46;
+  for (const r of [6, 22, 40]) rzaRail(c, hx, hy - r, hx + ux, hy + uy - r, 4, C);
+  rzaRail(c, hx + ux * 0.08, hy + uy * 0.08 - 8, hx + ux * 0.92, hy + uy * 0.92 - 38, 2.8, C);   // the brace
+  c.lineCap = 'butt';
+  for (const [sx, sy] of [[hx, hy], [hx + ux, hy + uy]]) { c.strokeStyle = C[1]; c.lineWidth = 5; c.beginPath(); c.moveTo(sx, sy); c.lineTo(sx, sy - h); c.stroke(); c.strokeStyle = C[0]; c.lineWidth = 3.4; c.beginPath(); c.moveTo(sx, sy - 0.8); c.lineTo(sx, sy - h + 0.8); c.stroke(); }
+}
+function rzaLeafDir(open, back) {   // where a gate leaf's free end is (from its hinge): shut, it points along the end of the pen; open, out to the right
+  const P = RZA_PEN, a = clamp(open, 0, 1) * 1.6, ex = P.dx / 2, ey = P.dy / 2, s = back ? -1 : 1;
+  return [Math.cos(a) * ex * s + Math.sin(a) * 38, Math.cos(a) * ey * s];
+}
+function rzaLeafArt(c, open, back) { const [ux, uy] = rzaLeafDir(open, back); rzaLeaf(c, 0, 0, ux, uy, RZA_GATE); }
+function rzaGateLeaf(c, x, y, open, back) {   // a gate leaf stamped (one picture per 1/24th of the way open)
+  const q = Math.round(clamp(open, 0, 1) * 24);
+  rzaStamp(c, 'gate' + (back ? 'B' : 'F') + q, x, y, 70, 64, 25, 54, rzaLeafArt, q / 24, back);
+}
+function rzaPadlock(c, x, y, ready, t) {   // the padlock, its middle at (x, y)
+  c.strokeStyle = '#5a5e66'; c.lineWidth = 3.6; c.beginPath(); c.moveTo(x - 4.4, y - 3); c.lineTo(x - 4.4, y - 7); c.arc(x, y - 7, 4.4, Math.PI, 0); c.lineTo(x + 4.4, y - 3); c.stroke();
+  c.strokeStyle = ready ? '#d8dee6' : '#9aa0a8'; c.lineWidth = 2; c.stroke();
+  fillRR(c, x - 7.5, y - 4.5, 15, 13, 3, '#6a4a0e');
+  fillRR(c, x - 6.5, y - 3.5, 13, 11, 2.4, ready ? '#f6c630' : '#b8963a');
+  c.fillStyle = ready ? '#fff2a8' : '#d2b66a'; c.fillRect(x - 5, y - 2.5, 2, 8);
+  circle(c, x, y + 0.8, 1.9, '#3a2a0a'); c.fillStyle = '#3a2a0a'; c.fillRect(x - 0.8, y + 0.8, 1.6, 4);
+}
+function rzaChain(c, x, y) {   // a chain wrapped round the two leaves' stiles where they meet, the padlock hanging off it
+  c.strokeStyle = '#4a4e56'; c.lineWidth = 1.4; c.beginPath();
+  for (const [lx, ly, a] of [[x - 7, y - 13, 0.5], [x - 3.6, y - 10.5, -0.3], [x + 3.6, y - 10.5, 0.3], [x + 7, y - 13, -0.5], [x - 6, y - 18, 1.2], [x + 6, y - 18, 1.9]]) c.ellipse(lx, ly, 2.4, 1.5, a, 0, Math.PI * 2);
+  c.stroke();
+}
+// The resting (or wide awake) animal inside the pen: its body lying down behind the front fence (part 'back') and its head
+// with its chin on the top rail, poking over the fence (part 'front'). Stamped: one body, a sleepy head and an awake head.
+function rzaPenBodyArt(c, kind) {
+  if (kind === 'elephant') {
+    c.fillStyle = '#626878'; c.beginPath(); c.ellipse(-20, -42, 54, 38, 0, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#9aa0b0'; c.beginPath(); c.ellipse(-20, -42, 52, 36, 0, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#868c9c'; c.beginPath(); c.ellipse(-24, -20, 46, 16, 0, 0, Math.PI * 2); c.fill();
+    rzaBlanket(c, -20, -74, 0.9);
+    c.strokeStyle = '#626878'; c.lineWidth = 1.6; c.beginPath(); c.moveTo(-74, -40); c.quadraticCurveTo(-82, -30, -80, -18); c.stroke();   // the tail
+    c.fillStyle = '#4a4e5a'; c.beginPath(); c.ellipse(-80, -16, 2, 4, 0, 0, Math.PI * 2); c.fill();
+  } else {
+    c.fillStyle = '#5e626a'; c.beginPath(); c.ellipse(-22, -30, 46, 26, 0, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#8e939b'; c.beginPath(); c.ellipse(-22, -30, 44, 24, 0, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#7a7f88'; c.beginPath(); c.ellipse(-26, -14, 38, 10, 0, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = '#6e737c'; c.lineWidth = 1.4; c.beginPath(); c.moveTo(4, -48); c.quadraticCurveTo(10, -36, 4, -22); c.moveTo(-46, -46); c.quadraticCurveTo(-52, -34, -46, -20); c.stroke();   // skin folds
+    c.strokeStyle = '#5e626a'; c.lineWidth = 1.6; c.beginPath(); c.moveTo(-64, -34); c.quadraticCurveTo(-72, -30, -72, -22); c.stroke();
+    c.fillStyle = '#3e4048'; c.beginPath(); c.ellipse(-72, -20, 1.8, 3.4, 0, 0, Math.PI * 2); c.fill();
+  }
+}
+function rzaPenHeadArt(c, kind, awake) {   // (origin = where the chin rests on the top rail)
+  if (kind === 'elephant') {
+    c.save(); c.translate(2, -18); c.rotate(0.12);
+    rzaElephantHead(c, awake ? 1 : 0, 'drape');
+    c.restore();
+  } else {
+    c.save(); c.translate(-14, -10); c.rotate(awake ? 0.12 : 0.28);
+    rzaRhinoHead(c, awake ? 1 : 0);
+    c.restore();
+  }
+}
+const RZA_HEAD = { rhino: [20, -48], elephant: [-2, -48] };   // where the head rests on the top rail (from x, GROUND)
+function drawZooPen(c, x, kind, open, ready, t, part) {
+  const P = RZA_PEN, g = GROUND, el = kind === 'elephant', k = clamp(+open || 0, 0, 1), home = k <= 0.001;
+  const back = part !== 'front', front = part !== 'back', [lx, ly] = RZA_LOCK;
+  const rattle = ready && home ? Math.sin(t * 31) * Math.max(0, Math.sin(t * 1.7)) * 0.7 : 0;   // the animal nudging the gate: let me out!
+  const hb = [x + P.fr + P.dx, g + P.dy], hf = [x + P.fr, g];   // the leaves' hinges (the far one, the near one)
+  if (back) {
+    rzaStamp(c, 'penB', x, g, 180, 86, 90, 82, rzaPenBackArt);
+    if (home) {
+      const br = ready ? 0 : Math.sin(t * 1.6) * 0.8;   // breathing
+      rzaStamp(c, 'penBody' + kind, x, g + br, 150, 110, 92, 104, rzaPenBodyArt, kind);
+    }
+    rzaGateLeaf(c, hb[0] + rattle, hb[1], k, true);
+  }
+  if (!front) return;
+  rzaStamp(c, 'penF', x, g, 130, 64, 76, 60, rzaPenFrontArt);
+  rzaStamp(c, 'penSign' + kind, x - 58, g, 110, 92, 55, 88, rzaSignArt, kind);
+  if (home) {   // the animal's head over the fence: asleep (breathing, Zzz) or wide awake (looking out, a little bounce)
+    const [hx, hy] = RZA_HEAD[kind], bob = ready ? -Math.abs(Math.sin(t * 3.2)) * 1.6 : Math.sin(t * 1.6) * 0.8;
+    rzaStamp(c, 'penHead' + kind + (ready ? 1 : 0), x + hx, g + hy + bob, 120, 140, 50, 100, rzaPenHeadArt, kind, !!ready);
+    if (!ready) {   // Zzz, now and then
+      const on = clamp((Math.sin(t * 0.8 + x) + 0.3) * 2, 0, 1);
+      if (on > 0) for (let i = 0; i < 3; i++) {
+        const q = rzaFrac(t * 0.45 + i / 3), zx = x + hx + (el ? 34 : 14) + q * 18 + Math.sin(q * 7) * 3, zy = g + hy - (el ? 74 : 48) - q * 30;
+        c.globalAlpha = on * Math.sin(q * Math.PI) * 0.95;
+        text(c, 'Z', zx, zy, { size: 6 + q * 7, color: '#eef4ff', stroke: '#2a3a5a', lw: 2.2 });
+      }
+      c.globalAlpha = 1;
+    } else if (!el) {   // Rosie snorting little puffs
+      const q = rzaFrac(t * 1.3);
+      c.fillStyle = '#f2f2f2'; c.globalAlpha = (1 - q) * 0.6; circle(c, x + hx + 40 + q * 10, g + hy - 4 - q * 6, 2 + q * 3.5); circle(c, x + hx + 44 + q * 12, g + hy - 1 - q * 3, 1.5 + q * 3); c.globalAlpha = 1;
+    }
+  }
+  rzaGateLeaf(c, hf[0] + rattle, hf[1], k, false);
+  if (home) {   // the chain and the padlock where the leaves meet ("shoot me": it shines and pulses when ready)
+    const px = x + lx + rattle, py = g + ly;
+    rzaChain(c, px, py);
+    if (ready) {
+      const p = 0.5 + 0.5 * Math.sin(t * 5);
+      c.save(); c.globalCompositeOperation = 'lighter';
+      rzaGlow(c, px, py + 1, 22 + 6 * p, 22 + 6 * p, 0.35 + 0.3 * p, '255,214,80');
+      const q = rzaFrac(t * 0.8);
+      c.strokeStyle = '#ffe27a'; c.globalAlpha = 0.7 * (1 - q); c.lineWidth = 2; c.beginPath(); c.arc(px, py + 1, 10 + q * 22, 0, Math.PI * 2); c.stroke(); c.globalAlpha = 1;
+      c.restore();
+    }
+    rzaPadlock(c, px, py, ready, t);
+    if (ready) {   // a glint running across it
+      const q = rzaFrac(t * 0.6);
+      if (q < 0.3) { const s = Math.sin(q / 0.3 * Math.PI) * 6; c.fillStyle = '#ffffff'; c.beginPath(); c.moveTo(px + 4, py - 2 - s); c.lineTo(px + 5, py - 3); c.lineTo(px + 4 + s, py - 2); c.lineTo(px + 5, py - 1); c.lineTo(px + 4, py - 2 + s); c.lineTo(px + 3, py - 1); c.lineTo(px + 4 - s, py - 2); c.lineTo(px + 3, py - 3); c.closePath(); c.fill(); }
+    }
+  } else {   // shot off: the chain dangling from the near leaf, the broken padlock in the dirt
+    const [ux, uy] = rzaLeafDir(Math.round(k * 24) / 24, false), ex = hf[0] + ux, ey = hf[1] + uy;
+    c.strokeStyle = '#4a4e56'; c.lineWidth = 1.4; c.beginPath(); for (let i = 0; i < 3; i++) c.ellipse(ex + Math.sin(t * 3 + i) * k * 0.6, ey - 36 + i * 3.6, 1.5, 2.2, 0, 0, Math.PI * 2); c.stroke();
+    c.save(); c.translate(x + lx + 8, g - 4); c.rotate(1.3);
+    fillRR(c, -6.5, -5.5, 13, 11, 2.4, '#8a6a1e'); c.fillStyle = '#c8a040'; c.fillRect(-5, -4, 2, 7);
+    c.strokeStyle = '#7a7e86'; c.lineWidth = 2; c.beginPath(); c.moveTo(-4.4, -5.5); c.arc(0, -9, 4.4, Math.PI, Math.PI * 1.7); c.stroke();
+    c.restore();
+  }
+}
+
+// drawZooPenLight(c, x, ready, t): only the ready padlock's glow again, as strong as it is dark (G.night): call it after
+// the dark of night is laid over the world (drawNight) so the padlock still shines at night. Nothing in the day.
+function drawZooPenLight(c, x, ready, t) {
+  const n = G.night || 0;
+  if (!ready || n < 0.05) return;
+  const px = x + RZA_LOCK[0], py = GROUND + RZA_LOCK[1], p = 0.5 + 0.5 * Math.sin(t * 5);
+  c.save(); c.globalCompositeOperation = 'lighter';
+  rzaGlow(c, px, py + 1, 26 + 6 * p, 26 + 6 * p, (0.3 + 0.25 * p) * n, '255,214,80');
+  c.restore();
+}
+
+// ---- Rosie the rhino ---------------------------------------------------------------------------------------------------
+// Her head (also used in the pen), facing right, origin = where it joins the neck. mood 0 asleep, 1 awake and happy,
+// 2 charging (angry eyebrows, a gritted grin). Grey, chunky, a pink flower behind her ear, eyelashes.
+function rzaRhinoHead(c, mood) {
+  const skin = '#8e939b', edge = '#5e626a', shade = '#7a7f88', horn = '#efe4c4', hornE = '#a89a78';
+  c.fillStyle = edge; c.beginPath(); c.ellipse(-2, -16, 5.4, 9.4, -0.5, 0, Math.PI * 2); c.fill();   // the ear (behind)
+  c.fillStyle = skin; c.beginPath(); c.ellipse(-2, -16, 4, 8, -0.5, 0, Math.PI * 2); c.fill();
+  c.fillStyle = '#e8a6b0'; c.beginPath(); c.ellipse(-1.4, -16, 1.8, 5, -0.5, 0, Math.PI * 2); c.fill();
+  const head = () => { c.beginPath(); c.moveTo(-6, -8); c.quadraticCurveTo(4, -16, 22, -11); c.quadraticCurveTo(34, -8, 40, 0); c.quadraticCurveTo(44, 8, 36, 12); c.quadraticCurveTo(22, 17, 6, 14); c.quadraticCurveTo(-6, 10, -6, -8); c.closePath(); };
+  head(); c.lineJoin = 'round'; c.strokeStyle = edge; c.lineWidth = 2.6; c.stroke(); c.fillStyle = skin; c.fill();
+  c.fillStyle = shade; c.beginPath(); c.moveTo(-4, 6); c.quadraticCurveTo(14, 16, 34, 10); c.quadraticCurveTo(22, 17, 6, 14); c.closePath(); c.fill();   // under the jaw
+  c.fillStyle = 'rgba(255,150,170,0.35)'; c.beginPath(); c.ellipse(20, 6, 5, 3, 0, 0, Math.PI * 2); c.fill();   // a rosy cheek
+  // the horns: the big one on her nose, a little one behind it
+  c.beginPath(); c.moveTo(25, -9); c.quadraticCurveTo(33, -18, 38, -34); c.quadraticCurveTo(39, -20, 37, -4); c.closePath();
+  c.strokeStyle = hornE; c.lineWidth = 2; c.stroke(); c.fillStyle = horn; c.fill();
+  c.fillStyle = 'rgba(255,255,255,0.5)'; c.beginPath(); c.moveTo(28, -10); c.quadraticCurveTo(33, -18, 36, -28); c.quadraticCurveTo(33, -16, 30, -9); c.closePath(); c.fill();
+  c.beginPath(); c.moveTo(14, -12); c.quadraticCurveTo(18, -16, 19, -22); c.quadraticCurveTo(22, -16, 22, -11); c.closePath(); c.strokeStyle = hornE; c.lineWidth = 1.6; c.stroke(); c.fillStyle = horn; c.fill();
+  // the flower behind her ear
+  c.fillStyle = '#ff7ab0'; for (let i = 0; i < 5; i++) { const a = i * Math.PI * 2 / 5; c.beginPath(); c.ellipse(-6 + Math.cos(a) * 3.2, -10 + Math.sin(a) * 3.2, 2.6, 1.8, a, 0, Math.PI * 2); c.fill(); }
+  circle(c, -6, -10, 1.8, '#ffd23f');
+  c.fillStyle = '#5ab04a'; c.beginPath(); c.ellipse(-10, -5, 3, 1.4, 0.6, 0, Math.PI * 2); c.fill();
+  // the face
+  c.fillStyle = edge; c.beginPath(); c.ellipse(38, 2, 1.6, 1.1, 0.4, 0, Math.PI * 2); c.fill();   // a nostril
+  c.strokeStyle = edge; c.lineWidth = 1.4; c.lineCap = 'round'; c.beginPath();
+  if (mood === 2) { c.moveTo(24, 9); c.lineTo(36, 8); } else { c.moveTo(24, 8); c.quadraticCurveTo(30, 12, 36, 8); }   // the mouth
+  c.stroke();
+  if (mood === 2) { c.fillStyle = '#fbfaf2'; c.fillRect(27, 7.4, 7, 2); }   // gritted teeth
+  if (mood === 0) {   // asleep: a closed eye with lashes
+    c.strokeStyle = '#2a2a30'; c.lineWidth = 1.4; c.beginPath(); c.arc(14, -3, 3.4, 0.2, Math.PI - 0.2); c.stroke();
+    c.lineWidth = 1; c.beginPath(); c.moveTo(11.4, -1); c.lineTo(10, 1); c.moveTo(14, 0.4); c.lineTo(14, 2.6); c.moveTo(16.6, -1); c.lineTo(18, 1); c.stroke();
+  } else {
+    circle(c, 14, -3, 3.6, '#ffffff'); circle(c, 15.4, -3, 2, '#2a2a30'); circle(c, 16, -3.8, 0.7, '#ffffff');
+    c.strokeStyle = '#2a2a30'; c.lineWidth = 1.2; c.beginPath(); c.moveTo(10.6, -5.6); c.lineTo(9, -7.4); c.moveTo(12.4, -6.6); c.lineTo(11.6, -8.8); c.stroke();   // lashes
+    if (mood === 2) { c.fillStyle = edge; c.beginPath(); c.moveTo(9, -9.6); c.lineTo(19, -5.6); c.lineTo(19, -3.6); c.lineTo(9, -7.6); c.closePath(); c.fill(); }   // a determined brow
+  }
+  c.lineCap = 'butt';
+}
+// The body, the legs and the head together. x = her middle, y = the ground under her feet, dir 1 right / -1 left.
+// About 136 long (tail at x - 62 * dir, horn tip at x + 74 * dir) and 75 tall.
+const RZA_RHINO_LEGS = [[-28, 0.5, 15], [30, 0, 15], [-38, 0, 17], [20, 0.5, 17]];   // [hip x, phase (in half steps), width]: far back, far front, near back, near front
+function drawZooRhino(c, x, y, dir, t, charging) {
+  const ch = !!charging, sp = ch ? 11 : 6, p = t * sp, bob = -Math.abs(Math.sin(p)) * (ch ? 4 : 1.4), amp = ch ? 0.62 : 0.28;
+  const skin = '#8e939b', far = '#767b84', edge = '#5e626a', shade = '#7a7f88';
+  c.save(); c.translate(x, y); c.scale(dir < 0 ? -0.92 : 0.92, 0.92);
+  if (ch) { rzaPuffs(c, -40, 0, t, 1, 1, 4, '#c8b48a'); rzaPuffs(c, 18, 0, t + 0.37, 0.7, 1, 3, '#c8b48a'); }
+  c.translate(0, bob); c.rotate(ch ? 0.04 : 0);
+  const leg = ([hx, ph, w], col) => {   // a stubby leg swinging from the hip, the foot lifting as it comes forward
+    const a = Math.sin(p + ph * Math.PI) * amp, lift = Math.max(0, Math.cos(p + ph * Math.PI)) * (ch ? 7 : 2.5), len = 24;
+    c.save(); c.translate(hx, -26); c.rotate(-a);
+    fillRR(c, -w / 2 - 1.2, -2, w + 2.4, len + 2.4 - lift, 5, edge);
+    fillRR(c, -w / 2, -2, w, len + 1 - lift, 4.5, col);
+    c.fillStyle = '#e8e0c8'; for (const tx of [-w * 0.28, 0, w * 0.28]) { c.beginPath(); c.ellipse(tx, len - 1.4 - lift, 2, 1.4, 0, 0, Math.PI * 2); c.fill(); }   // toenails
+    c.restore();
+  };
+  leg(RZA_RHINO_LEGS[0], far); leg(RZA_RHINO_LEGS[1], far);
+  c.strokeStyle = edge; c.lineWidth = 2; c.lineCap = 'round'; c.beginPath(); c.moveTo(-58, -46); c.quadraticCurveTo(-68, -44 + Math.sin(t * (ch ? 14 : 4)) * 4, -66, -32); c.stroke(); c.lineCap = 'butt';   // the tail, wagging
+  c.fillStyle = '#3e4048'; c.beginPath(); c.ellipse(-66, -30, 2, 3.6, 0.2, 0, Math.PI * 2); c.fill();
+  const body = () => { c.beginPath(); c.moveTo(-50, -58); c.quadraticCurveTo(-24, -68, 2, -66); c.quadraticCurveTo(24, -76, 38, -56); c.quadraticCurveTo(44, -36, 32, -22); c.quadraticCurveTo(0, -14, -40, -20); c.quadraticCurveTo(-66, -24, -63, -44); c.quadraticCurveTo(-60, -56, -50, -58); c.closePath(); };
+  body(); c.lineJoin = 'round'; c.strokeStyle = edge; c.lineWidth = 2.8; c.stroke(); c.fillStyle = skin; c.fill();
+  c.fillStyle = shade; c.beginPath(); c.moveTo(-58, -34); c.quadraticCurveTo(-30, -22, 0, -22); c.quadraticCurveTo(26, -22, 36, -32); c.quadraticCurveTo(32, -22, 0, -17); c.quadraticCurveTo(-40, -20, -58, -34); c.closePath(); c.fill();   // the belly's shadow
+  c.fillStyle = 'rgba(255,255,255,0.12)'; c.beginPath(); c.ellipse(-12, -58, 30, 4, -0.04, 0, Math.PI * 2); c.fill();   // light on her back
+  c.strokeStyle = shade; c.lineWidth = 1.6; c.beginPath(); c.moveTo(14, -62); c.quadraticCurveTo(20, -46, 14, -28); c.moveTo(-36, -60); c.quadraticCurveTo(-42, -46, -36, -26); c.stroke();   // the folds of her armour
+  c.strokeStyle = 'rgba(94,98,106,0.5)'; c.lineWidth = 1; c.beginPath(); for (const [bx, by] of [[-24, -48], [-8, -42], [-18, -34], [2, -52], [24, -44]]) { c.moveTo(bx - 2, by); c.arc(bx, by, 2, Math.PI, Math.PI * 2); } c.stroke();   // bumpy skin
+  leg(RZA_RHINO_LEGS[2], skin); leg(RZA_RHINO_LEGS[3], skin);
+  c.save(); c.translate(32, -46 + (ch ? 3 : Math.sin(p * 2) * 0.8)); c.rotate(ch ? 0.32 : 0.1);   // the head (lowered, horn first, when she charges)
+  rzaRhinoHead(c, ch ? 2 : 1);
+  c.restore();
+  if (ch) { c.strokeStyle = 'rgba(255,255,255,0.55)'; c.lineWidth = 2; c.lineCap = 'round'; c.beginPath(); for (const [sy, l] of [[-52, 22], [-38, 30], [-24, 18]]) { const o = rzaFrac(t * 3 + sy * 0.1) * 10; c.moveTo(-70 - o, sy); c.lineTo(-70 - o - l, sy); } c.stroke(); c.lineCap = 'butt'; }   // speed lines
+  c.restore();
+}
+
+// ---- Big Bertha the elephant ---------------------------------------------------------------------------------------------
+// Her circus blanket (red with gold diamonds and a fringe) draped over her back: x, y = the middle of its top, s = size.
+function rzaBlanket(c, x, y, s) {
+  c.save(); c.translate(x, y); c.scale(s, s);
+  c.beginPath(); c.moveTo(-34, -6); c.quadraticCurveTo(0, -14, 34, -6); c.lineTo(30, 30); c.quadraticCurveTo(0, 36, -30, 30); c.closePath();
+  c.strokeStyle = '#7a1a22'; c.lineWidth = 2; c.stroke(); c.fillStyle = '#c8303a'; c.fill();
+  c.fillStyle = '#f2c230'; c.fillRect(-30, 24, 60, 3);   // the gold band, the diamonds, the fringe
+  c.beginPath(); for (const dx of [-18, 0, 18]) { c.moveTo(dx, 0); c.lineTo(dx + 6, 9); c.lineTo(dx, 18); c.lineTo(dx - 6, 9); c.closePath(); } c.fill();
+  c.fillStyle = '#ffe9a0'; c.beginPath(); for (const dx of [-18, 0, 18]) { c.moveTo(dx, 5); c.lineTo(dx + 2.5, 9); c.lineTo(dx, 13); c.lineTo(dx - 2.5, 9); c.closePath(); } c.fill();
+  c.fillStyle = '#f2c230'; for (let i = -28; i <= 28; i += 4) c.fillRect(i, 30 + Math.abs(i) * 0.03, 2, 5);
+  c.restore();
+}
+// Her head (also used in the pen), facing right, origin = where it joins the neck. mood 0 asleep, 1 awake, 2 charging
+// (trunk up, TRUMPETING, ears out). trunk = 'drape' in the pen (hanging down over the fence). A little red hat with a tassel.
+function rzaElephantHead(c, mood, trunk, t = 0) {
+  const skin = '#9aa0b0', edge = '#626878', shade = '#868c9c', ear = '#e8a8b8';
+  const flap = mood === 2 ? Math.sin(t * 16) * 0.12 + 0.2 : 0;
+  c.save(); c.translate(-2, -8); c.rotate(-flap); c.scale(1 + flap, 1);   // the big ear (behind the head)
+  c.beginPath(); c.moveTo(4, -26); c.quadraticCurveTo(-26, -30, -22, 0); c.quadraticCurveTo(-20, 26, 6, 22); c.closePath();
+  c.strokeStyle = edge; c.lineWidth = 2.4; c.stroke(); c.fillStyle = shade; c.fill();
+  c.fillStyle = ear; c.beginPath(); c.moveTo(2, -20); c.quadraticCurveTo(-18, -22, -16, 0); c.quadraticCurveTo(-14, 18, 4, 16); c.closePath(); c.fill();
+  c.restore();
+  // the trunk: hanging and curling up at the tip (calm), raised high and open (trumpeting), or draped over the fence
+  let pts;
+  if (mood === 2) pts = rzaQuad(30, 2, 54, -6, 50, -44, 10);
+  else if (trunk === 'drape') pts = rzaQuad(30, 4, 46, 10, 44, 40, 10);
+  else pts = rzaQuad(30, 4, 46, 26, 50, 42, 10);
+  if (trunk !== 'drape' && mood !== 2) pts.push([54, 42], [57, 39]);   // a little curl
+  rzaTube(c, pts, 14, 7, skin, edge);
+  c.strokeStyle = shade; c.lineWidth = 1; c.beginPath();   // its wrinkles
+  for (let i = 2; i < 9; i += 2) { const [ax, ay] = pts[i - 1], [bx, by] = pts[i + 1], [mx, my] = pts[i], nx = ay - by, ny = bx - ax, l = Math.hypot(nx, ny) || 1, w = lerp(14, 7, i / 10) * 0.42; c.moveTo(mx + nx / l * w, my + ny / l * w); c.lineTo(mx - nx / l * w, my - ny / l * w); }
+  c.stroke();
+  if (mood === 2) { const [ex, ey] = pts[pts.length - 1]; c.fillStyle = '#e8a8b8'; c.beginPath(); c.ellipse(ex, ey - 1, 4, 2.2, 0.3, 0, Math.PI * 2); c.fill(); }   // the open end, trumpeting
+  // the head
+  c.beginPath(); c.arc(14, -12, 24, Math.PI * 0.62, Math.PI * 2.2); c.quadraticCurveTo(38, 4, 30, 10); c.quadraticCurveTo(16, 16, 4, 8); c.closePath();
+  c.lineJoin = 'round'; c.strokeStyle = edge; c.lineWidth = 2.6; c.stroke(); c.fillStyle = skin; c.fill();
+  c.fillStyle = 'rgba(255,255,255,0.14)'; c.beginPath(); c.ellipse(10, -28, 12, 5, -0.2, 0, Math.PI * 2); c.fill();
+  c.fillStyle = 'rgba(255,150,170,0.3)'; c.beginPath(); c.ellipse(22, -2, 5, 3, 0, 0, Math.PI * 2); c.fill();   // a rosy cheek
+  c.beginPath(); c.moveTo(28, 6); c.quadraticCurveTo(36, 10, 40, 6); c.quadraticCurveTo(37, 11, 30, 10); c.closePath(); c.strokeStyle = '#b8ac8a'; c.lineWidth = 1.4; c.stroke(); c.fillStyle = '#f4ecd6'; c.fill();   // a little tusk
+  c.strokeStyle = edge; c.lineWidth = 1.4; c.lineCap = 'round'; c.beginPath();
+  if (mood === 2) { c.moveTo(20, 8); c.quadraticCurveTo(25, 14, 30, 9); } else { c.moveTo(19, 7); c.quadraticCurveTo(24, 11, 28, 8); }   // the mouth (wide open when she trumpets)
+  c.stroke();
+  if (mood === 2) { c.fillStyle = '#7a2a3a'; c.beginPath(); c.moveTo(20, 8); c.quadraticCurveTo(25, 15, 30, 9); c.closePath(); c.fill(); }
+  if (mood === 0) {
+    c.strokeStyle = '#2a2a30'; c.lineWidth = 1.4; c.beginPath(); c.arc(22, -14, 3.6, 0.2, Math.PI - 0.2); c.stroke();
+    c.lineWidth = 1; c.beginPath(); c.moveTo(19.4, -12); c.lineTo(18, -10); c.moveTo(22, -10.6); c.lineTo(22, -8.4); c.moveTo(24.6, -12); c.lineTo(26, -10); c.stroke();
+  } else {
+    circle(c, 22, -14, 3.8, '#ffffff'); circle(c, 23.4, -14, 2.1, '#2a2a30'); circle(c, 24, -14.8, 0.7, '#ffffff');
+    c.strokeStyle = '#2a2a30'; c.lineWidth = 1.2; c.beginPath(); c.moveTo(18.6, -16.6); c.lineTo(17, -18.4); c.moveTo(20.4, -17.6); c.lineTo(19.6, -19.8); c.stroke();
+    if (mood === 2) { c.fillStyle = edge; c.beginPath(); c.moveTo(16, -21); c.lineTo(28, -16.4); c.lineTo(28, -14.4); c.lineTo(16, -19); c.closePath(); c.fill(); }   // a determined brow
+  }
+  c.lineCap = 'butt';
+  // the little red hat (a pillbox with a gold band and a tassel), at a jaunty angle
+  c.save(); c.translate(10, -35); c.rotate(-0.25);
+  c.fillStyle = '#7a1a22'; c.beginPath(); c.ellipse(0, 0, 10, 3, 0, 0, Math.PI * 2); c.fill();
+  fillRR(c, -8, -10, 16, 10, 2, '#c8303a'); c.fillStyle = '#f2c230'; c.fillRect(-8, -3, 16, 2.4);
+  c.fillStyle = '#e8b830'; c.beginPath(); c.ellipse(0, -10, 8, 2.4, 0, 0, Math.PI * 2); c.fill();
+  c.strokeStyle = '#2a2030'; c.lineWidth = 1; c.beginPath(); c.moveTo(0, -11); c.quadraticCurveTo(7, -12, 9, -4); c.stroke();
+  c.fillStyle = '#f2c230'; c.fillRect(8, -5, 2.4, 5);
+  c.restore();
+}
+// The body, the legs and the head together. x = her middle, y = the ground under her feet, dir 1 right / -1 left.
+// About 164 long (tail at x - 82 * dir, trunk tip at x + 84 * dir) and 122 tall (the hat).
+const RZA_ELE_LEGS = [[-36, 0.5, 18], [26, 0, 18], [-50, 0, 21], [12, 0.5, 21]];   // [hip x, phase (in half steps), width]: far back, far front, near back, near front
+function drawZooElephant(c, x, y, dir, t, charging) {
+  const ch = !!charging, sp = ch ? 9 : 4.6, p = t * sp, bob = -Math.abs(Math.sin(p)) * (ch ? 4.5 : 1.6), amp = ch ? 0.5 : 0.22;
+  const skin = '#9aa0b0', far = '#828898', edge = '#626878', shade = '#868c9c';
+  c.save(); c.translate(x, y); c.scale(dir < 0 ? -0.9 : 0.9, 0.9);
+  if (ch) { rzaPuffs(c, -54, 0, t, 1.2, 1, 5, '#c8b48a'); rzaPuffs(c, 8, 0, t + 0.41, 0.8, 1, 3, '#c8b48a'); }
+  c.translate(0, bob);
+  const leg = ([hx, ph, w], col) => {   // a thick round leg, stomping
+    const a = Math.sin(p + ph * Math.PI) * amp, lift = Math.max(0, Math.cos(p + ph * Math.PI)) * (ch ? 8 : 2.5), len = 40;
+    c.save(); c.translate(hx, -40); c.rotate(-a);
+    fillRR(c, -w / 2 - 1.2, -4, w + 2.4, len + 5.2 - lift, 6, edge);
+    fillRR(c, -w / 2, -4, w, len + 4 - lift, 5.5, col);
+    c.fillStyle = 'rgba(0,0,0,0.08)'; c.fillRect(-w / 2 + 2, len * 0.45 - lift, w - 4, 1.4); c.fillRect(-w / 2 + 3, len * 0.6 - lift, w - 6, 1.2);   // wrinkles
+    c.fillStyle = '#f2ead6'; for (const tx of [-w * 0.3, 0, w * 0.3]) { c.beginPath(); c.ellipse(tx, len - 1.4 - lift, 2.6, 1.7, 0, 0, Math.PI * 2); c.fill(); }   // toenails
+    c.restore();
+  };
+  leg(RZA_ELE_LEGS[0], far); leg(RZA_ELE_LEGS[1], far);
+  c.strokeStyle = edge; c.lineWidth = 2.2; c.lineCap = 'round'; c.beginPath(); c.moveTo(-78, -78); c.quadraticCurveTo(-88, -70 + Math.sin(t * (ch ? 12 : 3)) * 4, -86, -54); c.stroke(); c.lineCap = 'butt';   // the tail
+  c.fillStyle = '#4a4e5a'; c.beginPath(); c.ellipse(-86, -52, 2.4, 4.4, 0.2, 0, Math.PI * 2); c.fill();
+  c.beginPath(); c.moveTo(-70, -94); c.quadraticCurveTo(-40, -118, 2, -112); c.quadraticCurveTo(34, -108, 42, -86); c.quadraticCurveTo(48, -60, 36, -40); c.quadraticCurveTo(0, -30, -50, -36); c.quadraticCurveTo(-80, -42, -80, -66); c.quadraticCurveTo(-80, -86, -70, -94); c.closePath();
+  c.lineJoin = 'round'; c.strokeStyle = edge; c.lineWidth = 2.8; c.stroke(); c.fillStyle = skin; c.fill();
+  c.fillStyle = shade; c.beginPath(); c.moveTo(-78, -56); c.quadraticCurveTo(-40, -40, 0, -40); c.quadraticCurveTo(30, -40, 42, -54); c.quadraticCurveTo(40, -40, 36, -40); c.quadraticCurveTo(0, -30, -50, -36); c.quadraticCurveTo(-76, -42, -78, -56); c.closePath(); c.fill();
+  c.fillStyle = 'rgba(255,255,255,0.12)'; c.beginPath(); c.ellipse(-24, -110, 30, 4, -0.08, 0, Math.PI * 2); c.fill();
+  rzaBlanket(c, -20, -106, 1.1);
+  leg(RZA_ELE_LEGS[2], skin); leg(RZA_ELE_LEGS[3], skin);
+  c.save(); c.translate(38, -82 + (ch ? -2 : Math.sin(p * 2) * 0.8)); c.rotate(ch ? -0.08 : 0.05);
+  rzaElephantHead(c, ch ? 2 : 1, null, t);
+  c.restore();
+  if (ch) {   // TRUMPETING: sound lines coming out of her raised trunk
+    const ex = 38 + 50 - 3, ey = -82 - 44 - 8 - 4;
+    c.strokeStyle = 'rgba(255,255,255,0.8)'; c.lineWidth = 2; c.lineCap = 'round'; c.beginPath();
+    for (let i = 0; i < 3; i++) { const q = rzaFrac(t * 2.5 + i / 3), r = 6 + q * 18, a0 = -1.9, a1 = -0.5; c.moveTo(ex + Math.cos(a0) * r, ey + Math.sin(a0) * r); c.arc(ex, ey, r, a0, a1); }
+    c.stroke(); c.lineCap = 'butt';
+    c.strokeStyle = 'rgba(255,255,255,0.5)'; c.lineWidth = 2.2; c.lineCap = 'round'; c.beginPath(); for (const [sy, l] of [[-100, 26], [-76, 34], [-52, 22]]) { const o = rzaFrac(t * 3 + sy * 0.1) * 10; c.moveTo(-92 - o, sy); c.lineTo(-92 - o - l, sy); } c.stroke(); c.lineCap = 'butt';   // speed lines
+  }
+  c.restore();
+}

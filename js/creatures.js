@@ -1117,16 +1117,22 @@ function drawBigfoot(c, z, k, atk) {
 // heavy brow, glowing eyes and bared fangs, a rotten arm, and a broken zoo collar with a tag and a snapped chain.
 // In the air (!z.onGround) it is LEAPING over a wall: arms up and spread, legs tucked. atk = it rears up with both fists
 // raised high, then SMASHES them down.
+// THE SILVERBACK KING (v0.33, the Roadside Zoo's boss: z.type 'silverback') is drawn by this too, with more (only for him):
+// silver over his back and broad shoulders, old battle scars, a bigger, meaner face and a little golden crown (sbk* helpers
+// at the end of this file). While he roars (z.screamT > 0: screamAI in js/specials.js) he stands up and BEATS HIS CHEST, both
+// fists pounding in turn, mouth wide open, shock rings rolling out in front of him; winding up a throw (z.throwT > 0:
+// bossThrowAI in js/bosses.js) he holds the rock up over his head in both hands.
 function drawGorilla(c, z, k, atk) {
   const dead = z.dead, fl = k.fl, F = col => (fl ? '#ffffff' : col), air = !z.onGround && !dead;
   const fur = k.fur, dark = k.dark, silver = k.two, deep = F(shade(z.skin, -0.55)), face = F(shade(z.skin, -0.48)), lite = F(shade(z.skin, 0.55));
+  const king = z.type === 'silverback', beat = king && z.screamT > 0 && !dead && !air, heave = king && !beat && z.throwT > 0 && !dead && !air;
   const collarC = F('#d8502a'), metal = F('#c8ccd4'), tagC = F('#f0c030');
   const t = dead ? 0 : z.walkT * 1.15;
   c.lineCap = 'round'; c.lineJoin = 'round';
   const bob = dead || air ? 0 : -Math.abs(Math.sin(t)) * 1.5;
   c.save(); c.translate(0, bob);
   // The upper body turns about the hips: it rears up for a smash, and stretches out in a leap.
-  const HX = -14, HY = -40, tilt = air ? -0.3 : -atk * 0.5, cs = Math.cos(tilt), sn = Math.sin(tilt);
+  const HX = -14, HY = -40, tilt = air ? -0.3 : beat ? -0.46 : heave ? -0.42 : -atk * 0.5, cs = Math.cos(tilt), sn = Math.sin(tilt);
   const R = (x, y) => [HX + (x - HX) * cs - (y - HY) * sn, HY + (x - HX) * sn + (y - HY) * cs];
   // where the fists and feet go: [x, y] on the ground (they step), or up in the air
   const step = (x, ph, lift, a) => [x + (dead ? 0 : Math.sin(t + ph) * a), -lift * (dead ? 0 : Math.max(0, Math.cos(t + ph)))];
@@ -1134,6 +1140,12 @@ function drawGorilla(c, z, k, atk) {
   fistN[1] -= 7; fistF[1] -= 7; footN[1] -= 3; footF[1] -= 3;
   if (air) { fistN = [44, -114]; fistF = [-4, -122]; footN = [4, -22]; footF = [-6, -20]; }
   else if (atk > 0) { fistN = [lerp(fistN[0], 22, atk), lerp(fistN[1], -128, atk)]; fistF = [lerp(fistF[0], 12, atk), lerp(fistF[1], -126, atk)]; }
+  let armL = 35;
+  if (beat) {   // the King beats his chest: feet planted, fists pounding his chest in turn (the arms come at us: shorter)
+    const b = Math.sin(G.t * 22 + z.phase), hn = Math.max(0, b), hf = Math.max(0, -b);
+    fistN = [lerp(19, 10, hn), lerp(-50, -57, hn)]; fistF = [lerp(17, 9, hf), lerp(-55, -63, hf)];
+    footN = [4, -3]; footF = [-13, -3]; armL = 21;
+  } else if (heave) { fistN = [21, -129]; fistF = [2, -132]; footN = [6, -3]; footF = [-12, -3]; }   // the rock held up over his head in both hands
   const limb = (s, e, h, w1, w2, col, outline) => {   // a chunky two-part limb (an outline first, so it stands out from the body)
     for (const pass of outline ? [0, 1] : [1]) {
       c.strokeStyle = pass ? col : deep;
@@ -1147,7 +1159,7 @@ function drawGorilla(c, z, k, atk) {
   };
   const foot = (x, y, col) => { fillRR(c, x - 6, y - 3.5, 16, 7, 3.5, col); circle(c, x + 9.5, y + 0.5, 3, col); };
   const arm = (sh, tgt, col, near) => {
-    const [ex, ey, hx, hy] = limbIK(sh[0], sh[1], tgt[0], tgt[1], 35, 35, 1);
+    const [ex, ey, hx, hy] = limbIK(sh[0], sh[1], tgt[0], tgt[1], armL, armL, 1);
     limb(sh, [ex, ey], [hx, hy], 17, 16, col, near);
     if (near) rotPatch(c, (ex + hx) / 2, (ey + hy) / 2, 4, 5.5, Math.atan2(hy - ey, hx - ex), 'rgba(120,170,70,0.9)', fl);
     fist(hx, hy, near);
@@ -1174,15 +1186,19 @@ function drawGorilla(c, z, k, atk) {
     c.fillStyle = 'rgba(0,0,0,0.25)'; c.beginPath(); c.ellipse(4, -48, 18, 10, 0.3, 0, Math.PI * 2); c.fill();   // shade under the chest
     c.strokeStyle = 'rgba(230,236,255,0.22)'; c.lineWidth = 2.4;   // a light rim over the shoulders, so it shows at night
     c.beginPath(); c.ellipse(6, -72, 20, 15, -0.2, Math.PI * 1.1, Math.PI * 1.75); c.stroke();
+    if (king) sbkBack(c, silver);
     c.restore();
     ribHole(c, -6, -58, 6, 4.5, -0.6, fl);
     c.fillStyle = face; c.beginPath(); c.ellipse(16, -58, 6, 9, 0.2, 0, Math.PI * 2); c.fill();   // the bare chest
   }
   c.restore();
+  if (heave) { c.save(); c.translate(11.5, -137); drawBoulder(c, 8, fl, 0.5); c.restore(); c.lineJoin = 'round'; }   // (x his size = about the thrown rock's size)
   legL([-10, -38], footN, fur, true);
   arm(R(10, -70), fistN, fur, true);
   // The head, with the zoo collar round its neck.
-  c.save(); c.translate(...R(22, -73)); c.rotate(tilt * 0.6 + (dead ? 0.3 : Math.sin(G.t * 2.2 + z.phase) * 0.04) + (air ? -0.15 : 0) + atk * 0.2);
+  c.save(); c.translate(...R(22, -73)); if (beat) c.translate(-3, -5);   // (beating his chest, he throws his head back and ROARS)
+  c.rotate(tilt * 0.6 + (dead ? 0.3 : Math.sin(G.t * 2.2 + z.phase) * 0.04) + (air ? -0.15 : 0) + atk * 0.2 + (beat ? -0.3 + Math.sin(G.t * 9) * 0.04 : 0));
+  if (king) c.scale(1.16, 1.16);
   // the zoo collar: a red strap round its neck with studs, a swinging tag at the throat, and a snapped chain at the back
   if (!fl) { c.strokeStyle = metal; c.lineWidth = 1; for (let i = 0; i < 3; i++) { c.beginPath(); c.ellipse(-7 + (i % 2) * 0.8, 11 + i * 3.6, 1.3, 2.1, (i % 2) * 0.6, i === 2 ? 0.8 : 0, Math.PI * 2 - (i === 2 ? 0.2 : 0)); c.stroke(); } }
   c.strokeStyle = collarC; c.lineWidth = 5; c.beginPath(); c.moveTo(-9, -1); c.quadraticCurveTo(-5, 11, 11, 11.5); c.stroke();
@@ -1198,14 +1214,19 @@ function drawGorilla(c, z, k, atk) {
   circle(c, -4, 1, 2.8, face);   // ear
   fillRR(c, 3, -7.5, 17, 5.5, 2.75, deep);   // the heavy brow
   if (!fl) { c.strokeStyle = 'rgba(255,255,255,0.28)'; c.lineWidth = 1; c.beginPath(); c.moveTo(4, -7.4); c.lineTo(19, -7.4); c.stroke(); }
+  if (king) sbkFace(c, deep, fl);   // the King's angry brow and a scar across his eye
   zEye(c, 10, -1.6, 1.9, z.eye, dead); zEye(c, 15.8, -1.9, 1.5, z.eye, dead);
   c.fillStyle = deep; c.beginPath(); c.ellipse(18, 3, 3.6, 2.6, 0, 0, Math.PI * 2); c.fill();   // a broad nose
   if (!fl) { circle(c, 17, 3.4, 0.9, '#0a0808'); circle(c, 19.6, 3.4, 0.9, '#0a0808'); }
-  const open = 3 + atk * 3 + (air ? 2 : 0);
+  const open = 3 + atk * 3 + (air ? 2 : 0) + (beat ? 7 + Math.abs(Math.sin(G.t * 9)) * 1.5 : heave ? 2 : 0);
+  if (king && open > 5) { c.fillStyle = face; c.beginPath(); c.ellipse(13.4, 7.6 + open, 7.6, 3, 0, 0, Math.PI * 2); c.fill(); }   // his jaw drops: ROAR
   fillRR(c, 7, 6.2, 13, open, 1.8, '#2a0f12');   // bared teeth and fangs
   c.fillStyle = F('#f4ecd8'); c.fillRect(9, 6.2, 9, 1.4); if (open > 4) c.fillRect(9, 4.8 + open, 9, 1.4);
-  poly(c, [8, 6.2, 10, 6.2, 9, 9.5]); poly(c, [16.5, 6.2, 18.5, 6.2, 17.5, 9.5]);
+  if (king) { poly(c, [7.8, 6.2, 10.4, 6.2, 9.1, 11.2]); poly(c, [16.2, 6.2, 18.8, 6.2, 17.5, 11.2]); if (open > 6) { poly(c, [9.6, 6.2 + open, 11.6, 6.2 + open, 10.6, 2.6 + open]); poly(c, [14.6, 6.2 + open, 16.6, 6.2 + open, 15.6, 2.6 + open]); } }
+  else { poly(c, [8, 6.2, 10, 6.2, 9, 9.5]); poly(c, [16.5, 6.2, 18.5, 6.2, 17.5, 9.5]); }
+  if (king) sbkCrown(c, fl, dead);
   c.restore();
+  if (beat && !fl) sbkRings(c, 22, -58);
   c.restore();
   c.lineCap = 'butt'; c.lineJoin = 'miter';
 }
@@ -4583,4 +4604,443 @@ function drawBatQueen(c, z, k, atk) {
   }
   c.restore();
   c.lineCap = 'butt'; c.lineJoin = 'miter';
+}
+
+// ---- v0.33 UNCLE BO'S ROADSIDE ZOO: the Zombie Parrot, the Zombie Ostrich and the Zombie Raccoon (stats in ZTYPES in
+// js/zombies.js; the raccoons' stealing and the parrots' squawks: js/pens.js). The Silverback King is a Zombie Gorilla: his
+// crown, silver back, scars, chest-beating and rock are added to drawGorilla above (the sbk* helpers below).
+// Shared: a two-part limb from (sx, sy) reaching for (tx, ty), like limbIK, written into UBO_L as limb i (no new array):
+// shoulder/hip x, y, elbow/knee x, y, hand/foot x, y. bend 1 = the joint sticks out backwards, -1 = forwards.
+const UBO_L = new Float64Array(24);
+function uboIK(i, sx, sy, tx, ty, l1, l2, bend) {
+  const dx = tx - sx, dy = ty - sy, d = clamp(Math.hypot(dx, dy), Math.abs(l1 - l2) + 0.5, l1 + l2 - 0.5);
+  const a = Math.atan2(dy, dx), b = Math.acos(clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1)) * bend;
+  const ex = sx + Math.cos(a + b) * l1, ey = sy + Math.sin(a + b) * l1, ha = Math.atan2(ty - ey, tx - ex), o = i * 6;
+  UBO_L[o] = sx; UBO_L[o + 1] = sy; UBO_L[o + 2] = ex; UBO_L[o + 3] = ey; UBO_L[o + 4] = ex + Math.cos(ha) * l2; UBO_L[o + 5] = ey + Math.sin(ha) * l2;
+}
+// Adds limb i to the current path (seg 0 = both parts, 1 = only the upper part, 2 = only the lower part).
+function uboLimb(c, i, seg = 0) {
+  const L = UBO_L, o = i * 6;
+  if (seg === 2) { c.moveTo(L[o + 2], L[o + 3]); c.lineTo(L[o + 4], L[o + 5]); return; }
+  c.moveTo(L[o], L[o + 1]); c.lineTo(L[o + 2], L[o + 3]);
+  if (!seg) c.lineTo(L[o + 4], L[o + 5]);
+}
+// Adds an ellipse to the current path without a line joining it to what came before.
+function uboEll(c, x, y, rx, ry, a) { c.moveTo(x + rx * Math.cos(a), y + rx * Math.sin(a)); c.ellipse(x, y, rx, ry, a, 0, Math.PI * 2); }
+
+// The Zombie Parrot: about 30 wide and 26 tall, flying (its feet dangle at about y -3). A macaw from the zoo's bird show gone
+// zombie: feathers in k.fur (red, green or blue) with a yellow band (k.two) and blue flight feathers on its wings, ragged
+// wings with a feather missing, a long tail, a bald patch with the ribs showing, a pale bare face with ONE glowing red eye in a
+// sunken socket, a scruffy crest, and a big hooked beak that clacks open now and then (squawking BRAINS!). Its wings flap
+// fast (z.walkT: up, edge on, down). pose 2 = diving at you: nose down, wings swept back. atk = a peck: the head lunges, beak
+// wide open. Dead: falling, wings hanging limp, X eye, tongue out (drawAnimal tips it over).
+const ZPR_COLS = {};
+const zprCols = (skin, two) => ZPR_COLS[skin + two] || (ZPR_COLS[skin + two] = {
+  flight: skin === '#2a7ad8' ? '#1d3f96' : '#2a5cc8', flightDk: skin === '#2a7ad8' ? '#132a66' : '#1c3e88',
+  deep: shade(skin, -0.42), belly: skin === '#2a7ad8' ? two : shade(skin, 0.22), bandDk: shade(two, -0.35) });
+const ZPR_BONE = '#ece2c6', ZPR_BEAK_DK = '#2a2624', ZPR_FACE = '#dcd8c6', ZPR_FOOT = '#8a827a', ZPR_BARE = '#c4aaa4',
+  ZPR_ROT = 'rgba(120,170,70,0.95)', ZPR_STITCH = '#2a1418';
+// A wing at its shoulder, drawn raised (pointing up and back) and squashed by sy (1 = up, 0 = edge on, below 0 = down under
+// the body): the flight feathers (spread finger tips, one missing, a ragged trailing edge), then the band, then the coverts.
+function zprWing(c, x, y, rot, sy, flight, band, cov, edge) {
+  c.save(); c.translate(x, y); c.rotate(rot); c.scale(1, sy);
+  c.fillStyle = flight; c.beginPath();
+  c.moveTo(2, 1); c.lineTo(1.6, -6); c.lineTo(-1.4, -12.6); c.lineTo(-5.4, -20.4);
+  c.lineTo(-7.4, -15.6); c.lineTo(-9.8, -18.8); c.lineTo(-11, -13.6); c.lineTo(-11.8, -12.4); c.lineTo(-14.6, -14.6); c.lineTo(-14.4, -10.6); c.lineTo(-17, -10.6); c.lineTo(-15.2, -6.8);
+  c.lineTo(-12.4, -5.6); c.lineTo(-13, -2.8); c.lineTo(-9.6, -2.6); c.lineTo(-9.4, 0); c.lineTo(-5.8, -0.6); c.lineTo(-3.6, 2.4); c.closePath();
+  c.fill();
+  if (band) { c.fillStyle = band; c.beginPath(); c.moveTo(2, 1); c.lineTo(1.6, -6); c.lineTo(-1.4, -12.6); c.lineTo(-6.6, -14.2); c.lineTo(-9.4, -8.8); c.lineTo(-10, -3.8); c.lineTo(-6.8, -1.6); c.lineTo(-3.6, 2); c.closePath(); c.fill(); }
+  c.fillStyle = cov; c.beginPath(); c.moveTo(2, 1); c.lineTo(1.6, -6); c.lineTo(-1.4, -12.6); c.lineTo(-4.6, -12.4); c.lineTo(-5, -10.2); c.lineTo(-7, -9.4); c.lineTo(-6.8, -6.6);
+  c.lineTo(-8.2, -5.4); c.lineTo(-7.2, -3); c.lineTo(-4.8, -2.2); c.lineTo(-3.4, 1.6); c.closePath(); c.fill();
+  if (edge) { c.strokeStyle = edge; c.lineWidth = 0.8; c.stroke(); }
+  c.restore();
+}
+function drawParrot(c, z, k, atk) {
+  const dead = z.dead, fl = k.fl, dive = z.pose === 2 && !dead, P = zprCols(z.skin, z.shirt), W = fl ? '#ffffff' : '', ph = z.phase || 0;
+  const fur = k.fur, f = dead ? 0 : Math.sin(z.walkT);
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  c.save(); c.translate(0, -12 - f * 0.9); c.rotate(dive ? 0.55 : dead ? 0.15 : -0.12 + f * 0.05);
+  const sy = dead ? -0.62 : dive ? 0.42 + f * 0.1 : 0.22 + f * 0.86, wr = dead ? 0.55 : dive ? -0.8 : -0.12 + f * 0.14;
+  // the long tail: a blue feather under a longer coloured one, ragged at the tip, swaying with the flaps
+  const tw = dead ? 2.4 : dive ? -1.5 : f * 1.3;
+  c.fillStyle = W || P.flight; c.beginPath(); c.moveTo(-6, -1.2); c.lineTo(-18, 0 + tw * 0.5); c.lineTo(-25.5, 3 + tw); c.lineTo(-23.8, 4.3 + tw);
+  c.lineTo(-25.4, 5.8 + tw); c.lineTo(-17, 4.4 + tw * 0.5); c.lineTo(-6, 3.2); c.closePath(); c.fill();
+  c.fillStyle = fur; c.beginPath(); c.moveTo(-6, -2); c.lineTo(-16.5, -1 + tw * 0.5); c.lineTo(-22.5, 1.6 + tw * 0.8); c.lineTo(-20.4, 2.6 + tw * 0.7); c.lineTo(-21.6, 3.6 + tw * 0.8);
+  c.lineTo(-16, 3 + tw * 0.5); c.lineTo(-6, 2.4); c.closePath(); c.fill();
+  zprWing(c, 2.6, -3.4, wr - 0.1, sy * 0.92, W || P.flightDk, null, W || P.deep);   // the far wing
+  // the feet: two toes forward, two back (curled up when it's dead)
+  c.strokeStyle = W || ZPR_FOOT; c.lineWidth = 1.1; c.beginPath();
+  if (dead) { c.moveTo(-1.4, 4); c.lineTo(-2, 6.4); c.lineTo(-0.6, 7.2); c.moveTo(1.4, 4); c.lineTo(1.2, 6.2); c.lineTo(2.6, 6.6); }
+  else { for (const [x, d] of [[-1.6, -0.6], [1.2, 0.4]]) { c.moveTo(x, 4); c.lineTo(x + d, 7.4); c.lineTo(x + d + 1.8, 8.4); c.moveTo(x + d, 7.4); c.lineTo(x + d - 1.6, 8.6); } }
+  c.stroke();
+  // the body: ragged feathers, a paler belly, a bald patch with the ribs showing and a green rotten spot stitched up
+  c.beginPath(); shagPath(c, -0.8, 0.3, 10, 5.9, 9, -0.06, 0.13); uboEll(c, 4.4, 0.6, 5.4, 5, 0); c.fillStyle = fur; c.fill();
+  c.fillStyle = W || P.belly; c.beginPath(); c.ellipse(2.6, 3, 6.2, 2.4, -0.12, 0, Math.PI * 2); c.fill();
+  if (!fl) {
+    c.fillStyle = ZPR_BARE; c.beginPath(); c.ellipse(-3.2, -0.2, 3, 2.3, 0.1, 0, Math.PI * 2); c.fill();
+    ribs(c, -4.6, -1.8, 2, 3.2);
+    c.fillStyle = ZPR_ROT; c.beginPath(); c.ellipse(4.6, -2.4, 1.6, 1.2, 0.3, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = ZPR_STITCH; c.lineWidth = 0.5; c.beginPath(); c.moveTo(3.2, -2.6); c.lineTo(6, -2.2); c.moveTo(4, -3.5); c.lineTo(3.9, -1.6); c.moveTo(5.2, -3.4); c.lineTo(5.1, -1.4); c.stroke();
+  }
+  // the head: a scruffy crest, the pale bare face round the eye, the big hooked beak (it clacks open: SQUAWK!)
+  const open = dead ? 0.7 : Math.max(atk, Math.sin(G.t * 2.3 + ph * 3) > 0.72 ? Math.abs(Math.sin(G.t * 20 + ph)) * 0.7 : 0);
+  c.save(); c.translate(8.8 + atk * 2.4, -4.6 + atk * 0.8); c.rotate(dead ? 0.55 : dive ? 0.15 : atk * 0.3 + Math.sin(G.t * 5 + ph) * 0.06);
+  c.fillStyle = fur; c.beginPath(); c.moveTo(-4.4, -0.6); c.lineTo(-7, -4.4); c.lineTo(-3.8, -3.6); c.lineTo(-4.8, -7.2); c.lineTo(-1.4, -4.6); c.lineTo(-0.2, -7.8); c.lineTo(1.2, -4.4); c.closePath();
+  uboEll(c, 0, 0, 5.2, 5.1, 0); c.fill();
+  c.fillStyle = W || ZPR_FACE; c.beginPath(); c.ellipse(2.1, 0.3, 3.1, 3.5, 0.15, 0, Math.PI * 2); c.fill();
+  if (!fl) {
+    c.strokeStyle = 'rgba(70,40,40,0.45)'; c.lineWidth = 0.45; c.beginPath(); c.moveTo(0.4, 1.8); c.lineTo(2.6, 2.4); c.moveTo(0.8, 2.9); c.lineTo(2.8, 3.3); c.stroke();   // a macaw's face lines
+    c.fillStyle = 'rgba(40,10,16,0.6)'; c.beginPath(); c.arc(2.3, -0.9, 1.95, 0, Math.PI * 2); c.fill();   // the sunken socket
+  }
+  zEye(c, 2.3, -0.9, 1.25, z.eye, dead);
+  c.fillStyle = W || ZPR_BEAK_DK; c.beginPath(); c.moveTo(3.6, 1); c.lineTo(5, 1.1); c.lineTo(3.8, 1.6 + open * 3); c.closePath(); c.fill();   // inside the open beak
+  c.save(); c.translate(4, 1.1); c.rotate(open * 0.75);   // the lower beak
+  poly(c, [-0.4, 0, 3.6, 0.3, 2.4, 2.3, -0.2, 1.9], W || ZPR_BEAK_DK);
+  if (open > 0.3 && !fl) circle(c, 1.6, 0.6, 0.95, dead ? '#c86a7a' : '#4a3236');   // a fat dark tongue (pink and hanging out when dead)
+  c.restore();
+  c.fillStyle = W || ZPR_BONE; c.beginPath(); c.moveTo(3.4, -3.2); c.bezierCurveTo(7.6, -4.6, 10, -1, 8.2, 3.3); c.quadraticCurveTo(7.4, 0.9, 4.8, 1.2); c.lineTo(3.6, 1); c.closePath(); c.fill();   // the hooked upper beak
+  if (!fl) { poly(c, [7.5, 0.9, 8.2, 3.3, 8.9, 0.6], ZPR_BEAK_DK); c.fillStyle = 'rgba(255,255,255,0.45)'; c.fillRect(4.6, -3.1, 2.2, 0.7); }
+  c.restore();
+  zprWing(c, 1, -3, wr, sy, W || P.flight, W || k.two, fur, fl ? null : P.deep);   // the near wing
+  c.restore();
+  c.lineCap = 'butt'; c.lineJoin = 'miter';
+}
+
+// The Zombie Ostrich: about 40 wide and 76 tall (its head is the top). A big black-and-white ostrich gone zombie: shaggy black
+// body feathers (k.fur, with a pale rim on top so it shows at night) and ragged white plumes (k.two) on its wing and tail, a
+// bald patch with the ribs showing and a stitched green rot patch, a long bare neck with a stitched cut, a small fuzzy head
+// with a big flat beak and two huge bulging eyes with eyelashes, and long powerful legs with big two-toed feet.
+// It runs VERY fast (z.walkT: long strides, the neck pumping). In the air (!z.onGround) = jumping a wooden wall: legs tucked
+// up, wings out, neck stretched forward. atk = a peck: the neck shoots forward and down, beak open.
+// Dead: it falls flat BY ITSELF (z.deadT: its legs fold and it flops down on its side, legs sticking up, neck along the
+// ground), so drawAnimal must not tip it over as well.
+const ZOS_COLS = {};
+const zosCols = skin => ZOS_COLS[skin] || (ZOS_COLS[skin] = { wing: shade(skin, 0.28), edge: shade(skin, -0.5) });
+const ZOS_SKIN = '#b49c92', ZOS_SKIN_DK = '#866e68', ZOS_EDGE = '#4e3e3a', ZOS_BEAK = '#d8b28a', ZOS_BEAK_DK = '#7a5c44', ZOS_EYE = '#f4ecd2',
+  ZOS_LASH = '#1e1a1a', ZOS_ROT = 'rgba(120,170,70,0.9)', ZOS_RIM = 'rgba(230,236,255,0.24)', ZOS_STITCH = '#2a1418', ZOS_MOUTH = '#3a1418';
+function drawOstrich(c, z, k, atk) {
+  const dead = z.dead, fl = k.fl, air = !z.onGround && !dead, W = fl ? '#ffffff' : '', C = zosCols(z.skin);
+  const skin = W || ZOS_SKIN, skinDk = fl ? '#eeeeee' : ZOS_SKIN_DK, edge = fl ? '#eeeeee' : ZOS_EDGE, black = k.fur, plume = k.two;
+  const dk = dead ? Math.min(1, z.deadT * 3.2) : 0, ph = z.phase || 0;
+  const t = z.walkT, s1 = Math.sin(t), c1 = Math.cos(t), bob = dead || air ? 0 : -Math.abs(c1) * 2.4;
+  const bx = -4, by = lerp(-44 + bob, -13, dk), tilt = dead ? -0.16 * dk : air ? -0.08 : atk * 0.12;
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  // the legs: from the hip, the "knee" sticking out backwards, big two-toed feet
+  const hx = bx + 3, hy = by + 8;
+  let nf, ff;
+  if (air) { nf = [hx - 9, hy + 12]; ff = [hx - 13, hy + 10]; }
+  else { nf = [3 + s1 * 15, -2 - Math.max(0, c1) * 11]; ff = [3 - s1 * 15, -2 - Math.max(0, -c1) * 11]; }
+  if (dk > 0) { nf = [lerp(nf[0], 14, dk), lerp(nf[1], -40, dk)]; ff = [lerp(ff[0], 7, dk), lerp(ff[1], -43, dk)]; }
+  uboIK(0, hx - 1.5, hy, ff[0], ff[1], 19, 20, 1); uboIK(1, hx, hy + 1, nf[0], nf[1], 19, 20, 1);
+  const toes = (i, lift, col) => {   // a big toe with a claw and a little one behind it
+    const L = UBO_L, o = i * 6, x = L[o + 4], y = L[o + 5], a = dk > 0.5 ? -1.6 : lift * 0.9 + (air ? 0.9 : 0);
+    const ca = Math.cos(a), sa = Math.sin(a);
+    c.strokeStyle = col; c.lineWidth = 3.4; c.beginPath(); c.moveTo(x, y); c.lineTo(x + 7.6 * ca, y + 7.6 * sa + 1.2); c.stroke();
+    c.lineWidth = 2.2; c.beginPath(); c.moveTo(x, y); c.lineTo(x + 4.4 * ca - 0.6, y + 4.4 * sa + 0.2); c.stroke();
+    poly(c, [x + 8 * ca - 1.2 * sa, y + 8 * sa + 0.2, x + 10.6 * ca, y + 10.6 * sa + 1.6, x + 7.6 * ca + 1.2 * sa, y + 7.6 * sa + 2.6], W || '#2a2422');   // the claw
+  };
+  const thigh = i => { const L = UBO_L, o = i * 6; c.moveTo(L[o], L[o + 1]); c.lineTo(lerp(L[o], L[o + 2], 0.45), lerp(L[o + 1], L[o + 3], 0.45)); };
+  c.strokeStyle = skinDk; c.lineWidth = 5.6; c.beginPath(); uboLimb(c, 0, 1); c.stroke();   // the far leg (a big meaty thigh, a long thin shin)
+  c.lineWidth = 9; c.beginPath(); thigh(0); c.stroke();
+  c.lineWidth = 3; c.beginPath(); uboLimb(c, 0, 2); c.stroke();
+  toes(0, Math.max(0, -c1), skinDk);
+  // the tail plumes (white, ragged, drooping), then the shaggy black body
+  c.save(); c.translate(bx, by); c.rotate(tilt);
+  c.beginPath(); shagPath(c, -17, 1, 7.5, 7, 7, 0.6, 0.3); c.fillStyle = plume; c.fill();
+  c.beginPath(); shagPath(c, 0, 0, 18.5, 12.2, 12, -0.1, 0.13); c.fillStyle = C.edge; c.fill();
+  c.beginPath(); shagPath(c, 0, 0, 17.5, 11.4, 12, -0.1, 0.13); c.fillStyle = black; c.fill();
+  if (!fl) {
+    c.strokeStyle = ZOS_RIM; c.lineWidth = 2.2; c.beginPath(); c.ellipse(0, 0, 16, 10, -0.1, Math.PI * 1.15, Math.PI * 1.85); c.stroke();   // a pale rim, so it shows at night
+  }
+  // the wing: folded on its side with white plumes at the back (raised and spread out in a jump)
+  const wa = air ? -0.85 : dk > 0 ? 0.25 : -0.12 + (dead ? 0 : Math.sin(t * 2) * 0.05);
+  c.save(); c.translate(3, -3); c.rotate(wa);
+  c.beginPath(); shagPath(c, -14, 4, 7.5, 4.8, 7, 0.15, 0.3); c.fillStyle = plume; c.fill();
+  c.beginPath(); shagPath(c, -5, 1, 11.5, 6, 8, -0.05, 0.16); c.fillStyle = W || C.wing; c.fill();
+  c.restore();
+  if (!fl) {
+    c.fillStyle = ZOS_ROT; c.beginPath(); c.ellipse(-6, -6, 3, 2.2, 0.2, 0, Math.PI * 2); c.fill();   // a green rot patch, stitched up
+    c.strokeStyle = ZOS_STITCH; c.lineWidth = 0.8; c.beginPath(); c.moveTo(-8.8, -6.6); c.lineTo(-3.2, -5.4);
+    for (let i = -1; i <= 1; i++) { c.moveTo(-6.4 + i * 1.6, -7.8); c.lineTo(-5.6 + i * 1.6, -4.2); }
+    c.stroke();
+    c.fillStyle = ZPR_BARE; c.beginPath(); c.ellipse(10.5, 3, 4, 3.2, -0.3, 0, Math.PI * 2); c.fill(); ribs(c, 8, 0.8, 2, 4.2);   // a bald patch on its chest, the ribs showing
+  }
+  c.restore();
+  // the near leg, over the body
+  c.strokeStyle = edge; c.lineWidth = 7; c.beginPath(); uboLimb(c, 1, 1); c.stroke();
+  c.lineWidth = 10.4; c.beginPath(); thigh(1); c.stroke();
+  c.lineWidth = 4.4; c.beginPath(); uboLimb(c, 1, 2); c.stroke();
+  c.strokeStyle = skin; c.lineWidth = 5.6; c.beginPath(); uboLimb(c, 1, 1); c.stroke();
+  c.lineWidth = 9; c.beginPath(); thigh(1); c.stroke();
+  c.lineWidth = 3; c.beginPath(); uboLimb(c, 1, 2); c.stroke();
+  if (!fl) circle(c, UBO_L[8], UBO_L[9], 1.9, skinDk);   // the big knobbly joint
+  toes(1, Math.max(0, c1), skin);
+  // the long bare neck (a stitched cut half way up), then the head
+  const nx = bx + 13, ny = by - 6;
+  let qx, qy;
+  if (air) { qx = 25; qy = by - 18; }
+  else { qx = 15 + (dead ? 0 : Math.sin(t * 2) * 1.6); qy = by - 27; }
+  qx = lerp(qx, 31, atk); qy = lerp(qy, by - 5, atk);
+  if (dk > 0) { qx = lerp(qx, 38, dk); qy = lerp(qy, -5.5, dk); }
+  const mx = lerp(nx, qx, 0.5) + lerp(air ? -1 : 5, 2, Math.max(atk, dk)), my = lerp(ny, qy, 0.5) + 2;
+  c.beginPath(); c.moveTo(nx, ny); c.quadraticCurveTo(mx, my, qx - 1.5, qy + 1.6);
+  c.strokeStyle = edge; c.lineWidth = 6.2; c.stroke(); c.strokeStyle = skin; c.lineWidth = 4.6; c.stroke();
+  if (!fl) {
+    const cx = (nx + 2 * mx + qx) / 4, cy = (ny + 2 * my + qy) / 4;   // half way up the neck
+    c.strokeStyle = ZOS_STITCH; c.lineWidth = 0.7; c.beginPath(); c.moveTo(cx - 2.6, cy - 0.4); c.lineTo(cx + 2.6, cy + 0.6);
+    c.moveTo(cx - 1.4, cy - 1.6); c.lineTo(cx - 1.6, cy + 1.2); c.moveTo(cx + 0.4, cy - 1.2); c.lineTo(cx + 0.2, cy + 1.6); c.moveTo(cx + 2, cy - 0.8); c.lineTo(cx + 1.8, cy + 1.8); c.stroke();
+  }
+  c.beginPath(); shagPath(c, nx - 1.5, ny + 1, 5.2, 4.4, 7, 0.3, 0.25); c.fillStyle = black; c.fill();   // the black feathers round the bottom of the neck
+  const open = dead ? 0.5 : Math.max(atk, air ? 0.4 : 0);
+  c.save(); c.translate(qx, qy); c.rotate(dead ? 0.15 + 0.1 * dk : air ? 0.2 : atk * 0.55 + Math.sin(G.t * 3 + ph) * 0.06);
+  // the far eye bulges up over the top of the head (googly, looking another way)
+  if (!fl) { circle(c, 2.8, -4.2, 2.9, ZOS_EDGE); circle(c, 2.8, -4.2, 2.35, ZOS_EYE); }
+  if (dead) zEye(c, 2.8, -4.4, 1.1, z.eye, true); else circle(c, 3.6 + Math.sin(G.t * 1.7 + ph) * 0.5, -4.8, 1, z.eye);
+  c.fillStyle = skin; c.beginPath(); c.ellipse(0, 0, 5.6, 4.5, 0.05, 0, Math.PI * 2); c.fill();
+  c.strokeStyle = skinDk; c.lineWidth = 0.9; c.beginPath(); c.moveTo(-2.6, -3.7); c.lineTo(-4, -7); c.moveTo(-0.8, -4.3); c.lineTo(-1, -7.8); c.moveTo(0.8, -4.3); c.lineTo(1.8, -7); c.stroke();   // messy fuzz on top
+  // the big beak (it opens on a peck; the tongue lolls out dead)
+  c.fillStyle = W || ZOS_MOUTH; c.beginPath(); c.moveTo(3.6, 1.6); c.lineTo(11.4, 1.8); c.lineTo(3.8, 2 + open * 5.4); c.closePath(); c.fill();
+  c.save(); c.translate(3.6, 2.3); c.rotate(open * 0.5);
+  poly(c, [0, -0.3, 8.4, -0.1, 7.6, 1.5, 0.2, 2.2], W || ZOS_BEAK);
+  if (dead && !fl) { c.fillStyle = '#d8707a'; c.beginPath(); c.ellipse(7.6, 2.6, 2.4, 1.1, 0.3, 0, Math.PI * 2); c.fill(); }
+  c.restore();
+  c.fillStyle = W || ZOS_BEAK; c.beginPath(); c.moveTo(3, -1.6); c.lineTo(11, -0.2); c.quadraticCurveTo(13.6, 0.8, 12, 2.3); c.lineTo(3.6, 2.4); c.closePath(); c.fill();
+  if (!fl) { c.strokeStyle = ZOS_BEAK_DK; c.lineWidth = 0.7; c.beginPath(); c.moveTo(3.8, 2.3); c.lineTo(11.8, 2.2); c.stroke(); circle(c, 7, -0.4, 0.5, ZOS_BEAK_DK); }
+  // the near eye: HUGE and bulging, with eyelashes
+  if (!fl) { circle(c, 1, -1.2, 3.5, ZOS_EDGE); circle(c, 1, -1.2, 2.95, ZOS_EYE); }
+  zEye(c, 2, -1.1, 1.35, z.eye, dead);
+  if (!fl) { c.strokeStyle = ZOS_LASH; c.lineWidth = 0.7; c.beginPath(); c.moveTo(-1.4, -3.4); c.lineTo(-2.4, -5.2); c.moveTo(0.4, -4.3); c.lineTo(0.2, -6.3); c.moveTo(2.2, -4.1); c.lineTo(3, -5.9); c.stroke(); }
+  c.restore();
+  c.lineCap = 'butt'; c.lineJoin = 'miter';
+}
+
+// The Zombie Raccoon: about 32 wide and 26 tall. A scruffy grey raccoon gone zombie (k.fur, with a dark edge so it shows at
+// night), sneaking low with its back arched, on dark little legs with hands for paws (k.two); a black bandit mask with glowing
+// eyes, a white brow and muzzle, round ears (one torn), a big bushy ringed tail, a bald patch with the ribs showing, a stitched
+// cut along its back and a sly grin with a snaggle fang.
+//   z.loot > 0 = it has STOLEN your coins: a sack with a big gold coin on it slung over its back, the sack's rope in its teeth,
+//     coins spilling out behind it as it runs for it.
+//   pose 4 = climbing up a wall's face (it faces the wall; the face is at x = 0.38 * z.w / scale, about +12, like the Zombie
+//     Climber's): its paws grip the wall and stay put as it goes up (one climbing cycle of z.walkT = CLIMB_CYCLE x z.h / 62
+//     px up the wall, as climbWall in js/fort.js moves it), the tail hanging down. With loot, the sack's on its back.
+//   In the air (!z.onGround) = leaping (out over your walls with the loot): stretched out, tail streaming (nose up going up).
+//   atk = a grab: both little hands reach out for your wallet, mouth open.
+//   Dead: flat on its back, legs in the air, X eyes, tongue out (it lies down by itself: drawAnimal must not tip it over).
+const ZRC_COLS = {};
+const zrcCols = skin => ZRC_COLS[skin] || (ZRC_COLS[skin] = { deep: shade(skin, -0.5), lite: shade(skin, 0.72), mid: shade(skin, 0.3), leg: shade(skin, -0.42) });
+const ZRC_P = { fur: '', deep: '', lite: '', mid: '', leg: '', two: '', fl: false };   // this call's colours (white in a hit flash)
+const ZRC_BARE = '#bca6a2', ZRC_SACK = '#b48c5a', ZRC_SACK_DK = '#6e5030', ZRC_ROPE = '#d8c08a', ZRC_GOLD = '#ffd23f', ZRC_GOLD_DK = '#a87a10',
+  ZRC_NOSE = '#141216', ZRC_MOUTH = '#2a0f12', ZRC_TOOTH = '#f4ecd8', ZRC_STITCH = '#2a1418', ZRC_PLANT = 0.6;
+// The bushy ringed tail along a curve from (x0, y0) through (x1, y1) to (x2, y2): a dark edge, pale fur, four dark rings, a dark tip.
+function zrcTail(c, P, x0, y0, x1, y1, x2, y2) {
+  c.beginPath(); c.moveTo(x0, y0); c.quadraticCurveTo(x1, y1, x2, y2);
+  c.strokeStyle = P.deep; c.lineWidth = 7.6; c.stroke(); c.strokeStyle = P.mid; c.lineWidth = 6.2; c.stroke();
+  c.strokeStyle = P.two; c.lineWidth = 1.8; c.lineCap = 'butt'; c.beginPath();
+  for (let i = 0; i < 4; i++) {
+    const u = 0.26 + i * 0.19, v = 1 - u, px = v * v * x0 + 2 * u * v * x1 + u * u * x2, py = v * v * y0 + 2 * u * v * y1 + u * u * y2;
+    let dx = v * (x1 - x0) + u * (x2 - x1), dy = v * (y1 - y0) + u * (y2 - y1); const d = Math.hypot(dx, dy) || 1; dx /= d; dy /= d;
+    c.moveTo(px - dy * 3.3, py + dx * 3.3); c.lineTo(px + dy * 3.3, py - dx * 3.3);
+  }
+  c.stroke(); c.lineCap = 'round';
+  circle(c, x2, y2, 3.1, P.two);
+}
+// The body (centred on the origin, head end to +x, back up): the dark edge, shaggy fur (arched up over the hips), a paler
+// belly, a bald patch with the ribs showing and a stitched cut along the back.
+function zrcTorso(c, P) {
+  c.beginPath(); shagPath(c, -5, -1, 8.2, 7.8, 9, 0, 0.14); shagPath(c, 5.6, 1.4, 7, 6.4, 8, 0, 0.14); c.fillStyle = P.deep; c.fill();
+  c.beginPath(); shagPath(c, -5, -1, 7.4, 7, 9, 0, 0.14); shagPath(c, 5.6, 1.4, 6.2, 5.6, 8, 0, 0.14); c.fillStyle = P.fur; c.fill();
+  c.fillStyle = P.mid; c.beginPath(); c.ellipse(1, 4.2, 8.4, 2.4, 0.04, 0, Math.PI * 2); c.fill();
+  if (P.fl) return;
+  c.fillStyle = ZRC_BARE; c.beginPath(); c.ellipse(-5.6, -0.6, 3, 2.7, 0.1, 0, Math.PI * 2); c.fill();
+  ribs(c, -7.2, -2.6, 2, 3.8);
+  c.strokeStyle = ZRC_STITCH; c.lineWidth = 0.7; c.beginPath(); c.moveTo(-1.5, -6.6); c.quadraticCurveTo(2.6, -6.4, 5.6, -4.2);
+  for (const [x, y] of [[-0.6, -6.6], [1.8, -6.2], [4, -5.2]]) { c.moveTo(x - 0.4, y - 1.3); c.lineTo(x + 0.4, y + 1.3); }
+  c.stroke();
+}
+// The head (centred on the origin, facing right): ears (the near one torn), the bandit mask with a glowing eye, the white brow
+// and muzzle, the nose and the sly grin (open 0..1 = the jaw drops).
+function zrcHead(c, z, P, open, dead) {
+  const fl = P.fl;
+  c.fillStyle = P.deep; c.beginPath(); c.ellipse(-3.9, -4.4, 2, 2.7, -0.35, 0, Math.PI * 2); c.fill();   // the far ear
+  c.fillStyle = P.lite; c.beginPath();   // the near ear (white rim; a bite out of its top)
+  c.moveTo(-3.4, -3.2); c.quadraticCurveTo(-4, -8.2, -1.6, -8.3); c.lineTo(-1, -6.9); c.lineTo(-0.2, -7.8); c.quadraticCurveTo(1.6, -6.2, 1.2, -3.2); c.closePath(); c.fill();
+  c.fillStyle = P.fur; c.beginPath(); uboEll(c, -1.2, -5.2, 1.3, 1.8, 0.05); uboEll(c, 0, 0, 5.4, 4.9, 0); c.fill();
+  c.fillStyle = P.lite; c.beginPath(); uboEll(c, 4.1, 1.9, 3.7, 2.5, 0.2); uboEll(c, 1.4, -3.4, 3.4, 1.15, 0.06); uboEll(c, -0.4, 2.8, 3.2, 1.7, 0.2); c.fill();   // the muzzle, the white brow and the cheek
+  c.fillStyle = P.two; c.beginPath(); c.moveTo(-4.6, -0.8); c.quadraticCurveTo(-1.4, -3.4, 3.2, -2.4); c.quadraticCurveTo(5, -1.4, 4.2, 0.3);
+  c.quadraticCurveTo(2, 1.2, -0.6, 0.7); c.quadraticCurveTo(-2.8, 0.3, -4.6, -0.8); c.fill();   // the bandit mask
+  zEye(c, 2, -0.9, 1.25, z.eye, dead);
+  circle(c, 7.6, 1.4, 1.2, fl ? '#ffffff' : ZRC_NOSE);
+  if (open > 0.05) { c.fillStyle = ZRC_MOUTH; c.beginPath(); c.ellipse(5, 3.6, 2.3, 0.6 + open * 1.6, 0.15, 0, Math.PI * 2); c.fill(); }
+  c.strokeStyle = fl ? '#ffffff' : ZRC_MOUTH; c.lineWidth = 0.7; c.beginPath(); c.moveTo(2.4, 2.8); c.quadraticCurveTo(4.8, 3.9, 7, 2.6); c.stroke();   // the sly grin
+  poly(c, [4.4, 3.4, 5.4, 3.5, 5, 4.9], fl ? '#ffffff' : ZRC_TOOTH);   // a snaggle fang
+  if (dead && !fl) { c.fillStyle = '#d8707a'; c.beginPath(); c.ellipse(5.6, 5, 1.1, 1.8, 0.3, 0, Math.PI * 2); c.fill(); }   // tongue out
+}
+// The stolen coins: a sack with a big gold coin on it, centred on (x, y) and turned a; its tied neck points along +x.
+function zrcSack(c, x, y, a, fl) {
+  c.save(); c.translate(x, y); c.rotate(a);
+  c.fillStyle = fl ? '#ffffff' : ZRC_SACK_DK; c.beginPath(); uboEll(c, 0, 0, 6.6, 5.6, 0); c.moveTo(4.6, -2.6); c.lineTo(8.6, -4.4); c.lineTo(9, -1.2); c.lineTo(5.4, 1.4); c.fill();
+  c.fillStyle = fl ? '#ffffff' : ZRC_SACK; c.beginPath(); uboEll(c, -0.3, 0.2, 5.8, 4.8, 0); c.moveTo(5, -1.8); c.lineTo(8.1, -3.6); c.lineTo(8.3, -1.6); c.lineTo(5.2, 0.6); c.fill();
+  if (!fl) {
+    c.strokeStyle = ZRC_ROPE; c.lineWidth = 1.2; c.beginPath(); c.moveTo(5.4, -2.4); c.lineTo(5.9, 1); c.stroke();   // the rope tied round its neck
+    c.strokeStyle = 'rgba(70,45,20,0.6)'; c.lineWidth = 0.6; c.beginPath(); c.moveTo(-4, -2); c.lineTo(-1.6, -0.6); c.moveTo(-3.6, 2.6); c.lineTo(-1.2, 3.4); c.stroke();   // patches and folds
+  }
+  circle(c, -0.6, 0.4, 2.9, fl ? '#ffffff' : ZRC_GOLD_DK); circle(c, -0.6, 0.4, 2.2, fl ? '#ffffff' : ZRC_GOLD);   // the gold coin
+  if (!fl) { c.fillStyle = 'rgba(255,255,255,0.7)'; c.beginPath(); c.ellipse(-1.3, -0.4, 0.8, 0.45, -0.6, 0, Math.PI * 2); c.fill(); }
+  c.restore();
+}
+// A few coins spilling out of the sack's open end behind (x, y), flying back and falling as it runs.
+function zrcSpill(c, x, y, ph, fl) {
+  const ga = c.globalAlpha;
+  for (let i = 0; i < 3; i++) {
+    const u = (((G.t * 1.9 + i / 3 + ph) % 1) + 1) % 1, px = x - u * 13, py = y - u * 7 + u * u * 22, w = Math.abs(Math.cos(G.t * 9 + i * 2)) * 1.7 + 0.35;
+    c.globalAlpha = ga * Math.min(1, (1 - u) * 2.5);
+    c.fillStyle = fl ? '#ffffff' : ZRC_GOLD_DK; c.beginPath(); c.ellipse(px, py, w + 0.4, 2.1, 0, 0, Math.PI * 2); c.fill();
+    c.fillStyle = fl ? '#ffffff' : ZRC_GOLD; c.beginPath(); c.ellipse(px, py, w, 1.6, 0, 0, Math.PI * 2); c.fill();
+  }
+  c.globalAlpha = ga;
+}
+// The four legs (UBO_L 0 far hind, 1 far front, 2 near hind, 3 near front): the far pair dark, the near pair with an edge;
+// each ends in a little dark hand.
+function zrcLegs(c, P, i, j, near) {
+  c.beginPath(); uboLimb(c, i); uboLimb(c, j);
+  if (near) { c.strokeStyle = P.deep; c.lineWidth = 3.8; c.stroke(); }
+  c.strokeStyle = near ? P.leg : P.deep; c.lineWidth = 2.6; c.stroke();
+  c.fillStyle = P.two; c.beginPath();
+  for (const n of [i, j]) uboEll(c, UBO_L[n * 6 + 4] + 0.6, UBO_L[n * 6 + 5], 1.9, 1.3, 0);
+  c.fill();
+}
+function drawRaccoon(c, z, k, atk) {
+  const C = zrcCols(z.skin), P = ZRC_P, fl = k.fl, W = fl ? '#ffffff' : '', dead = z.dead, loot = z.loot > 0, ph = z.phase || 0;
+  P.fl = fl; P.fur = k.fur; P.two = W || z.shirt; P.deep = fl ? '#f0f0f0' : C.deep; P.lite = W || C.lite; P.mid = W || C.mid; P.leg = fl ? '#eeeeee' : C.leg;
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  if (dead) zrcDead(c, z, P, loot);
+  else if (z.pose === 4) zrcClimb(c, z, P, loot, atk);
+  else zrcRun(c, z, P, loot, atk);
+  c.lineCap = 'butt'; c.lineJoin = 'miter';
+}
+// Sneaking along on all fours (a quick scamper running off with the loot), grabbing (atk), or leaping (in the air).
+function zrcRun(c, z, P, loot, atk) {
+  const air = !z.onGround, t = z.walkT * (loot ? 1.1 : 1.3), ph = z.phase || 0;
+  const up = air ? clamp(-(Number.isFinite(z.vy) ? z.vy : 0) / 600, -1, 1) : 0;
+  const bob = air ? 0 : -Math.abs(Math.sin(t)) * (loot ? 1.6 : 0.9);
+  const tilt = air ? -0.1 - 0.3 * up : loot ? 0.06 : -0.04 + atk * -0.25;
+  const px = -2, py = -13 + bob, ct = Math.cos(tilt), st = Math.sin(tilt);
+  const X = (x, y) => px + x * ct - y * st, Y = (x, y) => py + x * st + y * ct;   // the body's frame
+  // where the paws go: trotting (diagonal pairs), stretched out in a leap, reaching out on a grab
+  const s1 = Math.sin(t), c1 = Math.cos(t), a = loot ? 6.5 : 4.6, lift = loot ? 4.2 : 2.6;
+  const step = (x, s, cc) => [x + s * a, -0.8 - Math.max(0, cc) * lift];
+  let fh, ff, nh, nf;
+  if (air) { fh = [X(-18, 4), Y(-18, 4)]; nh = [X(-16, 6), Y(-16, 6)]; ff = [X(17, 3), Y(17, 3)]; nf = [X(19, 5.5), Y(19, 5.5)]; }
+  else { fh = step(-6, -s1, -c1); nh = step(-8, s1, c1); ff = step(6, s1, c1); nf = step(8, -s1, -c1); }
+  if (atk > 0 && !air) { ff = [lerp(ff[0], 15, atk), lerp(ff[1], -16, atk)]; nf = [lerp(nf[0], 17, atk), lerp(nf[1], -14, atk)]; }
+  uboIK(0, X(-6, 2), Y(-6, 2), fh[0], fh[1], 5.5, 6, -1); uboIK(1, X(5, 3), Y(5, 3), ff[0], ff[1], 5, 5, 1);
+  uboIK(2, X(-7, 3), Y(-7, 3), nh[0], nh[1], 5.5, 6, -1); uboIK(3, X(6.5, 3.5), Y(6.5, 3.5), nf[0], nf[1], 5, 5, 1);
+  // the tail: held out low behind it (sneaky), streaming straight back when it's running off or leaping
+  const sw = Math.sin(t * 0.5 + ph) * 1.4;
+  if (air || loot) zrcTail(c, P, X(-11, -1), Y(-11, -1), X(-19, -3 + sw * 0.5), Y(-19, -3 + sw * 0.5), X(-26, -5 + sw), Y(-26, -5 + sw));
+  else zrcTail(c, P, X(-11, -1), Y(-11, -1), X(-19, -7 + sw), Y(-19, -7 + sw), X(-25, -1 + sw), Y(-25, -1 + sw));
+  zrcLegs(c, P, 0, 1, false);
+  c.save(); c.translate(px, py); c.rotate(tilt);
+  zrcTorso(c, P);
+  if (loot) zrcSack(c, -3.6, -10.4, -0.25, P.fl);
+  c.restore();
+  if (loot && !P.fl) zrcSpill(c, X(-9, -10), Y(-9, -10), ph, false);
+  zrcLegs(c, P, 2, 3, true);
+  const hx = X(12.5 + atk * 2, -1.5 - atk * 2), hy = Y(12.5 + atk * 2, -1.5 - atk * 2) + (air ? 0 : Math.sin(t * 2) * 0.5);
+  c.save(); c.translate(hx, hy); c.rotate(tilt * 0.6 - atk * 0.2 + (air ? -0.15 * up : Math.sin(G.t * 3 + ph) * 0.05));
+  zrcHead(c, z, P, loot ? 0.5 : air ? 0.4 : atk, false);
+  c.restore();
+  if (loot && !P.fl) {   // the sack's rope, held in its teeth
+    c.strokeStyle = ZRC_ROPE; c.lineWidth = 0.9; c.beginPath(); c.moveTo(X(5, -13.2), Y(5, -13.2));
+    c.quadraticCurveTo(X(12, -9), Y(12, -9), hx + 4.4, hy + 3.6); c.stroke();
+  }
+}
+// Climbing up a wall's face (on its right): body upright, belly to the wall, paws planted on it.
+function zrcClimb(c, z, P, loot, atk) {
+  const s = z.h / BASE_H.raccoon, wx = 0.38 * z.w / s - 0.6, ph = z.phase || 0;
+  const D = CLIMB_CYCLE * BASE_H.raccoon / 62 * ZRC_PLANT, u0 = z.walkT / (Math.PI * 2);
+  const paw = o => {   // a paw's height offset (planted: it slides down the picture as the raccoon goes up, so it stays put on
+    const u = (((u0 + o) % 1) + 1) % 1;   // the wall), and how far it's lifted off the wall as it reaches up again
+    return u < ZRC_PLANT ? [D * (u / ZRC_PLANT - 0.5), 0] : [D * (0.5 - (u - ZRC_PLANT) / (1 - ZRC_PLANT)), Math.sin(Math.PI * (u - ZRC_PLANT) / (1 - ZRC_PLANT)) * 1.6];
+  };
+  const bob = Math.sin(z.walkT * 2) * 0.4, px = wx - 8.5, py = -13 + bob;
+  const X = (x, y) => px + y, Y = (x, y) => py - x;   // the body's frame turned upright: its head end up, its belly to the wall
+  const [o0, l0] = paw(0), [o1, l1] = paw(0.5), [o2, l2] = paw(0.5), [o3, l3] = paw(0);
+  uboIK(0, X(-6, 2), Y(-6, 2), wx - 0.4 - l0, -4.4 + o0, 5.5, 6, 1); uboIK(1, X(5, 3), Y(5, 3), wx - 0.4 - l1, -22.4 + o1 - atk * 3, 5, 5, -1);
+  uboIK(2, X(-7, 3), Y(-7, 3), wx - l2, -3.2 + o2, 5.5, 6, 1); uboIK(3, X(6.5, 3.5), Y(6.5, 3.5), wx - l3, -24 + o3 - atk * 3, 5, 5, -1);
+  const sw = Math.sin(z.walkT * 0.5 + ph) * 1.6;
+  zrcTail(c, P, X(-10, -1), Y(-10, -1), px - 5 + sw * 0.4, py + 15, px - 3 + sw, py + 21);   // hanging down
+  zrcLegs(c, P, 0, 1, false);
+  c.save(); c.translate(px, py); c.rotate(-Math.PI / 2);
+  zrcTorso(c, P);
+  if (loot) zrcSack(c, -1.6, -10, -0.15, P.fl);
+  c.restore();
+  zrcLegs(c, P, 2, 3, true);
+  c.save(); c.translate(X(12, -1.6), Y(12, -1.6)); c.rotate(-1.25 + Math.sin(z.walkT * 2 + ph) * 0.05);   // looking up the wall
+  zrcHead(c, z, P, atk, false);
+  c.restore();
+}
+// Dead: flat on its back, legs in the air (the body is drawn upside down), the tail lying flat. A dropped sack spills its coins.
+function zrcDead(c, z, P, loot) {
+  zrcTail(c, P, -11, -4, -18, -2, -25, -2.6);
+  if (loot) { zrcSack(c, -16, -4.6, -0.5, P.fl); if (!P.fl) { circle(c, -24, -1.2, 1.7, ZRC_GOLD_DK); circle(c, -24, -1.2, 1.3, ZRC_GOLD); circle(c, -21, -0.9, 1.5, ZRC_GOLD); } }
+  c.save(); c.translate(0, -21); c.scale(1, -1);   // flipped over y -10.5: its back on the ground, legs up
+  uboIK(0, -8, -11, -11.5, 0.4, 5.5, 6, -1); uboIK(1, 3, -10, 2, 0.6, 5, 5, 1);
+  uboIK(2, -9, -10, -6, 0.8, 5.5, 6, -1); uboIK(3, 4.5, -9.5, 8, 0.2, 5, 5, 1);
+  zrcLegs(c, P, 0, 1, false);
+  c.save(); c.translate(-2, -13); zrcTorso(c, P); c.restore();
+  zrcLegs(c, P, 2, 3, true);
+  c.save(); c.translate(10.5, -11.5); c.rotate(0.35); zrcHead(c, z, P, 0.4, true); c.restore();
+  c.restore();
+}
+
+// ---- The Silverback King's extra parts (drawGorilla calls these only for z.type 'silverback') -------------------------
+const SBK_HAIR = '#cfd0d8', SBK_SCAR = '#c49690', SBK_STITCH = '#2a1418', SBK_GOLD = '#f2c434', SBK_GOLD_DK = '#9a6a10', SBK_GOLD_LT = '#fff0a0',
+  SBK_RUBY = '#d8243a', SBK_SAPPHIRE = '#3a6ae0', SBK_RING = '#fff0b8';
+// Silver over his back AND his broad shoulders (in the body's frame, clipped to it), silver hairs, and three old claw scars
+// across his shoulder, stitched.
+function sbkBack(c, silver) {
+  c.fillStyle = silver; c.beginPath(); uboEll(c, -12, -72, 22, 10, -0.6); uboEll(c, 0, -84, 17, 6.5, -0.18); uboEll(c, -22, -54, 12, 9, -1.1); c.fill();
+  c.strokeStyle = SBK_HAIR; c.lineWidth = 1.1; c.beginPath();
+  for (let i = 0; i < 8; i++) { const x = -24 + i * 4, y = -62 - i * 3.2 + (i > 4 ? (i - 4) * 2.6 : 0); c.moveTo(x, y); c.lineTo(x + 3.2, y + 2.4); }
+  c.stroke();
+  c.strokeStyle = SBK_SCAR; c.lineWidth = 1.6; c.beginPath();
+  for (let i = 0; i < 3; i++) { c.moveTo(4 + i * 4, -88 + i * 1.2); c.lineTo(10 + i * 4.4, -74 + i * 1.4); }
+  c.stroke();
+  c.strokeStyle = SBK_STITCH; c.lineWidth = 0.8; c.beginPath();
+  for (let i = 0; i < 3; i++) for (let j = 1; j < 3; j++) { const x = 4 + i * 4 + j * (6 + i * 0.4) / 3, y = -88 + i * 1.2 + j * 14 / 3; c.moveTo(x - 1.4, y + 0.4); c.lineTo(x + 1.4, y - 0.6); }
+  c.stroke();
+}
+// His face (in the head's frame): a brow pulled down in an angry V, and a stitched scar across his eye.
+function sbkFace(c, deep, fl) {
+  poly(c, [2.5, -9.4, 20.6, -6.4, 20.6, -2.6, 13, -3.2, 2.5, -5.8], deep);
+  if (fl) return;
+  c.strokeStyle = SBK_SCAR; c.lineWidth = 1.3; c.beginPath(); c.moveTo(7.6, -11); c.lineTo(12.6, 4.2); c.stroke();
+  c.strokeStyle = SBK_STITCH; c.lineWidth = 0.7; c.beginPath();
+  for (const u of [0.2, 0.5, 0.8]) { const x = 7.6 + 5 * u, y = -11 + 15.2 * u; c.moveTo(x - 1.5, y + 0.3); c.lineTo(x + 1.5, y - 0.5); }
+  c.stroke();
+}
+// A little golden crown (a bit small for him), tipped to one side on top of his head: three points with pearls, gems in the band.
+function sbkCrown(c, fl, dead) {
+  c.save(); c.translate(-1.4, -19.6); c.rotate(dead ? -0.6 : -0.34);
+  const pts = s => { c.beginPath(); c.moveTo(-6.4 * s, 1.6); c.lineTo(-7 * s, -5.8 * s); c.lineTo(-3.4 * s, -2.2 * s); c.lineTo(0, -8 * s); c.lineTo(3.4 * s, -2.2 * s); c.lineTo(7 * s, -5.8 * s); c.lineTo(6.4 * s, 1.6); c.closePath(); c.fill(); };
+  c.fillStyle = fl ? '#ffffff' : SBK_GOLD_DK; pts(1.16);
+  c.fillStyle = fl ? '#ffffff' : SBK_GOLD; pts(1);
+  if (!fl) {
+    c.fillStyle = SBK_GOLD_DK; c.fillRect(-6.6, -1.2, 13.2, 1);   // the band
+    c.fillStyle = SBK_GOLD_LT; c.beginPath(); c.moveTo(-5.6, 0.8); c.lineTo(-6, -4.2); c.lineTo(-4.8, -2.6); c.closePath(); c.fill();   // a shine
+    circle(c, 0, -0.2, 1.3, SBK_RUBY); circle(c, -3.8, 0.2, 0.9, SBK_SAPPHIRE); circle(c, 3.8, 0.2, 0.9, SBK_SAPPHIRE);
+    c.fillStyle = '#ffffff'; for (const [x, y] of [[-7, -6.8], [0, -9.2], [7, -6.8]]) circle(c, x, y, 1.1);   // pearls on the points
+  }
+  c.restore();
+}
+// The shock rings rolling out in front of his chest as he pounds it (x, y = in front of the chest).
+function sbkRings(c, x, y) {
+  const ga = c.globalAlpha;
+  c.strokeStyle = SBK_RING; c.lineWidth = 2.6;
+  for (let i = 0; i < 3; i++) {
+    const u = (((G.t * 3.4 + i / 3) % 1) + 1) % 1;
+    c.globalAlpha = ga * (1 - u) * 0.85; c.beginPath(); c.arc(x - 8, y, 10 + u * 34, -0.8, 0.8); c.stroke();
+  }
+  c.globalAlpha = ga;
 }

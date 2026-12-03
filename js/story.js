@@ -58,7 +58,8 @@ const JOURNEY_STOPS = Object.assign(Object.create(null), {
   'The Mountain Bunker': { x: 394, y: 180, icon: 'bunker', go: 'boat', story: 'The silo is empty and Subject Zero is down! At the river below the bunker, a paddle steamer takes you east to the big city.' },
   'City Stronghold': { x: 600, y: 176, icon: 'city', go: 'bus', story: 'A yellow school bus with the keys still in it! HONK HONK. The road east goes right into a giant cave. Lights on!' },
   'Crystal Caverns': { x: 636, y: 222, icon: 'cave', go: 'bus', story: 'Out of the dark at last! The school bus rattles on east to the old army base.' },
-  'Military Base': { x: 668, y: 262, icon: 'tank', go: 'heli', story: "ACE flies you far out over the sea, to the last working oil rig. The Super Fortress's jets need its fuel!" },
+  'Military Base': { x: 668, y: 262, icon: 'tank', go: 'heli', story: "ACE's helicopter heads south for the oil rig... and runs low on fuel. Time to land. Down there: a zoo?!" },
+  "Uncle Bo's Roadside Zoo": { x: 612, y: 306, icon: 'roadzoo', go: 'heli', story: "Uncle Bo fills ACE's helicopter right up from his old tractor pump. Next stop: the oil rig, far out at sea!" },
   'The Super Fortress': { x: 870, y: 136, icon: 'superfort', go: '', story: '' },
   // Coming in later versions (drawn once they are in LEVELS; their places on the map are kept free):
   'Las Vegas': { x: 210, y: 230, icon: 'neon', go: 'truck', story: 'The neon lights fizzle out. You borrow a monster truck and roar off towards the big dam. It even jumps the river!' },
@@ -222,6 +223,7 @@ function journeyIcon(c, kind) {
     case 'dam': poly(c, [-12, -8, -12, 9, 12, 9, 6, -8], '#b0aca0'); c.fillStyle = '#7a9aa4'; c.fillRect(-14, -6, 2, 15); c.fillStyle = '#a9c4c8'; for (const x of [-2, 3]) c.fillRect(x, 0, 2, 9); line(1.2); c.beginPath(); c.moveTo(-12, -8); c.lineTo(6, -8); c.lineTo(12, 9); c.lineTo(-12, 9); c.closePath(); c.stroke(); break;
     case 'bunker': if (typeof drawBunkerMapIcon === 'function') drawBunkerMapIcon(c); break;
     case 'cave': if (typeof drawCaveMapIcon === 'function') drawCaveMapIcon(c); break;
+    case 'roadzoo': if (typeof drawZooMapIcon === 'function') drawZooMapIcon(c); break;
     case 'peak': poly(c, [-13, 9, 0, -12, 13, 9], '#a89474'); poly(c, [-5, -4, 0, -12, 5, -4, 2, -6, -2, -3], '#f6f2e6'); line(1.2); c.beginPath(); c.moveTo(-13, 9); c.lineTo(0, -12); c.lineTo(13, 9); c.stroke(); c.fillStyle = STORY_INK; c.fillRect(-0.5, -19, 1, 8); poly(c, [0.5, -19, 6, -17, 0.5, -15], '#c0392b'); break;
     case 'volcano': poly(c, [-13, 9, -4, -6, 4, -6, 13, 9], '#8a6a50'); poly(c, [-4, -6, -2, -2, 0, -5, 2, -1, 4, -6], '#e8502a'); line(1.2); c.beginPath(); c.moveTo(-13, 9); c.lineTo(-4, -6); c.lineTo(4, -6); c.lineTo(13, 9); c.stroke(); c.fillStyle = 'rgba(90,80,80,0.6)'; c.beginPath(); c.arc(0, -11, 3.5, 0, Math.PI * 2); c.arc(3, -16, 2.5, 0, Math.PI * 2); c.fill(); break;
     case 'oilrig': c.fillStyle = '#7a9aa4'; c.fillRect(-13, 7, 26, 3); line(1.2); c.beginPath(); for (const x of [-8, 8]) { c.moveTo(x, 9); c.lineTo(x, 0); } c.stroke(); c.fillStyle = '#9a8a7a'; c.fillRect(-11, -1, 22, 3); c.beginPath(); c.moveTo(-3, -1); c.lineTo(0, -14); c.lineTo(3, -1); c.moveTo(-2, -6); c.lineTo(2, -6); c.stroke(); poly(c, [5, -4, 12, -4, 12, -1, 5, -1], '#c8372b'); break;
@@ -351,6 +353,7 @@ const TALKERS = Object.assign(Object.create(null), {
   you: { name: 'YOU', sub: '', col: '#ff7a59', bg: '#3a2236', radio: false },
   scout: { name: 'SCOUT', sub: 'RIDES AHEAD ON HER DIRT BIKE', col: '#FFD23F', bg: '#33301a', radio: true },
   pilot: { name: 'ACE', sub: 'GUNSHIP PILOT', col: '#5ab8ff', bg: '#16284a', radio: true },
+  bo: { name: 'UNCLE BO', sub: 'RUNS THE ROADSIDE ZOO', col: '#ff9a4a', bg: '#3a2a18', radio: false },
 });
 // Every fort's talk, by its name: [who, line]. 'start' = arriving, 'held' = after the last night ('final' for the last fort).
 const TALKS = Object.assign(Object.create(null), {
@@ -462,6 +465,17 @@ const TALKS = Object.assign(Object.create(null), {
     held: [['cmd', 'You did it! Bad news, though: the Super Fortress jets are out of fuel. The last working oil rig is out at sea.'],
       ['cmd', 'Hold that rig until the tanker is full. My best pilot will fly you out there.'],
       ['pilot', "This is ACE, your ride! Hop in, buckle up and keep your arms inside the helicopter. Let's GO!"]],
+  },
+  "Uncle Bo's Roadside Zoo": {
+    start: [['pilot', "Low on fuel, folks! I'm putting her down... right next to a zoo?!"],
+      ['bo', "Well howdy! Welcome to Uncle Bo's Roadside Zoo, home of the world's biggest gator! Mind the monkeys, they bite."],
+      ['bo', "Them zombies got into my parrots, my ostriches AND my raccoons. Them raccoons'll steal your coins right outta your pocket!"],
+      ['scout', 'What about the big ones in the pens out there?'],
+      ['bo', "Rosie the rhino and Big Bertha? They're on OUR side! Shoot the padlock on their gate and they'll stomp them zombies flat."],
+      ['you', 'This is the BEST zoo ever.']],
+    held: [['bo', "Whoo-ee! The Silverback King's gone, and my zoo's still standing! Rosie, Bertha, y'all did good."],
+      ['bo', 'Here, ACE: a full tank from my old tractor pump. On the house!'],
+      ['pilot', 'Thanks, Uncle Bo! Everybody in. Next stop: the oil rig!']],
   },
   'Oil Rig at Sea': {
     start: [['pilot', 'Welcome to the oil rig! Nothing but sea for miles. The zombies cannot get here... right?'],
@@ -581,6 +595,20 @@ function talkFace(c, who, talking) {
       eye(0.9, 0.2); eye(6, 0.2); nose('#d9a766');
       c.fillStyle = 'rgba(240,110,90,.35)'; circle(c, -2.4, 4, 1.8); circle(c, 8.6, 4, 1.4);
       mouth(4, 6.6, 5);
+      break;
+    }
+    case 'bo': {   // Uncle Bo: a straw hat, a big grey beard, red-checked shirt and denim overalls (v0.33)
+      fillRR(c, -15, 10, 30, 22, 8, '#c8372b'); c.fillStyle = '#e8d8c8'; for (let x = -13; x < 14; x += 5) c.fillRect(x, 10, 2, 22);   // the checked shirt
+      fillRR(c, -9, 14, 18, 18, 3, '#3a5a8a'); c.fillStyle = '#2a4a7a'; c.fillRect(-9, 14, 3, 18); c.fillRect(6, 14, 3, 18); circle(c, -5, 16, 1.2, '#e8c040'); circle(c, 5, 16, 1.2, '#e8c040');   // overalls
+      circle(c, 0, 0, 10, '#e8b088');
+      c.fillStyle = '#d8d4cc'; c.beginPath(); c.moveTo(-9, 1); c.quadraticCurveTo(0, 18, 9, 1); c.quadraticCurveTo(0, 7, -9, 1); c.fill();   // the beard
+      eye(-3.2, -0.6); eye(3.2, -0.6); nose('#c88a68');
+      c.fillStyle = '#d8d4cc'; c.fillRect(-5.5, -3.6, 3.6, 1.1); c.fillRect(2, -3.6, 3.6, 1.1);   // bushy eyebrows
+      mouth(0, 5.2, 4);
+      c.fillStyle = '#e8c870'; c.beginPath(); c.ellipse(0, -6.5, 15, 3.2, 0, 0, Math.PI * 2); c.fill();   // the straw hat
+      c.fillStyle = '#d8b860'; c.beginPath(); c.ellipse(0, -9, 8.5, 6, 0, Math.PI, Math.PI * 2); c.fill(); c.fillRect(-8.5, -9.5, 17, 3);
+      c.fillStyle = '#b83a2a'; c.fillRect(-8.5, -8.4, 17, 1.6);
+      c.strokeStyle = 'rgba(120,90,40,.5)'; c.lineWidth = 0.6; for (let x = -12; x <= 12; x += 3) { c.beginPath(); c.moveTo(x, -7.5); c.lineTo(x * 1.15, -5.5); c.stroke(); }
       break;
     }
     case 'cmd': {   // an old soldier in a plain cap, with a radio headset and a big grey moustache

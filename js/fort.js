@@ -584,6 +584,7 @@ function fortContact(z, target, dt) {
     if (z.T.heave && z.shield > 0) { heave(z, null, dt); return true; }
     if (z.T.bomb && !(z.fuse > 0)) { z.fuse = BOMB.fuse; z.pose = 1; Sound.play('fuse', z.x); }
     if (z.T.ram && z.chargeT > 0) { hitGen(z.T.ram * 0.5); G.shake = Math.max(G.shake, 7); z.kbx -= z.facing * 240; z.chargeT = 0; z.pose = 0; z.rams = (z.rams || 0) + 1; addText(z.x, z.y - z.h - 14, 'RAM!', '#ff9a4a', 15); Sound.play('thud', z.x); }   // a bull charging the generator
+    if (z.T.thief) { if (z.atkCd <= 0) { z.atkCd = z.atkRate; thiefSteal(z, null); } return true; }   // a Zombie Raccoon at the generator raids the richest player's coins instead (v0.33)
     if (z.atkCd <= 0 && !(z.fuse > 0)) { z.atkCd = z.atkRate; z.atkAnim = 0.35; Sound.zombie(z, 'attack'); hitGen(z.dmg * (z.T.boss ? 2 : 1) * (z.T.chew || 1)); }   // groundhogs chew the cables (T.chew)
     z.facing = target.x >= z.x ? 1 : -1;
     return true;
@@ -1358,7 +1359,8 @@ function drawFortBack(c) {
   if (G.level.subway) drawSubwayBack(c);   // New York: the subway tracks, the tunnel and the signal lever (js/subway.js)
   if (G.signs) drawNeonSigns(c, false);   // Las Vegas: the neon signs still standing (js/neon.js)
   if (G.level.silo) drawSiloBack(c);
-  if (G.crystals) drawCaveCrystals(c);   // Crystal Caverns: the giant crystals out on the field (v0.32, js/caverns.js)   // the Mountain Bunker: the silo hatch, the vents and the launch console (v0.31, js/silo.js)
+  if (G.crystals) drawCaveCrystals(c);
+  if (G.pens) drawPensBack(c);   // the Roadside Zoo's animal pens (v0.33, js/pens.js)   // Crystal Caverns: the giant crystals out on the field (v0.32, js/caverns.js)   // the Mountain Bunker: the silo hatch, the vents and the launch console (v0.31, js/silo.js)
   if (G.level.flood) {   // the Dam: the floodgate lever, the water and the spillway (js/fortart.js)
     const FL = G.level.flood, fd = G.flood, on = floodOn();
     if (typeof drawFloodLever === 'function') drawFloodLever(c, FL.lever, !!(fd && fd.ready), fd ? fd.hold / FLOOD.hold : 0, on, G.t);
@@ -1409,7 +1411,8 @@ function drawFortFront(c) {
   for (const p of F.pads) if (p.type === 'tower' && p.jamN > 0 && p.x > G.camX - 80 && p.x < G.camX + VW + 80) text(c, 'JAMMED!', p.x, turretBase(p) - 62 + Math.sin(G.t * 8) * 2, { size: 10, color: Math.sin(G.t * 10) > 0 ? '#ff7a59' : '#ffd23f', stroke: 'rgba(0,0,0,.75)', lw: 3 });   // a Zombie Monkey on the gun (v0.25)
   if (G.level.subway) drawSubwayFront(c);   // New York's express train, in front of the zombies it hits (v0.21, js/subway.js)
   if (G.signs) drawNeonSigns(c, true);   // Las Vegas: a sign falling onto the horde, or lying there (v0.22, js/neon.js)
-  if (G.level.silo) drawSiloFront(c);   // the Mountain Bunker's missile and its target (v0.31, js/silo.js)
+  if (G.level.silo) drawSiloFront(c);
+  if (G.pens) drawPensFront(c);   // the Roadside Zoo: Rosie and Bertha trampling the horde (v0.33, js/pens.js)   // the Mountain Bunker's missile and its target (v0.31, js/silo.js)
   if (typeof drawWallFire === 'function') for (const p of F.pads) if (p.fire > 0 && wallStanding(p) && p.x > G.camX - 100 && p.x < G.camX + VW + 100) drawWallFire(c, p.x, WALLS[p.kind].w, WALLS[p.kind].h, G.t);   // burning wooden walls
   F.pads.forEach((p, i) => {
     if (p.x < G.camX - 200 || p.x > G.camX + VW + 200) return;
@@ -1457,6 +1460,7 @@ function drawFortHints(c) {
   if (!F) return;
   for (const p of F.pads) if (p.type === 'tower' && p.kind && p.x > G.camX - 200 && p.x < G.camX + VW + 200) drawTurret(c, p.x, turretBase(p), p.kind, p.lv, p.aim, p.recoil, !!p.manned, G.t);
   if (F.pads.some(p => p.jamN > 0)) for (const z of G.zombies) if (!z.dead && z.pose === 5 && (z.T.towerJam || z.T.droneJam)) drawZombie(c, z);   // a Zombie Monkey sitting on a gun goes over it, so you see it yank the wires (v0.26)
+  if (G.pens) drawPensLight(c);   // the Roadside Zoo: the padlocks shine in the dark (v0.33, js/pens.js)
   for (const p of F.pads) {
     if (p.type !== 'tower' || !p.kind || p.fixed || p.x < G.camX - 100 || p.x > G.camX + VW + 100) continue;
     const nest = TURRETS[p.kind].nest, [tag, col] = (nest ? NEST_TAG : TOWER_TAG)[clamp(p.lv, 1, 3)], night = G.state === 'playing';
@@ -1537,6 +1541,7 @@ function fortSnap() {
     gs: r2(G.genShield || 0),   // the generator's shield bubble (v0.24)
     tr: trainSnap(),   // New York's subway train (v0.21, js/subway.js)
     sg: signSnap(),    // Las Vegas's neon signs (v0.22, js/neon.js)
+    pn: penSnap(),    // the Roadside Zoo's pens (v0.33, js/pens.js)
     ca: caveSnap(),   // Crystal Caverns' crystals, spores and lights (v0.32, js/caverns.js)
     si: siloSnap(), vc: G.level && G.level.vents ? G.diggers.filter(z => z.T.vent).map(z => Math.round(z.x)) : 0,   // the Mountain Bunker's missile and the Vent Crawlers in the ducts (v0.31, js/silo.js)
     oi: oilSnap(), kr: G.krak ? [Math.round(G.krak.x), Math.round(G.krak.t * 100) / 100] : 0,   // the Oil Rig's slick and the Kraken's tentacle (v0.19)
@@ -1575,6 +1580,7 @@ function applyFortSnap(s) {
   applySignSnap(s.sg);    // Las Vegas (v0.22)
   applySiloSnap(s.si);    // the Mountain Bunker (v0.31)
   applyCaveSnap(s.ca);    // Crystal Caverns (v0.32)
+  applyPenSnap(s.pn);     // the Roadside Zoo (v0.33)
   G.ventX = Array.isArray(s.vc) ? s.vc.slice(0, 60).filter(Number.isFinite).map(x => clamp(x, -500, 9000)) : null;
   G.krak = Array.isArray(s.kr) && Number.isFinite(+s.kr[0]) && Number.isFinite(+s.kr[1]) ? { x: clamp(+s.kr[0], 0, G.level.worldW), t: clamp(+s.kr[1], 0, 5) } : null;
   G.erupt = G.level.volcano && Number.isFinite(+s.er) && +s.er >= 0 ? { t: clamp(+s.er, 0, eruptLen), next: 0, bombs: [] } : null;   // the Volcano (v0.17)

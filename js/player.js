@@ -111,6 +111,7 @@ function updateAim(p, dt) {
     if (d < bd && G.level.cave && !caveSees(z)) continue;   // Crystal Caverns: only the ones you can see (v0.32)   // a straight shot: not one hidden below the edge of Mountain Peak (v0.29)
     if (d < bd) { bd = d; best = z; }
   }
+  if (G.pens) { const pn = ripePen(sh.x, p.facing, range); if (pn && (!wp.lob || lobAim(sh, penTarget(pn), wp) !== null)) best = penTarget(pn); }   // the Roadside Zoo: a crowd in front of a ready pen? Shoot its padlock (js/pens.js)
   if (G.crystals) { const cr = ripeCrystal(sh.x, p.facing, range); if (cr && (!wp.lob || lobAim(sh, crystalTarget(cr), wp) !== null)) best = crystalTarget(cr); }   // Crystal Caverns: a crowd round a ready crystal in the dark? Shoot the crystal (js/caverns.js)
   if (wp.lob && G.signs) { const rs = ripeSign(sh.x, p.facing, range); if (rs && lobAim(sh, signTarget(rs), wp) !== null) best = signTarget(rs); }   // Las Vegas: a crowd under a neon sign? Lob it at the pole (js/neon.js)
   const lob = wp.lob && best ? lobAim(sh, best, wp) : null;   // the grenade launcher aims up so its arc lands on them

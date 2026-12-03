@@ -258,6 +258,25 @@ const LEVELS = [
     ],
   },
   {
+    // Fort 13 (v0.33, the owner: "funny red neck zoo in the south... including monkeys or gorillas as zombies"; built in auto):
+    // UNCLE BO'S ROADSIDE ZOO, between the Military Base and the Oil Rig. Its trick (js/pens.js): the ANIMAL PENS out on the
+    // field (pens = [[x, kind]]): shoot a pen's padlock and its animal (Rosie the rhino, Big Bertha the elephant: they're on
+    // YOUR side, they never turned) charges out and tramples the horde up and down the field, then trots back in and rests.
+    // Zombie Parrots squawk BRAINS!, Zombie Ostriches jump wooden walls, Zombie Raccoons climb in and STEAL your coins, the
+    // Zombie Monkeys and Gorillas are back... and the boss is THE SILVERBACK KING.
+    name: "Uncle Bo's Roadside Zoo", blurb: "Uncle Bo's roadside zoo down South, the world's biggest gator and all! Shoot the padlock on an animal pen and Rosie the rhino or Big Bertha the elephant charges out and tramples the horde. Zombie parrots, ostriches, coin-stealing raccoons, monkeys, gorillas... and THE SILVERBACK KING. 4 nights.", theme: 'roadzoo',
+    horde: 2.0, worldW: 2700, hp: 2.55, speed: 1.14, dark: 0.3, boss: 'The Silverback King', bossType: 'silverback', bossLine: 'The king of the zoo. He beats his chest and the zombies go WILD!',
+    pens: [[1380, 'rhino'], [1900, 'elephant']],
+    platforms: [], coins: [],
+    fort: { gen: 300, walls: [[860, 'wood'], [1140]], towers: [550, 660, 770], traps: [1015, 1220, 1290], barrels: [915, 1195] },
+    waves: [
+      { mix: { walker: 14, runner: 4, monkey: 3, parrot: 4, ostrich: 3, raccoon: 2, goat: 3, gorilla: 1 }, boss: 'mower', every: 1.0, max: 16 },
+      { mix: { walker: 16, runner: 6, monkey: 4, parrot: 6, ostrich: 4, raccoon: 3, sheep: 4, goat: 4, gorilla: 1, truck: 1 }, boss: 'gator', every: 0.95, max: 18 },
+      { mix: { walker: 18, runner: 8, monkey: 5, parrot: 8, ostrich: 5, raccoon: 4, bull: 2, bombie: 3, gorilla: 2, heli: 1, truck: 1 }, boss: 'grizz', every: 0.85, max: 22 },
+      { mix: { walker: 22, runner: 10, monkey: 6, parrot: 10, ostrich: 6, raccoon: 5, bull: 2, bombie: 4, brute: 3, giant: 1, gorilla: 3, heli: 1, truck: 1 }, boss: true, every: 0.75, max: 26 },
+    ],
+  },
+  {
     // Fort 10 since v0.19 (the owner's list: "Oil Rig at Sea (zombies climb out of the sea, boats, set the oil on fire, a kraken
     // boss)"). The fort is the rig's deck; past sea (x) it's open SEA (js/fort.js, SEA): zombies swim (slowly, drawn in the
     // water), then climb the ladder (slope = a short steep ramp up from the sea to the deck). lift = the view sits higher, so

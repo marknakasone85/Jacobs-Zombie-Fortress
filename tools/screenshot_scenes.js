@@ -6,11 +6,11 @@
   window.onerror = (m, src, l) => { document.title = 'ERR ' + m + ' @' + l; };
   setTimeout(() => {
     try {
-      save.unlocked = LEVELS.length; save.numPlayers = 1; save.help = true; save.fort = null; save.gifts = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
-      save.view = sc === 'super' || sc === 'mountain' || sc === 'dam' || sc === 'rig' || sc === 'nyc' ? 2 : sc === 'dc' || sc === 'vegas' || sc === 'bunker' || sc === 'cave' ? 1 : 0; applyView();   // (the pictures were set up for the CLOSE view; the Super Fortress, Mountain Peak, the Dam and the Oil Rig are HUGE, Washington DC WIDE)
+      save.unlocked = LEVELS.length; save.numPlayers = 1; save.help = true; save.fort = null; save.gifts = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
+      save.view = sc === 'super' || sc === 'mountain' || sc === 'dam' || sc === 'rig' || sc === 'nyc' ? 2 : sc === 'dc' || sc === 'vegas' || sc === 'bunker' || sc === 'cave' || sc === 'zoo' ? 1 : 0; applyView();   // (the pictures were set up for the CLOSE view; the Super Fortress, Mountain Peak, the Dam and the Oil Rig are HUGE, Washington DC WIDE)
       const suits = ['military', 'space'];
       save.players.forEach((pr, i) => { pr.owned = ['pistol', 'rifle', 'harpoon', 'saw', 'cryo', 'tesla', 'minigun', 'rocket', 'quad']; pr.coins = 9000; pr.armors = ARMORS.map(a => a.id); pr.armor = suits[i % 2]; });
-      const lvl = { night: 0, build: 0, wifi: 0, forest: 1, desert: 2, vegas: 3, dam: 4, arctic: 5, volcano: 6, mountain: 7, bunker: 8, city: 9, cave: 10, base: 11, rig: 12, dc: 13, nyc: 14, big: 5, vehicles: 11, guns: 2, super: 15, journey: 4 }[sc];
+      const lvl = { night: 0, build: 0, wifi: 0, forest: 1, desert: 2, vegas: 3, dam: 4, arctic: 5, volcano: 6, mountain: 7, bunker: 8, city: 9, cave: 10, base: 11, zoo: 12, rig: 13, dc: 14, nyc: 15, big: 5, vehicles: 11, guns: 2, super: 16, journey: 4 }[sc];
       startLevel(lvl, true);
       const p = G.players[0];
       const pad = (type, x) => G.fort.pads.findIndex(q => q.type === type && q.x === x);
@@ -314,6 +314,25 @@
         run(+extra || 0.3, hold); hold(); calm();
         for (const z of G.zombies) if (!z.dead) z.hp = z.maxHp;   // (no health bars)
         cam = 560;
+      } else if (sc === 'zoo') {   // v0.33: Uncle Bo's Roadside Zoo (WIDE view): Rosie the rhino charging out of her pen through the horde, a raccoon running off with stolen coins, parrots, ostriches, a monkey on a tower gun and the Silverback King beating his chest
+        build('tower', 660, 'nest', 1); build('tower', 770, 'mg', 1); build('wall', 1140, 'wood'); build('wall', 1140, 'stone'); build('trap', 1220, 'spike');
+        night();
+        onTower(p, 660); p.weapon = 'minigun';
+        const tough = { hp: 1e5, maxHp: 1e5 };
+        for (let i = 0; i < 4; i++) place(pick(['walker', 'runner', 'walker']), 1168 + i * 20, Object.assign({ facing: -1, atkCd: rand(0, 0.9) }, tough));   // at the outer wall
+        for (let i = 0; i < 8; i++) place(pick(['walker', 'runner', 'ostrich', 'walker']), 1500 + i * 32 + Math.random() * 10, Object.assign({ facing: -1 }, tough));
+        const sb = place('silverback', 1880, Object.assign({ facing: -1 }, tough));
+        const rc = place('raccoon', 1330, Object.assign({}, tough));
+        for (let i = 0; i < 3; i++) place('parrot', 1000 + i * 140, Object.assign({ y: GROUND - 210 - i * 30 }, tough));
+        const pen = G.pens[0];
+        const hold = () => {
+          Object.assign(pen, { s: PEN_OUT, ax: 1560, dir: 1, t: 2 });
+          Object.assign(rc, { fleeing: true, loot: 20, x: 1330, y: GROUND, prevY: GROUND, vy: 0, kbx: 0, facing: 1 });
+          Object.assign(sb, { x: 1880, screamT: 0.8, pose: 1, screamCd: 99 });
+        };
+        run(+extra || 0.3, hold); hold(); calm();
+        for (const z of G.zombies) if (!z.dead) z.hp = z.maxHp;   // (no health bars)
+        cam = 740;
       } else if (sc === 'rig') {   // v0.19: the Oil Rig (HUGE view): the sea on fire, zombies swimming and climbing the ladder, a shark leaping onto the deck, a Zombie Boat, the Deep-Sea Diver, The Kraken slamming the outer wall
         build('tower', 660, 'nest', 1); build('tower', 770, 'flame'); build('wall', 1100, 'wood'); build('wall', 1100, 'stone'); build('trap', 1180, 'spike');
         night();

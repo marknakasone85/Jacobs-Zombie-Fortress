@@ -393,6 +393,26 @@ const ZTYPES = {
   // 'bat'; batQueenAI in js/caverns.js). Freeze or zap her and she drops. Her crystal crown lights her up (T.glow), so you can see her in the dark.
   batqueen: { name: 'The Bat Queen', body: 'batqueen', boss: true, fly: true, glow: 130, raise: 24, raiseType: 'bat', w: 190, h: 110, hp: 3000, speed: [110, 130], dmg: 24, coins: [90, 100], jump: 0, mass: 18, atk: 1, eye: '#ff3a2e', heart: 1,
     skins: ['#3a2a3a', '#40303e'], shirts: ['#6a4a7a'] },
+  // ---- v0.33 UNCLE BO'S ROADSIDE ZOO (the owner: "funny red neck zoo in the south... including monkeys or gorillas as zombies").
+  // Zombie Parrots (from the zoo's bird show) swoop at you squawking BRAINS! (T.squawk: squawk in js/pens.js).
+  parrot: { name: 'Zombie Parrot', body: 'parrot', fly: true, squawk: true, news: true, pop: 'ZOMBIE PARROTS!', popLine: 'They swoop at you squawking BRAINS! Shoot them out of the sky!',
+    w: 30, h: 26, hp: 36, speed: [150, 175], dmg: 7, coins: [2, 4], jump: 0, mass: 0.4, atk: 0.7, eye: '#ff3a2e', heart: 0.02,
+    skins: ['#3aa84a', '#d83a2a', '#2a7ad8'], shirts: ['#ffd23f'] },
+  // The Zombie Ostrich: super fast, and it jumps right over wooden walls (vault, like the goat).
+  ostrich: { name: 'Zombie Ostrich', body: 'ostrich', vault: { wood: 1 }, sure: true, news: true, pop: 'ZOMBIE OSTRICHES!', popLine: 'Super fast, and they jump right over wooden walls!',
+    w: 40, h: 76, hp: 90, speed: [170, 200], dmg: 12, coins: [4, 6], jump: 520, mass: 1.4, atk: 0.8, eye: '#ffd23f', heart: 0.05,
+    skins: ['#3a3a3a', '#4a4440'], shirts: ['#e8e0d0'] },
+  // The Zombie Raccoon: climbs right over your walls (like a monkey) and STEALS COINS from you (T.thief: it bites your wallet,
+  // not you), then leaps back out over the walls and runs for it. Shoot it on the way out and you get your coins back;
+  // if it gets away, they're gone. (js/pens.js)
+  raccoon: { name: 'Zombie Raccoon', body: 'raccoon', climb: true, climbAll: true, climbSpeed: 140, thief: true, news: true, pop: 'ZOMBIE RACCOONS!', popLine: 'They sneak in and STEAL your coins. Get them before they get away!',
+    w: 32, h: 26, hp: 55, speed: [95, 115], dmg: 0, coins: [3, 5], jump: 560, mass: 0.6, atk: 0.8, eye: '#ffd23f', heart: 0.03,
+    skins: ['#7a7a80', '#6a6a70'], shirts: ['#2a2a30'] },
+  // THE SILVERBACK KING (the zoo's boss): a giant zombie gorilla with a silver back and a crown. He jumps wooden walls, throws
+  // rocks at you, and beats his chest (T.scream): the zombies round him go wild and run faster. (Drawn by drawGorilla.)
+  silverback: { name: 'The Silverback King', body: 'gorilla', boss: true, vault: { wood: 1 }, scream: true, throws: 'rock',
+    w: 120, h: 170, hp: 3600, speed: [44, 52], dmg: 38, coins: [100, 110], jump: 600, mass: 16, atk: 1.3, eye: '#ff3a2e', heart: 1,
+    skins: ['#3a3a40', '#34343a'], shirts: ['#9a9aa2'] },
 };
 // How hard each kind of animal knocks you back when it hits you.
 const KNOCK = { sheep: 1.4, roo: 1.9, bear: 1.5, mower: 1.8, rat: 1.4, yeti: 1.6, gator: 1.8, ztank: 2, mech: 2 };
@@ -474,6 +494,7 @@ function updateZombies(dt) {
     if (z.sand > 0) z.sand -= dt;       // sinking in quicksand (js/fort.js)
     if (z.fuse > 0 && burnFuse(z, dt)) continue;   // the Bomb Carrier's fuse ran out: BOOM
     if (z.T.drum) drumBeat(z, dt);   // Washington DC's Zombie Drummer (js/mech.js)
+    if (z.T.squawk) squawk(z, dt);   // the Roadside Zoo's parrots (js/pens.js)
     if (z.T.regen && z.hp < z.maxHp && !(G.t - (z.hitT || -99) <= z.T.regen[1])) {   // a Lab Mutant (and Subject Zero) heals when nobody hits it for a while (v0.31)
       z.hp = Math.min(z.maxHp, z.hp + z.maxHp * z.T.regen[0] * dt);
       if (Math.random() < dt * 6) addPart({ type: 'spark', x: z.x + rand(-z.w / 2, z.w / 2), y: z.y - rand(10, z.h), vx: rand(-10, 10), vy: -70, g: 0, life: 0.5, size: 2.6, col: '#9aff4a' });
@@ -508,6 +529,7 @@ function updateZombies(dt) {
       land(z); fortClamp(z);
       continue;
     }
+    if (z.fleeing && thiefFlee(z, dt)) { zombieGroan(z, dt); continue; }   // a Zombie Raccoon running off with your coins (v0.33, js/pens.js)
     if (z.T.ceiling && ceilingCrawl(z, dt)) { zombieGroan(z, dt); continue; }   // a Ceiling Crawler up on the cave roof (v0.32, js/caverns.js)
     if (z.T.droneJam && droneAI(z, dt)) { zombieGroan(z, dt); continue; }   // a Rogue Drone flying to a tower gun to jam it (v0.31, js/silo.js)
     if (z.climbW) { climbWall(z, dt); zombieGroan(z, dt); continue; }   // a Zombie Climber going up a wall (js/fort.js)
@@ -544,7 +566,7 @@ function updateZombies(dt) {
             continue;
           }
           sp = 0;
-          if (z.atkCd <= 0) { z.atkCd = z.atkRate; z.atkAnim = 0.35; Sound.zombie(z, 'attack'); hurtPlayer(p, z.dmg, pdx >= 0 ? 1 : -1, z.T.knock || KNOCK[body] || 1); }
+          if (z.atkCd <= 0) { z.atkCd = z.atkRate; z.atkAnim = 0.35; Sound.zombie(z, 'attack'); if (z.T.thief) { thiefSteal(z, p); continue; } hurtPlayer(p, z.dmg, pdx >= 0 ? 1 : -1, z.T.knock || KNOCK[body] || 1); }   // (a Zombie Raccoon bites your wallet: js/pens.js)
         }
       }
       z.vx = adx < 6 ? 0 : dir * sp;
@@ -565,7 +587,7 @@ function updateZombies(dt) {
         if (tp && (!G.fort || Math.abs(tp.x - z.x) < 700)) bossThrowAI(z, tp, Math.abs(tp.x - z.x), tp.x >= z.x ? 1 : -1, dt);
       }
       if (z.T.bomb) bombieAI(z, target, adx);         // lights the fuse when it's close (js/specials.js)
-      if (z.T.scream) screamAI(z, target, adx, dir, dt);   // stops and SCREAMS now and then
+      if (z.T.scream) screamAI(z, target, z.T.boss ? 0 : adx, dir, dt);   // (the Silverback King beats his chest out on the field too, v0.33)   // stops and SCREAMS now and then
       if ((body === 'roo' || body === 'slime' || body === 'mascot' || body === 'catfish' || body === 'bunny') && !stuck) rooHop(z, target, adx, dir, sp, dt);   // slime blobs, the Mega Mascot and Las Vegas's zombie bunnies hop too
       else if (!stuck && z.onGround && !(z.chargeT > 0) && !(z.windT > 0) && !(z.throwT > 0) && !(z.fuse > 0) && !(z.screamT > 0) && !(z.raiseT > 0)) {
         if (target.y < z.y - 24 && adx < 170 && z.jumpCd <= 0) {
@@ -736,7 +758,8 @@ function killZombie(z, kx) {
   z.chargeT = z.windT = 0; z.pose = 0;
   goo(z.x, z.y - z.h * 0.5, z.T.boss ? 60 : 14, Math.sign(kx || 1), z.T.boss ? 2 : 1, gooPal(z));
   Sound.zombie(z, z.T.boss ? 'roar' : 'die');
-  dropCoins(z.x, z.y - z.h * 0.5, Math.round(randi(z.T.coins[0], z.T.coins[1]) * COIN_MULT * ((G.level && G.level.coinK) || 1)));   // (coinK: Endless Survival pays less a zombie, so it isn't a coin farm for the forts, v0.28)   // more than Part 1: there's a fort to build too
+  if (z.loot > 0) { dropCoins(z.x, z.y - z.h * 0.5, z.loot); addText(z.x, z.y - z.h - 20, 'GOT YOUR COINS BACK!', '#ffd23f', 12); z.loot = 0; }   // a Zombie Raccoon drops what it stole (v0.33)
+  if (!z.noCoins) dropCoins(z.x, z.y - z.h * 0.5, Math.round(randi(z.T.coins[0], z.T.coins[1]) * COIN_MULT * ((G.level && G.level.coinK) || 1)));   // (coinK: Endless Survival pays less a zombie, so it isn't a coin farm for the forts, v0.28)   // more than Part 1: there's a fort to build too
   if (Math.random() < z.T.heart) G.coins.push({ kind: 'heart', val: 25, x: z.x, y: z.y - z.h * 0.6, vx: rand(-80, 80), vy: -380, t: 0, spin: 0 });
   if (z.type === 'bloater') bloaterPop(z);
   if (z.type === 'kingbloat') kingBloatPop(z);   // js/bosses.js
@@ -879,7 +902,7 @@ function drawZombieBars(c) {
 // Each one is drawn facing right with its feet at (0, 0), at its normal size (BASE_H tall), then scaled.
 const BASE_H = { dog: 30, sheep: 42, roo: 78, crow: 22, bear: 66, mower: 100, rat: 70, yeti: 146, gator: 64, bat: 20, slime: 36,
   penguin: 34, snake: 14, spider: 26, crab: 22, gull: 22, mascot: 160, catfish: 66, scorpion: 24, ztank: 110, mole: 26, groundhog: 36, worm: 120, beetle: 58,
-  bull: 74, bigfoot: 120, mammoth: 110, gorilla: 96, heli: 80, truck: 100, goat: 40, bgiant: 160, golem: 120, dragon: 110, hippo: 80, boat: 60, shark: 34, kraken: 160, mech: 170, taxi: 56, blimp: 110, bunny: 30, crawler: 30, drone: 22, dropper: 40, batqueen: 110, monkey: 40 };
+  bull: 74, bigfoot: 120, mammoth: 110, gorilla: 96, heli: 80, truck: 100, goat: 40, bgiant: 160, golem: 120, dragon: 110, hippo: 80, boat: 60, shark: 34, kraken: 160, mech: 170, taxi: 56, blimp: 110, bunny: 30, crawler: 30, drone: 22, dropper: 40, batqueen: 110, parrot: 26, ostrich: 76, raccoon: 26, monkey: 40 };
 function zEye(c, x, y, r, col, dead) {
   if (dead) {
     c.strokeStyle = '#1a1a1a'; c.lineWidth = 1.1;
@@ -902,14 +925,14 @@ function drawAnimal(c, z) {
   if (z.onGround && onSlope(z.x) && !z.T.fly && b !== 'goat' && b !== 'bgiant') c.rotate(Math.atan(slopeAt(z.x)));   // Mountain Peak: standing along the slope (the goat and the Boulder Giant do it themselves: slopeTilt in js/creatures.js)
   if (z.dead) {   // (a tank, the worm and the truck don't fall over; a helicopter nose-dives)
     if (b === 'heli' || b === 'dragon' || b === 'blimp' || b === 'drone' || b === 'batqueen') c.rotate(z.facing * Math.min(0.7, z.deadT * 1.6));   // a nose-dive (v0.17: it used to tip nose-up)
-    else if (b !== 'ztank' && b !== 'worm' && b !== 'truck' && b !== 'boat' && b !== 'shark' && b !== 'kraken' && b !== 'mech' && b !== 'taxi' && b !== 'crawler' && b !== 'dropper') c.rotate(-z.facing * Math.min(1, z.deadT * 3) * 1.45);
+    else if (b !== 'ztank' && b !== 'worm' && b !== 'truck' && b !== 'boat' && b !== 'shark' && b !== 'kraken' && b !== 'mech' && b !== 'taxi' && b !== 'crawler' && b !== 'dropper' && b !== 'ostrich' && b !== 'raccoon') c.rotate(-z.facing * Math.min(1, z.deadT * 3) * 1.45);
     c.globalAlpha = clamp((1.7 - z.deadT) / 0.6, 0, 1);
   }
   c.scale(z.facing * s, s);
   const atk = z.atkAnim > 0 ? Math.sin((1 - z.atkAnim / 0.35) * Math.PI) : 0;
   ({ dog: drawDog, sheep: drawSheep, roo: drawRoo, crow: drawCrow, bear: drawBear, mower: drawMower, rat: drawRat, yeti: drawYeti, gator: drawGator, bat: drawBat, slime: drawSlimeBlob,
     penguin: drawPenguin, snake: drawSnake, spider: drawSpider, crab: drawCrab, gull: drawGull, mascot: drawMascot, catfish: drawCatfish, scorpion: drawScorpion, ztank: drawZombieTank, mole: drawMole, groundhog: drawGroundhog, worm: drawWorm, beetle: drawBeetle,
-    bull: drawBull, bigfoot: drawBigfoot, mammoth: drawMammoth, gorilla: drawGorilla, heli: drawZombieHeli, truck: drawZombieTruck, goat: drawGoat, bgiant: drawBoulderGiant, golem: drawGolem, dragon: drawDragon, hippo: drawHippo, boat: drawZombieBoat, shark: drawShark, kraken: drawKraken, mech: drawZombieMech, taxi: drawZombieTaxi, blimp: drawZombieBlimp, bunny: drawZombieBunny, crawler: drawCrawler, drone: drawRogueDrone, dropper: drawDropper, batqueen: drawBatQueen, monkey: drawMonkey })[b](c, z, col, atk);
+    bull: drawBull, bigfoot: drawBigfoot, mammoth: drawMammoth, gorilla: drawGorilla, heli: drawZombieHeli, truck: drawZombieTruck, goat: drawGoat, bgiant: drawBoulderGiant, golem: drawGolem, dragon: drawDragon, hippo: drawHippo, boat: drawZombieBoat, shark: drawShark, kraken: drawKraken, mech: drawZombieMech, taxi: drawZombieTaxi, blimp: drawZombieBlimp, bunny: drawZombieBunny, crawler: drawCrawler, drone: drawRogueDrone, dropper: drawDropper, batqueen: drawBatQueen, parrot: drawParrot, ostrich: drawOstrich, raccoon: drawRaccoon, monkey: drawMonkey })[b](c, z, col, atk);
   c.restore();
 }
 function dogLeg(c, x, y, ang, color, len = 14) {
