@@ -283,9 +283,12 @@ function drawTower(c, x, top, w) {
   c.fillStyle = '#7a4e2a'; for (let i = a + 8; i < b; i += 13) c.fillRect(i, top + 1, 1.5, 9);
   c.fillStyle = dk; c.fillRect(a - 2, top + 9, w + 4, 4);
 }
-// kind mg / xbow / gl40 / minigun / cannon / missile / flame, standing on a platform at (x, y). The barrel turns round a pivot
-// 26 px above y. aim: 0 = pointing right, PI = pointing left. recoil 0..1. level 2+ = auto-fire sensor, level 3 = gold trim,
-// bigger barrel. Muzzles (MUZZLE in js/fort.js): mg 62, xbow 50, gl40 41, minigun 58, cannon 38, missile 40, flame 45.
+// kind mg / xbow / gl40 / minigun / cannon / missile / flame / sniper / tesla / railgun / cryo, standing on a platform at
+// (x, y). The barrel turns round a pivot 26 px above y. aim: 0 = pointing right, PI = pointing left. recoil 0..1. level 2+ =
+// auto-fire sensor, level 3 = gold trim, bigger barrel. Muzzles (MUZZLE in js/fort.js): mg 62, xbow 50, gl40 41, minigun 58,
+// cannon 38, missile 40, flame 45, sniper 69 (the muzzle brake's front), tesla 37 (the front of the ball), railgun 72 (between
+// the rails' tips), cryo 37 (the nozzle's icy rim). The sniper cannon kicks back twice as far (12 px), its bipod's legs are
+// drawn in world space so they always stand on the sandbags; the cryo turret's mist is drawn in world space so it rises.
 // The Gunner's Nest (v0.11): sandbags on the tower's platform (y = the top), where you fire your own gun. Level 2: a higher,
 // thicker wall of sandbags with a steel plate; level 3: a scope on a stand and an ammo box. The front wall is drawn over
 // the player's legs (cover).
@@ -326,6 +329,39 @@ function drawTurret(c, x, y, kind, level, aim, recoil, manned, t) {
   } else if (kind === 'cannon') {   // a wooden carriage (the near wheel is drawn after the barrel)
     poly(c, [x - 20, y - 2, x - 15, py + 4, x + 15, py + 4, x + 20, y - 2], '#7a4e2a');
     c.fillStyle = '#5e3a1e'; c.fillRect(x - 20, y - 6, 40, 4);
+  } else if (kind === 'sniper') {   // a low pile of sandbags, a steel yoke, and the bipod's legs resting on the bags
+    for (let i = -1; i <= 1; i++) tgBag(c, x + i * 17, y, 18, TG_BAGS[i + 1]);
+    for (const i of [-1, 1]) tgBag(c, x + i * 9, y - 7, 18, TG_BAGS[i < 0 ? 2 : 0]);
+    fillRR(c, x - 3, py + 2, 6, 11, 1.5, '#3a3f47'); fillRR(c, x - 7, py - 1, 14, 5, 2, '#4a5058');   // the yoke it swivels on
+    const r = clamp(recoil, 0, 1), s = gold ? 1.15 : 1, f = left ? -1 : 1, ca = Math.cos(aim), sa = Math.sin(aim);
+    const ux = s * (18 - 6 * r) - 6 * r, uy = f * s * 3, ax = x + ux * ca - uy * sa, ay = py + ux * sa + uy * ca;   // the bipod's clamp under the barrel
+    const footY = fx => Math.abs(fx - x) < 17 ? y - 14 : Math.abs(fx - x) < 26 ? y - 7 : y;
+    if (ay < y - 17) {   // aimed steeply down it would be inside the bags: folded away then
+      c.strokeStyle = '#2a2e34'; c.lineWidth = 2; c.beginPath();
+      for (const dx of [-6, 6]) { c.moveTo(ax, ay); c.lineTo(ax + dx, footY(ax + dx)); }
+      c.stroke(); c.fillStyle = '#23272c'; for (const dx of [-6, 6]) c.fillRect(ax + dx - 2, footY(ax + dx) - 1.5, 4, 2);
+    }
+  } else if (kind === 'tesla') {   // a copper coil tower on an insulated post, a hazard-striped foot (none of it turns)
+    poly(c, [x - 16, y, x - 13, y - 6, x + 13, y - 6, x + 16, y], '#ffd23f');
+    c.fillStyle = '#1a1a1e'; for (let i = 0; i < 4; i++) { const bx = x - 12 + i * 7.5; poly(c, [bx, y, bx + 3.5, y, bx + 7, y - 6, bx + 3.5, y - 6]); }   // hazard stripes
+    c.fillStyle = '#2e3238'; c.fillRect(x - 3.5, py + 2, 7, y - py - 8);   // the insulated post
+    for (let i = 0; i < 5; i++) { const ry = y - 9 - i * 3.9; fillRR(c, x - 10 + i * 0.6, ry - 1.7, 20 - i * 1.2, 3.4, 1.7, '#b8662a'); c.fillStyle = '#f0a860'; c.fillRect(x - 7, ry - 1.4, 9, 1); }   // copper rings
+    fillRR(c, x - 7, py - 2, 14, 5, 2.5, '#e8e0cc'); c.fillStyle = '#b8ae96'; c.fillRect(x - 6, py + 1.5, 12, 1.2);   // a ceramic insulator cap
+    if (recoil > 0.02 || t % 1.3 < 0.1) { c.save(); c.globalCompositeOperation = 'lighter'; glow(c, x, y - 17, 18, '90,200,255', 0.25 + 0.35 * clamp(recoil, 0, 1)); c.restore(); }   // the coil hums
+  } else if (kind === 'railgun') {   // a sturdy steel pedestal with a glowing slot, and a thick power cable
+    c.strokeStyle = '#1a1a1e'; c.lineWidth = 3.2; c.beginPath(); c.moveTo(x - 7, y - 10); c.quadraticCurveTo(x - 22, y - 14, x - 25, y - 1); c.stroke();
+    fillRR(c, x - 18, y - 7, 36, 7, 2, '#3a4250'); for (const s of [-1, 1]) circle(c, x + s * 14, y - 3.5, 1.6, '#8a94a2');
+    poly(c, [x - 12, y - 6, x - 7, py + 3, x + 7, py + 3, x + 12, y - 6], '#5a6474');
+    c.fillStyle = 'rgba(0,0,0,.22)'; poly(c, [x + 2, y - 6, x + 2, py + 3, x + 7, py + 3, x + 12, y - 6]);
+    fillRR(c, x - 2, py + 7, 4, 10, 2, '#141820'); c.fillStyle = '#5ad0ff'; c.globalAlpha = 0.55 + 0.45 * Math.sin(t * 4 + x); c.fillRect(x - 1, py + 8, 2, 8); c.globalAlpha = 1;   // the charge slot
+    c.fillStyle = '#3a4250'; c.beginPath(); c.ellipse(x, py + 3, 12, 3.5, 0, 0, Math.PI * 2); c.fill();   // the turntable
+  } else if (kind === 'cryo') {   // a squat base, one small coolant tank at the back, frost round its foot
+    fillRR(c, x - 25, y - 20, 11, 20, 5, '#8fd0f0'); c.fillStyle = '#eaf6ff'; c.fillRect(x - 25, y - 13, 11, 3); c.fillStyle = 'rgba(255,255,255,.4)'; c.fillRect(x - 23, y - 18, 2, 14);
+    fillRR(c, x - 21.5, y - 24, 4, 5, 1, '#3a3e48');
+    fillRR(c, x - 11, py + 1, 22, y - py - 1, 5, '#7c8a9a'); c.fillStyle = '#5ab4e0'; c.fillRect(x - 11, y - 13, 22, 3);
+    c.fillStyle = 'rgba(0,0,0,.16)'; c.fillRect(x + 4, py + 3, 6, y - py - 4);
+    c.strokeStyle = '#1a1a1e'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(x - 19.5, y - 24); c.quadraticCurveTo(x - 14, py - 10, x - 2, py - 3); c.stroke();   // the coolant hose
+    c.fillStyle = '#eaf6ff'; for (const [dx, rr0] of [[-23, 2.4], [-9, 3], [-2, 2.2], [8, 2.8], [13, 2]]) { c.beginPath(); c.arc(x + dx, y - 0.5, rr0, Math.PI, 0); c.fill(); }   // frost
   } else {   // flame: a squat base and two fuel tanks
     for (const s of [-1, 1]) { fillRR(c, x + s * 15 - 6, y - 24, 12, 24, 5, '#c8372b'); c.fillStyle = '#ffd23f'; c.fillRect(x + s * 15 - 6, y - 14, 12, 3); fillRR(c, x + s * 15 - 2, y - 28, 4, 5, 1, '#3a3e48'); }
     fillRR(c, x - 9, py, 18, y - py, 4, '#5a5f68');
@@ -403,6 +439,83 @@ function drawTurret(c, x, y, kind, level, aim, recoil, manned, t) {
     c.fillStyle = trim || '#46464e'; for (const bx of [-10, 4, 18]) c.fillRect(bx, -9 + bx * 0.03, 3, 18 - bx * 0.06);
     c.fillStyle = 'rgba(255,255,255,.18)'; c.fillRect(-12, -7, 40, 2.5);
     circle(c, -8, -9.5, 1.8, '#8a6a3a');
+  } else if (kind === 'sniper') {   // SNIPER CANNON: an olive stock, a chunky receiver, a long thin barrel, a big muzzle brake, a big scope
+    c.translate(-clamp(recoil, 0, 1) * 6, 0);   // it kicks back twice as far as the others
+    poly(c, [-27, -4.5, -10, -5, -10, 5, -17, 5.5, -27, 9], '#55653a'); c.fillStyle = 'rgba(255,255,255,.16)'; c.fillRect(-25, -4, 14, 1.5);   // the stock
+    fillRR(c, -30, -5.5, 4.5, 16, 1.5, '#23272c');   // the butt pad
+    c.strokeStyle = '#2a2e34'; c.lineWidth = 3.4; c.lineCap = 'round'; c.beginPath(); c.moveTo(-7, 4); c.lineTo(manned ? -12 : -9, 12); c.stroke(); c.lineCap = 'butt';   // the grip
+    fillRR(c, -11, -5.5, 28, 11, 2, '#3a3f47'); c.fillStyle = '#4e545e'; c.fillRect(-9, -5.5, 24, 2.5);   // the receiver
+    fillRR(c, 2, 4, 8, 7.5, 1.5, '#2a2e34'); c.fillStyle = '#d9a83a'; c.fillRect(3.5, 4, 5, 1.6);   // the magazine (a fat brass round on top)
+    fillRR(c, 16, -3.4, 15, 6.8, 1.5, '#2e3238'); fillRR(c, 15.5, 2, 5, 3, 1, '#23272c');   // the barrel's thick end, the bipod clamp
+    fillRR(c, 29, -2, 31, 4, 1.2, '#2a2e34'); c.fillStyle = 'rgba(255,255,255,.2)'; c.fillRect(18, -2.8, 41, 1.2);   // the long thin barrel
+    fillRR(c, 57, -5.2, 12, 10.4, 1.5, trim || '#3a3f47'); c.fillStyle = '#141618'; c.fillRect(59.5, -3.2, 2.2, 6.4); c.fillRect(63.5, -3.2, 2.2, 6.4); c.fillRect(68, -1.6, 1, 3.2);   // the muzzle brake and its ports
+    c.fillStyle = '#23272c'; c.fillRect(15, -9, 3, 4); c.fillRect(25, -9, 3, 6);   // scope mounts
+    fillRR(c, 9, -15.5, 5, 8, 1.5, '#23272c'); fillRR(c, 12, -14.5, 18, 6, 3, '#2e3238'); fillRR(c, 28, -16.5, 7, 10, 2, '#23272c');   // the scope
+    c.fillStyle = 'rgba(255,255,255,.18)'; c.fillRect(13, -13.8, 15, 1.4); c.fillStyle = '#7fd4ff'; c.fillRect(34, -15, 1.6, 7);   // its lens
+    const gl = Math.sin(t * 1.7 + x * 0.013);
+    if (gl > 0.86) {   // now and then the lens glints
+      const k = (gl - 0.86) / 0.14 * 5; c.save(); c.globalCompositeOperation = 'lighter'; c.fillStyle = '#ffffff';
+      poly(c, [35, -11.5 - k, 36, -12.5, 35 + k, -11.5, 36, -10.5, 35, -11.5 + k, 34, -10.5, 35 - k, -11.5, 34, -12.5]); glow(c, 35, -11.5, 6 + k, '200,240,255', 0.6); c.restore();
+    }
+    if (trim) { c.fillStyle = trim; c.fillRect(-9, -1, 24, 2); c.fillRect(13, -15, 1.6, 7); }
+  } else if (kind === 'tesla') {   // TESLA COIL: a short emitter prong with a glowing ball at its tip, sparks crackling round it
+    const hot = clamp(recoil, 0, 1), bx = 31;
+    fillRR(c, -11, -8, 19, 16, 4, '#3a3f47'); c.fillStyle = '#4e545e'; c.fillRect(-9, -8, 15, 3);   // the swivel head
+    fillRR(c, -5, -8, 4, 16, 1, trim || '#c87533');   // a copper band
+    fillRR(c, 7, -2.4, 19, 4.8, 2, '#8a94a2');   // the prong
+    for (let i = 0; i < 3; i++) { fillRR(c, 9.5 + i * 5.5, -4.6, 3, 9.2, 1.5, '#e8e0cc'); c.fillStyle = '#b8ae96'; c.fillRect(9.5 + i * 5.5, 1.5, 3, 2.5); }   // ceramic insulators
+    if (trim) fillRR(c, 23.5, -3.8, 2.6, 7.6, 1, trim);
+    const pulse = 0.85 + 0.15 * Math.sin(t * 9 + x);
+    c.save(); c.globalCompositeOperation = 'lighter'; glow(c, bx, 0, 15 + 9 * hot, '90,200,255', 0.32 + 0.5 * hot); c.restore();
+    circle(c, bx, 0, 6.6, '#2a8ad8'); circle(c, bx + 0.3, -0.3, 5.2 * pulse, hot > 0.3 ? '#bff0ff' : '#5ad0ff'); circle(c, bx - 1.8, -2, 2, '#ecfcff');   // the ball
+    const seed = Math.floor(t * 14), n = hot > 0.05 ? 4 : 3;
+    c.beginPath();
+    for (let k = 0; k < n; k++) {   // sparks: a few short zigzags off the ball (always right after a shot)
+      if (hot <= 0.05 && hash(seed * 3.1 + k * 1.7 + x) > 0.3) continue;
+      const a = hash(seed + k * 7.3 + x * 0.31) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a), len = 6 + hot * 6;
+      c.moveTo(bx + ca * 6.5, sa * 6.5);
+      for (let j = 1; j <= 3; j++) { const d = 6.5 + len * j / 3, w = (hash(seed + k + j * 2.9) - 0.5) * 5; c.lineTo(bx + ca * d - sa * w, sa * d + ca * w); }
+    }
+    c.save(); c.globalCompositeOperation = 'lighter'; c.strokeStyle = '#bff0ff'; c.lineWidth = 1.3; c.stroke(); c.restore();
+    c.strokeStyle = '#2a2e34'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(-11, -5); c.lineTo(manned ? -19 : -16, -9); c.moveTo(-11, 4); c.lineTo(manned ? -19 : -16, 7); c.stroke();
+  } else if (kind === 'railgun') {   // RAILGUN: two long rails with glowing coil bands, a capacitor box at the back with a charge light
+    const hot = clamp(recoil, 0, 1), pulse = 0.55 + 0.45 * Math.sin(t * 4 + x);
+    fillRR(c, -26, -11, 22, 22, 3, '#3a4250'); c.fillStyle = '#4c5666'; c.fillRect(-24, -11, 18, 3);   // the capacitor box
+    c.fillStyle = '#262c36'; for (const vy of [-6, -3, 0, 3, 6]) c.fillRect(-24, vy - 0.6, 5, 1.2);   // its cooling slots
+    circle(c, -11, 2, 3.6, '#141820'); c.globalAlpha = 0.35 + 0.65 * pulse; circle(c, -11, 2, 2.6, '#5ad0ff'); c.globalAlpha = 1;   // the charge light
+    fillRR(c, -5, -9, 16, 18, 2, '#2a2e34'); c.fillStyle = '#3e4450'; c.fillRect(-4, -9, 14, 2.5);   // the breech
+    c.fillStyle = '#10141c'; c.fillRect(9, -3.5, 59, 7); c.fillStyle = '#5ad0ff'; c.globalAlpha = 0.22 + 0.18 * pulse; c.fillRect(11, -1, 56, 2); c.globalAlpha = 1;   // the gap the slug flies down
+    for (const ry of [-8.5, 3.5]) {   // the rails, pointed at the front (e = the outer edge, n = the edge by the gap)
+      const e = ry < 0 ? ry : ry + 5, n = ry < 0 ? ry + 5 : ry;
+      poly(c, [9, e, 67, e, 73, e + (n - e) * 0.6, 73, n, 9, n], '#8a94a2');
+      c.fillStyle = '#c4ccd6'; c.fillRect(10, ry, 56, 1.3); c.fillStyle = '#5e6674'; c.fillRect(10, ry + 3.8, 56, 1.2);
+      if (trim) { c.fillStyle = trim; c.fillRect(64, ry, 2, 5); }
+    }
+    c.fillStyle = '#2a2e34'; for (const bx of [17, 30, 43, 56]) { c.fillRect(bx, -10.5, 5, 7.5); c.fillRect(bx, 3, 5, 7.5); }   // the coil bands
+    c.fillStyle = '#7fe0ff'; for (const bx of [17, 30, 43, 56]) { c.fillRect(bx + 1.8, -9.7, 1.4, 5.9); c.fillRect(bx + 1.8, 3.8, 1.4, 5.9); }
+    c.save(); c.globalCompositeOperation = 'lighter';
+    c.globalAlpha = 0.3 * pulse; circle(c, -11, 2, 6.5, '#5ad0ff'); c.globalAlpha = 1;
+    if (hot > 0.02) {   // just fired: the rails glow white-blue
+      c.globalAlpha = 0.8 * hot; c.fillStyle = '#aae1ff'; c.fillRect(9, -8.5, 60, 5); c.fillRect(9, 3.5, 60, 5);
+      c.globalAlpha = hot; c.fillStyle = '#e6faff'; c.fillRect(9, -3.5, 60, 7); c.globalAlpha = 1; glow(c, 70, 0, 24, '150,220,255', 0.7 * hot);
+    }
+    c.restore();
+    if (trim) { c.fillStyle = trim; c.fillRect(-26, -1, 22, 2); }
+    c.strokeStyle = '#2a2e34'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(-26, -6); c.lineTo(manned ? -34 : -31, -10); c.moveTo(-26, 6); c.lineTo(manned ? -34 : -31, 9); c.stroke();
+  } else if (kind === 'cryo') {   // CRYO TURRET: a white pressure tank with a frost-blue band, a stubby wide nozzle rimmed with ice
+    fillRR(c, -22, -9.5, 32, 19, 9.5, '#e6eef5'); fillRR(c, -19, 2.5, 26, 6.5, 3.2, '#c4d2de'); fillRR(c, -17, -7.6, 22, 2.4, 1.2, '#ffffff');   // the tank
+    c.fillStyle = '#5ab4e0'; c.fillRect(-6, -9.4, 5, 18.8);   // the band
+    c.strokeStyle = '#7cc4ea'; c.lineWidth = 1.2; c.beginPath();   // a snowflake on the tank
+    for (let k = 0; k < 3; k++) { const a = k * Math.PI / 3, dx = Math.cos(a) * 3.4, dy = Math.sin(a) * 3.4; c.moveTo(-14 - dx, 0.5 - dy); c.lineTo(-14 + dx, 0.5 + dy); }
+    c.stroke();
+    circle(c, 4, -9.5, 3.2, '#3a3e48'); circle(c, 4, -9.5, 2.3, '#f6fbff'); c.strokeStyle = '#d8402e'; c.lineWidth = 0.9; c.beginPath(); c.moveTo(4, -9.5); c.lineTo(5.4, -11); c.stroke();   // a pressure gauge
+    fillRR(c, 9, -5, 15, 10, 2, '#8a98a8'); c.fillStyle = '#5a6878'; for (const fx of [12, 16, 20]) c.fillRect(fx, -6, 1.8, 12);   // the neck and its cooling fins
+    poly(c, [23, -5.5, 33, -9, 33, 9, 23, 5.5], '#6a7888'); c.fillStyle = 'rgba(255,255,255,.2)'; c.fillRect(24, -6, 8, 1.4);   // the nozzle
+    fillRR(c, 32, -10.5, 5, 21, 2.2, '#d8f0ff'); c.fillStyle = '#1e3a4e'; c.fillRect(35.5, -7, 1.5, 14);   // the frosty rim and the dark mouth
+    poly(c, [32.5, -10, 34, -14, 35.5, -10], '#f4fbff'); poly(c, [32.5, 10, 33.6, 13.5, 35, 10], '#f4fbff');   // ice spikes
+    for (const [fx, fy, fr] of [[31, -8.5, 1.8], [31.2, 8.6, 1.7], [36.5, -5, 1.4], [36.5, 4, 1.5]]) circle(c, fx, fy, fr, '#f4fbff');
+    if (trim) { c.fillStyle = trim; c.fillRect(-7.6, -9.3, 1.6, 18.6); c.fillRect(-1, -9.3, 1.6, 18.6); c.fillRect(9, -5, 2, 10); }
+    c.strokeStyle = '#2a2e34'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(-21, -5); c.lineTo(manned ? -29 : -26, -9); c.moveTo(-21, 4); c.lineTo(manned ? -29 : -26, 7); c.stroke();
   } else {
     fillRR(c, -14, -7, 28, 14, 6, '#6a707a'); c.fillStyle = '#c8372b'; c.fillRect(-6, -7, 6, 14);
     fillRR(c, 12, -3.5, 30, 7, 3, '#4a4f58'); poly(c, [40, -5, 47, -3, 47, 3, 40, 5], trim || '#2e3238');
@@ -420,7 +533,20 @@ function drawTurret(c, x, y, kind, level, aim, recoil, manned, t) {
   }
   c.restore();
   if (kind === 'cannon') faWheel(c, x, y - 13, 13, '#3a2a1e', '#a8784a');
+  else if (kind === 'cryo') {   // cold mist curling up off the nozzle (in world space, so it always rises)
+    const L = 37 * (gold ? 1.15 : 1) - clamp(recoil, 0, 1) * 6, ca = Math.cos(aim), sa = Math.sin(aim), mx = x + ca * L, my = py + sa * L;
+    const op = c.globalCompositeOperation; c.globalCompositeOperation = 'lighter';   // it glows a little, day or night
+    for (let i = 0; i < 3; i++) {
+      const ph = (t * 0.7 + i / 3 + hash(x)) % 1, d = ph * 12;
+      c.globalAlpha = 0.3 * (1 - ph) * Math.min(1, ph * 5); c.fillStyle = '#9cc8e0'; c.beginPath();
+      c.arc(mx + ca * d + Math.sin(ph * 5 + i * 2) * 3, my + sa * d - ph * 12, 1.5 + ph * 4, 0, Math.PI * 2); c.fill();
+    }
+    c.globalAlpha = 1; c.globalCompositeOperation = op;
+  }
 }
+// tg* = little helpers for the tower guns. A sandbag sitting on y (the sniper cannon's pedestal).
+const TG_BAGS = ['#c8b07a', '#b8a06a', '#d2ba84'], TG_ICON_T = 0.4;   // TG_ICON_T: a moment when the Tesla coil's build card shows sparks
+function tgBag(c, bx, by, w, col) { fillRR(c, bx - w / 2, by - 8, w, 8, 4, col); c.fillStyle = 'rgba(0,0,0,.18)'; c.fillRect(bx - w / 2 + 3, by - 2.5, w - 6, 1.5); }
 
 // ---- Traps on the ground ---------------------------------------------------------------------
 // spike = a plank of steel spikes, slime = a sticky pink pit, mines = three landmines (mines[i] = still armed?),
@@ -940,7 +1066,10 @@ function makeFortIcons() {
   };
   const onGround = (c, s) => { c.translate(120, 90); c.scale(s, s); c.translate(0, -GROUND); };
   for (const k of ['wood', 'stone', 'steel']) make(k, c => { onGround(c, 0.72); drawWall(c, 0, k, 56, 104, 1, -1, 0, 0); });
-  for (const k of ['mg', 'xbow', 'gl40', 'minigun', 'cannon', 'missile', 'nest', 'flame']) make(k, c => { onGround(c, 1.55); fillRR(c, -32, GROUND - 6, 64, 8, 3, '#a8784a'); drawTurret(c, 0, GROUND - 6, k, 1, -0.12, 0, false, 0.3); });
+  for (const k of ['mg', 'xbow', 'gl40', 'minigun', 'cannon', 'missile', 'nest', 'flame', 'sniper', 'tesla', 'railgun', 'cryo']) make(k, c => {
+    const long = k === 'sniper' || k === 'railgun';   // the two long ones a bit smaller and further left, so they fit the card
+    onGround(c, long ? 1.4 : 1.55); fillRR(c, -32, GROUND - 6, 64, 8, 3, '#a8784a'); drawTurret(c, long ? -12 : 0, GROUND - 6, k, 1, -0.12, 0, false, k === 'tesla' ? TG_ICON_T : 0.3);
+  });
   for (const k of ['spike', 'slime', 'mines', 'quick', 'fence']) make(k, c => { onGround(c, k === 'mines' || k === 'fence' ? 1.35 : 1.6); c.translate(0, k === 'slime' || k === 'quick' ? -8 : k === 'fence' ? -2 : 0); drawTrap(c, 0, k, 1, null, 0.4); });
   make('rocks', c => { onGround(c, 1.02); drawBoulderPile(c, 0, 1, 1, 0.4); });   // the Boulder Pile (Mountain Peak)
   make('rod', c => { onGround(c, 0.5); if (typeof drawLightningRod === 'function') drawLightningRod(c, 0, 1, 0.6, 0); });   // the Lightning Rod (Florida Swamp, v0.34)

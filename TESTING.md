@@ -1,8 +1,8 @@
-# Family test: version 0.41
+# Family test: version 0.42
 
 A checklist for testing everything that's new since 0.18: ten new forts, seven new things in every fort, and the changes from your tests (0.29 and 0.30). Tick what you've tried, and write down anything odd (see **Telling us about a problem** at the bottom).
 
-The title screen should say **PART 2 · VERSION 0.41**. If it shows an older number, reload the page (on a phone's home-screen game, open it once with internet).
+The title screen should say **PART 2 · VERSION 0.42**. If it shows an older number, reload the page (on a phone's home-screen game, open it once with internet).
 
 ## Getting to the new forts quickly (optional)
 
@@ -13,6 +13,14 @@ The new forts are far along the journey (forts 4, 9, 11, 13, 14, 15, 16, 17, 18 
 ```text
 ZF1-eyJwbGF5ZXJzIjpbeyJjb2lucyI6MjAwMCwib3duZWQiOlsicGlzdG9sIl0sImVxdWlwcGVkIjoicGlzdG9sIiwiYXJtb3JzIjpbXSwiYXJtb3IiOiIiLCJib29zdCI6MCwibmFkZXMiOnsiZnJhZyI6MywiaGUiOjAsImFjaWQiOjAsImNyeW8iOjB9LCJuYWRlIjoiZnJhZyJ9LHsiY29pbnMiOjIwMDAsIm93bmVkIjpbInBpc3RvbCJdLCJlcXVpcHBlZCI6InBpc3RvbCIsImFybW9ycyI6W10sImFybW9yIjoiIiwiYm9vc3QiOjAsIm5hZGVzIjp7ImZyYWciOjMsImhlIjowLCJhY2lkIjowLCJjcnlvIjowfSwibmFkZSI6ImZyYWcifV0sInVubG9ja2VkIjoyMCwiYmVhdGVuIjpbMF0sIm1lZGFscyI6WzFdLCJiZXN0IjpbXSwibnVtUGxheWVycyI6MSwiZm9ydCI6bnVsbCwiZ2lmdHMiOltdLCJ2IjoxN30
 ```
+
+## New in 0.42 (from your tests): tower guns with range and punch
+
+- [ ] Tap a tower's sign in the day: does every gun card show **Damage, Fire rate and Range** bars? Do they make the choice clearer?
+- [ ] The four new guns: the **Sniper Cannon** (does it pick off big zombies right across the field?), the **Tesla Coil** (lightning jumping through the crowd, round riot shields), the **Cryo Turret** (does it freeze them at your wall?) and the **Railgun Turret** (a blue beam through a whole line).
+- [ ] Do the old guns (machine gun, crossbow, grenade launcher, minigun, cannon, missiles) now reach well past your outer wall when you fire them?
+- [ ] POWER UP (level 3): does the gun reach further, as the card says?
+- [ ] On Wi-Fi: a friend builds and fires one of the new guns; everyone sees the beam, the lightning or the ice.
 
 ## New in 0.41 (from your tests): four kinds of soldiers
 

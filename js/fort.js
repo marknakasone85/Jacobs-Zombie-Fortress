@@ -16,23 +16,31 @@ const WALL_ORDER = ['wood', 'stone', 'steel'];
 // Fixed weapons on the watchtowers. Since v0.10 (the owner: "I can play the whole game by not even moving... maybe when
 // they're installed, they shouldn't have auto mode. That can just be an upgrade that comes later") a new gun only fires
 // when a player jumps up onto its tower and shoots (full speed, full range, aimed). up = [Auto-Fire price, Power Up price].
-// Auto-Fire (level 2) = it also fires on its own, slower and not as far (AUTO). Power Up (level 3) = 60% more damage, faster.
+// Auto-Fire (level 2) = it also fires on its own, slower and not as far (AUTO). Power Up (level 3) = 60% more damage, faster,
+// and (v0.42) POWER_REACH further.
+// v0.42 (the owner: "The weapons that are mounted... they don't have like the range or the damage. I think there can be some
+// diversity there, with fire rate, damage, range, just like the ones in the gun store"; picked all four new guns and "rework
+// them"): every gun reaches well past the outer wall and has its own strength (the build cards show Damage, Fire rate and
+// Range bars: turretBars), POWER UP adds range too (POWER_REACH; the Flame Turret its own `reach`), and four new guns: the
+// Sniper Cannon (the longest reach, one huge shot through a line), the Tesla Coil (chain lightning round shields, stuns),
+// the Railgun Turret (a beam through EVERY zombie in a line, fireLaser) and the Cryo Turret (freezes the crowd at the wall).
+// Lobbed guns need speed^2 / lob >= range or their arc can't reach it (lobAim would give up and they'd fire flat and short).
 const TURRETS = Object.assign(Object.create(null), {
-  mg: { name: '.50 BMG Heavy Machine Gun', price: 90, up: [100, 130], kind: 'bullet', cd: 0.08, dmg: 34, pierce: 2, speed: 1600, life: 0.62, spread: 0.03, knock: 60, sfx: 'mini', range: 950,
-    desc: 'A huge mounted machine gun: big .50 rounds through 2 zombies, 12 a second.' },
+  mg: { name: '.50 BMG Heavy Machine Gun', price: 90, up: [100, 130], kind: 'bullet', cd: 0.08, dmg: 40, pierce: 2, speed: 1800, life: 0.64, spread: 0.03, knock: 60, sfx: 'mini', range: 1100,
+    desc: 'A huge mounted machine gun: big .50 rounds through 2 zombies, 12 a second. Good at everything.' },
   // v0.5 (the owner: "the mounted guns could be more diverse... minigun, 40 mm grenade, cross-bow, some sort of missile system").
   // lob = gravity (the bullet code uses wp.lob for 'gl'; bolts fall at 650), so lobAim aims the arc. skewer = the bolt goes
   // through zombies instead of blowing up. salvo = how many rockets at once.
-  xbow: { name: 'Heavy Crossbow', price: 110, up: [110, 140], kind: 'bolt', skewer: true, lob: 650, cd: 0.9, dmg: 120, pierce: 6, speed: 1500, life: 1.1, spread: 0.01, knock: 260, sfx: 'crossbow', range: 1000,
-    desc: 'Giant steel bolts that go right through a whole line of zombies.' },
-  gl40: { name: '40mm Grenade Launcher', price: 130, up: [140, 160], kind: 'gl', lob: 900, cd: 0.5, dmg: 70, blast: 70, radius: 85, knock: 260, speed: 820, life: 2.2, spread: 0.03, pierce: 1, sfx: 'glaunch', range: 950,
-    desc: 'Lobs 40mm grenades, two a second: small booms right in the crowd.' },
-  minigun: { name: '7.62 Minigun', price: 150, up: [150, 180], kind: 'bullet', cd: 0.045, dmg: 21, pierce: 2, speed: 1700, life: 0.6, spread: 0.06, knock: 30, sfx: 'mini', range: 950,
-    desc: 'Six spinning barrels: a storm of 7.62 bullets, 22 a second.' },
-  cannon: { name: 'Cannon', price: 160, up: [170, 190], kind: 'ball', cd: 1.25, dmg: 300, blast: 300, radius: 140, knock: 620, speed: 950, life: 2.6, lob: 700, spread: 0, pierce: 1, sfx: 'hcannon', range: 1100,
-    desc: 'BOOM! Lobs iron cannonballs that blow up whole crowds.' },
-  missile: { name: 'Missile Launcher', price: 220, up: [220, 240], kind: 'rocket', salvo: 4, cd: 1.7, dmg: 110, blast: 110, radius: 115, knock: 420, speed: 760, life: 1.9, spread: 0.07, pierce: 1, sfx: 'rocket', range: 1150,
-    desc: 'A missile system: 4 rockets at once that blow up all over the crowd.' },
+  xbow: { name: 'Heavy Crossbow', price: 110, up: [110, 140], kind: 'bolt', skewer: true, lob: 650, cd: 0.85, dmg: 160, pierce: 8, speed: 1750, life: 1.0, spread: 0.01, knock: 280, sfx: 'crossbow', range: 1250,
+    desc: 'Giant steel bolts that go right through a whole line of zombies (8 of them).' },
+  gl40: { name: '40mm Grenade Launcher', price: 130, up: [140, 160], kind: 'gl', lob: 900, cd: 0.45, dmg: 80, blast: 80, radius: 95, knock: 260, speed: 1050, life: 2.4, spread: 0.03, pierce: 1, sfx: 'glaunch', range: 1150,
+    desc: 'Lobs 40mm grenades, two a second: booms right in the middle of the crowd.' },
+  minigun: { name: '7.62 Minigun', price: 150, up: [150, 180], kind: 'bullet', cd: 0.04, dmg: 24, pierce: 2, speed: 1800, life: 0.58, spread: 0.06, knock: 30, sfx: 'mini', range: 1000,
+    desc: 'Six spinning barrels: a storm of 7.62 bullets, 25 a second. The fastest gun there is.' },
+  cannon: { name: 'Cannon', price: 160, up: [170, 190], kind: 'ball', cd: 1.2, dmg: 360, blast: 360, radius: 150, knock: 620, speed: 1080, life: 2.9, lob: 700, spread: 0, pierce: 1, sfx: 'hcannon', range: 1400,
+    desc: 'BOOM! Lobs iron cannonballs far out that blow up whole crowds.' },
+  missile: { name: 'Missile Launcher', price: 220, up: [220, 240], kind: 'rocket', salvo: 4, cd: 1.6, dmg: 130, blast: 130, radius: 120, knock: 420, speed: 820, life: 2.0, spread: 0.07, pierce: 1, sfx: 'rocket', range: 1500,
+    desc: 'A missile system: 4 rockets at once that blow up all over the crowd, far out on the field.' },
   // v0.11 (the owner: "one tower be like one of the player weapons that you can pick"): not a mounted gun but sandbags up on
   // the tower, where you fire YOUR OWN gun harder and further (NEST, by level). up = [SANDBAGS price, SCOPE price].
   nest: { name: "Gunner's Nest", nest: true, price: 60, up: [90, 140], cd: 1, dmg: 0, range: 0, kind: 'bullet', sfx: null,
@@ -42,7 +50,22 @@ const TURRETS = Object.assign(Object.create(null), {
   // burning fuel (drag/rise: updateBullets) that reaches past the outer wall; POWER UP makes it reach `reach` times further.
   flame: { name: 'Flame Turret', price: 120, up: [130, 150], kind: 'flame', cd: 0.035, dmg: 9, pierce: 3, speed: 1000, life: 0.85, drag: 1, rise: 30, spread: 0.1, knock: 10, sfx: null, range: 600, reach: 1.25,
     desc: 'A long jet of fire that reaches out over your walls and burns right through the crowd (mummies burn extra!).' },
+  // ---- v0.42: the four new ones (NEW_KINDS: they go at the end of FORT_KINDS)
+  cryo: { name: 'Cryo Turret', price: 140, up: [150, 170], kind: 'ice', cd: 0.08, dmg: 12, pierce: 3, chill: 0.3, freeze: 3, speed: 1300, life: 0.6, spread: 0.05, knock: 8, sfx: 'cryo', range: 750,
+    desc: 'Sprays freezing ice: a few hits and they are FROZEN SOLID at your wall, and frozen zombies take extra damage.' },
+  sniper: { name: 'Sniper Cannon', price: 180, up: [200, 240], kind: 'slug', cd: 1.5, dmg: 450, pierce: 10, speed: 3600, life: 0.55, spread: 0, knock: 420, sfx: 'sniper', range: 1900,
+    desc: 'The longest reach of all: one HUGE slow shot right across the field, through 10 zombies. Picks off big ones far out.' },
+  tesla: { name: 'Tesla Coil', price: 200, up: [220, 260], kind: 'tesla', cd: 0.6, dmg: 80, range: 800, knock: 60, arcs: { jumps: 8, branch: 2, hop: 170, stun: 0.7 }, spread: 0, sfx: 'shock',
+    desc: 'Lightning that jumps from zombie to zombie (8 of them), right round riot shields, and stuns them for a moment.' },
+  railgun: { name: 'Railgun Turret', price: 320, up: [300, 360], kind: 'laser', rail: true, beam: 7, cd: 2.6, dmg: 700, range: 2400, knock: 420, spread: 0, sfx: 'rail',
+    desc: 'The top tower gun: a magnetic slug through EVERY zombie in a line, all the way across the field. Slow to reload.' },
 });
+const POWER_REACH = 1.15;   // POWER UP: this much further (v0.42)
+// The build cards' bars (like the Gun Shop's): damage of one shot (a salvo's rockets added up), shots a second, reach.
+function turretBars(T) {
+  if (typeof statBar !== 'function' || T.nest) return '';
+  return statBar('Damage', Math.sqrt(T.dmg * (T.salvo || 1) / 700), '#ff7a59') + statBar('Fire rate', Math.sqrt(1 / T.cd / 25), '#5ab0ff') + statBar('Range', T.range / 2400, '#7CFC4A');
+}
 // Traps outside the walls. up = the price of level 2. w = how wide (level 1, level 2).
 const TRAPS = Object.assign(Object.create(null), {
   spike: { name: 'Spike Strip', price: 30, up: 60, w: [110, 130], dps: [40, 80], desc: 'Steel spikes: hurt and slow every zombie that walks over them, until they fill up with bodies.' },
@@ -150,10 +173,10 @@ function nestWeapon(wp, nb) {   // a copy of the gun with the nest's bonus (kept
   return NEST_WP.get(key);
 }
 // How far the muzzle is from the gun's pivot (the barrels in js/fortart.js; level 3 guns are 15% bigger).
-const MUZZLE = { mg: 62, cannon: 38, flame: 45, missile: 40, minigun: 58, gl40: 40, xbow: 50 };
+const MUZZLE = { mg: 62, cannon: 38, flame: 45, missile: 40, minigun: 58, gl40: 40, xbow: 50, cryo: 37, sniper: 69, tesla: 37, railgun: 72 };
 // Every kind of thing, by number, for Wi-Fi (index 0 = empty).
-const NEW_KINDS = ['titan', 'rocks', 'gen', 'rod', 'bbq'];   // (new kinds go at the end, so the older ones keep their numbers)
-const FORT_KINDS = ['', ...WALL_ORDER, ...Object.keys(TURRETS), ...Object.keys(TRAPS).filter(k => !NEW_KINDS.includes(k)), ...Object.keys(BARREL_PRICE), ...NEW_KINDS];
+const NEW_KINDS = ['titan', 'rocks', 'gen', 'rod', 'bbq', 'cryo', 'sniper', 'tesla', 'railgun'];   // (new kinds go at the end, so the older ones keep their numbers)
+const FORT_KINDS = ['', ...WALL_ORDER, ...Object.keys(TURRETS).filter(k => !NEW_KINDS.includes(k)), ...Object.keys(TRAPS).filter(k => !NEW_KINDS.includes(k)), ...Object.keys(BARREL_PRICE), ...NEW_KINDS];
 const KIND_OK = { wall: k => !!WALLS[k], tower: k => !!TURRETS[k], trap: k => !!TRAPS[k], barrel: k => !!BARREL_PRICE[k], gen: k => k === 'gen' };
 
 // ---- Building the fort from the level --------------------------------------------------------
@@ -370,13 +393,13 @@ function buildOptions(p) {
     if (next) out.push({ act: 'build', kind: next, name: WALLS[next].name, price: WALLS[next].price, desc: `${WALLS[next].desc} (${WALLS[next].hp} health)`, icon: next });
     out.push(...hireOptions(p));   // soldiers (v0.26; four kinds that stay all fort, v0.41, js/soldiers.js)
   } else if (p.type === 'tower') {
-    if (!p.kind) { for (const [k, T] of Object.entries(TURRETS)) if (hereOK(T, G.level)) out.push({ act: 'build', kind: k, name: T.name, price: T.price, desc: T.nest ? T.desc : `${T.desc} Level 1: you fire it yourself (jump up onto the tower). AUTO-FIRE comes later, as an upgrade.`, icon: k }); }
+    if (!p.kind) { for (const [k, T] of Object.entries(TURRETS)) if (hereOK(T, G.level)) out.push({ act: 'build', kind: k, name: T.name, price: T.price, desc: T.nest ? T.desc : `${T.desc} Level 1: you fire it yourself (jump up onto the tower). AUTO-FIRE comes later, as an upgrade.`, icon: k, stats: turretBars(T) }); }
     else if (p.lv < 3) {
       const T = TURRETS[p.kind], auto = p.lv === 1;
       if (T.nest) out.push({ act: 'up', kind: '', name: auto ? 'Level 2: SANDBAGS' : 'Level 3: SCOPE', price: T.up[p.lv - 1], icon: p.kind,
         desc: auto ? 'Thicker sandbags: zombies hurt you half as much up there, and your gun hits 60% harder.' : 'A scope and a gun rest: your gun hits twice as hard, further and faster.' });
       else out.push({ act: 'up', kind: '', name: auto ? 'Level 2: AUTO-FIRE' : 'Level 3: POWER UP', price: T.up[p.lv - 1], icon: auto ? 'auto' : 'power',
-        desc: auto ? 'A sensor box: it fires all by itself when nobody is up there (slower, weaker, and only as long as its battery lasts: stand on the tower to recharge it).' : T.reach ? `60% more damage, it fires faster, and its fire reaches ${Math.round((T.reach - 1) * 100)}% further. The best there is!` : '60% more damage, and it fires faster. The best there is!' });
+        desc: auto ? 'A sensor box: it fires all by itself when nobody is up there (slower, weaker, and only as long as its battery lasts: stand on the tower to recharge it).' : `60% more damage, it fires faster, and it reaches ${Math.round(((T.reach || POWER_REACH) - 1) * 100)}% further. The best there is!`, stats: auto ? '' : turretBars(turretStats(p.kind, 3)) });
     }
   } else if (p.type === 'trap') {
     if (!p.kind) { for (const [k, T] of Object.entries(TRAPS)) if (trapHere(k, G.level, p)) out.push({ act: 'build', kind: k, name: T.name, price: T.price, desc: T.desc, icon: k }); }
@@ -488,7 +511,7 @@ function renderBuild(quiet = false) {
   opts.forEach((o, n) => {
     const el = document.createElement('div'); el.className = 'card' + (o.act === 'sell' ? ' sellcard' : '');
     const img = o.icon && FORT_ICON_URL[o.icon] ? `<img src="${FORT_ICON_URL[o.icon]}" alt="">` : '';
-    el.innerHTML = `${img}<div class="cname">${!IS_TOUCH && n < 9 ? `<span class="kc">${n + 1}</span> ` : ''}${o.name}${o.price ? `<span class="price"><i class="coin"></i>${o.price}</span>` : ''}</div><div class="cdesc">${o.desc}</div>`;
+    el.innerHTML = `${img}<div class="cname">${!IS_TOUCH && n < 9 ? `<span class="kc">${n + 1}</span> ` : ''}${o.name}${o.price ? `<span class="price"><i class="coin"></i>${o.price}</span>` : ''}</div>${o.stats ? `<div class="stats">${o.stats}</div>` : ''}<div class="cdesc">${o.desc}</div>`;   // (tower guns' bars, v0.42: above the text, so a phone shows them without scrolling)
     const row = document.createElement('div'); row.className = 'buyrow';
     for (const m of me) {
       const tag = many ? m.tag + ' ' : '', short = m.coins < o.price;
@@ -1229,8 +1252,8 @@ function burrowDown(z) {
 // ---- Fixed weapons and traps (every frame of a night, on the host) -----------------------------------
 function turretStats(kind, lv) {
   const T = TURRETS[kind];
-  return lv >= 3 ? Object.assign({}, T, { dmg: T.dmg * 1.6, blast: T.blast && T.blast * 1.6, cd: T.cd / 1.3 },
-    T.reach ? { range: T.range * T.reach, speed: T.speed * T.reach } : null) : T;   // (the Flame Turret's jet also reaches further, v0.39)
+  const r = T.reach || POWER_REACH;   // (POWER UP reaches further too: the Flame Turret's jet since v0.39, every gun since v0.42)
+  return lv >= 3 ? Object.assign({}, T, { dmg: T.dmg * 1.6, blast: T.blast && T.blast * 1.6, cd: T.cd / 1.3, range: T.range * r, speed: T.speed && T.speed * r }) : T;
 }
 function updateFort(dt) {
   const F = G.fort;
@@ -1293,6 +1316,13 @@ function updateTurret(pad, i, dt) {
 }
 function fireTurret(pad, T, px, py, hand) {   // hand: a player is firing it (their shots open padlocks and set off crystals, v0.36)
   const a = pad.aim, L = MUZZLE[pad.kind] * (pad.lv >= 3 ? 1.15 : 1), mx = px + Math.cos(a) * L, my = py + Math.sin(a) * L;
+  if (T.kind === 'laser' || T.kind === 'tesla') {   // the Railgun Turret and the Tesla Coil hit at once (v0.42: js/game.js fireLaser / fireTesla)
+    const pens = G.pens, crys = G.crystals;
+    if (!hand) { G.pens = null; G.crystals = null; }   // (on its own it doesn't open padlocks or light crystals, like the bullets: v0.36)
+    try { (T.kind === 'laser' ? fireLaser : fireTesla)(null, mx, my, mx, my, a, T); } finally { G.pens = pens; G.crystals = crys; }
+    pad.recoil = 1; flashAt(mx, my, T.rail ? 70 : 40); if (T.rail) G.shake = Math.max(G.shake, 6);
+    Sound.play(T.sfx, px); return;
+  }
   for (let k = 0; k < (T.salvo || 1); k++) {   // the Missile Launcher fires a salvo of rockets, fanned out a little
     const fan = T.salvo ? (k - (T.salvo - 1) / 2) * 0.05 : 0;
     const aa = a + fan + rand(-T.spread, T.spread), sp = T.speed * (T.kind === 'flame' ? rand(0.85, 1.1) : T.salvo ? rand(0.85, 1.1) : 1), life = T.life * (T.kind === 'flame' ? rand(0.8, 1.15) : 1);

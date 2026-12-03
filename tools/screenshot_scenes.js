@@ -7,10 +7,10 @@
   setTimeout(() => {
     try {
       save.unlocked = LEVELS.length; save.numPlayers = 1; save.help = true; save.fort = null; save.gifts = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19];
-      save.view = sc === 'super' || sc === 'mountain' || sc === 'dam' || sc === 'rig' || sc === 'nyc' ? 2 : sc === 'dc' || sc === 'vegas' || sc === 'bunker' || sc === 'cave' || sc === 'zoo' || sc === 'swamp' || sc === 'hollow' || sc === 'texas' || sc === 'kings' ? 1 : 0; applyView();   // (the pictures were set up for the CLOSE view; the Super Fortress, Mountain Peak, the Dam and the Oil Rig are HUGE, Washington DC WIDE)
+      save.view = sc === 'super' || sc === 'mountain' || sc === 'dam' || sc === 'rig' || sc === 'nyc' ? 2 : sc === 'dc' || sc === 'vegas' || sc === 'bunker' || sc === 'cave' || sc === 'zoo' || sc === 'swamp' || sc === 'hollow' || sc === 'texas' || sc === 'kings' || sc === 'towers' ? 1 : 0; applyView();   // (the pictures were set up for the CLOSE view; the Super Fortress, Mountain Peak, the Dam and the Oil Rig are HUGE, Washington DC WIDE)
       const suits = ['military', 'space'];
       save.players.forEach((pr, i) => { pr.owned = ['pistol', 'rifle', 'harpoon', 'saw', 'cryo', 'tesla', 'minigun', 'rocket', 'quad']; pr.coins = 9000; pr.armors = ARMORS.map(a => a.id); pr.armor = suits[i % 2]; });
-      const lvl = { night: 0, build: 0, wifi: 0, soldiers: 0, kings: 1, forest: 1, desert: 2, vegas: 3, dam: 4, arctic: 5, volcano: 6, mountain: 7, bunker: 8, city: 9, cave: 10, base: 11, zoo: 12, texas: 13, rig: 14, swamp: 15, hollow: 16, dc: 17, nyc: 18, big: 5, vehicles: 11, guns: 2, super: 19, journey: 4 }[sc];
+      const lvl = { night: 0, build: 0, wifi: 0, soldiers: 0, towers: 5, kings: 1, forest: 1, desert: 2, vegas: 3, dam: 4, arctic: 5, volcano: 6, mountain: 7, bunker: 8, city: 9, cave: 10, base: 11, zoo: 12, texas: 13, rig: 14, swamp: 15, hollow: 16, dc: 17, nyc: 18, big: 5, vehicles: 11, guns: 2, super: 19, journey: 4 }[sc];
       startLevel(lvl, true);
       const p = G.players[0];
       const pad = (type, x) => G.fort.pads.findIndex(q => q.type === type && q.x === x);
@@ -352,6 +352,24 @@
         run(0.05, hold); calm();
         for (const z of G.zombies) if (!z.dead) z.hp = z.maxHp;   // (no health bars)
         cam = 760;
+      } else if (sc === 'towers') {   // v0.42: the new tower guns at the Arctic Outpost (WIDE view): the Railgun Turret's blue beam through a line
+        // of zombies, the Tesla Coil's lightning jumping through the crowd at the wall, the Cryo Turret freezing them
+        build('tower', 550, 'cryo', 1); build('tower', 660, 'tesla', 1); build('tower', 770, 'railgun', 2);
+        night();
+        onTower(p, 900); p.x = 900;
+        const tough = { hp: 1e5, maxHp: 1e5 };
+        for (let i = 0; i < 8; i++) place(pick(['walker', 'runner', 'walker', 'tiny']), 1185 + i * 26, Object.assign({ facing: -1, atkCd: rand(0, 0.9) }, tough));   // at the outer wall
+        for (let i = 0; i < 6; i++) place(pick(['brute', 'walker', 'giant']), 1520 + i * 70, Object.assign({ facing: -1 }, tough));   // the line for the beam
+        run(+extra || 0.4);
+        for (const z of G.zombies) if (!z.dead && z.x < 1300 && Math.random() < 0.6) freezeZombie(z, 9);
+        const F = G.fort, at = (x, tx, ty) => { const q = F.pads[pad('tower', x)], px = q.x, py = turretBase(q) - TURRET_PIVOT; q.aim = Math.atan2(ty - py, tx - px); return [q, px, py]; };
+        let [q, px, py] = at(550, 1230, GROUND - 30); for (let i = 0; i < 6; i++) { fireTurret(q, turretStats('cryo', 1), px, py, true); run(1 / 30); }
+        [q, px, py] = at(660, 1240, GROUND - 40); fireTurret(q, turretStats('tesla', 1), px, py, true);
+        [q, px, py] = at(770, 1800, GROUND - 50); fireTurret(q, turretStats('railgun', 2), px, py, true);
+        run(7 / 60);
+        calm();
+        for (const z of G.zombies) if (!z.dead) z.hp = z.maxHp;   // (no health bars)
+        cam = 470;
       } else if (sc === 'soldiers') {   // v0.41: the four kinds of soldiers on the Farmhouse Fort's walls (CLOSE view): a Flamethrower Soldier and a
         // Machine Gunner on the inner wall burning and shooting the zombies that got in, a Rifleman and a Rocket Soldier on the outer wall
         build('wall', 760, 'wood'); build('wall', 760, 'stone'); build('wall', 1080, 'wood'); build('wall', 1080, 'stone'); build('tower', 670, 'mg', 1);
