@@ -10,7 +10,7 @@
       save.view = sc === 'super' || sc === 'mountain' || sc === 'dam' || sc === 'rig' || sc === 'nyc' ? 2 : sc === 'dc' || sc === 'vegas' || sc === 'bunker' || sc === 'cave' || sc === 'zoo' || sc === 'swamp' || sc === 'hollow' || sc === 'texas' || sc === 'kings' ? 1 : 0; applyView();   // (the pictures were set up for the CLOSE view; the Super Fortress, Mountain Peak, the Dam and the Oil Rig are HUGE, Washington DC WIDE)
       const suits = ['military', 'space'];
       save.players.forEach((pr, i) => { pr.owned = ['pistol', 'rifle', 'harpoon', 'saw', 'cryo', 'tesla', 'minigun', 'rocket', 'quad']; pr.coins = 9000; pr.armors = ARMORS.map(a => a.id); pr.armor = suits[i % 2]; });
-      const lvl = { night: 0, build: 0, wifi: 0, kings: 1, forest: 1, desert: 2, vegas: 3, dam: 4, arctic: 5, volcano: 6, mountain: 7, bunker: 8, city: 9, cave: 10, base: 11, zoo: 12, texas: 13, rig: 14, swamp: 15, hollow: 16, dc: 17, nyc: 18, big: 5, vehicles: 11, guns: 2, super: 19, journey: 4 }[sc];
+      const lvl = { night: 0, build: 0, wifi: 0, soldiers: 0, kings: 1, forest: 1, desert: 2, vegas: 3, dam: 4, arctic: 5, volcano: 6, mountain: 7, bunker: 8, city: 9, cave: 10, base: 11, zoo: 12, texas: 13, rig: 14, swamp: 15, hollow: 16, dc: 17, nyc: 18, big: 5, vehicles: 11, guns: 2, super: 19, journey: 4 }[sc];
       startLevel(lvl, true);
       const p = G.players[0];
       const pad = (type, x) => G.fort.pads.findIndex(q => q.type === type && q.x === x);
@@ -352,6 +352,21 @@
         run(0.05, hold); calm();
         for (const z of G.zombies) if (!z.dead) z.hp = z.maxHp;   // (no health bars)
         cam = 760;
+      } else if (sc === 'soldiers') {   // v0.41: the four kinds of soldiers on the Farmhouse Fort's walls (CLOSE view): a Flamethrower Soldier and a
+        // Machine Gunner on the inner wall burning and shooting the zombies that got in, a Rifleman and a Rocket Soldier on the outer wall
+        build('wall', 760, 'wood'); build('wall', 760, 'stone'); build('wall', 1080, 'wood'); build('wall', 1080, 'stone'); build('tower', 670, 'mg', 1);
+        const iw = pad('wall', 760), ow = pad('wall', 1080);
+        fortAct(0, iw, 'hire', 'flame'); fortAct(0, iw, 'hire', 'mg'); fortAct(0, ow, 'hire', 'rifle'); fortAct(0, ow, 'hire', 'rocket');
+        night();
+        p.x = 560; p.facing = 1;
+        const tough = { hp: 1e5, maxHp: 1e5 };
+        for (let i = 0; i < 3; i++) place('walker', 830 + i * 34, Object.assign({ facing: -1 }, tough));   // in between the walls
+        for (let i = 0; i < 9; i++) place(pick(['walker', 'runner', 'walker', 'brute']), 1150 + i * 38, Object.assign({ facing: -1, atkCd: rand(0, 0.9) }, tough));
+        const hold = () => { for (const q of G.fort.pads) for (const s of q.troops || []) s.ammo = 1; };
+        run(+extra || 1.25, hold);
+        calm();
+        for (const z of G.zombies) if (!z.dead) z.hp = z.maxHp;   // (no health bars)
+        cam = 520;
       } else if (sc === 'kings') {   // v0.40: the Forest Fort (WIDE view): a Zombie Wolf leaping over the outer steel wall while its pack runs in and the
         // leader howls, The Hamster King charging in his cracked hamster ball, The Guinea Pig King's WHEEK WHEEK! with his stampede
         build('tower', 660, 'nest', 1); build('tower', 550, 'mg', 1); build('wall', 750, 'stone'); build('wall', 750, 'steel'); build('wall', 1080, 'stone'); build('wall', 1080, 'steel');

@@ -1,7 +1,7 @@
 'use strict';
 // Shared constants, helpers, input, save data and world state for JACOB'S ZOMBIE FORTRESS (Part 2 of Jacob's Zombie Survival).
 
-const VERSION = '0.40';            // shown on the title screen; tools/make_release.py names the download after it
+const VERSION = '0.41';            // shown on the title screen; tools/make_release.py names the download after it
 const W = 960, H = 540;            // the game is always drawn at 960x540 (16:9), then scaled to fit
 // v0.15 VIEW (the owner: "show even more"): the world can be drawn zoomed out (save.view, VIEWS in js/game.js).
 // ZOOM = how big the world is drawn (1 = as before), VW = how much of the world fits across the screen, VY0 = the
@@ -278,7 +278,8 @@ function cleanPadSave(pd) {
   const kind = typeof pd[0] === 'string' && /^[a-z]{0,8}$/.test(pd[0]) ? pd[0] : '';
   const paid = {};
   if (pd[2] && typeof pd[2] === 'object') for (const k of Object.keys(pd[2]).slice(0, 8)) if (/^[lg][0-9a-z.]{1,13}$/.test(k) && Number.isFinite(pd[2][k])) paid[k] = clamp(Math.floor(pd[2][k]), 0, 999999);
-  return [kind, Number.isFinite(pd[1]) ? clamp(Math.floor(pd[1]), 0, 4) : 0, paid];   // (4: the generator's levels, v0.24)
+  const troops = Array.isArray(pd[3]) ? pd[3].slice(0, 8).filter(t => Array.isArray(t) && typeof t[0] === 'string' && /^[a-z]{1,8}$/.test(t[0]) && typeof t[1] === 'string' && /^[lg][0-9a-z.]{1,13}$/.test(t[1])).slice(0, 2).map(t => [t[0], t[1]]) : [];   // the soldiers on a wall (v0.41)
+  return [kind, Number.isFinite(pd[1]) ? clamp(Math.floor(pd[1]), 0, 4) : 0, paid, troops];   // (4: the generator's levels, v0.24)
 }
 function writeSave() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* can't save: keep playing */ } }
 function resetSave() {

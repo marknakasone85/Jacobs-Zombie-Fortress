@@ -1,8 +1,8 @@
-# Family test: version 0.40
+# Family test: version 0.41
 
 A checklist for testing everything that's new since 0.18: ten new forts, seven new things in every fort, and the changes from your tests (0.29 and 0.30). Tick what you've tried, and write down anything odd (see **Telling us about a problem** at the bottom).
 
-The title screen should say **PART 2 · VERSION 0.40**. If it shows an older number, reload the page (on a phone's home-screen game, open it once with internet).
+The title screen should say **PART 2 · VERSION 0.41**. If it shows an older number, reload the page (on a phone's home-screen game, open it once with internet).
 
 ## Getting to the new forts quickly (optional)
 
@@ -13,6 +13,15 @@ The new forts are far along the journey (forts 4, 9, 11, 13, 14, 15, 16, 17, 18 
 ```text
 ZF1-eyJwbGF5ZXJzIjpbeyJjb2lucyI6MjAwMCwib3duZWQiOlsicGlzdG9sIl0sImVxdWlwcGVkIjoicGlzdG9sIiwiYXJtb3JzIjpbXSwiYXJtb3IiOiIiLCJib29zdCI6MCwibmFkZXMiOnsiZnJhZyI6MywiaGUiOjAsImFjaWQiOjAsImNyeW8iOjB9LCJuYWRlIjoiZnJhZyJ9LHsiY29pbnMiOjIwMDAsIm93bmVkIjpbInBpc3RvbCJdLCJlcXVpcHBlZCI6InBpc3RvbCIsImFybW9ycyI6W10sImFybW9yIjoiIiwiYm9vc3QiOjAsIm5hZGVzIjp7ImZyYWciOjMsImhlIjowLCJhY2lkIjowLCJjcnlvIjowfSwibmFkZSI6ImZyYWcifV0sInVubG9ja2VkIjoyMCwiYmVhdGVuIjpbMF0sIm1lZGFscyI6WzFdLCJiZXN0IjpbXSwibnVtUGxheWVycyI6MSwiZm9ydCI6bnVsbCwiZ2lmdHMiOltdLCJ2IjoxN30
 ```
+
+## New in 0.41 (from your tests): four kinds of soldiers
+
+- [ ] Tap a wall's sign in the day: are there four soldiers to pick (Rifleman 30, Machine Gunner 70, Flamethrower Soldier 80, Rocket Soldier 110), two per wall? Can you tell them apart on the wall?
+- [ ] Do they **stay** the next day (rested), and the next, all through the fort?
+- [ ] **Ammo:** after a while of shooting, does a soldier show **NO AMMO** and stop? Stand at his wall: does he get **+AMMO** and start again?
+- [ ] The Rocket Soldier against big and armored zombies (the Juggernaut, riot shields), the Flamethrower against mummies (the Desert Fort).
+- [ ] Hold the fort: do you get the soldiers' coins back (the banner counts them)? A soldier knocked out, or one whose wall broke, is gone.
+- [ ] Wi-Fi: a friend hires a soldier with their own coins; everyone sees which kind it is.
 
 ## New in 0.40 (from your tests): wolves and two new kings
 
@@ -105,7 +114,7 @@ ZF1-eyJwbGF5ZXJzIjpbeyJjb2lucyI6MjAwMCwib3duZWQiOlsicGlzdG9sIl0sImVxdWlwcGVkIjoi
 - [ ] **Repairs at night:** when a wall is badly smashed, a **REPAIR** (or **REBUILD**) sign shows on it. Tap it. Does it heal while the zombies keep hitting it? Only twice a night per wall?
 - [ ] **Generator upgrades:** in the day, tap the sign over the generator: Armor Plates, then the Shield Bubble (it should pop up once a night when the generator is down to half), then the Zapper.
 - [ ] **Zombie Monkeys** (Forest, City, Military Base, New York): they climb over your walls and up a tower and sit on its gun: **JAMMED!** Can you see the monkey on the gun? Does the gun stop firing until you shoot the monkey off?
-- [ ] **Soldiers:** in the day, tap a wall's sign and **Post a soldier** (30 coins, two per wall). Do they shoot from the wall all night? Do they run back inside if the wall breaks? Are they gone the next morning?
+- [ ] **Soldiers:** in the day, tap a wall's sign and post a soldier (two per wall). Do they shoot from the wall all night? Do they run back inside if the wall breaks? (Since 0.41 they stay for the whole fort and need ammo: see above.)
 - [ ] **Medals:** hold a fort on NORMAL (bronze), HARD (silver) or INSANE (gold). Does the medal show on the win screen, on the journey map and on the fort list?
 - [ ] **Endless Survival** (at the bottom of the fort list): how many nights can you hold? Is a boss coming every 5th night? When the generator falls, do you get your fort coins back, and does your best show on its card?
 

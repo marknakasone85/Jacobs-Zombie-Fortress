@@ -252,7 +252,7 @@ function refreshFort(full) {
 // save.fort = the fort you were building, so you can carry on later: which level, which night is next, every pad.
 function saveFort() {
   if (Net.isGuest || !G.fort) return;
-  save.fort = { lv: G.levelIndex, night: G.waveIndex, pads: G.fort.pads.map(p => [p.kind, p.lv, p.paid]), d: G.medalDiff || 0 };   // d: the easiest difficulty played here (the medal, v0.27)
+  save.fort = { lv: G.levelIndex, night: G.waveIndex, pads: G.fort.pads.map(p => [p.kind, p.lv, p.paid, troopSave(p)]), d: G.medalDiff || 0 };   // (item 4: the soldiers on a wall, v0.41)   // d: the easiest difficulty played here (the medal, v0.27)
   writeSave();
 }
 // Put a saved fort back (only if it fits this level: same spots, real kinds).
@@ -265,6 +265,7 @@ function loadFort(L, s) {
     if (kind === '' && !p.start) { p.kind = ''; p.lv = 0; }
     else if (typeof kind === 'string' && KIND_OK[p.type](kind) && (p.type !== 'wall' || WALL_ORDER.includes(kind)) && hereOK((p.type === 'trap' ? TRAPS : p.type === 'tower' ? TURRETS : {})[kind] || {}, L) && (p.type !== 'trap' || trapHere(kind, L, p))) { p.kind = kind; p.lv = clamp(Math.floor(+lv || 1), 1, p.type === 'tower' ? 3 : p.type === 'gen' ? 4 : p.type === 'trap' ? 2 : 1); }
     p.paid = p.kind ? cleanPaid(p, paid) : {};
+    p.troops = troopLoad(p, Array.isArray(s.pads[i]) ? s.pads[i][3] : null);   // the soldiers stay all fort (v0.41, js/soldiers.js)
   });
   return F;
 }
@@ -367,7 +368,7 @@ function buildOptions(p) {
   if (p.type === 'wall') {
     const next = WALL_ORDER[p.kind ? WALL_ORDER.indexOf(p.kind) + 1 : 0];
     if (next) out.push({ act: 'build', kind: next, name: WALLS[next].name, price: WALLS[next].price, desc: `${WALLS[next].desc} (${WALLS[next].hp} health)`, icon: next });
-    const h = hireOption(p); if (h) out.push(h);   // soldiers for tonight (v0.26, js/soldiers.js)
+    out.push(...hireOptions(p));   // soldiers (v0.26; four kinds that stay all fort, v0.41, js/soldiers.js)
   } else if (p.type === 'tower') {
     if (!p.kind) { for (const [k, T] of Object.entries(TURRETS)) if (hereOK(T, G.level)) out.push({ act: 'build', kind: k, name: T.name, price: T.price, desc: T.nest ? T.desc : `${T.desc} Level 1: you fire it yourself (jump up onto the tower). AUTO-FIRE comes later, as an upgrade.`, icon: k }); }
     else if (p.lv < 3) {
@@ -408,7 +409,7 @@ function fortAct(id, i, act, kind) {
   const opt = buildOptions(p).find(o => o.act === act && o.kind === (typeof kind === 'string' ? kind : ''));
   if (!opt || (act === 'sell' && !canTakeDown(p, id))) return nope();
   if (act === 'repair') { if (prof.coins < opt.price) return nope(); startRepair(p, opt, prof, id); renderBuild(); return; }   // (v0.36: a repair used to go ahead with too few coins)
-  if (act === 'hire') { if (prof.coins < opt.price) return nope(); hireSoldier(p, prof, owner); renderBuild(); if (Net.isHost) renderShop(true); return; }   // (v0.26, js/soldiers.js)
+  if (act === 'hire') { if (prof.coins < opt.price) return nope(); hireSoldier(p, prof, owner, opt.kind); renderBuild(); if (Net.isHost) renderShop(true); return; }   // (v0.26, js/soldiers.js)
   const giveBack = () => { for (const [k, n] of Object.entries(p.paid)) refund(k, n); p.paid = {}; };
   if (act === 'sell') {
     giveBack();

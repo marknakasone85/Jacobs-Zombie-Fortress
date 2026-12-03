@@ -2194,14 +2194,41 @@ function lvzBarbell(c, fl) {
 // SLD.my across it, all times SLD.s: at rest that's 31.1 px up and 2.2 px forward of (x, y), the muzzle 29.9 px along the
 // aim. soldierMuzzle(x, y, o, out) gives the exact spot (with the kick), so bullets come out of it.
 // The blue scarf and armband say "on your side" (the Paratrooper zombies wear olive too). No badges, flags or brands.
+// o.kind = which soldier (SLD_KINDS; anything else = 'rifle'), each with its own weapon, kick, muzzle and a coloured band
+// round his helmet (so you can tell them apart at game size):
+//   'rifle'  = the rifleman above (no band).
+//   'mg'     = the MACHINE GUNNER: a long belt-fed machine gun (an ammo can under it, a loop of brass belt, a folded bipod
+//              under the barrel, a carry handle) and a bandolier across his chest. Yellow band.
+//   'flame'  = the FLAMETHROWER SOLDIER: two red fuel tanks on his back, a hose to the wand, a blue/orange pilot light
+//              flickering under the nozzle (with o.t), a gold heat visor. Orange-red band. No muzzle flash: the fire jet
+//              is the caller's (fire particles from soldierMuzzle).
+//   'rocket' = the ROCKET SOLDIER: a launcher tube on his shoulder (its axis SLD_KINDS.rocket.my above the shoulder pivot,
+//              which is the same for every kind), a warhead in its front, a backblast puff out of its back while o.firing
+//              (and fading as o.recoil runs out), a bigger kick. Green band. The warhead is gone while he fires and kicks
+//              (o.firing, or o.recoil > 0.2); o.loaded = false/true overrides that.
 // Speed: the colours are made once per look (SLD_PALS: normal, white flash, red flash) and the fixed shapes once as
-// Path2D (sldPaths, on the first draw): about 20 us a call (drawing a player is about 18).
+// Path2D (sldPaths, on the first draw): about 20 us a call (drawing a player is about 18). In headless Chrome (software
+// canvas, where the rifleman takes 38 us) the others took: rocket 41, flame 47, machine gunner 51 (each small piece in
+// one path costs here, so his dark parts are plain rects).
 const SLD = { s: 0.74, hip: -24, sink: 1.2, lean: 0.07, slide: 2.6, shX: 3, shY: -18, back: 1.2, mx: 40.4, my: -1.9 };
+// Per kind (the weapon's frame: the shoulder at (0, 0), x along the aim): the muzzle (mx, my), the kick (slide, lean,
+// back, sink: as SLD's), the far hand (fx, fy), the trigger hand (hx, hy) and the palette colour of the helmet band.
+const SLD_KINDS = {
+  rifle: { mx: SLD.mx, my: SLD.my, slide: SLD.slide, lean: SLD.lean, back: SLD.back, sink: SLD.sink, fx: 22, fy: 2.4, hx: 8.2, hy: 4, tag: '' },
+  mg: { mx: 48.8, my: -1.9, slide: 1.8, lean: 0.05, back: 1, sink: 1, fx: 28.4, fy: 2.4, hx: 8.2, hy: 4, tag: 'tagMg' },
+  flame: { mx: 36.6, my: -1.9, slide: 0.6, lean: 0.02, back: 0.4, sink: 0.6, fx: 18.5, fy: 3.4, hx: 8.2, hy: 4, tag: 'tagFl' },
+  rocket: { mx: 33.2, my: -4.6, slide: 4.2, lean: 0.13, back: 2.2, sink: 2, fx: 15.1, fy: 2.8, hx: 6.6, hy: 3, tag: 'tagRk' },
+};
+const sldKindOf = o => (o.kind === 'mg' ? SLD_KINDS.mg : o.kind === 'flame' ? SLD_KINDS.flame : o.kind === 'rocket' ? SLD_KINDS.rocket : SLD_KINDS.rifle);
 const SLD_BASE = {
   uni: '#7d8c52', uniD: '#5f6c3c', pants: '#6f7d48', pantsD: '#56623a', vest: '#b3a272', vestD: '#8c7d52', vestL: '#d2c290',
   belt: '#3a3122', buckle: '#e0c878', boot: '#45331f', bootD: '#33261a', bootL: '#6e5438', sole: '#1c1612',
   scarf: '#3fb4ff', scarfD: '#2384c8', strap: '#33291c', metal: '#2c2e35', metalD: '#1b1c21', metalL: '#535866',
   wood: '#9a6a3c', woodD: '#6a4526', woodL: '#c08a54', band: '#f6f2e6', blood: '#d8402e', eye: '#1d1d24', mouth: '#9a4a3a', grit: '#5a2422',
+  // the other kinds: helmet bands, the machine gunner's belt and ammo can, the flamer's tanks/hose/visor, the launcher
+  tagMg: '#ffd23a', tagFl: '#ff5a2a', tagRk: '#74e04a', brass: '#e6b844', brassD: '#7a5a1c', tip: '#c9773e', bando: '#5a4224',
+  can: '#5e6d36', canD: '#424e25', canL: '#8e9e5c', tank: '#cc3a2c', tankD: '#8e2419', tankL: '#f27c60', hose: '#24262c',
+  visor: '#f6bd3e', visorRim: '#7a5a22', tube: '#4b5a2f', tubeD: '#313d1d', tubeL: '#73864b', war: '#727d58', warNose: '#e4603a',
 };
 const SLD_LOOKS = [   // tache = a moustache; blot/blot2 = patches on the helmet cover ('' = a plain cover)
   { skin: '#f1c27d', skinD: '#d9a766', hair: '#5a3a1e', tache: 0, cover: '#74844a', coverD: '#56633a', coverL: '#a2b272', blot: '', blot2: '' },
@@ -2226,12 +2253,13 @@ const SLD_GRIP = [6, 1, 9.6, 1, 8.6, 7, 5.2, 6.6];
 const SLD_KNOT = [5, -24.6, 9.6, -20.4, 7.2, -18.6, 3.6, -22.6];   // (body frame: the hips at (0, 0)) the scarf's knot
 const sldKick = o => Math.max(clamp(o.recoil || 0, 0, 1), o.firing ? 0.8 : 0);
 const sldMove = o => (o.moving !== undefined ? clamp(+o.moving || 0, 0, 1) : o.walkT ? 1 : 0);
-const sldHipY = (o, k, mv) => SLD.hip + k * SLD.sink - Math.abs(Math.cos(o.walkT || 0)) * 1.6 * mv;
-// Where the rifle's muzzle is (world), for o as drawSoldier gets it: into out = [x, y].
+const sldHipY = (o, k, mv, K) => SLD.hip + k * K.sink - Math.abs(Math.cos(o.walkT || 0)) * 1.6 * mv;
+// Where the weapon's muzzle (the rifle's or MG's barrel tip, the flamer's nozzle, the launcher tube's mouth) is (world),
+// for o as drawSoldier gets it (o.kind too): into out = [x, y].
 function soldierMuzzle(x, y, o, out) {
-  const S = SLD.s, f = o.facing < 0 ? -1 : 1, k = sldKick(o), hy = sldHipY(o, k, sldMove(o)), lean = -k * SLD.lean;
-  const cl = Math.cos(lean), sl = Math.sin(lean), sx = SLD.shX - k * SLD.back, sy = SLD.shY;
-  const ca = Math.cos((o.aim || 0) + lean), sa = Math.sin((o.aim || 0) + lean), mx = SLD.mx - k * SLD.slide, my = SLD.my;
+  const K = sldKindOf(o), S = SLD.s, f = o.facing < 0 ? -1 : 1, k = sldKick(o), hy = sldHipY(o, k, sldMove(o), K), lean = -k * K.lean;
+  const cl = Math.cos(lean), sl = Math.sin(lean), sx = SLD.shX - k * K.back, sy = SLD.shY;
+  const ca = Math.cos((o.aim || 0) + lean), sa = Math.sin((o.aim || 0) + lean), mx = K.mx - k * K.slide, my = K.my;
   out[0] = x + f * S * (sx * cl - sy * sl + mx * ca - my * sa);
   out[1] = y + S * (hy + sx * sl + sy * cl + mx * sa + my * ca);
   return out;
@@ -2242,6 +2270,22 @@ let SLD_P = null;
 function sldRRp(p, x, y, w, h, r) { r = Math.min(r, w / 2, h / 2); p.moveTo(x + r, y); p.arcTo(x + w, y, x + w, y + h, r); p.arcTo(x + w, y + h, x, y + h, r); p.arcTo(x, y + h, x, y, r); p.arcTo(x, y, x + w, y, r); p.closePath(); }
 function sldPolyP(p, pts) { p.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) p.lineTo(pts[i], pts[i + 1]); p.closePath(); }
 function sldDot(p, x, y, r) { p.moveTo(x + r, y); p.arc(x, y, r, 0, Math.PI * 2); }
+// A little box centred on (cx, cy): a along the unit (ux, uy), b across it (clockwise, like rect).
+function sldRoundP(p, cx, cy, ux, uy, a, b) {
+  const vx = -uy, vy = ux;
+  p.moveTo(cx - ux * a - vx * b, cy - uy * a - vy * b); p.lineTo(cx + ux * a - vx * b, cy + uy * a - vy * b);
+  p.lineTo(cx + ux * a + vx * b, cy + uy * a + vy * b); p.lineTo(cx - ux * a + vx * b, cy - uy * a + vy * b); p.closePath();
+}
+// Cartridges across a belt that runs along the curve (x0, y0) -> (qx, qy) -> (x1, y1), one at each share ts of the way.
+function sldBeltP(p, x0, y0, qx, qy, x1, y1, ts, a, b) {
+  for (const t of ts) {
+    const u = 1 - t, x = u * u * x0 + 2 * u * t * qx + t * t * x1, y = u * u * y0 + 2 * u * t * qy + t * t * y1;
+    const dx = 2 * u * (qx - x0) + 2 * t * (x1 - qx), dy = 2 * u * (qy - y0) + 2 * t * (y1 - qy), d = Math.hypot(dx, dy) || 1;
+    sldRoundP(p, x, y, dx / d, dy / d, a, b);
+  }
+}
+const SLD_BELT = [[23, 2.7], [23.3, 4.5], [23.6, 6.3], [23.9, 8.1], [24.2, 9.9]];   // (MG frame) the hanging belt's cartridges (middles)
+const SLD_BANDO = [-5.6, -23.2, 1.8, -14.4, 9.2, -5.6];   // (body frame) the bandolier, shoulder to hip
 function sldPaths() {
   if (SLD_P) return SLD_P;
   const mk = f => { const p = new Path2D(); f(p); return p; }, PI = Math.PI, a0 = PI * 1.55, a1 = PI * 1.75, am = PI * 1.65;
@@ -2281,6 +2325,69 @@ function sldPaths() {
     woodD: mk(p => { p.rect(20.6, -2.8, 1.3, 2.4); p.rect(23.4, -2.8, 1.3, 2.4); p.rect(26.2, -2.8, 1.3, 2.4); }),   // the handguard's slots
     metalL: mk(p => p.rect(5, -4.6, 13, 1.1)),
     metalD: mk(p => { p.rect(-7.2, -4.8, 1.6, 9.6); p.rect(37, -3.7, 3.4, 3.6); sldPolyP(p, SLD_GRIP); }),   // the butt plate, the muzzle (its tip at SLD.mx), the grip
+    // the helmet band (head frame, just above the brim's band, following the dome)
+    tag: mk(p => sldPolyP(p, [-9.6, -16.6, 9.6, -16.6, 11.35, -13.4, -11.35, -13.4])),
+    // THE MACHINE GUN (the same frame as the rifle; the bore along y = -1.9, the flash hider's tip at x 48.8)
+    mgMetal: mk(p => {
+      sldPolyP(p, [-7.4, -5, 4.5, -4, 4.5, 2, 0, 2.2, -7.4, 4.8]);   // the stock
+      sldRRp(p, 3.5, -6.8, 21, 8.4, 1.6); p.rect(5.5, -8.2, 15, 1.6);   // the receiver, its feed cover
+      sldRRp(p, 24, -5.2, 14.4, 6.6, 1.6); p.rect(38, -3.2, 8, 2.6);   // the barrel's shroud, the barrel
+    }),
+    mgDark: mk(p => {
+      p.rect(-8.2, -5.1, 1.6, 10); sldPolyP(p, SLD_GRIP); p.rect(45.4, -3.8, 3.4, 3.8);   // the butt plate, the grip, the flash hider
+      for (let i = 0; i < 4; i++) p.rect(25.7 + i * 3, -2.9, 1.8, 1.8);   // the shroud's cooling holes (square: arcs cost more)
+      p.rect(19.5, -11.4, 9.5, 1.9); p.rect(20.4, -9.8, 1.4, 3.2); p.rect(27.2, -9.8, 1.4, 4.8);   // the carry handle
+      p.rect(6, -9.4, 2.8, 1.6); p.rect(43.6, -6, 1.3, 2.9);   // the sights
+      p.rect(37.2, -3.8, 2.8, 5.4); p.rect(39, -0.6, 7.6, 1.1); p.rect(39.4, 0.7, 7, 1); p.rect(46, -0.9, 2.2, 2.8);   // the bipod, folded
+    }),
+    mgLit: mk(p => { p.rect(-6.4, -4.5, 10, 1); p.rect(6, -7.8, 14, 0.9); p.rect(24.8, -4.6, 12.8, 0.9); }),
+    mgCan: mk(p => sldRRp(p, 11, 1.4, 9.6, 9.2, 1.2)),
+    mgCanD: mk(p => { p.rect(11, 2.8, 9.6, 1.1); p.rect(19.2, 4, 1.4, 6.4); }),   // the lid's edge, the shaded side
+    mgCanL: mk(p => { p.rect(14.4, 4.6, 2.6, 2.2); p.rect(11.8, 4.2, 1, 5.4); }),   // the latch, a lit edge
+    // the belt hangs from the receiver's side: seen side on, a ladder of cartridges lying along the barrel, on its links
+    mgLink: mk(p => sldPolyP(p, [21.8, 1, 23.4, 1, 24.6, 10.9, 23, 11.1])),
+    mgBelt: mk(p => { for (const [x, y] of SLD_BELT) p.rect(x - 2.3, y - 0.65, 3.7, 1.3); }),
+    mgTips: mk(p => { for (const [x, y] of SLD_BELT) sldRRp(p, x + 1.2, y - 0.5, 1.5, 1, 0.5); }),
+    // the bandolier (body frame)
+    bando: mk(p => sldPolyP(p, [-6.9, -22.2, -4.3, -24.2, 10.5, -6.7, 7.9, -4.5])),
+    bandoR: mk(p => sldBeltP(p, ...SLD_BANDO, [0.1, 0.24, 0.38, 0.52, 0.66, 0.8], 0.66, 1.9)),
+    // THE FLAMETHROWER: the tanks (body frame), the wand (the bore along y = -1.9, the nozzle's mouth at x 36.6)
+    flTankFar: mk(p => sldRRp(p, -21.6, -29.6, 8.4, 24.4, 4.2)),
+    flTank: mk(p => sldRRp(p, -17.4, -27.6, 9.4, 25, 4.4)),
+    flTankL: mk(p => p.rect(-11.8, -24, 1.5, 18)),
+    flStraps: mk(p => { p.rect(-21.6, -21, 13.8, 1.6); p.rect(-21.6, -9.8, 13.8, 1.6); }),
+    flCaps: mk(p => {
+      p.rect(-14.2, -30.4, 3.2, 3.2); sldRRp(p, -15.8, -31.8, 6.4, 1.8, 0.8);   // the near tank's valve and its wheel
+      p.rect(-18.6, -32.2, 3, 3); sldRRp(p, -19.8, -33.4, 5.4, 1.6, 0.7);   // the far one's
+      p.rect(-14.4, -3.2, 3.2, 2.8);   // the hose's fitting
+    }),
+    flWand: mk(p => {
+      p.rect(-3.4, -3.3, 31.4, 2.8); sldRRp(p, 15, -4.8, 13, 5.8, 1.8); p.rect(28, -3.6, 6.2, 3.4);   // the tube, the heat shield, the nozzle
+      sldPolyP(p, [34, -3.7, 36.6, -4.5, 36.6, 0.7, 34, -0.1]); p.rect(26.6, 0, 8.6, 1.3);   // the flared mouth, the igniter under it
+    }),
+    flDark: mk(p => {
+      sldRRp(p, -5.4, -4.2, 2.6, 4.6, 1); sldPolyP(p, SLD_GRIP); sldRRp(p, 17, 0.6, 3, 5.4, 1);   // the end cap, the grips
+      for (let i = 0; i < 3; i++) sldDot(p, 18 + i * 3, -1.9, 0.95);   // the heat shield's vents
+      p.rect(31.4, -3.9, 1.4, 4); p.rect(34.4, -0.3, 1.1, 1.9);   // a ring round the nozzle, the igniter's tip
+    }),
+    flRed: mk(p => sldRRp(p, 2.6, -5.8, 10.4, 6.6, 1.6)),   // the valve's housing
+    flKnob: mk(p => sldRRp(p, 6.2, -8.4, 3.4, 2.8, 0.8)),
+    flLit: mk(p => { p.rect(-2, -3.1, 4.4, 0.8); p.rect(16, -4.4, 11, 0.9); p.rect(28.4, -3.3, 5.4, 0.8); }),
+    // the heat visor (head frame), hanging from the brim
+    visor: mk(p => sldRRp(p, 2, -8.6, 10.6, 9.6, 3.2)), visorShine: mk(p => { p.moveTo(9.8, -7); p.lineTo(11, -3.6); }),
+    // THE ROCKET LAUNCHER: the tube's axis along y = -4.6 (on the shoulder), its mouth at x 33.2
+    rkTube: mk(p => p.rect(-15, -8, 44, 6.8)),
+    rkLit: mk(p => p.rect(-14, -7.4, 42, 1.2)),
+    rkBands: mk(p => { p.rect(-11, -8, 1.8, 6.8); p.rect(21.6, -8, 1.8, 6.8); }),
+    rkDark: mk(p => {
+      sldPolyP(p, [-19.6, -10, -15, -8.6, -15, -0.6, -19.6, 0.8]);   // the exhaust bell at the back
+      sldPolyP(p, [4.6, -1.2, 8.4, -1.2, 7.6, 4.8, 4, 4.4]); sldRRp(p, 13.6, -1.4, 3, 6.2, 1);   // the grips
+      sldRRp(p, -4.6, -1.6, 9.2, 2.4, 1.1);   // the shoulder pad under it
+    }),
+    rkMetal: mk(p => { p.rect(29, -8.8, 4.2, 8.4); sldRRp(p, 9.6, -12.4, 6, 4.6, 1); p.rect(26, -10.6, 1.4, 2.8); }),   // the front bell, the sight, its post
+    rkLens: mk(p => { p.rect(9.1, -11.6, 0.9, 2.8); p.rect(29.6, -8.2, 3, 0.9); }),
+    rkWar: mk(p => sldPolyP(p, [33.2, -7.8, 37.2, -7.8, 41.8, -4.6, 37.2, -1.4, 33.2, -1.4])),
+    rkNose: mk(p => sldPolyP(p, [39.4, -6.27, 41.8, -4.6, 39.4, -2.93])),
   };
   return SLD_P;
 }
@@ -2309,7 +2416,7 @@ function sldBody(c, P, Q) {   // the shirt, the vest with its pouches, the belt 
 }
 // The head, in the body frame: a face like the players', the chin strap, the bandage when he's badly hurt, the helmet
 // (a round dome with a band and a brim, a shine on top so it shows at night; dented and pushed back when he's hurt).
-function sldHead(c, P, Q, k, low, aim, t, v) {
+function sldHead(c, P, Q, k, low, aim, t, v, K) {
   c.save(); c.translate(1 - k * 0.8, -28 + Math.sin(t * 2.3 + v * 1.7) * 0.35); c.rotate(clamp(aim * 0.3, -0.22, 0.3));
   c.fillStyle = P.skin; c.fill(Q.face);
   c.fillStyle = P.skinD; c.fill(Q.ear);
@@ -2329,6 +2436,13 @@ function sldHead(c, P, Q, k, low, aim, t, v) {
   }
   c.fillStyle = P.cover; c.fill(low ? Q.dent : Q.dome);
   if (P.blot) { c.fillStyle = P.blot; c.fill(Q.blot); c.fillStyle = P.blot2; c.fill(Q.blot2); }
+  if (K.tag) { c.fillStyle = P[K.tag]; c.fill(Q.tag); }   // the kind's coloured band
+  if (K === SLD_KINDS.flame) {   // the gold heat visor, hanging from the brim
+    const ga = c.globalAlpha;
+    c.globalAlpha = ga * 0.62; c.fillStyle = P.visor; c.fill(Q.visor); c.globalAlpha = ga;
+    c.strokeStyle = P.visorRim; c.lineWidth = 1.1; c.stroke(Q.visor);
+    c.strokeStyle = P.band; c.lineWidth = 0.9; c.stroke(Q.visorShine);
+  }
   c.fillStyle = P.coverD; c.fill(Q.brim);
   c.strokeStyle = P.coverL; c.lineWidth = 1.8; c.stroke(Q.shine);
   if (low) {   // the dent's crease and a couple of scratches
@@ -2346,34 +2460,114 @@ function sldRifle(c, P, Q) {
   c.fillStyle = P.metalL; c.fill(Q.metalL);
   c.fillStyle = P.metalD; c.fill(Q.metalD);
 }
+// The machine gun (the rifle's frame). The belt first, so the receiver covers its top: it hangs from (22.6, 1) and swings
+// back towards straight down (tilt = the gun's angle on screen), jiggling as he fires (k).
+function sldMG(c, P, Q, tilt, k, t) {
+  const r = -tilt * 0.75 + Math.sin(t * 37) * 0.07 * k;
+  c.translate(22.6, 1); c.rotate(r); c.translate(-22.6, -1);
+  c.fillStyle = P.brassD; c.fill(Q.mgLink);
+  c.fillStyle = P.brass; c.fill(Q.mgBelt);
+  c.fillStyle = P.tip; c.fill(Q.mgTips);
+  c.translate(22.6, 1); c.rotate(-r); c.translate(-22.6, -1);
+  c.fillStyle = P.metal; c.fill(Q.mgMetal);
+  c.fillStyle = P.can; c.fill(Q.mgCan);
+  c.fillStyle = P.canD; c.fill(Q.mgCanD);
+  c.fillStyle = P.canL; c.fill(Q.mgCanL);
+  c.fillStyle = P.metalL; c.fill(Q.mgLit);
+  c.fillStyle = P.metalD; c.fill(Q.mgDark);
+}
+function sldTanks(c, P, Q) {   // the flamer's two fuel tanks on his back (body frame, drawn behind him)
+  c.fillStyle = P.tankD; c.fill(Q.flTankFar);
+  c.fillStyle = P.tank; c.fill(Q.flTank);
+  c.fillStyle = P.tankL; c.fill(Q.flTankL);
+  c.fillStyle = P.strap; c.fill(Q.flStraps);
+  c.fillStyle = P.metal; c.fill(Q.flCaps);
+}
+// The hose (body frame), from under the tanks, sagging past his hip, up into the wand under its valve (wand frame (3, 0.8)).
+function sldHose(c, P, sx, aim, g) {
+  const ca = Math.cos(aim), sa = Math.sin(aim), wx = 3 - g, wy = 0.8;
+  c.strokeStyle = P.hose; c.lineWidth = 2.4; c.beginPath(); c.moveTo(-12.8, -0.8); c.quadraticCurveTo(-1, 9, sx + wx * ca - wy * sa, SLD.shY + wx * sa + wy * ca); c.stroke();
+}
+function sldFlamer(c, P, Q, t, firing) {   // the wand (the rifle's frame) and its pilot light, flickering under the nozzle
+  c.fillStyle = P.metal; c.fill(Q.flWand);
+  c.fillStyle = P.tank; c.fill(Q.flRed);
+  c.fillStyle = P.metalL; c.fill(Q.flLit);
+  c.fillStyle = P.metalD; c.fill(Q.flDark);
+  c.fillStyle = P.buckle; c.fill(Q.flKnob);
+  const f = Math.sin(t * 29) * 0.5 + Math.sin(t * 17.3 + 1) * 0.35, L = 3.4 + f + (firing ? 1.2 : 0);
+  c.fillStyle = '#ffa63a'; c.beginPath(); c.moveTo(35.3, 1.9);
+  c.quadraticCurveTo(36.2 + L * 0.6, 2.2, 36 + L, 0.4 - f * 0.6); c.quadraticCurveTo(36.2 + L * 0.3, -0.5, 35.3, 0); c.closePath(); c.fill();
+  c.fillStyle = '#4fb4ff'; c.beginPath(); c.arc(35.9, 0.95, 1.3 + f * 0.15, 0, Math.PI * 2); c.fill();
+  c.fillStyle = '#eaf7ff'; c.beginPath(); c.arc(35.8, 0.95, 0.55, 0, Math.PI * 2); c.fill();
+}
+// The backblast out of the launcher's back (the launcher's frame): a flash while it fires, a puff of smoke that spreads
+// and fades as the kick (k) runs out. pf = how strong.
+function sldBackblast(c, k, pf, firing, t) {
+  const e = 1 - k, ga = c.globalAlpha, w = Math.sin(t * 13) * 0.5;
+  c.globalAlpha = ga * pf * 0.6; c.fillStyle = '#d6cfc2'; c.beginPath();
+  c.moveTo(-23.6 - 4 * e + 5 + 2 * e, -4.6); c.arc(-23.6 - 4 * e, -4.6, 5 + 2 * e, 0, Math.PI * 2);
+  c.moveTo(-30.5 - 7 * e + 4.4 + 3 * e, -6.4 + w); c.arc(-30.5 - 7 * e, -6.4 + w, 4.4 + 3 * e, 0, Math.PI * 2);
+  c.moveTo(-29 - 6 * e + 3.8 + 2.5 * e, -1.6 - w); c.arc(-29 - 6 * e, -1.6 - w, 3.8 + 2.5 * e, 0, Math.PI * 2);
+  c.fill();
+  if (firing) {
+    c.globalAlpha = ga * pf; c.fillStyle = '#ff9a38'; c.beginPath(); c.moveTo(-26.5 + 4.6, -4.6); c.arc(-26.5, -4.6, 4.6, 0, Math.PI * 2); c.moveTo(-19.6, -8.6); c.lineTo(-19.6, -0.6); c.lineTo(-32 + w, -4.6); c.fill();
+    c.fillStyle = '#fff0b2'; c.beginPath(); c.arc(-22.4, -4.6, 2.8, 0, Math.PI * 2); c.fill();
+  }
+  c.globalAlpha = ga;
+}
+function sldLauncher(c, P, Q, loaded) {   // the rocket launcher on his shoulder (the rifle's frame), a warhead in its front
+  c.fillStyle = P.metalD; c.fill(Q.rkDark);
+  c.fillStyle = P.tube; c.fill(Q.rkTube);
+  c.fillStyle = P.tubeL; c.fill(Q.rkLit);
+  c.fillStyle = P.tubeD; c.fill(Q.rkBands);
+  c.fillStyle = P.metal; c.fill(Q.rkMetal);
+  c.fillStyle = P.metalL; c.fill(Q.rkLens);
+  if (loaded) { c.fillStyle = P.war; c.fill(Q.rkWar); c.fillStyle = P.warNose; c.fill(Q.rkNose); }
+}
 function drawSoldier(c, x, y, o) {
-  const S = SLD.s, v = (o.v | 0) & 3, t = o.t || 0, aim = o.aim || 0, Q = sldPaths();
+  const S = SLD.s, v = (o.v | 0) & 3, t = o.t || 0, aim = o.aim || 0, Q = sldPaths(), K = sldKindOf(o);
   const P = SLD_PALS[v][o.hurt > 0 ? (((o.hurt * 22) | 0) % 2 ? 1 : 2) : 0];
-  const k = sldKick(o), mv = sldMove(o), sw = Math.sin(o.walkT || 0) * 0.5 * mv, hy = sldHipY(o, k, mv), g = k * SLD.slide;
+  const k = sldKick(o), mv = sldMove(o), sw = Math.sin(o.walkT || 0) * 0.5 * mv, hy = sldHipY(o, k, mv, K), g = k * K.slide;
   const low = (o.hpK === undefined ? 1 : o.hpK) < 0.4;
   c.save(); c.translate(x, y); c.scale(o.facing < 0 ? -S : S, S);
   c.lineCap = 'round'; c.lineJoin = 'round';
   // A steady stance, feet apart (wider as he braces for the shot).
   sldLeg(c, P, Q, -2, hy, 0.2 + k * 0.06 + sw, false);
   sldLeg(c, P, Q, 3, hy, -0.15 - k * 0.05 - sw, true);
-  c.translate(0, hy); c.rotate(-k * SLD.lean);
-  const sx = SLD.shX - k * SLD.back;
+  c.translate(0, hy); c.rotate(-k * K.lean);
+  const sx = SLD.shX - k * K.back;
+  if (K === SLD_KINDS.flame) sldTanks(c, P, Q);
   // The far arm, behind the body, reaching for the handguard.
   c.save(); c.translate(sx, SLD.shY); c.rotate(aim);
-  c.strokeStyle = P.uniD; c.lineWidth = 5.4; c.beginPath(); c.moveTo(-3.5, -1.5); c.lineTo(22 - g, 2); c.stroke();
+  c.strokeStyle = P.uniD; c.lineWidth = 5.4; c.beginPath(); c.moveTo(-3.5, -1.5); c.lineTo(K.fx - g, K.fy - 0.4); c.stroke();
   c.restore();
   sldBody(c, P, Q);
-  sldHead(c, P, Q, k, low, aim, t, v);
-  // The rifle at his shoulder, the hands on it, the near arm (with the blue armband) over its stock.
+  if (K === SLD_KINDS.mg) { c.fillStyle = P.bando; c.fill(Q.bando); c.fillStyle = P.brass; c.fill(Q.bandoR); }
+  else if (K === SLD_KINDS.flame) sldHose(c, P, sx, aim, g);
+  const front = K !== SLD_KINDS.rocket;   // (the launcher rests on his shoulder beside his head: drawn behind it)
+  if (front) sldHead(c, P, Q, k, low, aim, t, v, K);
+  // The weapon at his shoulder, the hands on it, the near arm (with the blue armband) over its stock.
   c.translate(sx, SLD.shY); c.rotate(aim);
-  c.fillStyle = P.skin; c.beginPath(); c.arc(22 - g, 2.4, 3, 0, Math.PI * 2); c.fill();   // the far hand, under the handguard
+  c.fillStyle = P.skin; c.beginPath(); c.arc(K.fx - g, K.fy, 3, 0, Math.PI * 2); c.fill();   // the far hand, under the handguard
   c.translate(-g, 0);
-  sldRifle(c, P, Q);
-  if (o.firing && typeof muzzleFlash === 'function') muzzleFlash(c, SLD.mx, SLD.my, 'bullet');
+  if (K === SLD_KINDS.rifle) {
+    sldRifle(c, P, Q);
+    if (o.firing && typeof muzzleFlash === 'function') muzzleFlash(c, SLD.mx, SLD.my, 'bullet');
+  } else if (K === SLD_KINDS.mg) {
+    sldMG(c, P, Q, aim - k * K.lean, k, t);
+    if (o.firing && typeof muzzleFlash === 'function') muzzleFlash(c, K.mx, K.my, 'bullet');
+  } else if (K === SLD_KINDS.flame) sldFlamer(c, P, Q, t, o.firing);
+  else {
+    const pf = o.firing ? 1 : clamp((k - 0.2) * 1.1, 0, 0.8);
+    if (pf > 0) sldBackblast(c, k, pf, o.firing, t);
+    sldLauncher(c, P, Q, o.loaded !== undefined ? !!o.loaded : !o.firing && k <= 0.2);
+    if (o.firing && typeof muzzleFlash === 'function') muzzleFlash(c, K.mx, K.my, 'rocket');
+  }
   c.translate(g, 0);
-  c.strokeStyle = P.uni; c.lineWidth = 6.2; c.beginPath(); c.moveTo(-0.5, 0); c.lineTo(3.4 - g * 0.5, 8.2); c.lineTo(8.2 - g, 4); c.stroke();
+  if (!front) { c.rotate(-aim); c.translate(-sx, -SLD.shY); sldHead(c, P, Q, k, low, aim, t, v, K); c.translate(sx, SLD.shY); c.rotate(aim); }
+  c.strokeStyle = P.uni; c.lineWidth = 6.2; c.beginPath(); c.moveTo(-0.5, 0); c.lineTo(3.4 - g * 0.5, 8.2); c.lineTo(K.hx - g, K.hy); c.stroke();
   c.strokeStyle = P.scarf; c.lineWidth = 6.6; c.lineCap = 'butt'; c.beginPath(); c.moveTo(0.7, 2.4); c.lineTo(1.5, 4.2); c.stroke();
-  c.fillStyle = P.skin; c.beginPath(); c.arc(8.2 - g, 4, 3.1, 0, Math.PI * 2); c.fill();   // the trigger hand
+  c.fillStyle = P.skin; c.beginPath(); c.arc(K.hx - g, K.hy, 3.1, 0, Math.PI * 2); c.fill();   // the trigger hand
   c.restore();
 }
 

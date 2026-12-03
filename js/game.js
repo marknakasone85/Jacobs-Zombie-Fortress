@@ -650,7 +650,7 @@ function startDay(k) {
   G.waveIndex = k; G.queue = []; G.waves = []; G.subWave = 0; G.subWaves = 1; G.waveBreak = 0; G.bossPending = false; G.collectAll = false; G.levelDone = false;
   closeBuild();
   refreshFort(true);
-  for (const p of G.fort.pads) p.troops = [];   // last night's soldiers went home at dawn (v0.26, js/soldiers.js)
+  healSoldiers();   // the soldiers stay all fort now, rested every morning (v0.41; until v0.40 they went home at dawn, js/soldiers.js)
   for (const p of G.players) if (p.dead) revive(p, G.fort.gen.x + rand(-50, 50), Math.round(p.maxHp * 0.6));
   if (Net.isHost) for (const s of Object.values(NetGame.slots)) s.ready = false;
   G.fp = G.fpNight = firepower(k);
@@ -766,6 +766,7 @@ function firepower(k = G.waveIndex) {
   const gun = best.reduce((a, b) => a + b, 0) / best.length;
   let tower = 0;
   for (const p of G.fort.pads) {
+    for (const s of p.troops || []) tower += kindOfTroop(s).price;   // the soldiers on the walls count like tower guns (v0.41)
     if (p.type !== 'tower' || !TURRETS[p.kind]) continue;
     const T = TURRETS[p.kind];
     tower += (p.kind === p.start ? 0 : T.price) + (p.lv >= 2 ? T.up[0] : 0) + (p.lv >= 3 ? T.up[1] : 0);   // (a gun the fort starts with is free)
@@ -855,6 +856,7 @@ function startWave(k) {
 function nextWave() {
   G.subWave++; G.queue = G.waves[G.subWave] || []; G.idleT = 0; G.spawnT = 0.4;
   siloWave();   // the Mountain Bunker: a new missile for the new wave (js/silo.js)
+  soldiersWave();   // the soldiers' ammo topped up (v0.41, js/soldiers.js)
   for (const p of G.fort.pads) { p.battery = Math.min(1, (p.battery || 0) + BATTERY.wave); p.wear = Math.min(1, trapWear(p) + TRAP_WEAR_WAVE); }   // a top-up between waves
   const last = G.subWave === G.subWaves - 1;
   banner(`WAVE ${G.subWave + 1} OF ${G.subWaves}`, last ? (G.bossPending ? 'The last wave... and something BIG!' : 'The last wave of the night!') : 'Here they come!', 2.2, '#ff7a59');
@@ -1345,7 +1347,10 @@ function restartFort() {
   const sv = save.fort;
   let back = 0;
   if (sv && LEVELS[sv.lv]) {   // loadFort checks every pad and caps every refund (js/fort.js)
-    for (const pad of loadFort(LEVELS[sv.lv], sv).pads) for (const [k, n] of Object.entries(pad.paid)) if (k === 'l0' || k === 'l1') { refund(k, n); back += n; }
+    for (const pad of loadFort(LEVELS[sv.lv], sv).pads) {
+      for (const [k, n] of Object.entries(pad.paid)) if (k === 'l0' || k === 'l1') { refund(k, n); back += n; }
+      for (const s of pad.troops || []) if (s.owner === 'l0' || s.owner === 'l1') { const n = kindOfTroop(s).price; refund(s.owner, n); back += n; }   // (its soldiers, v0.41)
+    }
   }
   save.fort = null; writeSave();
   return back;
@@ -1357,6 +1362,7 @@ function fortRefundAll(F) {
   for (const p of F.pads) {
     for (const [k, n] of Object.entries(p.paid)) if (profOfOwner(k)) { refund(k, n); back += n; }
     p.paid = {};
+    back += dismissSoldiers(p, true);   // the soldiers go home, and whoever hired them gets the coins back (v0.41)
   }
   return back;
 }
