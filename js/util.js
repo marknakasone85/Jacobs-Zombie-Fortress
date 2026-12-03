@@ -1,7 +1,7 @@
 'use strict';
 // Shared constants, helpers, input, save data and world state for JACOB'S ZOMBIE FORTRESS (Part 2 of Jacob's Zombie Survival).
 
-const VERSION = '0.34';            // shown on the title screen; tools/make_release.py names the download after it
+const VERSION = '0.35';            // shown on the title screen; tools/make_release.py names the download after it
 const W = 960, H = 540;            // the game is always drawn at 960x540 (16:9), then scaled to fit
 // v0.15 VIEW (the owner: "show even more"): the world can be drawn zoomed out (save.view, VIEWS in js/game.js).
 // ZOOM = how big the world is drawn (1 = as before), VW = how much of the world fits across the screen, VY0 = the
@@ -10,7 +10,7 @@ const W = 960, H = 540;            // the game is always drawn at 960x540 (16:9)
 // below the fort (LIFT = this view's lift in world pixels; VY1 = the lowest world y on screen).
 let ZOOM = 1, VW = W, VY0 = 0, VY1 = H, LIFT = 0;
 // (On a phone or tablet less: the day bar at the top would cover the towers.)
-const wantLift = z => (G.level && G.level.lift ? G.level.lift * (typeof IS_TOUCH !== 'undefined' && IS_TOUCH ? 0.45 : 1) / z : 0);
+const wantLift = z => (G.level && G.level.lift ? G.level.lift * (typeof IS_TOUCH !== 'undefined' && IS_TOUCH ? G.level.liftTouch || 0.45 : 1) / z : 0);   // (liftTouch: Appalachian Hollow needs more, or the ravine's bottom is off the screen, v0.35)
 function setZoom(z) { ZOOM = z; VW = W / z; LIFT = wantLift(z); VY0 = H - H / z + LIFT; VY1 = VY0 + H / z; }
 const mouseWX = () => G.camX + mouse.sx / ZOOM, mouseWY = () => VY0 + mouse.sy / ZOOM;   // where the mouse is in the world
 const RES = 2;                     // canvas pixels per game pixel (keeps everything sharp)
@@ -23,14 +23,26 @@ const GRAV = 1900;                 // gravity, pixels per second per second
 // the steep edge hid the climbers from the towers and walls, so their shots hit the snow at the edge).
 // Everything that lands, rolls or bounces on the ground asks groundAt(x); in every other fort it's GROUND.
 const slopeBend = S => (S[3] === undefined ? 1 : S[3]);
+// v0.35 APPALACHIAN HOLLOW's RAVINE (L.ravine = [x0, x1, depth, side]): between the near rim x0 and the far rim x1 the ground
+// drops depth px: down a steep side side px wide, along the bottom (a creek), and up the other side. The ROPE BRIDGE over
+// it is not ground: it's a platform for the zombies (js/bridge.js), so bullets, grenades and falling things go down into it.
+const ravineSide = (R, x) => { const d = Math.min(x - R[0], R[1] - x) / R[3]; return d >= 1 ? 1 : d * d * (3 - 2 * d); };   // 0 at a rim, 1 on the bottom
 function groundAt(x) {
-  const S = G.level && G.level.slope;
+  const L = G.level, R = L && L.ravine;
+  if (R) return x <= R[0] || x >= R[1] ? GROUND : GROUND + R[2] * ravineSide(R, x);
+  const S = L && L.slope;
   if (!S || x <= S[0]) return GROUND;
   const u = Math.min(1, (x - S[0]) / (S[1] - S[0])), b = slopeBend(S);
   return GROUND + S[2] * ((1 - b) * u + b * (1 - (1 - u) * (1 - u)));
 }
 function slopeAt(x) {   // how steep it is there (how much lower per pixel to the right; 0 on flat ground)
-  const S = G.level && G.level.slope;
+  const L = G.level, R = L && L.ravine;
+  if (R) {   // the near side drops away to the right (+), the far side climbs back up (-)
+    if (x <= R[0] || x >= R[1]) return 0;
+    const a = x - R[0], b = R[1] - x, d = Math.min(a, b) / R[3];
+    return d >= 1 ? 0 : (a <= b ? 1 : -1) * R[2] * 6 * d * (1 - d) / R[3];
+  }
+  const S = L && L.slope;
   if (!S || x <= S[0] || x >= S[1]) return 0;
   const u = (x - S[0]) / (S[1] - S[0]), b = slopeBend(S);
   return S[2] * ((1 - b) + 2 * b * (1 - u)) / (S[1] - S[0]);
@@ -40,7 +52,9 @@ function slopeX(S, dy) {   // the other way round: where on slope S the ground i
   const u = b > 1e-6 ? ((1 + b) - Math.sqrt(Math.max(0, (1 + b) * (1 + b) - 4 * b * y))) / (2 * b) : y;
   return S[0] + (S[1] - S[0]) * u;
 }
-const onSlope = x => !!(G.level && G.level.slope && x > G.level.slope[0]);
+const onSlope = x => !!(G.level && (G.level.slope ? x > G.level.slope[0] : G.level.ravine && x > G.level.ravine[0] && x < G.level.ravine[1]));
+const onSlopeGround = z => onSlope(z.x) && z.y > groundAt(z.x) - 4;   // standing on the slope itself (not on Appalachian Hollow's rope bridge over it, v0.35)
+const roughGround = () => !!(G.level && (G.level.slope || G.level.ravine));   // not flat everywhere (rayGround, clearShot in js/game.js)
 const FONT = "'Bungee', 'Arial Black', Impact, sans-serif";
 const SPOOKY = "'Creepster', 'Bungee', Impact, sans-serif";
 
@@ -189,7 +203,7 @@ const MAX_PLAYERS = 2;
 const newProfile = () => ({ coins: 0, owned: ['pistol'], equipped: 'pistol', armors: [], armor: '', boost: 0, nades: { frag: 3, he: 0, acid: 0, cryo: 0 }, nade: 'frag' });
 // fort = the fort you are building and the next night (js/fort.js, saveFort). gifts = forts where you already found the supply crate.
 // v = which order the forts are in (SAVE_V; see loadSave).
-const SAVE_V = 15;
+const SAVE_V = 16;
 const save = { players: [newProfile(), newProfile()], unlocked: 1, beaten: [], medals: [], best: [], muted: false, numPlayers: 1, fort: null, gifts: [], v: SAVE_V };   // medals[fort] = 0 none, 1 bronze, 2 silver, 3 gold (v0.27)
 // from = a save someone pasted as a save code (js/game.js, useSaveCode): it gets exactly the same checks as a saved one.
 function loadSave(from) {
@@ -222,9 +236,9 @@ function loadSave(from) {
       // A fort put in between moves the later ones along one: v2 = the Forest Fort came in as fort 2 (v0.2),
       // v3 = the Desert Fort as fort 3 (v0.4), v5 = Mountain Peak as fort 5 (v0.16), v6 = the Volcano as fort 5 (v0.17),
       // v7 = the Dam as fort 4 (v0.18), v8 = the Oil Rig as fort 10 (v0.19), v9 = Washington DC as fort 11 (v0.20), v10 = New York
-      // as fort 12 (v0.21), v11 = Las Vegas as fort 4 (v0.22), v12 = the Mountain Bunker as fort 9 (v0.31), v13 = Crystal Caverns as fort 11 (v0.32), v14 = Uncle Bo's Roadside Zoo as fort 13 (v0.33), v15 = the Florida Swamp as fort 15 (v0.34). A fort you could already play stays open (and so does the new
+      // as fort 12 (v0.21), v11 = Las Vegas as fort 4 (v0.22), v12 = the Mountain Bunker as fort 9 (v0.31), v13 = Crystal Caverns as fort 11 (v0.32), v14 = Uncle Bo's Roadside Zoo as fort 13 (v0.33), v15 = the Florida Swamp as fort 15 (v0.34), v16 = Appalachian Hollow as fort 16 (v0.35). A fort you could already play stays open (and so does the new
       // one before it).
-      for (const [v, at] of [[2, 1], [3, 2], [5, 4], [6, 4], [7, 3], [8, 9], [9, 10], [10, 11], [11, 3], [12, 8], [13, 10], [14, 12], [15, 14]]) {
+      for (const [v, at] of [[2, 1], [3, 2], [5, 4], [6, 4], [7, 3], [8, 9], [9, 10], [10, 11], [11, 3], [12, 8], [13, 10], [14, 12], [15, 14], [16, 15]]) {
         if (s.v >= v) continue;
         const move = i => (i >= at ? i + 1 : i);
         save.beaten = save.beaten.map(move); save.gifts = save.gifts.map(move);

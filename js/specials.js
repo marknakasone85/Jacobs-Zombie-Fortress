@@ -125,6 +125,8 @@ function gearBody(c, z, tw, fl) {
   if (z.type === 'subject0') { s0Body(c, z, tw, fl); return; }    // a broken containment suit, straps, a stencilled 0 and glowing canisters on its back
   if (z.type === 'shroom') { shrmBody(c, z, tw, fl); return; }    // glowing mushrooms on its back and shoulders, glowing spots on its mossy rags
   if (z.type === 'troll') { cvtBody(c, z, tw, fl); return; }      // thick bare legs, the far arm, a hunched mossy body with crystals, a rag and a loincloth
+  if (z.type === 'miner') { hmnMinerBody(c, z, tw, fl); return; }   // boots, blue overalls over a work shirt, coal dust, the lamp's battery and cord (v0.35)
+  if (z.type === 'jugger') { hjgBody(c, z, tw, fl); return; }      // old boots, a checked shirt, patched overalls (a strap undone), a spare jug at his back (v0.35)
   if (fl) return;
   if (z.type === 'riot') {   // a police uniform: belt, badge and shoulder patch
     c.fillStyle = '#16192a'; c.fillRect(-tw, -6, tw * 2, 3);
@@ -191,6 +193,8 @@ function gearHead(c, z, fl) {
   else if (z.type === 'subject0') s0Head(c, z, fl);     // a cracked containment helmet, its visor broken off over the jaw
   else if (z.type === 'shroom') shrmHead(c, z, fl);     // a BIG glowing mushroom cap growing out of the top of its head
   else if (z.type === 'troll') cvtHead(c, z, fl);       // a small lumpy troll head: a big nose, tusks, little glowing eyes, a mossy tuft
+  else if (z.type === 'miner') hmnMinerHead(c, z, fl);  // an orange hard hat with a lit headlamp (a faint beam ahead), coal dust on his face
+  else if (z.type === 'jugger') hjgHead(c, z, fl);       // a long scraggly beard, a floppy old felt hat with a hole in it
   else if (z.type === 'riot') {   // a riot helmet with a see-through visor
     c.fillStyle = W1 || '#1e2438'; c.beginPath(); c.ellipse(0.5, -6, 10, 7.5, 0, Math.PI, 0); c.fill();
     c.fillRect(-9.5, -6.5, 19.5, 3);
@@ -254,6 +258,8 @@ function gearArm(z, atk) {
   if (z.type === 'troll') return cvtSwing(z);           // the stalactite club held up, then wound back and SMASHED down (dead ones too)
   if (z.type === 'mutant' || (z.type === 'subject0' && (z.dead || z.pose !== 1))) return 0.3 + Math.sin(z.walkT) * 0.08 - atk * 1.5;   // a huge heavy arm hanging forward, then a clubbing swing
   if (z.dead) return walk;
+  if (z.type === 'miner') return hmnSwing(z);    // the pickaxe over his shoulder, swung right back and DOWN (v0.35)
+  if (z.type === 'jugger') return hjgArm(z, atk);   // the jug at his side, or wound right back to throw it (pose 1, v0.35)
   if (z.type === 'bombie') return z.pose === 1 ? -1.55 + Math.sin(G.t * 30) * 0.05 : 0.15;
   if (z.type === 'thrower' && z.pose === 1) return -2.5;
   if (z.type === 'subject0') return -2.45 + Math.sin(G.t * 25) * 0.04;   // winding up to throw a blob of goo (pose 1: bossThrowAI in js/bosses.js)
@@ -290,7 +296,9 @@ function gearHand(c, z, bw, a, fl) {
   if (z.type === 'troll') { cvtArm(c, z, bw, a, fl); return; }       // a huge bare arm, moss on the shoulder, and the STALACTITE club in its fist
   if (z.dead) return;
   const hx = 2 * bw + Math.cos(a) * 24, hy = -21 + Math.sin(a) * 24;
-  if (z.type === 'bombie') drawBombieBomb(c, hx + 2, hy + 4, z.pose === 1, fl);
+  if (z.type === 'miner') hmnPick(c, hx, hy, a, lumberSwing(z), fl);   // the pickaxe (v0.35)
+  else if (z.type === 'jugger') hjgHeld(c, z, hx, hy, a, fl);   // the flaming clay jug (v0.35)
+  else if (z.type === 'bombie') drawBombieBomb(c, hx + 2, hy + 4, z.pose === 1, fl);
   else if (z.type === 'thrower' && z.pose === 1) { c.save(); c.translate(hx, hy); c.rotate(a); drawJunk(c, 'brick'); c.restore(); }
   else if (z.type === 'digger') {   // a shovel
     c.save(); c.translate(hx, hy); c.rotate(a - 1.2);
@@ -2962,4 +2970,246 @@ function cvtArm(c, z, bw, a, fl) {
   c.fillStyle = skin; c.beginPath(); c.arc(27, 1.2, 5.4, 0, Math.PI * 2); c.fill();   // the fist round it
   if (!fl) { c.strokeStyle = K.skinDk2; c.lineWidth = 0.8; c.beginPath(); for (let i = 0; i < 3; i++) { c.moveTo(28.6 + i * 0.4, -3.4 + i * 2.6); c.quadraticCurveTo(31.6, -2.4 + i * 2.6, 31.8 + i * 0.2, -0.4 + i * 2.4); } c.stroke(); }
   c.rotate(-a); c.translate(-2 * bw, 21);
+}
+
+// ---- v0.35 APPALACHIAN HOLLOW: the Zombie Miner, the Jug Thrower and the flaming jug (stats in ZTYPES in js/zombies.js) -----
+// Shared: an ellipse added to the current path, and boots drawn over drawZombie's feet (in each leg's frame from the body's
+// frame, as hazmatBody does, so they swing with the legs). toe = a big toe poking out of a hole in the near boot.
+function hmnEll(c, x, y, rx, ry, a) { c.moveTo(x + rx * Math.cos(a), y + rx * Math.sin(a)); c.ellipse(x, y, rx, ry, a, 0, Math.PI * 2); }
+function hmnBoots(c, z, bw, near, far, lt, toe, fl) {
+  const walk = z.dead ? 0 : Math.sin(z.walkT), bodyA = bnkLean(z), bx = -3.5 * bw - 0.6, bx2 = 3.5 * bw + 0.6;
+  for (let i = 0; i < 2; i++) {
+    const lx = (i ? 3 : -3) * bw, la = (i ? -walk : walk) * 0.45 - bodyA;
+    c.translate(lx, -1); c.rotate(la);
+    c.fillStyle = fl ? '#ffffff' : i ? near : far; c.beginPath(); c.moveTo(bx, 13.4); c.lineTo(bx2, 13.4); c.lineTo(bx2, 18.6); c.lineTo(bx2 + 2.4, 19);
+    c.quadraticCurveTo(bx2 + 5.4, 19.6, bx2 + 5.2, 24.6); c.lineTo(bx - 0.4, 24.6); c.closePath(); c.fill();
+    if (i && !fl) {
+      c.fillStyle = lt; c.fillRect(bx, 13.4, bx2 - bx, 1.5); c.fillRect(bx - 0.4, 23.4, bx2 - bx + 5.6, 1.2);   // the top and the sole
+      if (toe) { circle(c, bx2 + 4.6, 22.2, 1.7, '#140e0c'); circle(c, bx2 + 4.8, 22.1, 1.25, z.skin); }   // a hole, a big toe poking out
+    }
+    c.rotate(-la); c.translate(-lx, 1);
+  }
+}
+// The Zombie Miner: an old coal miner gone zombie: an orange hard hat with a big lit HEADLAMP (its cord running down his back
+// to the battery on his belt, a faint beam ahead of him), coal dust smudged over his face and clothes, blue overalls (z.pants)
+// with a bib and straps over his work shirt (z.shirt), black rubber boots, and a PICKAXE: over his shoulder as he walks,
+// swung up and DOWN when he attacks (walls, the generator: T.chew). Dead: the lamp goes out and he drops the pickaxe.
+const HMN = { hat: '#f2a51b', hatDk: '#b8740c', hatLt: '#ffd76a', lamp: '#2e2e32', lampRim: '#9a9aa2', glass: '#fff3b0', glassOff: '#5a5a54', beam: '#fff3b0',
+  boot: '#211d1d', bootFar: '#141212', bootLt: '#4a4444', coal: 'rgba(16,14,18,0.5)', button: '#d8c890', battery: '#2e3034', cord: '#1a1a1c',
+  haft: '#8e6036', haftDk: '#5e3e20', iron: '#5a6068', ironLt: '#b0b8c0', ironDk: '#34383e', chip: '#1a1818' };
+const HMN_COLS = {};
+const hmnCols = (shirt, pants) => HMN_COLS[shirt + pants] || (HMN_COLS[shirt + pants] = { pantsDk: shade(pants, -0.32), pantsLt: shade(pants, 0.28), shirtDk: shade(shirt, -0.3) });
+const HMN_SMUDGE = [2.6, -15, 2.6, 1.5, 0.3, -5.5, -19.5, 1.8, 2.6, 0.2, 6.6, -5.2, 2.2, 1.2, -0.2, -3, -3.6, 1.6, 1, 0.1, 8.2, -23.6, 1.4, 1, 0];   // coal dust on him: x (x tw / 9), y, rx, ry, angle
+const HMN_FACE = [5.6, 3.6, 2.8, 1.3, 0.25, -3.6, 4.4, 2.2, 1.7, 0.3, 8.6, 6.8, 1.4, 0.9, 0, -6.6, -0.4, 1.4, 2.4, 0.2];   // ... and on his face (head frame)
+// The pickaxe in the near hand's frame (x along the handle): a curved iron head across its end, a point on its leading side.
+const HMN_HEAD = [33.2, 0, 32.4, 5.6, 30.4, 10.4, 26.6, 14.8, 25, 15.4, 27.6, 10.2, 29, 5.2, 29.4, 0, 29, -4.6, 27.8, -8.6, 26, -12, 27.4, -13.2, 30.6, -10, 32.4, -5.4];
+function hmnMinerBody(c, z, tw, fl) {
+  const K = hmnCols(z.shirt, z.pants), W = fl ? '#ffffff' : '', bw = tw / 9;
+  hmnBoots(c, z, bw, HMN.boot, HMN.bootFar, HMN.bootLt, false, fl);
+  bnkFillRR(c, -tw - 4.4, -12.6, 5.4, 8.4, 1.6, W || HMN.battery);   // the lamp's battery on the back of his belt
+  // the overalls: the trousers up to the waist, the bib on his chest, a strap over his shoulder to the bib and one down his back
+  c.fillStyle = W || z.pants; c.beginPath();
+  c.moveTo(-tw - 0.6, -9); c.lineTo(tw + 0.6, -9); c.lineTo(tw + 0.9, 1.5); c.lineTo(-tw - 0.9, 1.5); c.closePath();
+  c.moveTo(-tw * 0.15, -21); c.lineTo(tw + 0.4, -21); c.lineTo(tw + 0.5, -8.5); c.lineTo(-tw * 0.25, -8.5); c.closePath();
+  c.rect(tw * 0.5, -26.6, 2.8, 6); c.rect(-tw * 0.78, -26.6, 2.6, 18); c.fill();
+  if (fl) return;
+  c.fillStyle = K.pantsDk; c.beginPath(); c.rect(-tw - 0.8, -9, tw * 0.7, 10.5); c.rect(-tw * 0.15, -11.2, tw * 1.15, 1); c.fill();   // shade at the back, the bib's seam
+  c.strokeStyle = K.pantsLt; c.lineWidth = 0.6; c.beginPath(); c.rect(tw * 0.15, -18.6, tw * 0.6, 4.6); c.stroke();   // the bib pocket's stitching
+  c.fillStyle = HMN.button; c.beginPath(); hmnEll(c, tw * 0.5 + 1.4, -20, 1.1, 1.1, 0); hmnEll(c, -tw * 0.78 + 1.3, -9.8, 1, 1, 0); c.fill();
+  c.fillStyle = HMN.coal; c.beginPath();   // coal dust smudged all over him
+  for (let i = 0; i < HMN_SMUDGE.length; i += 5) hmnEll(c, HMN_SMUDGE[i] * bw, HMN_SMUDGE[i + 1], HMN_SMUDGE[i + 2], HMN_SMUDGE[i + 3], HMN_SMUDGE[i + 4]);
+  c.fill();
+  c.strokeStyle = HMN.cord; c.lineWidth = 0.9; c.beginPath(); c.moveTo(-tw - 1.8, -12.6); c.quadraticCurveTo(-tw - 2.6, -20, -tw * 0.7, -27.4); c.stroke();   // the lamp's cord up his back
+}
+function hmnMinerHead(c, z, fl) {
+  const W = fl ? '#ffffff' : '', lit = !z.dead && !fl;
+  if (!fl) {
+    c.fillStyle = HMN.coal; c.beginPath(); for (let i = 0; i < HMN_FACE.length; i += 5) hmnEll(c, HMN_FACE[i], HMN_FACE[i + 1], HMN_FACE[i + 2], HMN_FACE[i + 3], HMN_FACE[i + 4]); c.fill();
+    c.strokeStyle = HMN.cord; c.lineWidth = 0.9; c.beginPath(); c.moveTo(-9, -8.4); c.quadraticCurveTo(-12.2, -1, -10.6, 8); c.stroke();   // the cord from the back of the hat
+  }
+  c.fillStyle = W || HMN.hat; c.beginPath(); c.ellipse(0.6, -8, 10.2, 8.8, 0, Math.PI, 0); c.fill();   // the dome
+  if (!fl) {
+    c.fillStyle = 'rgba(0,0,0,0.16)'; c.beginPath(); c.ellipse(-4.2, -9.4, 5.6, 5, 0, Math.PI, 0); c.fill();
+    c.strokeStyle = HMN.hatDk; c.lineWidth = 2.2; c.beginPath(); c.arc(0.6, -8, 7.8, Math.PI * 1.12, Math.PI * 1.88); c.stroke();   // the ridge
+    c.strokeStyle = HMN.hatLt; c.lineWidth = 0.9; c.beginPath(); c.arc(0.6, -8, 9, Math.PI * 1.22, Math.PI * 1.5); c.stroke();
+    c.fillStyle = HMN.coal; c.beginPath(); hmnEll(c, -2.6, -12.4, 2.2, 1.2, -0.3); hmnEll(c, 4.6, -14.2, 1.4, 0.8, 0.2); c.fill();   // sooty hat
+  }
+  fillRR(c, -11.2, -9.2, 24, 2.8, 1.4, W || HMN.hatDk);   // the brim, a peak at the front
+  poly(c, [12, -9.2, 16.6, -7.8, 15.6, -6.2, 11, -6.4], W || HMN.hatDk);
+  // the headlamp: a bracket, a round lamp, lit (a soft halo and a faint beam ahead of him) or out
+  fillRR(c, 6.6, -15.4, 4.2, 6, 1.2, W || HMN.lamp);
+  circle(c, 11.4, -13, 3.7, W || HMN.lampRim);
+  circle(c, 12, -13, 2.7, W || (z.dead ? HMN.glassOff : HMN.glass));
+  if (!lit) return;
+  const ga = c.globalAlpha;
+  c.fillStyle = HMN.beam; c.globalAlpha = ga * 0.15; c.beginPath(); c.moveTo(13.4, -15.6); c.lineTo(42, -25); c.lineTo(42, 0); c.lineTo(13.4, -10.4); c.closePath(); c.fill();
+  c.globalAlpha = ga * 0.3; c.beginPath(); c.arc(12.4, -13, 5.4, 0, Math.PI * 2); c.fill();
+  c.globalAlpha = ga; c.fillStyle = '#ffffff'; c.fillRect(11.6, -14.4, 1.2, 1.2);
+}
+// The near arm's angle (gearArm): the pickaxe over his shoulder; attacking, swung right back over his head, then DOWN.
+function hmnSwing(z) {
+  const k = lumberSwing(z);
+  if (k < 0) return -1.1 + Math.sin(z.walkT) * 0.05;
+  return k < 0.4 ? lerp(-1.1, -2.4, Math.sin(k / 0.4 * Math.PI / 2)) : -2.4 + Math.min(1, (k - 0.4) / 0.25) * 3.2;
+}
+// The pickaxe in his fist (gearHand): it rests back over his shoulder, is lifted high over his head, comes DOWN, and
+// knocks bits of coal and rock off whatever it hits.
+function hmnPick(c, hx, hy, a, k, fl) {
+  const W = fl ? '#ffffff' : '';
+  c.save(); c.translate(hx, hy); c.rotate(a - (k < 0 ? 1.5 : k < 0.4 ? lerp(1.5, 0.35, Math.sin(k / 0.4 * Math.PI / 2)) : 0.3));
+  fillRR(c, -6, -1.6, 38, 3.2, 1.4, W || HMN.haft);   // the handle
+  if (!fl) { c.fillStyle = HMN.haftDk; c.beginPath(); c.rect(-6, 0.5, 38, 1.1); c.rect(-6, -1.6, 5, 3.2); c.fill(); }
+  poly(c, HMN_HEAD, W || HMN.iron);   // the iron head: a point (its leading side, +y) and a chisel end
+  if (!fl) {
+    c.fillStyle = HMN.ironDk; c.beginPath(); c.rect(28.4, -2.7, 3.6, 5.4); c.fill();   // where the handle goes through it
+    c.strokeStyle = HMN.ironLt; c.lineWidth = 0.8; c.beginPath(); c.moveTo(32.6, -4.6); c.quadraticCurveTo(33.4, 0, 32.2, 5); c.lineTo(30.2, 9.6); c.stroke();
+    if (k > 0.62 && k < 0.95) {   // bits flying off what it hit
+      c.fillStyle = HMN.chip; c.beginPath(); const u = (k - 0.62) * 30;
+      for (let i = 0; i < 3; i++) c.rect(27 + i * 3 + u * (0.4 + i * 0.3), 16 + u * (0.6 - i * 0.25) - i * 2, 1.6, 1.6);
+      c.fill();
+    }
+  }
+  c.restore();
+}
+
+// The Jug Thrower: a scraggly mountain man gone zombie: a floppy old felt hat with a hole in its crown, a long scraggly beard
+// and moustache, a checked shirt (z.shirt) under patched overalls (z.pants) with one strap undone, old boots with a toe poking
+// out, a spare jug on a rope at his back, and a brown CLAY JUG with a cork and a BURNING RAG tied round its neck (it's lamp
+// oil) in his hand: carried at his side as he walks; pose 1 = winding up to throw it (his arm right back, the flame big).
+// Dead: the jug's dropped.
+const HJG = { hat: '#6e5e48', hatDk: '#4a3e2e', hatLt: '#8e7c62', band: '#30261c', hole: '#120c08', patch: '#a8743a', patch2: '#7a8a4a', stitch: '#efe2c4',
+  beard: '#9a8c76', beardDk: '#5e5444', beardLt: '#c8bca4', boot: '#4a3626', bootFar: '#33251a', bootLt: '#6a5038', rope: '#b89a60',
+  jug: '#9a6232', jugDk: '#6a3e1c', glaze: '#4e2e16', jugLt: '#c89258', cork: '#d8b07a', corkDk: '#9a7444', rag: '#ddd0b2', ragDk: '#9a8c6e', soot: 'rgba(40,20,10,0.6)',
+  fire: '#ff6a1a', fire2: '#ffb02e', fire3: '#fff2a8' };
+let HJG_GLOW = null;   // the flame's soft orange glow: a radial gradient drawn once into a little canvas
+function hjgGlow() {
+  if (HJG_GLOW) return HJG_GLOW;
+  const cv = document.createElement('canvas'); cv.width = cv.height = 32;
+  const g = cv.getContext('2d'), gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+  gr.addColorStop(0, 'rgba(255,170,60,0.55)'); gr.addColorStop(0.45, 'rgba(255,120,30,0.22)'); gr.addColorStop(1, 'rgba(255,90,20,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 32, 32);
+  return (HJG_GLOW = cv);
+}
+// A flickering flame rising from (x, y), h tall, turned a (0 = straight up). t moves the flicker.
+function hjgFlame(c, x, y, h, a, t) {
+  const f1 = Math.sin(t * 23), f2 = Math.sin(t * 31 + 1.3), f3 = Math.sin(t * 17 + 2.1), w = h * 0.34;
+  c.save(); c.translate(x, y); c.rotate(a);
+  c.drawImage(hjgGlow(), -h * 0.85, -h * 1.2, h * 1.7, h * 1.7);
+  for (let i = 0; i < 3; i++) {
+    const s = i ? (i > 1 ? 0.36 : 0.66) : 1, ww = w * s, hh = h * s * (1 + 0.13 * (i ? f3 : f2)), tip = f1 * w * 0.55 * (1 - i * 0.3);
+    c.fillStyle = i ? (i > 1 ? HJG.fire3 : HJG.fire2) : HJG.fire; c.beginPath(); c.moveTo(-ww, 0);
+    c.quadraticCurveTo(-ww * 1.15, -hh * 0.55, tip, -hh); c.quadraticCurveTo(ww * 1.15, -hh * 0.5, ww, 0); c.quadraticCurveTo(0, ww * 0.7, -ww, 0); c.fill();
+  }
+  c.restore();
+}
+// A brown clay jug, about 20 tall at s = 1 (cork to base), centred on the origin, the handle on its back (-x). flame > 0 = a
+// rag tied round its neck, burning (that big; fa = which way the flame points, so it still goes up when the jug is turned).
+// flame 0 = a spare one: plain, no rag.
+function hjgJug(c, s, fl, flame, fa, t) {
+  const W = fl ? '#ffffff' : '';
+  c.save(); c.scale(s, s);
+  c.strokeStyle = W || HJG.jugDk; c.lineWidth = 1.9; c.lineCap = 'round'; c.beginPath(); c.moveTo(-1.6, -7.2); c.quadraticCurveTo(-8.4, -7.6, -5.6, -1.6); c.stroke(); c.lineCap = 'butt';   // the handle
+  c.fillStyle = W || HJG.jug; c.beginPath(); c.moveTo(-2.2, -6); c.quadraticCurveTo(-6.8, -4.6, -6.8, 1.4); c.quadraticCurveTo(-6.6, 7.8, 0, 7.8); c.quadraticCurveTo(6.6, 7.8, 6.8, 1.4);
+  c.quadraticCurveTo(6.8, -4.6, 2.2, -6); c.lineTo(2.2, -8.6); c.lineTo(2.9, -8.6); c.lineTo(2.9, -10); c.lineTo(-2.9, -10); c.lineTo(-2.9, -8.6); c.lineTo(-2.2, -8.6); c.closePath(); c.fill();   // the belly, the neck and its lip
+  if (!fl && flame > 0) {   // (a spare one, small at his back, is plain)
+    c.fillStyle = HJG.glaze; c.beginPath(); c.moveTo(-2.2, -6); c.quadraticCurveTo(-6.8, -4.6, -6.8, -0.4); c.lineTo(6.8, -0.4); c.quadraticCurveTo(6.8, -4.6, 2.2, -6); c.closePath(); c.fill();   // dark glaze over its shoulders
+    c.fillStyle = HJG.jugDk; c.beginPath(); c.moveTo(6.8, 1.4); c.quadraticCurveTo(6.6, 7.8, 0, 7.8); c.quadraticCurveTo(4.6, 6.2, 5.2, 1.4); c.closePath(); c.fill();   // shade
+    c.fillStyle = 'rgba(255,240,220,0.32)'; c.beginPath(); c.ellipse(-3.6, 2.6, 1.2, 2.8, 0.15, 0, Math.PI * 2); c.moveTo(-2.4, -3.8); c.ellipse(-3, -3.4, 1, 0.6, -0.5, 0, Math.PI * 2); c.fill();   // shine
+    c.strokeStyle = HJG.jugDk; c.lineWidth = 0.5; c.beginPath(); c.moveTo(3.4, 3); c.lineTo(4.6, 4.6); c.lineTo(4.2, 6.2); c.stroke();   // a crack
+  }
+  fillRR(c, -1.8, -12.6, 3.6, 3.4, 0.9, W || HJG.cork);   // the cork
+  if (flame > 0) {
+    if (!fl) { c.fillStyle = HJG.corkDk; c.fillRect(-1.8, -12.6, 3.6, 0.9); }
+    c.fillStyle = W || HJG.rag; c.beginPath(); c.rect(-3.1, -8.4, 6.2, 2.4); c.moveTo(2.6, -7.4); c.lineTo(5.8, -5.4); c.lineTo(4.9, -1.8); c.lineTo(4, -3.8); c.lineTo(3.1, -2.6); c.lineTo(2, -6.2); c.closePath(); c.fill();   // the rag, its end hanging down
+    if (!fl) { c.fillStyle = HJG.soot; c.beginPath(); c.rect(-3.1, -8.4, 6.2, 0.9); c.moveTo(4.9, -1.8); c.lineTo(4, -3.8); c.lineTo(3.1, -2.6); c.lineTo(3.5, -4.6); c.lineTo(5.3, -4); c.closePath(); c.fill(); }
+    hjgFlame(c, 1.4, -8.4, 9 * flame, fa, t);
+  }
+  c.restore();
+}
+// The thrown jug in flight (drawShots in js/bosses.js moves and turns the canvas as it tumbles): the flame still goes up.
+function drawFlamingJug(c, t) {
+  const m = c.getTransform();   // (how far it's turned; where it is on the screen gives each jug its own flicker)
+  hjgJug(c, 0.82, false, 1.35, -Math.atan2(m.b, m.a), t + m.e * 0.013);
+}
+function hjgStitches(c, x, y, w, h) {   // little stitches round a patch (added to the current path)
+  for (let u = 0.4; u < w; u += 1.4) { c.moveTo(x + u, y); c.lineTo(x + u + 0.7, y); c.moveTo(x + u, y + h); c.lineTo(x + u + 0.7, y + h); }
+  for (let v = 0.4; v < h; v += 1.4) { c.moveTo(x, y + v); c.lineTo(x, y + v + 0.7); c.moveTo(x + w, y + v); c.lineTo(x + w, y + v + 0.7); }
+}
+function hjgBody(c, z, tw, fl) {
+  const K = hmnCols(z.shirt, z.pants), W = fl ? '#ffffff' : '', bw = tw / 9, sw = z.dead ? 0 : Math.sin(z.walkT);
+  hmnBoots(c, z, bw, HJG.boot, HJG.bootFar, HJG.bootLt, true, fl);
+  // a spare jug hanging off a rope at his back
+  c.save(); c.translate(-tw - 3.2, 3 + sw * 0.4); c.rotate(0.15 + sw * 0.12); hjgJug(c, 0.5, fl, 0, 0, 0); c.restore();
+  if (!fl) {   // a checked shirt (it shows above the overalls' bib)
+    c.fillStyle = 'rgba(16,10,12,0.36)'; c.beginPath();
+    for (let x = -tw + 1; x < tw - 1; x += 5) c.rect(x, -26, 2.2, 16);
+    for (let y = -24.5; y < -10; y += 5.5) c.rect(-tw, y, tw * 2, 2);
+    c.fill();
+  }
+  // the overalls: trousers, the bib, the near strap buttoned to the bib; the far strap undone, flopping down his back
+  c.fillStyle = W || z.pants; c.beginPath();
+  c.moveTo(-tw - 0.6, -9); c.lineTo(tw + 0.6, -9); c.lineTo(tw + 0.9, 1.5); c.lineTo(-tw - 0.9, 1.5); c.closePath();
+  c.moveTo(-tw * 0.15, -20.5); c.lineTo(tw + 0.4, -20.5); c.lineTo(tw + 0.5, -8.5); c.lineTo(-tw * 0.25, -8.5); c.closePath();
+  c.rect(tw * 0.5, -26.6, 2.8, 6.4);
+  const fa = sw * 0.12;   // (the undone strap swings)
+  c.moveTo(-tw * 0.75, -9); c.lineTo(-tw * 0.75 + 2.6, -9); c.lineTo(-tw - 3 + fa * 10, -1.5); c.lineTo(-tw - 5 + fa * 10, -2.6); c.closePath();
+  c.fill();
+  if (fl) return;
+  c.fillStyle = K.pantsDk; c.beginPath(); c.rect(-tw - 0.8, -9, tw * 0.7, 10.5); c.rect(-tw * 0.15, -11, tw * 1.15, 1); c.fill();
+  c.fillStyle = HMN.button; c.beginPath(); hmnEll(c, tw * 0.5 + 1.4, -19.6, 1.1, 1.1, 0); c.fill();
+  // patches, stitched on
+  c.fillStyle = HJG.patch; c.fillRect(tw * 0.1, -18.6, 5.4, 4.6);
+  c.fillStyle = HJG.patch2; c.fillRect(-tw * 0.6, -6.6, 4.6, 4.2);
+  c.strokeStyle = HJG.stitch; c.lineWidth = 0.55; c.beginPath(); hjgStitches(c, tw * 0.1 + 0.6, -18, 4.2, 3.4); hjgStitches(c, -tw * 0.6 + 0.6, -6, 3.4, 3); c.stroke();
+  c.strokeStyle = HJG.rope; c.lineWidth = 1.1; c.beginPath(); c.moveTo(-tw - 0.6, -8.2); c.quadraticCurveTo(-tw - 3, -5, -tw - 3.2 - sw * 0.5, -2.4); c.stroke();   // the spare jug's rope
+}
+const HJG_BEARD = [-5.6, -1, -3.6, 4.6, -0.6, 6.8, 3, 6.8, 9.4, 5.4, 10.8, 7.2, 9.4, 9, 10.2, 11.4, 7.8, 12.2, 8.2, 15.6, 5.8, 14.4, 4.8, 18.8, 3, 15.4,
+  1.2, 17.8, 0.2, 13.8, -2.2, 15.2, -2.4, 11.4, -4.8, 12, -4.4, 8.4, -7, 7.4, -5.6, 4.2, -7.6, 2.6];
+const HJG_STRANDS = [-4.6, 2.6, -3.8, 9, -2, 6.6, -1.2, 13.4, 1.4, 7.4, 2, 15, 3.6, 7.4, 4, 16.4, 6.4, 7, 6.8, 13, 8.6, 6.8, 9, 10.6];   // (x0, y0, x1, y1)
+function hjgBeardPath(c, g) {   // the beard's outline (g = how much bigger: its dark edge)
+  const P = HJG_BEARD;
+  c.moveTo(P[0] - g, P[1] - g);
+  for (let i = 2; i < P.length; i += 2) c.lineTo(P[i] + (P[i] < 2 ? -g : g), P[i + 1] + (P[i + 1] > 8 ? g : 0));
+  c.closePath();
+}
+function hjgHead(c, z, fl) {
+  const W = fl ? '#ffffff' : '', flop = z.dead ? 0.8 : Math.sin(z.walkT) * 0.7;
+  // a long scraggly beard (from under his ears, along his jaw, down to a ragged point on his chest) and a droopy moustache
+  c.fillStyle = W || HJG.beardDk; c.beginPath(); hjgBeardPath(c, 0.7); c.fill();
+  c.fillStyle = W || HJG.beard; c.beginPath(); hjgBeardPath(c, 0);
+  c.moveTo(0.8, 2.6); c.quadraticCurveTo(5, 0.6, 9.8, 2.1); c.lineTo(10.6, 5.8); c.lineTo(9, 4.3); c.quadraticCurveTo(5.4, 2.9, 2.4, 4.5); c.lineTo(0.4, 5.4); c.closePath(); c.fill();
+  if (!fl) {
+    c.strokeStyle = HJG.beardDk; c.lineWidth = 0.6; c.beginPath();
+    for (let i = 0; i < HJG_STRANDS.length; i += 4) { c.moveTo(HJG_STRANDS[i], HJG_STRANDS[i + 1]); c.lineTo(HJG_STRANDS[i + 2], HJG_STRANDS[i + 3]); }
+    c.stroke();
+    c.strokeStyle = HJG.beardLt; c.beginPath(); c.moveTo(-1.6, 7.8); c.lineTo(-0.8, 12); c.moveTo(4.4, 8.2); c.lineTo(4.8, 13.6); c.moveTo(7.6, 2.6); c.lineTo(9.4, 3.6); c.stroke();
+  }
+  // the floppy felt hat: a dented crown with a hole in it (his hair sticking out), a band, a wide brim drooping at the front and back
+  c.fillStyle = W || HJG.hat; c.beginPath();
+  c.moveTo(-8.6, -8.4); c.quadraticCurveTo(-9.4, -16, -4.6, -16.6); c.quadraticCurveTo(-1, -14.6, 1.6, -16.2); c.quadraticCurveTo(7.6, -17.6, 8.6, -8.6); c.closePath();
+  c.moveTo(-14.6, -4.6 + flop * 0.6); c.quadraticCurveTo(-12, -10.6, 0, -10); c.quadraticCurveTo(12.6, -10.2, 17, -4.4 - flop * 0.7);
+  c.quadraticCurveTo(10.6, -7.4, 0, -7.6); c.quadraticCurveTo(-10.4, -7.4, -14.6, -4.6 + flop * 0.6); c.fill();
+  if (fl) return;
+  c.fillStyle = HJG.hatDk; c.beginPath(); c.moveTo(-8.6, -8.4); c.quadraticCurveTo(-9.4, -16, -4.6, -16.6); c.quadraticCurveTo(-6.6, -13, -5.6, -8.5); c.closePath();   // shade on the crown
+  c.moveTo(-14.6, -4.6 + flop * 0.6); c.quadraticCurveTo(-10.4, -7.4, 0, -7.6); c.quadraticCurveTo(10.6, -7.4, 17, -4.4 - flop * 0.7); c.quadraticCurveTo(10, -6.4, 0, -6.6); c.quadraticCurveTo(-10, -6.4, -14.6, -4.6 + flop * 0.6); c.fill();   // under the brim
+  c.fillStyle = HJG.band; c.fillRect(-8.8, -10.6, 17.4, 2);
+  c.fillStyle = HJG.hole; c.beginPath(); hmnEll(c, 3.4, -14.4, 1.7, 1.1, -0.2); c.fill();   // a hole in the crown...
+  c.strokeStyle = '#2a2420'; c.lineWidth = 0.7; c.beginPath(); c.moveTo(3, -14.6); c.lineTo(2.2, -17.6); c.moveTo(3.8, -14.6); c.lineTo(4.6, -17.4); c.stroke();   // ...his hair sticking out of it
+  c.strokeStyle = HJG.hatLt; c.lineWidth = 0.7; c.beginPath(); c.moveTo(-11, -8.2); c.quadraticCurveTo(0, -10.4, 13, -8); c.stroke();
+}
+// The near arm's angle (gearArm): carrying the jug at his side, swiping with it, or winding up a throw (pose 1: his arm goes
+// right back over his head while he winds up, THROW_WIND s in js/bosses.js).
+function hjgArm(z, atk) {
+  if (z.pose === 1) return (z.throwT > 0 ? lerp(-1.9, -2.75, clamp(1 - z.throwT / THROW_WIND, 0, 1)) : -2.55) + Math.sin(G.t * 24) * 0.03;
+  return 0.45 + Math.sin(z.walkT) * 0.1 - atk * 1.2;
+}
+// The jug in his fist, held by its handle (gearHand): at his side as he walks (the flame leaning back), or held up high
+// behind his head to throw it (tipped back, the flame BIG).
+function hjgHeld(c, z, hx, hy, a, fl) {
+  const lean = bnkLean(z), t = G.t + (z.phase || 0), wind = z.pose === 1;
+  c.save(); c.translate(hx, hy);
+  if (wind) { const r = a + 1.9; c.rotate(r); c.translate(4.2, 3); hjgJug(c, 0.66, fl, 1.7, -r - lean - 0.35, t); }
+  else { const r = Math.sin(z.walkT) * 0.12; c.rotate(r); c.translate(4.2, 3); hjgJug(c, 0.66, fl, 1, -r - lean - 0.3, t); }
+  c.restore();
+  circle(c, hx, hy, 3.1, fl ? '#ffffff' : z.skin);   // his fist round its neck
 }

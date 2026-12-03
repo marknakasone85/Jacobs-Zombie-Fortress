@@ -314,6 +314,26 @@ const LEVELS = [
     ],
   },
   {
+    // Fort 16 (v0.35, the owner: "An appilcha level would be cool"; built in auto): APPALACHIAN HOLLOW, a fort in the
+    // mountains on the way up from the swamp to Washington DC. Its trick (js/bridge.js): a deep RAVINE in front of the fort
+    // (ravine = [near rim, far rim, depth, side]: groundAt in js/util.js) and the only way over it is an old ROPE BRIDGE. A
+    // player at the WINCH inside the fort presses DOWN to drop the bridge: everything on it falls into the ravine (the little
+    // ones don't get up again). Holding DOWN at the winch winds it back up. With the bridge down the horde has to climb down into
+    // the ravine and up the other side. Zombie Miners dig in, Jug Throwers throw flaming jugs, Zombie Possums play dead,
+    // Zombie Moths fly for the generator's light... and THE MOTH MONSTER carries zombies over your walls.
+    name: 'Appalachian Hollow', blurb: 'A fort in the misty mountains, behind a deep ravine. The only way across is an old ROPE BRIDGE: wait till the horde is on it, then DROP IT at the winch! Miners dig in, possums play dead, moths fly at your lights... and the MOTH MONSTER. 4 nights.', theme: 'hollow',
+    horde: 2.25, worldW: 2700, hp: 2.6, speed: 1.15, dark: 0.35, lift: 130, liftTouch: 0.7, look: 560, boss: 'The Moth Monster', bossType: 'mothmon', bossLine: 'Glowing red eyes in the dark... it CARRIES zombies over your walls!',
+    ravine: [1420, 1780, 150, 110], bridge: { winch: 815 },
+    platforms: [], coins: [],
+    fort: { gen: 300, walls: [[860, 'wood'], [1120]], towers: [550, 660, 770], traps: [995, 1240, 1330, 1900], barrels: [915, 1180] },
+    waves: [
+      { mix: { walker: 14, runner: 4, possum: 4, moth: 5, miner: 3, jugger: 2, bigfoot: 1 }, boss: 'grizz', every: 1.0, max: 16 },
+      { mix: { walker: 16, runner: 6, possum: 5, moth: 6, miner: 4, jugger: 3, goat: 3, bigfoot: 1, bear: 1 }, boss: 'bgiant', every: 0.95, max: 18 },
+      { mix: { walker: 18, runner: 8, possum: 6, moth: 8, miner: 5, jugger: 4, bombie: 3, riot: 3, bear: 2, heli: 1 }, boss: 'silverback', every: 0.85, max: 22 },
+      { mix: { walker: 22, runner: 10, possum: 7, moth: 10, miner: 6, jugger: 5, bombie: 4, riot: 4, brute: 3, bigfoot: 2, giant: 1, heli: 1 }, boss: true, every: 0.75, max: 26 },
+    ],
+  },
+  {
     // Fort 11 (v0.20, the owner's list, built in auto): WASHINGTON DC. The zombies crashed the big parade in the capital, and
     // the army's secret weapon was left behind: THE GUARDIAN MECH, a giant robot suit (mech = { bay: x }, js/mech.js). At night
     // stand next to it and press DOWN to climb in: its cannon fires over your walls, missiles fly from its shoulders, and it
@@ -422,7 +442,22 @@ const FORT_TIPS = {
   'Las Vegas': { tip: 'See the giant NEON SIGNS out on the field? Blow up a pole (rockets, grenades, cannonballs) and the sign crashes down on the horde!',
     tips: ['A fallen sign shorts out: lightning jumps through every zombie close by.', 'The signs are back up every night. Wait for a big crowd under one!',
       'Zombie Magicians vanish when they get hurt and pop up closer: finish them fast!', 'The Great Zombini pulls zombie bunnies out of his hat, and vanishes when you hurt him.'] },
-  'The Super Fortress': { tip: 'More than 20 maxed-out guns fire on their own here. Climb up on a bunker and fire one yourself, or up onto the TITAN WALL!',
+  'The Mountain Bunker': { tip: 'Stand at the LAUNCH CONSOLE by the castle and press DOWN: the BIG RED BUTTON fires a missile onto the horde. One every wave!',
+    tips: ['With the mouse, point where the missile should come down. Otherwise it finds the biggest crowd.', 'Rogue Drones fly to your tower guns and JAM them: shoot them down!',
+      'Vent Crawlers come out of the air vents INSIDE the fort.', 'Lab Mutants heal if you stop shooting them. Keep at it!'] },
+  'Crystal Caverns': { tip: 'It is DARK out there: you only hit what is lit. Shoot a glowing CRYSTAL and it BLAZES, lighting up the zombies round it and zapping them!',
+    tips: ['Your flashlight points where you aim. So does everybody else\'s.', 'Ceiling Crawlers creep along the cave roof and drop into your fort.',
+      'Glowshroom Zombies glow: they light up the zombies round them.', 'The Bat Queen\'s SCREECH knocks your lights out for a moment. Shoot her down!'] },
+  "Uncle Bo's Roadside Zoo": { tip: 'Shoot the PADLOCK on an animal pen: Rosie the rhino or Big Bertha the elephant charges out and tramples the horde!',
+    tips: ['The animals go back in for a rest, then you can let them out again.', 'Zombie Raccoons steal your coins and run for it: shoot them to get your coins back!',
+      'Zombie Ostriches jump wooden walls. Build stone!', 'The Silverback King beats his chest and the zombies round him go wild.'] },
+  'Florida Swamp': { tip: 'Lightning strikes the tallest thing round: build LIGHTNING RODS out in the swamp and every strike zaps the zombies wading round them!',
+    tips: ['No rods? Then the lightning strikes your tower guns and knocks them out for a few seconds.', 'The swamp water carries electricity: try the Tesla Gun!',
+      'Zombie Pythons wrap round your walls and squeeze. Shoot them off!', 'Sand Crabs burrow under your walls and pop up inside.'] },
+  'Appalachian Hollow': { tip: 'Wait till the horde is on the ROPE BRIDGE, then stand at the WINCH inside the fort and press DOWN: the bridge drops and they fall into the ravine!',
+    tips: ['Hold DOWN at the winch to wind the bridge back up, then drop it again.', 'Zombie Possums play dead when they get hurt. Do not fall for it!',
+      'Zombie Moths fly straight for the light of your generator: shoot them on the way in!', 'The Moth Monster carries zombies over your walls. Hit it hard and it drops them!'] },
+  'The Super Fortress': { tip:'More than 20 maxed-out guns fire on their own here. Climb up on a bunker and fire one yourself, or up onto the TITAN WALL!',
     tips: ['Jets, bombers and gunships come to help: watch them bomb the horde!', 'The guns run on the power plant: if the zombies wreck it, the fortress falls.', 'Diggers and paratroopers still get inside. Hunt them down!', 'The last night: EVERY boss, all at once.'] },
 };
 for (const L of LEVELS) Object.assign(L, FORT_TIPS[L.name] || {});

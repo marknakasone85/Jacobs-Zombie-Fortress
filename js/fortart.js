@@ -4668,3 +4668,243 @@ function drawStormRain(c, camX, t, power) {
   c.strokeStyle = `rgba(225,235,250,${0.55 * (0.5 + 0.5 * p)})`; c.stroke(crowns);
   c.restore();
 }
+
+// ---- v0.35 Appalachian Hollow: the rope bridge, the winch and its rope (for js/bridge.js) ------------------------------
+// The bridge is a chain of HLW_BN planks from the far rim's posts (node 0, at x1) to the near end (node HLW_BN, at x0).
+//   'up'    straight across at the deck height y (zombies walk on that line); the handrails sag and sway a little.
+//   'fall'  k 0..1: the near end is let go. It drops onto the near wall of the ravine and slides down it to the bottom while
+//           the rest of the bridge swings down from the far posts (sagging extra as it falls, planks flying off), until at
+//           k = 1 it hangs down the far wall and lies along the bottom: the same picture as 'down' with k = 0.
+//   'down'  k 0..1 = how far it's wound back up: the winch rope (over the near post's pulley) hauls the free end up the near
+//           wall; the bridge hangs from the far posts in a deep curve that straightens as it rises; at k = 1 it's 'up'.
+// Where the free end is and the bridge's shape between the far posts and it are worked out each frame (a hanging curve of
+// the bridge's length, resting on the rock where it would go into it: groundAt), into HLW_BX/HLW_BY (reused).
+const HLW_BN = 30, HLW_BX = new Float32Array(HLW_BN + 1), HLW_BY = new Float32Array(HLW_BN + 1), HLW_BS = new Float32Array(HLW_BN + 1);
+const HLW_FX = new Float32Array(121), HLW_FY = new Float32Array(121), HLW_FL = new Float32Array(121);
+const HLW_POST = 6, HLW_RAIL = 48, HLW_PULLEY = 30;   // posts stand this far out from the rims; the handrails tie on this high; the pulley on the near post
+const HLW_GONE = [4, 11, 12, 19, 25], HLW_BROKE = [8, 22];   // missing planks, broken ones
+const HLW_FLY = [[3, -70, -260, 7], [9, 40, -320, -9], [14, -30, -220, 11], [17, 80, -300, -6], [23, -60, -280, 8], [27, 30, -200, -12]];   // planks flying off as it falls: [plank, vx, vy, spin]
+function hlwSurf(x) { return typeof groundAt === 'function' ? groundAt(x) : GROUND; }
+// Where on the ravine's surface (leftwards from the far rim x1) you are after walking s px along it. (Sampled every 4 px.)
+function hlwSurfAt(x0, x1, s) {
+  let px = x1, py = hlwSurf(x1), acc = 0;
+  for (let x = x1 - 4; x >= x0 - 4; x -= 4) {
+    const y = hlwSurf(x), d = Math.hypot(4, y - py);
+    if (acc + d >= s) { const f = (s - acc) / d; return [px - 4 * f, py + (y - py) * f]; }
+    acc += d; px = x; py = y;
+  }
+  return [px, py];
+}
+function hlwSurfLen(x0, x1) { let acc = 0, py = hlwSurf(x1); for (let x = x1 - 4; x >= x0; x -= 4) { const y = hlwSurf(x); acc += Math.hypot(4, y - py); py = y; } return acc; }
+let HLW_SURFC = null;   // the ravine's surface length, for the x0/x1 it was worked out for
+// A hanging curve from A to E of length len (a parabola sagging f px straight down, f found by halving), sampled into
+// HLW_FX/FY, then nodes spaced evenly along it; extra = more sag (while it falls); then any node inside the rock sits on it.
+function hlwHang(ax, ay, ex, ey, len, extra) {
+  const M = 120, curve = f => { let L = 0, px = ax, py = ay; for (let i = 1; i <= 24; i++) { const u = i / 24, x = ax + (ex - ax) * u, y = ay + (ey - ay) * u + 4 * f * u * (1 - u); L += Math.hypot(x - px, y - py); px = x; py = y; } return L; };
+  let lo = 0, hi = 600, f = 0;
+  if (curve(0) < len) { for (let i = 0; i < 18; i++) { f = (lo + hi) / 2; if (curve(f) < len) lo = f; else hi = f; } f = (lo + hi) / 2; }
+  f += extra;
+  let acc = 0;
+  for (let i = 0; i <= M; i++) {
+    const u = i / M; HLW_FX[i] = ax + (ex - ax) * u; HLW_FY[i] = ay + (ey - ay) * u + 4 * f * u * (1 - u);
+    if (i) acc += Math.hypot(HLW_FX[i] - HLW_FX[i - 1], HLW_FY[i] - HLW_FY[i - 1]);
+    HLW_FL[i] = acc;
+  }
+  for (let n = 0, j = 0; n <= HLW_BN; n++) {
+    const s = acc * n / HLW_BN;
+    while (j < M - 1 && HLW_FL[j + 1] < s) j++;
+    const d = HLW_FL[j + 1] - HLW_FL[j] || 1, q = clamp((s - HLW_FL[j]) / d, 0, 1), x = HLW_FX[j] + (HLW_FX[j + 1] - HLW_FX[j]) * q;
+    HLW_BX[n] = x; HLW_BY[n] = Math.min(HLW_FY[j] + (HLW_FY[j + 1] - HLW_FY[j]) * q, hlwSurf(x) - 1);
+  }
+}
+// The bridge's nodes for this mode and k. Returns [free end x, y, how straight it is 0..1].
+function hlwBridgeNodes(x0, x1, y, mode, k) {
+  const len = x1 - x0;
+  if (mode === 'up' || (mode === 'down' && k >= 1) || (mode === 'fall' && k <= 0)) {
+    for (let n = 0; n <= HLW_BN; n++) { HLW_BX[n] = x1 - len * n / HLW_BN; HLW_BY[n] = y; }
+    return [x0, y, 1];
+  }
+  if (!HLW_SURFC || HLW_SURFC[0] !== x0 || HLW_SURFC[1] !== x1 || HLW_SURFC[3] !== hlwSurf((x0 + x1) / 2)) HLW_SURFC = [x0, x1, hlwSurfLen(x0, x1), hlwSurf((x0 + x1) / 2)];
+  const all = HLW_SURFC[2], rest = Math.min(all - 4, len * 0.97);   // (lying down: the free end ends up this far along the rock from the far rim)
+  const e = mode === 'fall' ? k * k : 1 - k, [ex, ey] = hlwSurfAt(x0, x1, lerp(all, rest, e));
+  const whip = mode === 'fall' ? 70 * Math.sin(Math.PI * Math.min(1, k * 1.15)) * (1 - k * 0.4) : 0;
+  hlwHang(x1, y, ex, Math.min(ey, hlwSurf(ex) - 1), len, whip);
+  return [ex, ey, clamp(Math.hypot(ex - x1, ey - y) / len, 0, 1)];
+}
+// Planks: the top of each (lighter, seen from a little above, d px deep) and its end (darker, 4 px thick), along the chain.
+function hlwPlanks(c, from, to, deep) {
+  const T = new Path2D(), E = new Path2D(), B = new Path2D();
+  for (let i = from; i < to; i++) {
+    if (HLW_GONE.includes(i)) continue;
+    let ax = HLW_BX[i], ay = HLW_BY[i], bx = HLW_BX[i + 1], by = HLW_BY[i + 1];
+    const dx = bx - ax, dy = by - ay, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d, nx = -uy, ny = ux;   // (n: the deck's up side: it runs from the far posts on the right to the near end on the left)
+    const g0 = 1.4, g1 = HLW_BROKE.includes(i) ? d * 0.45 : 1.4;
+    ax += ux * g0; ay += uy * g0; bx -= ux * g1; by -= uy * g1;
+    const tilt = HLW_BROKE.includes(i) ? 2.5 : 0;
+    hlwPoly(T, [ax, ay, bx, by + tilt, bx + nx * deep, by + tilt + ny * deep, ax + nx * deep, ay + ny * deep]);
+    hlwPoly(E, [ax, ay, bx, by + tilt, bx - nx * 4, by + tilt - ny * 4, ax - nx * 4, ay - ny * 4]);
+    if (HLW_BROKE.includes(i)) hlwPoly(B, [bx, by + tilt, bx + nx * deep, by + tilt + ny * deep, bx - ux * 2 + nx * deep * 0.5, by + tilt + 3 + ny * deep * 0.5, bx - nx * 4, by + tilt - ny * 4]);
+  }
+  c.fillStyle = '#9a7a52'; c.fill(T);
+  c.fillStyle = '#5e4630'; c.fill(E);
+  c.fillStyle = '#3a2a1c'; c.fill(B);
+  c.strokeStyle = 'rgba(60,40,24,0.55)'; c.lineWidth = 0.8; c.stroke(T);
+}
+function hlwRopeLine(c, xs, ys, from, to, dx, dy) {   // a line through nodes from..to (shifted dx, dy)
+  c.moveTo(xs[from] + dx, ys[from] + dy);
+  for (let i = from + 1; i <= to; i++) c.lineTo(xs[i] + dx, ys[i] + dy);
+}
+function hlwRope(c, w, col) {   // a rope: a dark edge, then the rope (call after building the path)
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  c.strokeStyle = '#4a3a26'; c.lineWidth = w + 1.4; c.stroke();
+  c.strokeStyle = col; c.lineWidth = w; c.stroke();
+  c.lineCap = 'butt'; c.lineJoin = 'miter';
+}
+function hlwPostPair(c, x, y, pulley) {   // two posts at a rim (the back one a little up and right, darker), rope wound round their tops
+  const h = HLW_RAIL + 6;
+  for (const [dx, dy, col, dk] of [[3, -4, '#5e4630', '#463424'], [0, 0, '#7a5a3a', '#5a4028']]) {
+    const px = x + dx, py = y + dy;
+    fillRR(c, px - 3.6, py - h, 7.2, h + 8, 2.4, col);
+    c.fillStyle = dk; c.fillRect(px + 1.2, py - h + 2, 2, h + 4);
+    c.beginPath(); c.ellipse(px, py - h, 3.6, 1.6, 0, 0, Math.PI * 2); c.fillStyle = '#a88a60'; c.fill();
+    c.fillStyle = '#c8b088'; for (let i = 0; i < 3; i++) c.fillRect(px - 4.2, py - HLW_RAIL - 3 + i * 2.6, 8.4, 1.6);   // rope wound round it
+    c.fillStyle = '#c8b088'; c.fillRect(px - 4.2, py - 3, 8.4, 1.6);
+  }
+  if (pulley) {   // the winch rope's pulley on the near post
+    const py = y - HLW_PULLEY;
+    c.fillStyle = '#4a4a50'; c.fillRect(x - 1, py - 1, 9, 3);
+    circle(c, x + 7, py, 4.6, '#5a5a62'); circle(c, x + 7, py, 3, '#3a3a40'); circle(c, x + 7, py, 1.2, '#9a9aa2');
+  }
+}
+// THE ROPE BRIDGE. x0 = the near rim, x1 = the far rim, y = the deck (GROUND); mode/k as above; layer 'back' or 'front'.
+function drawRopeBridge(c, x0, x1, y, mode, k, t, layer) {
+  const [ex, ey, st] = hlwBridgeNodes(x0, x1, y, mode, k), up = mode === 'up' || st > 0.999;
+  const nx0 = x0 - HLW_POST, nx1 = x1 + HLW_POST;
+  if (layer === 'front') {   // only when it's up: the near handrail and its hanging lines, in front of the zombies' legs
+    if (mode !== 'up') return;
+    c.beginPath(); hlwRailPath(c, nx0, nx1, y, t, 0, 0, true);
+    c.strokeStyle = '#4a3a26'; c.lineWidth = 2; c.stroke(); c.strokeStyle = '#b8a07a'; c.lineWidth = 1; c.stroke();
+    c.beginPath(); hlwRailPath(c, nx0, nx1, y, t, 0, 0, false); hlwRope(c, 2.6, '#c8b088');
+    return;
+  }
+  // 'back': the posts at both rims, the far handrail, the planks, the deck ropes.
+  hlwPostPair(c, nx1, y, false);
+  hlwPostPair(c, nx0, y, true);
+  if (up) {
+    hlwRails(c, nx0, nx1, y, t, 3, -4);   // the far handrail and its lines (behind)
+    c.beginPath(); hlwRailPath(c, nx0, nx1, y, t, 3, -4, true); c.strokeStyle = 'rgba(70,56,40,0.9)'; c.lineWidth = 1; c.stroke();
+    c.beginPath(); hlwRopeLine(c, HLW_BX, HLW_BY, 0, HLW_BN, 0, -6); c.moveTo(nx1, y - 6); c.lineTo(HLW_BX[0], HLW_BY[0] - 6); c.moveTo(HLW_BX[HLW_BN], y - 6); c.lineTo(nx0, y - 6);
+    hlwRope(c, 1.8, '#a88e66');   // the far deck rope
+    hlwPlanks(c, 0, HLW_BN, 6);
+    c.beginPath(); hlwRopeLine(c, HLW_BX, HLW_BY, 0, HLW_BN, 0, 1.5); c.moveTo(nx1, y + 1.5); c.lineTo(HLW_BX[0], y + 1.5); c.moveTo(HLW_BX[HLW_BN], y + 1.5); c.lineTo(nx0, y + 1.5);
+    hlwRope(c, 2.2, '#c8b088');   // the near deck rope (the planks hang on it)
+    return;
+  }
+  // Down (falling, hanging, or being wound up): the winch rope from the near post's pulley to the free end; the bridge's
+  // handrails lie along it (they stand up again as it straightens), planks flying off while it falls.
+  const q = clamp((st - 0.9) / 0.1, 0, 1), hx = [], hy = [];
+  for (let n = 0; n <= HLW_BN; n++) {
+    const a = Math.max(0, n - 1), b = Math.min(HLW_BN, n + 1), dx = HLW_BX[b] - HLW_BX[a], dy = HLW_BY[b] - HLW_BY[a], d = Math.hypot(dx, dy) || 1, u = n / HLW_BN;
+    const h = 5 + (HLW_RAIL - 18 * 4 * u * (1 - u) - 5) * q;
+    hx.push(HLW_BX[n] - (dy / d) * h); hy.push(HLW_BY[n] + (dx / d) * h);
+  }
+  c.beginPath(); c.moveTo(nx0 + 7, y - HLW_PULLEY - 4.6); c.lineTo(ex, ey - 2); hlwRope(c, 1.8, '#c8b088');   // the winch rope down to the free end
+  c.beginPath(); for (let n = 0; n <= HLW_BN; n += 2) { c.moveTo(hx[n] + 2, hy[n] - 3); c.lineTo(HLW_BX[n] + 2, HLW_BY[n] - 3); } c.strokeStyle = 'rgba(70,56,40,0.9)'; c.lineWidth = 1; c.stroke();
+  c.beginPath(); c.moveTo(nx1 + 3, y - HLW_RAIL - 4); hlwRopeLine(c, hx, hy, 0, HLW_BN, 2, -3); hlwRope(c, 1.6, '#a88e66');   // far handrail
+  c.beginPath(); c.moveTo(nx1, y - 6); hlwRopeLine(c, HLW_BX, HLW_BY, 0, HLW_BN, 0, 0); hlwRope(c, 1.8, '#a88e66');
+  hlwPlanks(c, 0, HLW_BN, 6);
+  c.beginPath(); c.moveTo(nx1, y + 1.5); hlwRopeLine(c, HLW_BX, HLW_BY, 0, HLW_BN, 0, 1.5); hlwRope(c, 2.2, '#c8b088');
+  c.beginPath(); for (let n = 0; n <= HLW_BN; n += 2) { c.moveTo(hx[n], hy[n]); c.lineTo(HLW_BX[n], HLW_BY[n]); } c.strokeStyle = '#4a3a26'; c.lineWidth = 2; c.stroke(); c.strokeStyle = '#b8a07a'; c.lineWidth = 1; c.stroke();
+  c.beginPath(); c.moveTo(nx1, y - HLW_RAIL); hlwRopeLine(c, hx, hy, 0, HLW_BN, 0, 0); hlwRope(c, 2.4, '#c8b088');   // near handrail
+  if (mode === 'fall' && k > 0 && k < 1) {   // planks flying off
+    const tt = k * 0.6, P = new Path2D(), len = x1 - x0;
+    for (const [i, vx, vy, spin] of HLW_FLY) {
+      const px = x1 - len * (i + 0.5) / HLW_BN + vx * tt, py0 = y + vy * tt + 650 * tt * tt, py = Math.min(py0, hlwSurf(px) - 2), a = spin * tt, ca = Math.cos(a) * 5, sa = Math.sin(a) * 5, cb = -Math.sin(a) * 2.4, sb = Math.cos(a) * 2.4;
+      hlwPoly(P, [px - ca - cb, py - sa - sb, px + ca - cb, py + sa - sb, px + ca + cb, py + sa + sb, px - ca + cb, py - sa + sb]);
+    }
+    c.fillStyle = '#8a6a44'; c.fill(P); c.strokeStyle = '#4a3a26'; c.lineWidth = 0.8; c.stroke(P);
+  }
+}
+// The handrails when it's up: from the near post's top to the far one's, sagging, swaying a little (dx, dy: the far one is
+// drawn a little up and right). lines = the hanging lines down to the deck.
+function hlwRailY(u, y, t) { return y - HLW_RAIL + 18 * 4 * u * (1 - u) + Math.sin(t * 1.3 + u * 3) * 1.6 * 4 * u * (1 - u); }
+function hlwRailPath(c, nx0, nx1, y, t, dx, dy, lines) {
+  if (lines) { for (let n = 1; n < HLW_BN; n += 2) { const u = n / HLW_BN, x = lerp(nx1, nx0, u) + dx; c.moveTo(x, hlwRailY(u, y, t) + dy); c.lineTo(x + Math.sin(t * 1.3 + u * 3) * 0.6, y + dy - (dy ? 6 : 0)); } return; }
+  c.moveTo(nx1 + dx, y - HLW_RAIL + dy);
+  for (let n = 1; n <= HLW_BN; n++) { const u = n / HLW_BN; c.lineTo(lerp(nx1, nx0, u) + dx, hlwRailY(u, y, t) + dy); }
+}
+function hlwRails(c, nx0, nx1, y, t, dx, dy) { c.beginPath(); hlwRailPath(c, nx0, nx1, y, t, dx, dy, false); hlwRope(c, 1.8, '#a88e66'); }
+
+// THE WINCH (on the ground at x, inside the fort, squeezed in between Tower 3's leg and the inner wall, so it's drawn tall and
+// narrow, its middle HLW_WOFF right of x): a wooden A-frame, the rope drum seen end on through its spoked wheel (the more
+// rope wound on it, the fatter the coil), the iron crank (its angle comes from wind, so it only turns while rope winds on
+// or runs off), and the release lever on a post above it: standing up with a glowing red knob and a little arrow while the
+// bridge is up and ready to drop, thrown over once it's been dropped. wind 0..1 = how much rope is on the drum.
+const HLW_DRUM = 40, HLW_WOFF = 10;   // the drum's middle: this high, this far right of the winch's x
+const hlwDrumR = wind => 5 + 7 * clamp(wind, 0, 1);
+function drawBridgeWinch(c, x, wind, ready, t) {
+  const g = GROUND, cx = x + HLW_WOFF, dy = g - HLW_DRUM, r = hlwDrumR(wind);
+  hlwStamp(c, 'winchBack', cx, g, 60, 80, 30, 78, hlwWinchBackArt, cx);   // the frame and the lever's post
+  // The lever (behind the wheel's top): up and ready, or thrown over.
+  const lx = cx, ly = g - 58, la = ready ? -1.78 : -0.5, kx = lx + Math.cos(la) * 20, ky = ly + Math.sin(la) * 20;
+  c.strokeStyle = '#5a5a62'; c.lineWidth = 3; c.lineCap = 'round'; c.beginPath(); c.moveTo(lx, ly); c.lineTo(kx, ky); c.stroke(); c.lineCap = 'butt';
+  circle(c, lx, ly, 3, '#3a3a40');
+  if (ready) {   // its knob glows and a little arrow bobs over it: press DOWN here
+    const p = 0.5 + 0.5 * Math.sin(t * 5);
+    c.save(); c.globalCompositeOperation = 'lighter'; hlwGlow(c, kx, ky, 13 + 4 * p, 13 + 4 * p, 0.35 + 0.35 * p, '255,70,50'); c.restore();
+    const ay = ky - 9 - 3 * Math.abs(Math.sin(t * 4));
+    c.beginPath(); c.moveTo(kx - 5, ay - 6); c.lineTo(kx + 5, ay - 6); c.lineTo(kx, ay); c.closePath(); c.fillStyle = '#ffd23f'; c.fill(); c.strokeStyle = 'rgba(0,0,0,0.6)'; c.lineWidth = 1; c.stroke();
+  }
+  circle(c, kx, ky, 4.2, ready ? '#e8322a' : '#9a3a30'); circle(c, kx - 1.2, ky - 1.2, 1.4, ready ? '#ff9a8a' : '#c86a60');
+  // The rope on the drum (rings), behind the spoked wheel.
+  circle(c, cx, dy, r + 0.8, '#5a4630');
+  c.fillStyle = '#c8b088'; c.beginPath(); c.arc(cx, dy, r, 0, Math.PI * 2); c.fill();
+  c.strokeStyle = '#8a7450'; c.lineWidth = 0.8; c.beginPath(); for (let rr = 5.4; rr < r - 0.4; rr += 1.8) { c.moveTo(cx + rr, dy); c.arc(cx, dy, rr, 0, Math.PI * 2); } c.stroke();
+  // The spoked wheel over it (the drum's end), turning with the crank.
+  const ang = wind * Math.PI * 2 * 5;
+  c.strokeStyle = '#5a4028'; c.lineWidth = 1; c.beginPath(); c.arc(cx, dy, 15.4, 0, Math.PI * 2); c.stroke();
+  c.strokeStyle = '#7a5a3a'; c.lineWidth = 2.6; c.beginPath(); c.arc(cx, dy, 14, 0, Math.PI * 2); c.stroke();
+  c.lineWidth = 2; c.beginPath();
+  for (let i = 0; i < 6; i++) { const a = ang + i * Math.PI / 3; c.moveTo(cx + Math.cos(a) * 3, dy + Math.sin(a) * 3); c.lineTo(cx + Math.cos(a) * 13, dy + Math.sin(a) * 13); }
+  c.stroke();
+  circle(c, cx, dy, 3.4, '#4a4a52'); circle(c, cx, dy, 1.3, '#9a9aa2');
+  // The crank: an iron arm and a wooden handle.
+  const ca = ang + 0.6, hx = cx + Math.cos(ca) * 11, hy = dy + Math.sin(ca) * 11;
+  c.strokeStyle = '#3a3a40'; c.lineWidth = 3; c.lineCap = 'round'; c.beginPath(); c.moveTo(cx, dy); c.lineTo(hx, hy); c.stroke(); c.lineCap = 'butt';
+  fillRR(c, hx - 2.4, hy - 2.4, 4.8, 4.8, 2.4, '#8a6440'); circle(c, hx, hy, 1.1, '#c8a070');
+}
+function hlwWinchBackArt(c, cx) {   // the winch's wooden frame: a skid on the ground, two A-frame legs, a post up to the lever
+  const g = GROUND, dy = g - HLW_DRUM;
+  fillRR(c, cx - 22, g - 7, 44, 8, 2, '#6a4a2e'); c.fillStyle = '#8a6440'; c.fillRect(cx - 22, g - 7, 44, 2);
+  c.lineCap = 'round';
+  c.strokeStyle = '#5e4630'; c.lineWidth = 5; c.beginPath(); c.moveTo(cx - 13, g - 6); c.lineTo(cx + 3, dy - 4); c.lineTo(cx + 19, g - 6); c.stroke();   // the back legs
+  c.strokeStyle = '#7a5a3a'; c.lineWidth = 5.6; c.beginPath(); c.moveTo(cx - 16, g - 4); c.lineTo(cx, dy - 4); c.lineTo(cx + 16, g - 4); c.stroke();   // the front legs
+  c.lineWidth = 3.4; c.beginPath(); c.moveTo(cx - 10, g - 18); c.lineTo(cx + 10, g - 18); c.stroke();
+  c.lineWidth = 5; c.beginPath(); c.moveTo(cx, dy - 2); c.lineTo(cx, g - 60); c.stroke();   // the post up to the lever
+  c.lineCap = 'butt';
+  c.fillStyle = '#3a3a40'; for (const [px, py] of [[cx - 10, g - 18], [cx + 10, g - 18], [cx - 14, g - 5], [cx + 14, g - 5]]) circle(c, px, py, 1.3);
+  c.fillStyle = '#4a4a52'; c.fillRect(cx - 4, g - 61, 8, 7);   // the lever's iron bracket, its ratchet teeth
+  c.beginPath(); for (let i = 0; i < 4; i++) { c.moveTo(cx - 4 + i * 2, g - 54); c.lineTo(cx - 3 + i * 2, g - 51.5); c.lineTo(cx - 2 + i * 2, g - 54); } c.fill();
+}
+// THE WINCH ROPE from the drum's top, over the fort's walls (it rests on the top of each one standing between the winch and
+// the bridge; with no wall there it sags further, down to the ground if it has to), to the pulley on the near post at ax.
+// Taut while the bridge is up and while it's being wound up; slack after it's been dropped (wind = 0).
+function drawWinchRope(c, wx, ax, mode, k, t) {
+  const wind = mode === 'up' ? 1 : mode === 'fall' ? 1 - k : k, r = hlwDrumR(wind);
+  const pts = [[wx + HLW_WOFF + 1, GROUND - HLW_DRUM - r]];
+  if (G.fort && G.fort.pads) for (const p of G.fort.pads) {
+    if (p.type !== 'wall' || p.x <= wx + 20 || p.x >= ax - 20) continue;
+    const up = typeof wallStanding === 'function' ? wallStanding(p) : p.kind && !p.broken;
+    if (up && WALLS[p.kind]) pts.push([p.x, GROUND - WALLS[p.kind].h - 2.5]);
+  }
+  pts.sort((a, b) => a[0] - b[0]);
+  pts.push([ax - HLW_POST + 7, GROUND - HLW_PULLEY - 4.6]);
+  const slack = mode === 'up' ? 0 : mode === 'fall' ? k * k : 1 - clamp(k / 0.12, 0, 1);
+  const sagK = 0.03 + 0.15 * slack + (mode === 'fall' ? 0.03 * Math.sin(k * Math.PI * 3) * (1 - k) : 0) + 0.004 * Math.sin(t * 1.1);
+  c.beginPath(); c.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const [ax0, ay0] = pts[i], [bx0, by0] = pts[i + 1], span = bx0 - ax0, sag = span * sagK, n = Math.max(4, Math.ceil(span / 24));
+    for (let j = 1; j <= n; j++) { const u = j / n, x = ax0 + span * u; c.lineTo(x, Math.min(lerp(ay0, by0, u) + 4 * sag * u * (1 - u), hlwSurf(x) - 2)); }
+  }
+  hlwRope(c, 2, '#c8b088');
+}

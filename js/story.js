@@ -65,7 +65,8 @@ const JOURNEY_STOPS = Object.assign(Object.create(null), {
   'Las Vegas': { x: 210, y: 230, icon: 'neon', go: 'truck', story: 'The neon lights fizzle out. You borrow a monster truck and roar off towards the big dam. It even jumps the river!' },
   'The Dam': { x: 258, y: 208, icon: 'dam', go: 'boat', story: 'One last flood: SWOOSH! The zombies wash away and you ride the wave in a rubber boat, all the way up the river into the snow.' },
   'Oil Rig at Sea': { x: 520, y: 372, icon: 'oilrig', go: 'boat', story: 'The fuel tanker is full! You sail with it round the coast... straight into a HURRICANE. The tanker ducks into a swamp to wait it out.' },
-  'Florida Swamp': { x: 724, y: 356, icon: 'swamp', go: 'boat', story: 'The hurricane blows over at dawn. The tanker sails on up the coast and up the river to the capital. The army left something BIG there for you...' },
+  'Florida Swamp': { x: 724, y: 356, icon: 'swamp', go: 'truck', story: "The hurricane blows over at dawn. The tanker sails on up the coast, and you squeeze into Granny Mae's old pickup truck: north, up into the misty mountains." },
+  'Appalachian Hollow': { x: 716, y: 244, icon: 'hollow', go: 'train', story: "Granny Mae's old coal train chugs down the mountain, all the way to the capital. The army left something BIG there for you..." },
   'Washington DC': { x: 762, y: 216, icon: 'capitol', go: 'train', story: 'The capital is safe! A super-fast train zooms you up the coast to the biggest city of all.' },
   'New York City': { x: 808, y: 186, icon: 'skyline', go: 'boat', story: 'A ferry takes you out of the harbor. Look: the lights of THE SUPER FORTRESS, far up the coast!' },
 });
@@ -226,6 +227,7 @@ function journeyIcon(c, kind) {
     case 'cave': if (typeof drawCaveMapIcon === 'function') drawCaveMapIcon(c); break;
     case 'roadzoo': if (typeof drawZooMapIcon === 'function') drawZooMapIcon(c); break;
     case 'swamp': if (typeof drawSwampMapIcon === 'function') drawSwampMapIcon(c); break;
+    case 'hollow': if (typeof drawHollowMapIcon === 'function') drawHollowMapIcon(c); break;
     case 'peak': poly(c, [-13, 9, 0, -12, 13, 9], '#a89474'); poly(c, [-5, -4, 0, -12, 5, -4, 2, -6, -2, -3], '#f6f2e6'); line(1.2); c.beginPath(); c.moveTo(-13, 9); c.lineTo(0, -12); c.lineTo(13, 9); c.stroke(); c.fillStyle = STORY_INK; c.fillRect(-0.5, -19, 1, 8); poly(c, [0.5, -19, 6, -17, 0.5, -15], '#c0392b'); break;
     case 'volcano': poly(c, [-13, 9, -4, -6, 4, -6, 13, 9], '#8a6a50'); poly(c, [-4, -6, -2, -2, 0, -5, 2, -1, 4, -6], '#e8502a'); line(1.2); c.beginPath(); c.moveTo(-13, 9); c.lineTo(-4, -6); c.lineTo(4, -6); c.lineTo(13, 9); c.stroke(); c.fillStyle = 'rgba(90,80,80,0.6)'; c.beginPath(); c.arc(0, -11, 3.5, 0, Math.PI * 2); c.arc(3, -16, 2.5, 0, Math.PI * 2); c.fill(); break;
     case 'oilrig': c.fillStyle = '#7a9aa4'; c.fillRect(-13, 7, 26, 3); line(1.2); c.beginPath(); for (const x of [-8, 8]) { c.moveTo(x, 9); c.lineTo(x, 0); } c.stroke(); c.fillStyle = '#9a8a7a'; c.fillRect(-11, -1, 22, 3); c.beginPath(); c.moveTo(-3, -1); c.lineTo(0, -14); c.lineTo(3, -1); c.moveTo(-2, -6); c.lineTo(2, -6); c.stroke(); poly(c, [5, -4, 12, -4, 12, -1, 5, -1], '#c8372b'); break;
@@ -356,6 +358,7 @@ const TALKERS = Object.assign(Object.create(null), {
   scout: { name: 'SCOUT', sub: 'RIDES AHEAD ON HER DIRT BIKE', col: '#FFD23F', bg: '#33301a', radio: true },
   pilot: { name: 'ACE', sub: 'GUNSHIP PILOT', col: '#5ab8ff', bg: '#16284a', radio: true },
   bo: { name: 'UNCLE BO', sub: 'RUNS THE ROADSIDE ZOO', col: '#ff9a4a', bg: '#3a2a18', radio: false },
+  granny: { name: 'GRANNY MAE', sub: 'UP IN THE HOLLOW, ON THE CB RADIO', col: '#f0a0d0', bg: '#3a2236', radio: true },
 });
 // Every fort's talk, by its name: [who, line]. 'start' = arriving, 'held' = after the last night ('final' for the last fort).
 const TALKS = Object.assign(Object.create(null), {
@@ -497,9 +500,23 @@ const TALKS = Object.assign(Object.create(null), {
       ['cmd', 'When it hits a rod, the water carries it to every zombie wading round it. ZZZAP!'],
       ['you', 'And if we have no rods?'],
       ['scout', 'Then it hits whatever is tallest... like your tower guns. Build the rods!']],
-    held: [['cmd', 'Momma Gator is down and the hurricane is over. The tanker is ready to go.'],
+    held: [['cmd', 'Momma Gator is down and the hurricane is over. The tanker can sail on up the coast.'],
       ['scout', 'I am never complaining about rain again.'],
-      ['pilot', 'Everybody aboard! Next stop: the capital.']],
+      ['granny', 'Howdy, y\'all! Granny Mae, up in the hollow, on the CB radio. I hear you need a ride to the capital!'],
+      ['granny', 'My old coal train goes right there. Come on up the mountain, I will put the kettle on!'],
+      ['pilot', 'You heard her. Everybody in the pickup: next stop, the mountains!']],
+  },
+  'Appalachian Hollow': {
+    start: [['granny', 'Welcome to the hollow, sugar! Now mind that ravine: it is a LONG way down.'],
+      ['scout', 'There is only one way across it: that old rope bridge. And here they come!'],
+      ['granny', 'See the WINCH by your fort? Wait till that bridge is full of zombies, then press DOWN. Down she goes!'],
+      ['granny', 'Then hold DOWN at the winch to wind her back up, and do it all again.'],
+      ['you', 'Why are those possums lying on their backs?'],
+      ['scout', 'They are PLAYING DEAD. Do not fall for it!']],
+    held: [['granny', 'Well, I will be! You ran off the Moth Monster!'],
+      ['you', 'It had glowing red eyes. GLOWING. RED. EYES. I am sleeping with the lights on.'],
+      ['granny', 'The coal train is all fired up and ready to go. Y\'all come back now, you hear?'],
+      ['cmd', 'Get on that train. The army left something BIG for you in the capital!']],
   },
   'Washington DC': {
     start: [['cmd', 'Welcome to the capital! The big parade was going on when the zombies showed up... and they ALL came to watch.'],
@@ -622,6 +639,18 @@ function talkFace(c, who, talking) {
       c.fillStyle = '#d8b860'; c.beginPath(); c.ellipse(0, -9, 8.5, 6, 0, Math.PI, Math.PI * 2); c.fill(); c.fillRect(-8.5, -9.5, 17, 3);
       c.fillStyle = '#b83a2a'; c.fillRect(-8.5, -8.4, 17, 1.6);
       c.strokeStyle = 'rgba(120,90,40,.5)'; c.lineWidth = 0.6; for (let x = -12; x <= 12; x += 3) { c.beginPath(); c.moveTo(x, -7.5); c.lineTo(x * 1.15, -5.5); c.stroke(); }
+      break;
+    }
+    case 'granny': {   // Granny Mae: grey hair in a bun, round glasses, rosy cheeks and a flowery shawl (v0.35)
+      fillRR(c, -15, 10, 30, 22, 9, '#8a4a7a'); c.fillStyle = '#f4c8e4'; for (const [x, y] of [[-10, 15], [-3, 21], [5, 14], [10, 22], [-8, 27], [3, 28]]) circle(c, x, y, 1.7);   // the shawl, with little flowers
+      c.fillStyle = '#e8b896'; c.fillRect(-3.5, 6, 7, 5);
+      circle(c, 0, 0, 10, '#f0c4a0');
+      c.fillStyle = '#e2e2e8'; c.beginPath(); c.ellipse(0, -5, 10.6, 6, 0, Math.PI, Math.PI * 2); c.fill(); circle(c, -9.6, -1, 2.4); circle(c, 0, -12.5, 5);   // her hair and the bun
+      c.strokeStyle = '#c8c8d0'; c.lineWidth = 0.7; c.beginPath(); c.arc(0, -12.5, 3, 0.3, 2.6); c.stroke();
+      eye(-3.2, -0.4); eye(3.6, -0.4); nose('#d0907a');
+      c.strokeStyle = '#6a4a3a'; c.lineWidth = 0.9; c.beginPath(); c.arc(-3.2, -0.4, 2.9, 0, Math.PI * 2); c.moveTo(6.5, -0.4); c.arc(3.6, -0.4, 2.9, 0, Math.PI * 2); c.moveTo(-0.3, -0.6); c.lineTo(0.7, -0.6); c.stroke();   // round glasses
+      c.fillStyle = 'rgba(240,110,120,.35)'; circle(c, -6.4, 4, 2); circle(c, 7.4, 4, 1.8);
+      mouth(0.6, 5.6, 4.4);
       break;
     }
     case 'cmd': {   // an old soldier in a plain cap, with a radio headset and a big grey moustache

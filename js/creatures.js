@@ -1813,7 +1813,7 @@ function drawZombieTruck(c, z, k, atk) {
 //   The Boulder Giant   the mountain's boss: a huge brute in torn furs pushing a HUGE boulder (his shield) up the mountain
 //   (the Zombie Climber is a humanoid with gear: js/specials.js)
 // How far to turn a picture so it stands on the mountain slope under it (in its own frame, drawn facing right).
-const slopeTilt = z => Math.atan(z.facing * slopeAt(z.x));
+const slopeTilt = z => (onSlopeGround(z) ? clamp(Math.atan(z.facing * slopeAt(z.x)), -0.5, 0.5) : 0);   // (capped: Appalachian Hollow's ravine sides are much steeper than the mountain)
 // Colours made from a goat's coat colour, once per colour (there can be dozens of goats on screen).
 const GOAT_COLS = {};
 const goatCols = skin => GOAT_COLS[skin] || (GOAT_COLS[skin] = { deep: shade(skin, -0.6), mid: shade(skin, -0.16) });
@@ -5574,4 +5574,449 @@ function mommaGatorHead(c, z, fl) {
   circle(c, 0, 0, 3.4, W || '#e8357e');
   if (!fl) circle(c, -0.9, -1, 1, 'rgba(255,255,255,0.6)');
   c.restore();
+}
+
+// ---- v0.35 APPALACHIAN HOLLOW: the Zombie Possum, the Zombie Moth and THE MOTH MONSTER (stats in ZTYPES in js/zombies.js;
+// playing dead, flying at the light and carrying zombies over your walls: js/bridge.js). The possum and the moth lie down and
+// fold up by themselves when they die (drawAnimal must not tip them over); drawAnimal nose-dives the Moth Monster.
+//
+// The Zombie Possum: about 38 wide and 24 tall, trotting on four short black legs. A scruffy grey opossum gone zombie:
+// grizzled fur (k.fur) with a mangy bald patch and a stitched cut, a white face (k.two) with a long pointy snout and a pink
+// nose, a dark ring round a glowing red eye, round black ears (a bite out of one), LOTS of little teeth, a stitched cheek and
+// a long bare pink rat's tail (dark and furry at its root).
+//   atk = a hiss and a snap: the head lunges, the mouth wide open, every tooth showing.
+//   In the air (!z.onGround) = a leap (it jumps right back up after playing dead): stretched out, the tail straight back.
+//   pose 4 = PLAYING DEAD: flopped over on its back, stiff legs in the air, its head flopped over on the ground with the
+//     tongue lolling out and X eyes, stink lines rising. Now and then a leg twitches, or it PEEKS with one glowing eye
+//     (always just before it jumps back up: z.playDead < 0.5 on the host).
+//   Dead: on its back too, but limp: legs flopped, no twitching, no peeking, no stink lines.
+const ZPO_COLS = {};
+const zpoCols = (skin, face) => ZPO_COLS[skin + face] || (ZPO_COLS[skin + face] = { deep: shade(skin, -0.5), mid: shade(skin, -0.2), lite: shade(skin, 0.5), faceDk: shade(face, -0.2), crown: shade(skin, -0.1) });
+const ZPO_P = { fur: '', deep: '', mid: '', lite: '', face: '', faceDk: '', crown: '', leg: '', legFar: '', foot: '', tail: '', tailDk: '', fl: false };   // this call's colours (white in a hit flash)
+const ZPO_LEG = '#2a2428', ZPO_LEG_FAR = '#19151a', ZPO_FOOT = '#e6c8c2', ZPO_EAR = '#1c1719', ZPO_EAR_FAR = '#110e10', ZPO_NOSE = '#f29aa8', ZPO_NOSE_DK = '#a8505e',
+  ZPO_TAIL = '#e4bcb4', ZPO_TAIL_DK = '#2e272b', ZPO_RING = 'rgba(130,80,80,0.55)', ZPO_BARE = '#c9a29c', ZPO_STITCH = '#2a1418', ZPO_MOUTH = '#2a0f12',
+  ZPO_TOOTH = '#f4ecd8', ZPO_TONGUE = '#e0707e', ZPO_STINK = '#b4d06a', ZPO_EYERING = '#4a3c42', ZPO_WHISKER = 'rgba(40,28,30,0.55)';
+const ZPO_HAIRS = [-11, -3.8, -8.4, -5.6, -5.6, -6.6, -2.6, -6.8, 0.4, -6, 3.4, -4.8, 6.4, -3.6, 9, -2.4, -9.6, -1.4, -1, -2.2, 4.4, -0.8];   // white guard hairs (x, y)
+const ZPO_T = new Float64Array(14);   // the tail's points along its curve
+// The bare tail along a cubic from its root (x0, y0) to its tip (x3, y3): dark and furry at the root, then bare and pink,
+// thinner and thinner, with faint scaly rings.
+function zpoTail(c, P, x0, y0, x1, y1, x2, y2, x3, y3) {
+  const T = ZPO_T;
+  for (let i = 0; i < 7; i++) {
+    const u = i / 6, v = 1 - u, a = v * v * v, b = 3 * v * v * u, d = 3 * v * u * u, e = u * u * u;
+    T[i * 2] = a * x0 + b * x1 + d * x2 + e * x3; T[i * 2 + 1] = a * y0 + b * y1 + d * y2 + e * y3;
+  }
+  c.strokeStyle = P.tail;
+  c.lineWidth = 3; c.beginPath(); c.moveTo(T[2], T[3]); c.lineTo(T[4], T[5]); c.lineTo(T[6], T[7]); c.stroke();
+  c.lineWidth = 2.1; c.beginPath(); c.moveTo(T[6], T[7]); c.lineTo(T[8], T[9]); c.lineTo(T[10], T[11]); c.stroke();
+  c.lineWidth = 1.2; c.beginPath(); c.moveTo(T[10], T[11]); c.lineTo(T[12], T[13]); c.stroke();
+  c.strokeStyle = P.tailDk; c.lineWidth = 3.8; c.beginPath(); c.moveTo(T[0], T[1]); c.lineTo(T[2] * 0.6 + T[4] * 0.4, T[3] * 0.6 + T[5] * 0.4); c.stroke();   // the furry dark root
+  if (P.fl) return;
+  c.strokeStyle = ZPO_RING; c.lineWidth = 0.5; c.beginPath();
+  for (let i = 2; i < 6; i++) {
+    const x = T[i * 2], y = T[i * 2 + 1], dx = T[i * 2 + 2] - T[i * 2 - 2], dy = T[i * 2 + 3] - T[i * 2 - 1], d = Math.hypot(dx, dy) || 1, w = 1.5 - i * 0.18;
+    c.moveTo(x - dy / d * w, y + dx / d * w); c.lineTo(x + dy / d * w, y - dx / d * w);
+  }
+  c.stroke();
+}
+// The body (centred on the origin, head end to +x, back up): a dark shaggy edge, grizzled fur, a darker belly, white guard
+// hairs, and a mangy bald patch with a stitched cut across it.
+function zpoTorso(c, P) {
+  c.fillStyle = P.deep; c.beginPath(); shagPath(c, -3.5, -0.6, 9.8, 7.4, 10, 0.05, 0.16); shagPath(c, 5.4, 1.2, 7.2, 5.8, 8, 0, 0.16); c.fill();
+  c.fillStyle = P.fur; c.beginPath(); shagPath(c, -3.5, -0.6, 9, 6.7, 10, 0.05, 0.16); shagPath(c, 5.4, 1.2, 6.4, 5.1, 8, 0, 0.16); c.fill();
+  c.fillStyle = P.mid; c.beginPath(); c.ellipse(0.5, 3.9, 9.4, 2.5, 0.03, 0, Math.PI * 2); c.fill();
+  if (P.fl) return;
+  c.strokeStyle = P.lite; c.lineWidth = 0.45; c.beginPath();
+  for (let i = 0; i < ZPO_HAIRS.length; i += 2) { const x = ZPO_HAIRS[i], y = ZPO_HAIRS[i + 1]; c.moveTo(x, y); c.lineTo(x - 1.2, y - 1.6); }
+  c.stroke();
+  c.fillStyle = ZPO_BARE; c.beginPath(); c.moveTo(-9, -2.6); c.lineTo(-6.6, -4.4); c.lineTo(-3.6, -3.8); c.lineTo(-2.2, -1.4); c.lineTo(-3.8, 0.8); c.lineTo(-7, 0.6); c.lineTo(-9.2, -0.6); c.closePath(); c.fill();
+  c.strokeStyle = ZPO_STITCH; c.lineWidth = 0.6; c.beginPath(); c.moveTo(-8.4, -1); c.lineTo(-3.2, -2.8);
+  for (let i = 0; i < 3; i++) { const x = -7.4 + i * 1.8, y = -1.4 - i * 0.6; c.moveTo(x - 0.4, y - 1.2); c.lineTo(x + 0.4, y + 1.2); }
+  c.stroke();
+}
+// The head (centred on the origin, the snout to +x). open = the jaw drops (0..1); eye 0 = glowing, 1 = an X, 2 = one eye
+// peeking (a glowing slit); tongue = lolling out.
+function zpoHead(c, z, P, open, eye, tongue) {
+  const fl = P.fl;
+  c.fillStyle = fl ? '#ffffff' : ZPO_EAR_FAR; c.beginPath(); uboEll(c, -4.2, -4.2, 2, 2.5, -0.45); c.fill();   // the far ear
+  c.fillStyle = fl ? '#ffffff' : ZPO_EAR; c.beginPath();   // the near ear (round and black, a bite out of its rim)
+  c.moveTo(-3.4, -3); c.quadraticCurveTo(-4.8, -8.2, -1.2, -8.4); c.lineTo(-0.7, -7); c.lineTo(0.4, -7.5); c.quadraticCurveTo(1.6, -5.6, 0.6, -3.2); c.closePath(); c.fill();
+  // the head: a round white skull and a long pointy snout
+  c.fillStyle = P.face; c.beginPath(); c.moveTo(-5, 0); c.quadraticCurveTo(-5.2, -4.8, -0.6, -4.9); c.quadraticCurveTo(4.6, -4, 10.8, 0.4);
+  c.quadraticCurveTo(11.4, 1.8, 9.8, 2.5); c.quadraticCurveTo(4, 4.6, -0.8, 4.4); c.quadraticCurveTo(-5, 4, -5, 0); c.fill();
+  if (!fl) {
+    c.fillStyle = P.crown; c.beginPath(); c.moveTo(-5, -0.4); c.quadraticCurveTo(-5.2, -4.8, -0.6, -4.9); c.quadraticCurveTo(2.6, -4.6, 4.4, -3.4);
+    c.quadraticCurveTo(1, -3.4, -1.8, -1.4); c.quadraticCurveTo(-3.4, 0.2, -5, -0.4); c.fill();   // grey over its crown and the back of its head
+    c.fillStyle = P.faceDk; c.beginPath(); c.moveTo(-3.6, 3.2); c.quadraticCurveTo(3, 4.9, 9.8, 2.5); c.quadraticCurveTo(4, 3.5, -3.6, 2.4); c.fill();   // the shaded jaw
+    c.fillStyle = ZPO_EYERING; c.beginPath(); c.ellipse(2.5, -1.4, 2.3, 1.65, -0.15, 0, Math.PI * 2); c.fill();   // dark round its eye
+    c.strokeStyle = ZPO_STITCH; c.lineWidth = 0.5; c.beginPath(); c.moveTo(-3.4, -0.2); c.lineTo(-0.4, 2.4);   // a stitched cheek
+    for (let i = 0; i < 3; i++) { const x = -2.8 + i * 1.1, y = 0.3 + i * 0.95; c.moveTo(x - 0.9, y + 0.6); c.lineTo(x + 0.9, y - 0.6); }
+    c.stroke();
+  }
+  if (eye === 2) {   // peeking: one narrow glowing slit
+    const ga = c.globalAlpha;
+    c.fillStyle = z.eye; c.globalAlpha = ga * 0.4; c.beginPath(); c.ellipse(2.6, -1.4, 2.4, 1.3, -0.1, 0, Math.PI * 2); c.fill();
+    c.globalAlpha = ga; c.beginPath(); c.ellipse(2.6, -1.4, 1.3, 0.45, -0.1, 0, Math.PI * 2); c.fill();
+  } else zEye(c, 2.6, -1.5, eye ? 1.05 : 1.2, z.eye, eye === 1);
+  c.fillStyle = fl ? '#ffffff' : ZPO_NOSE; c.beginPath(); c.ellipse(10.5, 1.1, 1.55, 1.2, 0.3, 0, Math.PI * 2); c.fill();   // the pink nose
+  if (fl) return;
+  c.fillStyle = ZPO_NOSE_DK; c.beginPath(); uboEll(c, 11.2, 1.5, 0.45, 0.35, 0); c.fill();
+  // the mouth: a long toothy grin; open, the jaw drops and all its little teeth show
+  if (open > 0.05) {
+    const j = open * 4.4, j2 = open * 2.4;
+    c.fillStyle = ZPO_MOUTH; c.beginPath(); c.moveTo(9.8, 2.2); c.lineTo(2, 2.5); c.quadraticCurveTo(3.4, 2.5 + j, 8.8, 2.4 + j2); c.closePath(); c.fill();
+    c.fillStyle = P.faceDk; c.beginPath(); c.moveTo(2.2, 2.7 + j * 0.9); c.quadraticCurveTo(5, 3.2 + j, 8.9, 2.4 + j2); c.lineTo(8.6, 3.7 + j2); c.quadraticCurveTo(5, 4.6 + j, 2.6, 4 + j * 0.9); c.closePath(); c.fill();   // the lower jaw
+    c.fillStyle = ZPO_TOOTH; c.beginPath();
+    for (let x = 3.4; x < 9.4; x += 1.25) { const y = 2.42 - (x - 2) * 0.03; c.moveTo(x, y); c.lineTo(x + 0.45, y + 1.1); c.lineTo(x + 0.9, y); }
+    if (open > 0.3) for (let x = 3.8; x < 8.4; x += 1.3) { const u = (x - 2) / 7, y = 2.5 + j * (1 - u * 0.55) - 0.1; c.moveTo(x, y); c.lineTo(x + 0.45, y - 1); c.lineTo(x + 0.9, y); }
+    c.fill();
+    if (tongue) { c.fillStyle = ZPO_TONGUE; c.beginPath(); c.ellipse(7.4, 3.6 + j2, 1.35, 2.5, 0.35, 0, Math.PI * 2); c.fill(); }
+  } else {
+    c.strokeStyle = ZPO_MOUTH; c.lineWidth = 0.6; c.beginPath(); c.moveTo(9.6, 2.3); c.quadraticCurveTo(5.4, 3.1, 2, 2.2); c.stroke();
+    poly(c, [5.6, 2.75, 6.6, 2.7, 6.1, 3.9], ZPO_TOOTH); poly(c, [8, 2.5, 8.9, 2.42, 8.4, 3.4], ZPO_TOOTH);
+  }
+  c.strokeStyle = ZPO_WHISKER; c.lineWidth = 0.35; c.beginPath(); c.moveTo(8.8, 1.2); c.lineTo(13.6, -0.4); c.moveTo(9, 1.7); c.lineTo(14, 1.8); c.moveTo(8.6, 2); c.lineTo(12.8, 3.6); c.stroke();
+}
+// The four legs (UBO_L 0 far hind, 1 far front, 2 near hind, 3 near front): short and black, little pink-white hands.
+function zpoLegs(c, P, i, j, near) {
+  c.beginPath(); uboLimb(c, i); uboLimb(c, j);
+  c.strokeStyle = near ? P.leg : P.legFar; c.lineWidth = near ? 2.9 : 2.5; c.stroke();
+  const L = UBO_L, a = i * 6, b = j * 6;
+  c.fillStyle = P.foot; c.beginPath(); uboEll(c, L[a + 4] + 0.8, L[a + 5] - 0.2, 1.9, 1.05, 0); uboEll(c, L[b + 4] + 0.8, L[b + 5] - 0.2, 1.9, 1.05, 0); c.fill();
+}
+function drawPossum(c, z, k, atk) {
+  const C = zpoCols(z.skin, z.shirt), P = ZPO_P, fl = k.fl, W = fl ? '#ffffff' : '';
+  P.fl = fl; P.fur = k.fur; P.face = k.two; P.deep = fl ? '#f0f0f0' : C.deep; P.mid = W || C.mid; P.lite = W || C.lite; P.faceDk = fl ? '#eeeeee' : C.faceDk; P.crown = W || C.crown;
+  P.leg = fl ? '#eeeeee' : ZPO_LEG; P.legFar = fl ? '#e4e4e4' : ZPO_LEG_FAR; P.foot = W || ZPO_FOOT; P.tail = W || ZPO_TAIL; P.tailDk = fl ? '#eeeeee' : ZPO_TAIL_DK;
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  if (z.dead || z.pose === 4) zpoBack(c, z, P, z.dead);
+  else zpoRun(c, z, P, atk);
+  c.lineCap = 'butt'; c.lineJoin = 'miter';
+}
+// Trotting along on all fours (a bit of a waddle), snapping (atk), or leaping (in the air).
+function zpoRun(c, z, P, atk) {
+  const air = !z.onGround, t = z.walkT * 1.2, ph = z.phase || 0;
+  const up = air ? clamp(-(Number.isFinite(z.vy) ? z.vy : 0) / 600, -1, 1) : 0;
+  const bob = air ? 0 : -Math.abs(Math.sin(t)) * 1.1;
+  const tilt = air ? -0.06 - 0.28 * up : -0.03 - atk * 0.1 + Math.sin(t * 2) * 0.025;
+  const px = -3, py = -12 + bob, ct = Math.cos(tilt), st = Math.sin(tilt);
+  const X = (x, y) => px + x * ct - y * st, Y = (x, y) => py + x * st + y * ct;   // the body's frame
+  if (air) {   // stretched out: hind legs back, front legs reaching forward
+    uboIK(0, X(-8, 3), Y(-8, 3), X(-16, 6), Y(-16, 6), 4.6, 4.4, -1); uboIK(1, X(6, 3.2), Y(6, 3.2), X(14, 6), Y(14, 6), 4.4, 4.2, 1);
+    uboIK(2, X(-9.5, 3.6), Y(-9.5, 3.6), X(-18, 6.5), Y(-18, 6.5), 4.6, 4.4, -1); uboIK(3, X(7.6, 3.8), Y(7.6, 3.8), X(16, 7), Y(16, 7), 4.4, 4.2, 1);
+  } else {   // trotting: diagonal pairs
+    const s1 = Math.sin(t), c1 = Math.cos(t), a = 4.2, lift = 2.4;
+    uboIK(0, X(-8, 3), Y(-8, 3), -11 - s1 * a, -0.6 - Math.max(0, -c1) * lift, 4.6, 4.4, -1);
+    uboIK(1, X(6, 3.2), Y(6, 3.2), 3 + s1 * a, -0.6 - Math.max(0, c1) * lift, 4.4, 4.2, 1);
+    uboIK(2, X(-9.5, 3.6), Y(-9.5, 3.6), -12.5 + s1 * a, -0.6 - Math.max(0, c1) * lift, 4.6, 4.4, -1);
+    uboIK(3, X(7.6, 3.8), Y(7.6, 3.8), 4.6 - s1 * a, -0.6 - Math.max(0, -c1) * lift, 4.4, 4.2, 1);
+  }
+  const sw = Math.sin(t * 0.5 + ph) * 1.8;
+  if (air) zpoTail(c, P, X(-12, 0), Y(-12, 0), X(-18, 1), Y(-18, 1), X(-24, -0.5), Y(-24, -0.5), X(-31, -2), Y(-31, -2));
+  else zpoTail(c, P, X(-12, 0.5), Y(-12, 0.5), X(-19, 4.5), Y(-19, 4.5), X(-24, -4 + sw), Y(-24, -4 + sw), X(-31, -1.5 + sw), Y(-31, -1.5 + sw));
+  zpoLegs(c, P, 0, 1, false);
+  c.save(); c.translate(px, py); c.rotate(tilt); zpoTorso(c, P); c.restore();
+  zpoLegs(c, P, 2, 3, true);
+  c.save(); c.translate(X(14.5 + atk * 2.5, -1.8 - atk * 0.6), Y(14.5 + atk * 2.5, -1.8 - atk * 0.6));
+  c.rotate(tilt * 0.6 - atk * 0.12 + (air ? -0.15 * up : Math.sin(G.t * 3 + ph) * 0.05));
+  zpoHead(c, z, P, Math.max(atk, air ? 0.3 : 0), 0, false);
+  c.restore();
+}
+// On its back (playing dead, or dead): the body drawn upside down, legs in the air (stiff, or limp when it's really dead),
+// the head flopped over on its side with the snout on the ground, the tongue out.
+function zpoBack(c, z, P, dead) {
+  const ph = z.phase || 0, fl = P.fl;
+  const tw = dead ? 0 : Math.sin(G.t * 2.3 + ph * 2) > 0.88 ? Math.sin(G.t * 47) : 0;   // now and then a leg twitches
+  const peek = !dead && ((z.playDead > 0 && z.playDead < 0.5) || Math.sin(G.t * 1.15 + ph * 3) > 0.975);   // (and it peeks)
+  zpoTail(c, P, -12, -3.2, -18, -0.2, -23.5, 0, -29.5, dead ? -0.8 : -2.6 - tw * 0.6);
+  c.save(); c.translate(0, -19); c.scale(1, -1);   // flipped over y -9.5: its back on the ground
+  if (dead) {
+    uboIK(0, -11, -9, -16, -3.6, 4.6, 4.4, -1); uboIK(1, 3, -8.8, 0.4, -2.4, 4.4, 4.2, 1);
+    uboIK(2, -12.5, -8.4, -9, -1.6, 4.6, 4.4, 1); uboIK(3, 4.6, -8.2, 9.8, -3.6, 4.4, 4.2, -1);
+  } else {   // stiff as a board
+    uboIK(0, -11, -9, -13, 4, 4.6, 4.4, -1); uboIK(1, 3, -8.8, 2, 4, 4.4, 4.2, 1);
+    uboIK(2, -12.5, -8.4, -10.5 + tw * 1.4, 4, 4.6, 4.4, -1); uboIK(3, 4.6, -8.2, 6.4, 4, 4.4, 4.2, 1);
+  }
+  zpoLegs(c, P, 0, 1, false);
+  c.save(); c.translate(-3, -12); zpoTorso(c, P); c.restore();
+  zpoLegs(c, P, 2, 3, true);
+  c.restore();
+  c.save(); c.translate(12.2, -5.8); c.rotate(dead ? 0.62 : 0.52 + tw * 0.04); zpoHead(c, z, P, 0.55, peek ? 2 : 1, true); c.restore();
+  if (dead || fl) return;
+  // stink lines rising off it (it smells REALLY dead...)
+  const ga = c.globalAlpha;
+  c.strokeStyle = ZPO_STINK; c.lineWidth = 0.9;
+  for (let i = 0; i < 2; i++) {
+    const u = (G.t * 0.55 + i * 0.5 + ph) % 1, x = -7 + i * 8, y = -15 - u * 11, s = Math.sin(G.t * 3 + i * 2);
+    c.globalAlpha = ga * Math.sin(u * Math.PI) * 0.7;
+    c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + 2.2 + s, y - 2, x, y - 4); c.quadraticCurveTo(x - 2.2 - s, y - 6, x, y - 8); c.stroke();
+  }
+  c.globalAlpha = ga;
+}
+
+// The Zombie Moth: about 30 wide and 24 tall, flying (its legs dangle at about y -5). A fuzzy brown moth gone zombie: a furry
+// body (k.fur) with a stripy abdomen, a pale fuzzy collar, ragged wings with big eye-spots (k.two) and a hole torn in the near
+// one, feathery antennae, and big glowing red eyes. Its wings beat FAST (from z.walkT: up, edge on, down), shedding dust.
+//   atk = it bashes into the light: it rears back, wings flared up.
+//   Dead: wings folded back over it like a little tent, legs curled, X eyes, falling nose first (lying flat once it lands).
+const ZMH_COLS = {};
+const zmhCols = skin => ZMH_COLS[skin] || (ZMH_COLS[skin] = {
+  wing: shade(skin, 0.12), wingFar: shade(skin, -0.28), hind: shade(skin, -0.05), hindFar: shade(skin, -0.36), band: shade(skin, -0.32), edge: shade(skin, -0.55), lite: shade(skin, 0.45), deep: shade(skin, -0.45) });
+const ZMH_FORE = [0, 0, 1.4, -5.6, -0.6, -11, -4.4, -15.4, -6.8, -17, -8.4, -14.6, -10.6, -14.8, -12, -11.8, -11.4, -9.6, -13.6, -7.8, -11.6, -5.4, -12.4, -3.4, -7.4, -2.2, -3.4, -0.6];   // (wing frame: the root at 0, 0)
+const ZMH_HIND = [-2, 0.4, -5.2, -6.4, -9.2, -8.8, -12.8, -7.8, -14.6, -5, -12.8, -3.2, -13.4, -0.8, -9.6, 1.2, -5, 1.4];
+const ZMH_RING = '#efe2b6', ZMH_INK = '#1c1412', ZMH_LEG = '#2a2220';
+function zmhPoly(c, P) { c.moveTo(P[0], P[1]); for (let i = 2; i < P.length; i += 2) c.lineTo(P[i], P[i + 1]); c.closePath(); }
+// A pair of wings (hind under fore) from the root (x, y): turned rot (+ = swept back), flap f (1 = up, 0 = edge on, -1 = down).
+// near = the near pair (eye-spots, a band, a hole); otherwise the far pair (plain and darker).
+function zmhWings(c, x, y, rot, f, C, P, near, fl, dead) {
+  c.save(); c.translate(x, y); c.rotate(rot); c.scale(1, Math.abs(f) < 0.1 ? (f < 0 ? -0.1 : 0.1) : f);
+  c.fillStyle = fl ? '#ffffff' : near ? C.hind : C.hindFar; c.beginPath(); zmhPoly(c, ZMH_HIND); c.fill();
+  c.beginPath(); zmhPoly(c, ZMH_FORE);
+  if (near && !dead) { c.moveTo(-9.4, -12.4); c.lineTo(-8.4, -10.8); c.lineTo(-10, -10.2); c.closePath(); }   // a hole torn in it
+  c.fillStyle = fl ? '#ffffff' : near ? C.wing : C.wingFar; c.fill('evenodd');
+  if (near && !fl) {
+    c.strokeStyle = C.edge; c.lineWidth = 0.6; c.stroke();
+    c.strokeStyle = C.band; c.lineWidth = 1.1; c.beginPath(); c.moveTo(-0.6, -7.6); c.quadraticCurveTo(-4.4, -9.4, -4.6, -14.4); c.moveTo(-11.2, -4.2); c.quadraticCurveTo(-12.4, -8, -11.4, -12.6);
+    c.moveTo(-6, 0); c.quadraticCurveTo(-10, -3, -13, -4.4); c.stroke();
+    c.fillStyle = ZMH_RING; c.beginPath(); uboEll(c, -7.4, -8.4, 2.6, 2.6, 0); uboEll(c, -10.6, -4.2, 1.5, 1.5, 0); c.fill();   // the eye-spots
+    c.fillStyle = P.two; c.beginPath(); uboEll(c, -7.4, -8.4, 1.85, 1.85, 0); uboEll(c, -10.6, -4.2, 0.95, 0.95, 0); c.fill();
+    c.fillStyle = ZMH_INK; c.beginPath(); uboEll(c, -7.4, -8.4, 0.9, 0.9, 0); c.fill();
+    c.fillStyle = ZMH_RING; c.fillRect(-7.2, -9.3, 0.6, 0.6);
+  }
+  c.restore();
+}
+function drawZombieMoth(c, z, k, atk) {
+  const C = zmhCols(z.skin), fl = k.fl, dead = z.dead, ph = z.phase || 0, F = col => (fl ? '#ffffff' : col), ga = c.globalAlpha;
+  const fp = z.walkT * 2.3 + ph, f = dead ? 0.7 : atk > 0 ? lerp(0.25 + 0.85 * Math.sin(fp), 1.1, atk) : 0.25 + 0.85 * Math.sin(fp);
+  const wr = dead ? -0.85 : -0.08 + Math.cos(fp) * 0.12 - atk * 0.2;
+  c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
+  if (dead) { if (z.onGround) c.translate(0, 6.5); else { c.translate(0, -12); c.rotate(Math.min(1, z.deadT * 2.5) * 0.75); c.translate(0, 12); } }
+  else { c.translate(0, -Math.sin(fp) * 0.9); c.translate(1, -12); c.rotate(-atk * 0.35 + Math.sin(G.t * 2 + ph) * 0.05); c.translate(-1, 12); }
+  if (!dead && !fl) {   // dust shaken off its wings
+    c.fillStyle = ZMH_RING; c.globalAlpha = ga * 0.35; c.beginPath();
+    for (let i = 0; i < 3; i++) { const u = (G.t * 1.6 + i / 3 + ph) % 1, s = (1 - u) * 1.1; c.rect(-6 - u * 15, -14 + Math.sin(i * 2.3 + ph) * 4 + u * 6, s, s); }
+    c.fill(); c.globalAlpha = ga;
+  }
+  zmhWings(c, -0.2, -14.6, wr + 0.06, f * 0.92, C, k, false, fl, dead);   // the far wings, behind it
+  // legs dangling under it (curled up when it's dead)
+  c.strokeStyle = F(ZMH_LEG); c.lineWidth = 0.75; c.beginPath();
+  if (dead) { c.moveTo(0, -10.4); c.quadraticCurveTo(0.6, -7.6, 2.4, -8.4); c.moveTo(2, -10.2); c.quadraticCurveTo(3.4, -7.8, 4.6, -9); }
+  else {
+    const s = Math.sin(G.t * 5 + ph) * 0.6;
+    c.moveTo(-0.6, -10.4); c.lineTo(-1.6, -7.2); c.lineTo(-2.6 + s, -4.6); c.moveTo(1, -10.2); c.lineTo(1.4, -6.8); c.lineTo(0.8 + s, -4.2); c.moveTo(2.6, -10.4); c.lineTo(4, -7.4); c.lineTo(4.4 + s, -5);
+  }
+  c.stroke();
+  // the stripy furry abdomen, the fuzzy thorax and collar, the head
+  c.fillStyle = k.fur; c.beginPath(); c.ellipse(-5.8, -11.4, 6.8, 3.3, 0.14, 0, Math.PI * 2); c.moveTo(-11.8, -11); c.lineTo(-14, -9.6); c.lineTo(-12.4, -8.8); c.fill();
+  if (!fl) {
+    c.strokeStyle = C.band; c.lineWidth = 0.9; c.beginPath();
+    for (let i = 0; i < 3; i++) { const x = -3.6 - i * 2.6; c.moveTo(x + 0.4, -14.2 + i * 0.3); c.quadraticCurveTo(x - 0.8, -11.4, x + 0.2, -8.3 + i * 0.4); }
+    c.stroke();
+    c.fillStyle = 'rgba(70,40,40,0.55)'; c.beginPath(); uboEll(c, -8.2, -10.4, 1.4, 1.1, 0.2); c.fill();   // a rotten spot
+  }
+  c.fillStyle = F(C.lite); c.beginPath(); shagPath(c, 0.2, -12.8, 3.8, 3.7, 9, 0, 0.1); c.fill();   // the pale fuzzy thorax
+  c.fillStyle = F(C.deep); c.beginPath(); uboEll(c, 4.6, -12.2, 3, 2.8, 0); c.fill();   // the head
+  if (!fl) { c.fillStyle = k.fur; c.beginPath(); shagPath(c, 2.2, -12.8, 1.5, 3, 6, 0, 0.18); c.fill(); }   // a fuzzy collar behind its head
+  zEye(c, 5.6, -13, 1.1, z.eye, dead);
+  // feathery antennae (a stalk with little combs on both sides)
+  const aw = dead ? 0.5 : Math.sin(G.t * 4 + ph) * 0.5;
+  c.strokeStyle = F(C.deep); c.lineWidth = 0.65; c.beginPath();
+  c.moveTo(5.6, -14.6); c.quadraticCurveTo(8.2, -19.4, 12 + aw, -21.2 + (dead ? 3 : 0)); c.moveTo(4.6, -14.8); c.quadraticCurveTo(5.8, -20, 8.4 + aw, -22.4 + (dead ? 3 : 0)); c.stroke();
+  if (!fl) {
+    c.lineWidth = 0.4; c.beginPath();
+    for (let n = 0; n < 2; n++) {
+      const x0 = n ? 4.6 : 5.6, y0 = n ? -14.8 : -14.6, x1 = n ? 5.8 : 8.2, y1 = n ? -20 : -19.4, x2 = (n ? 8.4 : 12) + aw, y2 = (n ? -22.4 : -21.2) + (dead ? 3 : 0);
+      for (let i = 1; i < 6; i++) {
+        const u = 0.2 + i * 0.14, v = 1 - u, px = v * v * x0 + 2 * u * v * x1 + u * u * x2, py = v * v * y0 + 2 * u * v * y1 + u * u * y2, l = 1.7 - i * 0.22;
+        let dx = v * (x1 - x0) + u * (x2 - x1), dy = v * (y1 - y0) + u * (y2 - y1); const d = Math.hypot(dx, dy) || 1; dx /= d; dy /= d;
+        c.moveTo(px - dy * l + dx * 0.5, py + dx * l + dy * 0.5); c.lineTo(px, py); c.lineTo(px + dy * l + dx * 0.5, py - dx * l + dy * 0.5);
+      }
+    }
+    c.stroke();
+  }
+  zmhWings(c, 0.8, -14.2, wr, f, C, k, true, fl, dead);   // the near wings, in front
+  c.restore();
+  c.lineCap = 'butt'; c.lineJoin = 'miter';
+}
+
+// THE MOTH MONSTER (the hollow's boss): about 200 wide and 130 tall, flying. A huge moth creature seen from the front, its head
+// turned your way: two HUGE GLOWING RED EYES (a soft red glow round them: mmnGlow, a picture made once), big feathery
+// antennae, a shaggy pale mane, a furry body (k.fur) with a stripy abdomen, big ragged dusty wings (k.two) with owl-eye spots
+// and holes torn in them, and thin jointed legs with hooked claws hanging under it.
+//   pose 0 = hovering: slow, big wing beats (from z.walkT), the body bobbing, the legs dangling and swaying.
+//   pose 1 = SWOOPING / CARRYING: wings swept up and back, the front legs reaching down. Carrying (z.cargo, or pose 2, which a
+//     Wi-Fi guest gets too), their claws grip the zombie's shoulders (js/bridge.js hangs it with its head at about (6, -16)
+//     here, the shoulders at about y -12); swooping, the claws are open.
+//   atk = a slash: the front claws rake forward, the eyes flare.
+//   Dead: wings folded up, the eyes gone dark, the legs curled up (drawAnimal nose-dives it).
+const MMN_COLS = {};
+const mmnCols = (skin, wing) => MMN_COLS[skin + wing] || (MMN_COLS[skin + wing] = {
+  deep: shade(skin, -0.45), lite: shade(skin, 0.3), leg: shade(skin, -0.38), wing,
+  wingFar: shade(wing, -0.16), hind: shade(wing, -0.08), hindFar: shade(wing, -0.24), band: shade(wing, -0.38), edge: shade(wing, -0.6), dust: shade(wing, 0.42), vein: shade(wing, -0.28) });
+const MMN_FORE = [0, 0, 16, -13, 36, -25, 58, -33, 80, -37, 92, -36, 97, -31, 93, -26, 96, -19, 91, -12, 92, -5, 86, 1, 85, 7, 78, 11, 66, 15, 52, 16, 38, 13, 24, 9, 10, 5];   // (wing frame: the root at 0, 0)
+const MMN_HIND = [2, 5, 18, 9, 36, 15, 52, 23, 61, 33, 59, 42, 52, 49, 44, 51, 37, 47, 30, 51, 22, 44, 12, 33, 4, 20];
+const MMN_BAND = [22, -19, 30, -24, 34, -13, 40, -2, 45, 12, 37, 12, 31, 0, 26, -10];   // a dark wavy band across the fore wing
+const MMN_SCAL = [93, -30, 4, 91, -20, 3.6, 88, -10, 3.6, 85, -1, 3.2, 80, 7, 3];   // pale dusty scallops along its outer edge: x, y, size
+const MMN_VEINS = [90, -33, 88, -14, 80, 6, 54, 14, 56, 40, 42, 48];   // where the veins go (from the root): 4 fore, 2 hind
+const MMN_MANE = '#a89a82', MMN_MANE_DK = '#74665a', MMN_RING = '#e8d6a8', MMN_INK = '#1e1410', MMN_IRIS = '#c8642a', MMN_CLAW = '#e8dcc0', MMN_FANG = '#efe6cc';
+const MMN_HIPS = [-13, -64, -4, -60, 10, -60, 19, -64];   // the legs' hips: outer left, inner left, inner right, outer right
+const MMN_TIP = new Float64Array(8);   // where each leg's claws are (worked out each call)
+let MMN_GLOW = null;   // the soft red glow round its eyes: a radial gradient drawn once into a little canvas
+function mmnGlow() {
+  if (MMN_GLOW) return MMN_GLOW;
+  const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+  const g = cv.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(255,90,50,0.95)'); gr.addColorStop(0.3, 'rgba(255,50,24,0.5)'); gr.addColorStop(0.65, 'rgba(255,30,14,0.16)'); gr.addColorStop(1, 'rgba(255,20,10,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  return (MMN_GLOW = cv);
+}
+// An owl-eye spot: a pale ring, a dark ring, a tawny iris, a dark pupil and a glint (s = its size).
+function mmnSpot(c, x, y, s, two) {
+  c.fillStyle = MMN_RING; c.beginPath(); c.arc(x, y, s, 0, Math.PI * 2); c.fill();
+  c.fillStyle = MMN_INK; c.beginPath(); c.arc(x, y, s * 0.8, 0, Math.PI * 2); c.fill();
+  c.fillStyle = two ? MMN_IRIS : '#a8502a'; c.beginPath(); c.arc(x + s * 0.05, y, s * 0.58, 0, Math.PI * 2); c.fill();
+  c.fillStyle = MMN_INK; c.beginPath(); c.arc(x + s * 0.1, y, s * 0.3, 0, Math.PI * 2); c.fill();
+  c.fillStyle = 'rgba(255,248,230,0.85)'; c.beginPath(); c.arc(x - s * 0.22, y - s * 0.25, s * 0.16, 0, Math.PI * 2); c.fill();
+}
+// A wing pair from the shoulder (x, y): side 1 = its right (spread to +x), -1 = its left. lift = how far it's turned up
+// (radians), narrow = how far it's swept back (1 = spread, less = narrower). The fore wing leads the beat a little.
+function mmnWing(c, x, y, side, lift, narrow, C, fl, dead) {
+  const near = side > 0;
+  c.save(); c.translate(x, y); c.scale(side * narrow * (near ? 1.1 : 1.02), near ? 1.08 : 1.04); c.rotate(-lift);
+  c.beginPath(); zmhPoly(c, MMN_HIND); if (!dead) { c.moveTo(32.4, 34); c.lineTo(30.6, 36.4); c.lineTo(28, 34.6); c.lineTo(29.6, 31.8); c.closePath(); }
+  c.fillStyle = fl ? '#ffffff' : near ? C.hind : C.hindFar; c.fill('evenodd');
+  if (!fl) {
+    c.strokeStyle = C.edge; c.lineWidth = 1.5; c.stroke();
+    c.strokeStyle = C.vein; c.lineWidth = 0.9; c.beginPath(); c.moveTo(4, 8); c.quadraticCurveTo(34, 18, MMN_VEINS[8], MMN_VEINS[9]); c.moveTo(4, 10); c.quadraticCurveTo(24, 30, MMN_VEINS[10], MMN_VEINS[11]); c.stroke();
+    mmnSpot(c, 44, 34, 6.5, near);
+  }
+  c.rotate(-lift * 0.22);
+  c.beginPath(); zmhPoly(c, MMN_FORE);
+  if (!dead) { c.moveTo(75.6, -21); c.lineTo(73, -17.4); c.lineTo(69, -19.6); c.lineTo(70.4, -24); c.lineTo(73.6, -24.6); c.closePath(); c.moveTo(49.8, 3); c.lineTo(47.6, 5.6); c.lineTo(45, 3.4); c.lineTo(47.2, 0.6); c.closePath(); }   // holes torn in it
+  c.fillStyle = fl ? '#ffffff' : near ? C.wing : C.wingFar; c.fill('evenodd');
+  if (!fl) {
+    c.strokeStyle = C.edge; c.lineWidth = 1.6; c.stroke();
+    c.fillStyle = C.band; c.beginPath(); zmhPoly(c, MMN_BAND); c.fill();
+    c.fillStyle = C.dust; c.beginPath(); for (let i = 0; i < MMN_SCAL.length; i += 3) uboEll(c, MMN_SCAL[i] - MMN_SCAL[i + 2] * 0.8, MMN_SCAL[i + 1], MMN_SCAL[i + 2] * 0.55, MMN_SCAL[i + 2], 0); c.fill();
+    c.strokeStyle = C.vein; c.lineWidth = 1; c.beginPath();
+    for (let i = 0; i < 8; i += 2) { const ex = MMN_VEINS[i], ey = MMN_VEINS[i + 1]; c.moveTo(6, 3); c.quadraticCurveTo(ex * 0.45, ey * 0.2 + 2, ex - 6, ey + (ey < 0 ? 3 : -2)); }
+    c.stroke();
+    mmnSpot(c, 60, -13, 11, near);
+  }
+  c.restore();
+}
+// Three hooked claws at (x, y), pointing along d: spread = how far apart, curl = which way they hook (+ = clockwise), splay =
+// the outer ones hooking outwards. Added to the current path.
+function mmnClaws(c, x, y, d, spread, curl, splay) {
+  for (let j = -1; j <= 1; j++) {
+    const a = d + j * spread, ex = x + Math.cos(a) * 5, ey = y + Math.sin(a) * 5, b = a + curl + j * splay;
+    c.moveTo(x, y); c.quadraticCurveTo(ex, ey, ex + Math.cos(b) * 3, ey + Math.sin(b) * 3);
+  }
+}
+function drawMothMonster(c, z, k, atk) {
+  const C = mmnCols(z.skin, z.shirt), fl = k.fl, dead = z.dead, ph = z.phase || 0, F = col => (fl ? '#ffffff' : col), ga = c.globalAlpha;
+  const swoop = !dead && (z.pose === 1 || z.pose === 2), carry = swoop && (z.pose === 2 || !!z.cargo);
+  const fp = z.walkT * 3 + ph, beat = Math.sin(fp);
+  const lift = dead ? 1.4 : swoop ? 0.95 + Math.sin(G.t * 11 + ph) * 0.05 : 0.1 + beat * 0.42;
+  const narrow = dead ? 0.5 : swoop ? 0.64 : 1 - Math.max(0, -beat) * 0.08;
+  const bob = swoop || dead ? 0 : Math.cos(fp) * 3.5;
+  c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
+  c.translate(0, bob);
+  mmnWing(c, -9, -85, -1, lift, narrow, C, fl, dead);   // the wings, behind it all (its left one a little smaller and darker)
+  mmnWing(c, 13, -85, 1, lift, narrow, C, fl, dead);
+  // the abdomen: furry, with dark stripes, hanging under the thorax down to a point
+  c.fillStyle = k.fur; c.beginPath(); c.moveTo(-12.5, -64); c.quadraticCurveTo(-16, -45, -6.5, -34); c.lineTo(1, -27); c.lineTo(7.5, -34); c.quadraticCurveTo(16.5, -45, 13.5, -64); c.closePath(); c.fill();
+  if (!fl) {
+    c.strokeStyle = C.deep; c.lineWidth = 2.4; c.beginPath();
+    for (let i = 0; i < 4; i++) { const y = -58 + i * 7.4, w = 13.6 - i * 2.5; c.moveTo(0.5 - w, y - 1.4); c.quadraticCurveTo(0.5, y + 3.6, 0.5 + w, y - 1.4); }
+    c.stroke();
+    c.strokeStyle = C.lite; c.lineWidth = 1; c.beginPath();   // fur tufts down its sides
+    for (let i = 0; i < 3; i++) { const y = -56 + i * 8; c.moveTo(-13 + i * 2, y); c.lineTo(-16.5 + i * 2, y + 3); c.moveTo(14 - i * 2, y); c.lineTo(17.5 - i * 2, y + 3); }
+    c.stroke();
+  }
+  // the legs: thin and jointed, hooked claws on the ends
+  const T = MMN_TIP;
+  for (let i = 0; i < 4; i++) {
+    const hx = MMN_HIPS[i * 2], hy = MMN_HIPS[i * 2 + 1], right = i >= 2, inner = i === 1 || i === 2, s = right ? 1 : -1;
+    const sw = dead ? 0 : Math.sin(G.t * 1.7 + i * 1.3 + ph) * 2.4;
+    let ax, ay, tx, ty;   // the ankle, and the claws
+    if (dead) { ax = hx + s * 10; ay = hy + 12; tx = ax - s * 5; ty = ay - 3; }   // curled up
+    else if (swoop && inner) {
+      if (carry) { ax = 6 + s * 13.5; ay = -22; tx = 6 + s * 10.5; ty = -12.5; }   // gripping the shoulders of the one it carries
+      else { ax = 10 + s * 11; ay = -22; tx = ax + 4; ty = -12; }   // reaching down for one
+    } else if (swoop) { ax = hx + s * 10; ay = -46; tx = ax - s * 3; ty = -39; }   // the outer legs tucked up
+    else {
+      ax = inner ? hx * 1.2 + s * 2 : hx * 1.45 + s * 1; ay = (inner ? -27 : -32) + sw; tx = ax + s * -1.5; ty = ay + 8;
+      if (inner && atk > 0) { ax += atk * (right ? 18 : 9); ay -= atk * 10; tx += atk * (right ? 26 : 13); ty -= atk * 16; }   // a slash
+    }
+    uboIK(i, hx, hy, ax, ay, 19, 18, right ? -1 : 1);
+    T[i * 2] = tx + (UBO_L[i * 6 + 4] - ax); T[i * 2 + 1] = ty + (UBO_L[i * 6 + 5] - ay);
+  }
+  const L = UBO_L, leg = F(C.leg);
+  c.strokeStyle = leg; c.lineWidth = 3.8; c.beginPath(); for (let i = 0; i < 4; i++) uboLimb(c, i, 1); c.stroke();
+  c.lineWidth = 2.7; c.beginPath(); for (let i = 0; i < 4; i++) uboLimb(c, i, 2); c.stroke();
+  c.lineWidth = 1.9; c.beginPath(); for (let i = 0; i < 4; i++) { c.moveTo(L[i * 6 + 4], L[i * 6 + 5]); c.lineTo(T[i * 2], T[i * 2 + 1]); } c.stroke();
+  c.fillStyle = leg; c.beginPath(); for (let i = 0; i < 4; i++) { uboEll(c, L[i * 6 + 2], L[i * 6 + 3], 2.4, 2.4, 0); uboEll(c, L[i * 6 + 4], L[i * 6 + 5], 1.7, 1.7, 0); } c.fill();
+  c.strokeStyle = F(MMN_CLAW); c.lineWidth = 1.5; c.beginPath();
+  for (let i = 0; i < 4; i++) {
+    const right = i >= 2, inner = i === 1 || i === 2, x = T[i * 2], y = T[i * 2 + 1], d = Math.atan2(y - L[i * 6 + 5], x - L[i * 6 + 4]);
+    if (dead) mmnClaws(c, x, y, d, 0.5, right ? -1.6 : 1.6, 0);
+    else if (swoop && inner && !carry) mmnClaws(c, x, y, d, 0.85, 0, 0.9);   // open, spread wide
+    else if (swoop && inner) mmnClaws(c, x, y, d, 0.45, right ? 1.7 : -1.7, 0);   // hooked in round the shoulders
+    else mmnClaws(c, x, y, d, 0.45, right ? 1.1 : -1.1, 0.2);
+  }
+  c.stroke();
+  // the thorax: big and shaggy, paler fuzz on its chest
+  c.fillStyle = k.fur; c.beginPath(); shagPath(c, 2, -76, 21, 16, 14, 0, 0.12); c.fill();
+  if (!fl) { c.fillStyle = C.lite; c.beginPath(); shagPath(c, 3, -71, 11, 7.5, 9, 0, 0.2); c.fill(); }
+  // the mane: a shaggy pale ruff round its neck, long tufts hanging over its chest
+  c.fillStyle = F(MMN_MANE); c.beginPath(); shagPath(c, 4, -89, 25, 9.5, 18, 0.03, 0.26);
+  c.moveTo(-18, -91); c.lineTo(-15, -80); c.lineTo(-10.5, -86); c.lineTo(-6.5, -75.5); c.lineTo(-1.5, -84); c.lineTo(4, -73); c.lineTo(9, -83.5); c.lineTo(14, -76); c.lineTo(18.5, -85); c.lineTo(23.5, -79.5); c.lineTo(27, -91); c.closePath(); c.fill();
+  if (!fl) {
+    c.strokeStyle = MMN_MANE_DK; c.lineWidth = 1; c.beginPath();
+    for (let i = 0; i < 9; i++) { const x = -15 + i * 4.6, y = -92 + Math.abs(i - 4) * 0.6; c.moveTo(x, y); c.lineTo(x + 0.8, y + 6 + (i % 2) * 4); }
+    c.stroke();
+  }
+  // the antennae: big feathery fronds (a stalk with combs on both sides); they droop when it's dead
+  const hx = 8 + atk * 1.5, hy = -101, aw = dead ? 0 : Math.sin(G.t * 1.4 + ph) * 2, dr = dead ? 16 : 0;
+  c.strokeStyle = F(C.deep); c.lineWidth = 1.8; c.beginPath();
+  c.moveTo(hx + 4, hy - 9); c.quadraticCurveTo(hx + 10, hy - 25 + dr * 0.5, hx + 31 + aw, hy - 27 + dr);
+  c.moveTo(hx - 5, hy - 8); c.quadraticCurveTo(hx - 9, hy - 26 + dr * 0.5, hx - 27 - aw, hy - 27 + dr); c.stroke();
+  if (!fl) {
+    c.lineWidth = 0.9; c.beginPath();
+    for (let n = 0; n < 2; n++) {
+      const x0 = n ? hx - 5 : hx + 4, y0 = n ? hy - 8 : hy - 9, x1 = n ? hx - 9 : hx + 10, y1 = hy - (n ? 26 : 25) + dr * 0.5, x2 = n ? hx - 27 - aw : hx + 31 + aw, y2 = hy - 27 + dr;
+      for (let i = 1; i < 10; i++) {
+        const u = 0.12 + i * 0.09, v = 1 - u, px = v * v * x0 + 2 * u * v * x1 + u * u * x2, py = v * v * y0 + 2 * u * v * y1 + u * u * y2, l = 5.4 - i * 0.45;
+        let dx = v * (x1 - x0) + u * (x2 - x1), dy = v * (y1 - y0) + u * (y2 - y1); const d = Math.hypot(dx, dy) || 1; dx /= d; dy /= d;
+        c.moveTo(px - dy * l + dx * 1.8, py + dx * l + dy * 1.8); c.lineTo(px, py); c.lineTo(px + dy * l + dx * 1.8, py - dx * l + dy * 1.8);
+      }
+    }
+    c.stroke();
+  }
+  // the head: dark and furry, two little hooked fangs under it
+  c.fillStyle = F(C.deep); c.beginPath(); shagPath(c, hx, hy, 14.6, 12.6, 12, 0, 0.1); c.fill();
+  c.fillStyle = k.fur; c.beginPath(); shagPath(c, hx + 0.5, hy - 0.8, 13.2, 11.2, 12, 0.13, 0.1); c.fill();
+  const op = dead ? 0.3 : swoop ? 0.5 : atk;
+  c.fillStyle = F(MMN_FANG); c.beginPath();
+  c.moveTo(hx - 3, hy + 9); c.quadraticCurveTo(hx - 4.5 - op * 2, hy + 15, hx - 1 - op * 3, hy + 17 + op * 2); c.quadraticCurveTo(hx - 1.6, hy + 13, hx + 0.5, hy + 9.6); c.closePath();
+  c.moveTo(hx + 10.5, hy + 9); c.quadraticCurveTo(hx + 12 + op * 2, hy + 15, hx + 8.5 + op * 3, hy + 17 + op * 2); c.quadraticCurveTo(hx + 9.1, hy + 13, hx + 7, hy + 9.6); c.closePath(); c.fill();
+  // the eyes: HUGE, glowing red (a soft red glow round them first), a bright core and a glint; dark and dull when it's dead
+  const e1x = hx + 7.5, e1y = hy - 0.5, e2x = hx - 6.5, e2y = hy - 1.5;
+  if (!dead && !fl) {
+    const gl = mmnGlow();
+    c.globalAlpha = ga * clamp(0.62 + 0.22 * Math.sin(G.t * 3.2 + ph) + atk * 0.3 + (swoop ? 0.15 : 0), 0, 1); c.globalCompositeOperation = 'lighter';
+    c.drawImage(gl, e1x - 26, e1y - 26, 52, 52); c.drawImage(gl, e2x - 21, e2y - 21, 42, 42);
+    c.globalCompositeOperation = 'source-over'; c.globalAlpha = ga;
+  }
+  c.fillStyle = F(dead ? '#1e0c0a' : '#5a0a08'); c.beginPath(); uboEll(c, e1x, e1y, 8.4, 9.8, 0.2); uboEll(c, e2x, e2y, 6.8, 8.8, -0.2); c.fill();
+  if (!fl) {
+    c.fillStyle = dead ? '#4a1612' : z.eye; c.beginPath(); uboEll(c, e1x + 0.3, e1y, 7.2, 8.6, 0.2); uboEll(c, e2x + 0.2, e2y, 5.7, 7.6, -0.2); c.fill();
+    if (!dead) {
+      c.fillStyle = '#ff9a70'; c.beginPath(); uboEll(c, e1x + 1.6, e1y - 1.6, 3.8, 4.8, 0.2); uboEll(c, e2x + 1.2, e2y - 1.6, 2.9, 4, -0.2); c.fill();
+      c.fillStyle = '#fff0e0'; c.beginPath(); uboEll(c, e1x + 2.6, e1y - 4.2, 1.5, 1.1, 0.4); uboEll(c, e2x + 1.8, e2y - 3.8, 1.1, 0.8, 0.4); c.fill();
+    }
+  }
+  c.restore();
+  c.lineCap = 'butt'; c.lineJoin = 'miter';
 }

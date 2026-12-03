@@ -47,6 +47,7 @@ SCENES = {
     'cave': ('crystal-caverns', 4000),
     'zoo': ('roadside-zoo', 4000),
     'swamp': ('florida-swamp', 4000),
+    'hollow': ('appalachian-hollow', 4000),
 }
 
 

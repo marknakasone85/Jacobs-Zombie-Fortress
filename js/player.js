@@ -109,6 +109,7 @@ function updateAim(p, dt) {
     if (wp.lob && d < bd && lobAim(sh, z, wp) === null) continue;   // a lobbed gun only picks one its arc can reach (it used to lob short)
     if (!wp.lob && d < bd && !clearShot(sh.x, sh.y, z)) continue;
     if (d < bd && G.level.cave && !caveSees(z)) continue;   // Crystal Caverns: only the ones you can see (v0.32)   // a straight shot: not one hidden below the edge of Mountain Peak (v0.29)
+    if (playingDead(z)) continue;   // a Zombie Possum playing dead: auto-aim falls for it (v0.35, js/bridge.js)
     if (d < bd) { bd = d; best = z; }
   }
   if (G.pens) { const pn = ripePen(sh.x, p.facing, range); if (pn && (!wp.lob || lobAim(sh, penTarget(pn), wp) !== null)) best = penTarget(pn); }   // the Roadside Zoo: a crowd in front of a ready pen? Shoot its padlock (js/pens.js)

@@ -69,7 +69,7 @@ function updateSoldiers(dt) {   // host, every frame of a night
       for (const z of G.zombies) {
         if (z.dead || z.y < top - 260) continue;
         const d = Math.hypot(z.x - sx, (z.y - z.h * 0.5) - (top - SOLDIER.shY));
-        if (d < bd && Math.abs(z.x - sx) > 12 && clearShot(sx, top - SOLDIER.shY, z) && !(G.level.cave && !caveSees(z))) { bd = d; best = z; }   // (one they can hit: not behind the edge of Mountain Peak, v0.29)
+        if (d < bd && Math.abs(z.x - sx) > 12 && clearShot(sx, top - SOLDIER.shY, z) && !(G.level.cave && !caveSees(z)) && !playingDead(z)) { bd = d; best = z; }   // (one they can hit: not behind the edge of Mountain Peak, v0.29)
       }
       if (!best) continue;
       s.face = best.x >= sx ? 1 : -1;

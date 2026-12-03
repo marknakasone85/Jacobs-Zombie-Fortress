@@ -21,6 +21,7 @@ const SHOT_KINDS = Object.assign(Object.create(null), {   // no prototype, like 
   shell: { r: 10, dmg: 24, knock: 1.6, wall: 80, blast: 95 },   // the Zombie Tank's shells: they blow up (wall = damage to walls, half to the generator)
   bomb: { r: 9, dmg: 16, knock: 1.4, wall: 45, blast: 75 },     // v0.14: bombs from an empty Zombie Helicopter (they blow up like shells)
   fire: { r: 10, dmg: 6, knock: 0.5, wall: 10, blast: 38, pool: { w: 40, t: 2.5, dps: 25 } },   // v0.17: the Zombie Dragon's fire breath (sets wooden walls alight)
+  jug: { r: 9, dmg: 10, knock: 0.8, wall: 12, blast: 40, pool: { w: 44, t: 3, dps: 20 } },   // v0.35: a Jug Thrower's flaming clay jug (like the dragon's fire: wood catches fire)
 });
 const JUNK = ['brick', 'can', 'boot'];
 const SHOT_IDS = Object.keys(SHOT_KINDS);
@@ -58,7 +59,7 @@ function updateShots(dt) {
       if (p.dead || Math.abs(p.x - q.x) > p.w / 2 + S.r || q.y < p.y - p.h - S.r || q.y > p.y + S.r) continue;
       hurtPlayer(p, S.dmg, Math.sign(q.vx) || 1, S.knock); hit = true; break;
     }
-    if (!hit && q.kind === 'fire' && G.fort) for (const w of G.fort.pads) if (wallStanding(w) && Math.abs(q.x - w.x) < WALLS[w.kind].w / 2 + S.r && q.y > GROUND - WALLS[w.kind].h) { hit = true; break; }   // dragon fire splashes on a wall
+    if (!hit && (q.kind === 'fire' || q.kind === 'jug') && G.fort) for (const w of G.fort.pads) if (wallStanding(w) && Math.abs(q.x - w.x) < WALLS[w.kind].w / 2 + S.r && q.y > GROUND - WALLS[w.kind].h) { hit = true; break; }   // dragon fire splashes on a wall
     if (hit || q.y >= groundAt(q.x) - 4 || q.life <= 0 || q.x < -50 || q.x > G.level.worldW + 50) { shotSplat(q); G.shots.splice(i, 1); }
   }
 }
@@ -80,8 +81,9 @@ function shotSplat(q) {
     for (const p of G.players) if (!p.dead && Math.hypot(p.x - q.x, (p.y - 30) - y) < S.blast) hurtPlayer(p, S.dmg, Math.sign(p.x - q.x) || 1, S.knock);
     flashAt(q.x, y, 110); fireBurst(q.x, y, 20, 0.9); smoke(q.x, y, 10, 14, '#3e3846'); ring(q.x, y, S.blast, '#ffd27a', 0.4);
     G.shake = Math.max(G.shake, 9); Sound.play('boom', q.x);
-  } else if (q.kind === 'fire') {   // the dragon's fire: it splashes, scorches the walls, sets wood alight and leaves a little fire
-    const S = SHOT_KINDS.fire, P = S.pool;
+  } else if (q.kind === 'fire' || q.kind === 'jug') {   // the dragon's fire (and a flaming jug, v0.35): it splashes, scorches the walls, sets wood alight and leaves a little fire
+    const S = SHOT_KINDS[q.kind], P = S.pool;
+    if (q.kind === 'jug') { for (let i = 0; i < 6; i++) addPart({ type: 'shell', x: q.x + rand(-5, 5), y: y - rand(2, 8), vx: rand(-200, 200), vy: rand(-300, -120), g: 1500, life: rand(0.6, 1), size: rand(2, 3.4), col: pick(['#a8703a', '#8a5a2e', '#c89a5a']), rot: rand(6), vr: rand(-14, 14), bounce: 0.3 }); Sound.play('clink', q.x); }   // (bits of the jug)
     fortBlast(q.x, y, S.blast, S.wall);
     if (G.fort) for (const w of G.fort.pads) if (w.type === 'wall' && Math.abs(w.x - q.x) < S.blast + WALLS.wood.w) igniteWall(w);   // (js/fort.js)
     for (const p of G.players) if (!p.dead && Math.hypot(p.x - q.x, (p.y - 30) - y) < S.blast) hurtPlayer(p, S.dmg, Math.sign(p.x - q.x) || 1, S.knock);
@@ -101,6 +103,8 @@ function drawShots(c) {
       c.fillStyle = 'rgba(120,150,190,0.35)'; c.beginPath(); c.arc(0, 0, 13, 0.4, Math.PI - 0.4); c.fill();
     } else if (JUNK.includes(q.kind)) {
       drawJunk(c, q.kind);   // js/specials.js
+    } else if (q.kind === 'jug') {   // a flaming clay jug, tumbling (js/specials.js)
+      if (typeof drawFlamingJug === 'function') drawFlamingJug(c, G.t); else { circle(c, 0, 0, 8, '#a8703a'); circle(c, 0, -9, 4, '#ffb02e'); }
     } else if (q.kind === 'fire') {   // a blob of dragon fire (js/fortart.js)
       if (typeof drawFireball === 'function') drawFireball(c, 0, 0, 10, G.t + q.x * 0.01); else circle(c, 0, 0, 9, '#ff9a2a');
     } else if (q.kind === 'shell') {   // a tank shell with a glowing tail

@@ -215,6 +215,7 @@ function fortPlatforms() {
     else if (wallStanding(p)) { const T = WALLS[p.kind]; out.push(p.plat = { kind: 'fortwall', fort: true, x: p.x - T.w / 2, w: T.w, top: GROUND - T.h }); }
     else p.plat = null;
   }
+  if (G.bridge && G.bridge.s === BR_UP) out.push(G.bridge.plat);   // Appalachian Hollow's rope bridge, while it's up (v0.35, js/bridge.js)
   return out;
 }
 // Set up a pad's health, mines and barrel for a new night (walls are repaired and rebuilt every day).
@@ -1259,6 +1260,7 @@ function updateTurret(pad, i, dt) {
       if (man && dx * man.facing < -20 && G.zombies.length > 1) continue;   // a player at the gun aims the way they face
       if (d < bd && !T.lob && !clearShot(px, py, z)) continue;
       if (d < bd && G.level.cave && !caveSees(z)) continue;   // (Crystal Caverns: not one in the dark, v0.32)   // (not one hidden below the edge of Mountain Peak: it would only hit the snow, v0.29)
+      if (playingDead(z)) continue;   // (a Zombie Possum playing dead, v0.35)
       if (d < bd) { bd = d; target = z; }
     }
     if (target) {
@@ -1363,9 +1365,10 @@ function drawFortBack(c) {
   if (G.level.oil && G.oil && typeof drawOilSlick === 'function') drawOilSlick(c, G.level.oil[0], G.level.oil[1], G.oil.burnT > 0 ? 0 : G.oil.thick, G.t);   // the Oil Rig's slick (v0.19)
   if (G.level.subway) drawSubwayBack(c);   // New York: the subway tracks, the tunnel and the signal lever (js/subway.js)
   if (G.signs) drawNeonSigns(c, false);   // Las Vegas: the neon signs still standing (js/neon.js)
-  if (G.level.silo) drawSiloBack(c);
-  if (G.crystals) drawCaveCrystals(c);
-  if (G.pens) drawPensBack(c);   // the Roadside Zoo's animal pens (v0.33, js/pens.js)   // Crystal Caverns: the giant crystals out on the field (v0.32, js/caverns.js)   // the Mountain Bunker: the silo hatch, the vents and the launch console (v0.31, js/silo.js)
+  if (G.level.silo) drawSiloBack(c);   // the Mountain Bunker: the silo hatch, the vents and the launch console (v0.31, js/silo.js)
+  if (G.crystals) drawCaveCrystals(c);   // Crystal Caverns: the giant crystals out on the field (v0.32, js/caverns.js)
+  if (G.pens) drawPensBack(c);   // the Roadside Zoo's animal pens (v0.33, js/pens.js)
+  if (G.bridge) drawBridgeBack(c);   // Appalachian Hollow: the winch and the rope bridge over the ravine (v0.35, js/bridge.js)
   if (G.level.flood) {   // the Dam: the floodgate lever, the water and the spillway (js/fortart.js)
     const FL = G.level.flood, fd = G.flood, on = floodOn();
     if (typeof drawFloodLever === 'function') drawFloodLever(c, FL.lever, !!(fd && fd.ready), fd ? fd.hold / FLOOD.hold : 0, on, G.t);
@@ -1417,9 +1420,10 @@ function drawFortFront(c) {
   for (const p of F.pads) if (p.type === 'tower' && p.jamN > 0 && p.x > G.camX - 80 && p.x < G.camX + VW + 80) text(c, 'JAMMED!', p.x, turretBase(p) - 62 + Math.sin(G.t * 8) * 2, { size: 10, color: Math.sin(G.t * 10) > 0 ? '#ff7a59' : '#ffd23f', stroke: 'rgba(0,0,0,.75)', lw: 3 });   // a Zombie Monkey on the gun (v0.25)
   if (G.level.subway) drawSubwayFront(c);   // New York's express train, in front of the zombies it hits (v0.21, js/subway.js)
   if (G.signs) drawNeonSigns(c, true);   // Las Vegas: a sign falling onto the horde, or lying there (v0.22, js/neon.js)
-  if (G.level.silo) drawSiloFront(c);
-  if (G.pens) drawPensFront(c);
-  if (G.hurri) drawStormFront(c);   // the Florida Swamp: rain, lightning (v0.34, js/storm.js)   // the Roadside Zoo: Rosie and Bertha trampling the horde (v0.33, js/pens.js)   // the Mountain Bunker's missile and its target (v0.31, js/silo.js)
+  if (G.level.silo) drawSiloFront(c);   // the Mountain Bunker's missile and its target (v0.31, js/silo.js)
+  if (G.pens) drawPensFront(c);   // the Roadside Zoo: Rosie and Bertha trampling the horde (v0.33, js/pens.js)
+  if (G.bridge) drawBridgeFront(c);   // Appalachian Hollow: the bridge's near handrail, in front of the zombies on it (v0.35)
+  if (G.hurri) drawStormFront(c);   // the Florida Swamp: rain, lightning (v0.34, js/storm.js)
   if (typeof drawWallFire === 'function') for (const p of F.pads) if (p.fire > 0 && wallStanding(p) && p.x > G.camX - 100 && p.x < G.camX + VW + 100) drawWallFire(c, p.x, WALLS[p.kind].w, WALLS[p.kind].h, G.t);   // burning wooden walls
   F.pads.forEach((p, i) => {
     if (p.x < G.camX - 200 || p.x > G.camX + VW + 200) return;
@@ -1469,6 +1473,7 @@ function drawFortHints(c) {
   if (F.pads.some(p => p.jamN > 0)) for (const z of G.zombies) if (!z.dead && z.pose === 5 && (z.T.towerJam || z.T.droneJam)) drawZombie(c, z);   // a Zombie Monkey sitting on a gun goes over it, so you see it yank the wires (v0.26)
   if (G.pens) drawPensLight(c);   // the Roadside Zoo: the padlocks shine in the dark (v0.33, js/pens.js)
   if (G.hurri) drawStormBolt(c);   // the Florida Swamp: lightning, bright in the dark (v0.34, js/storm.js)
+  if (G.bridge) drawBridgeHint(c);   // Appalachian Hollow: DROP IT! when there's a crowd on the bridge (v0.35, js/bridge.js)
   for (const p of F.pads) {
     if (p.type !== 'tower' || !p.kind || p.fixed || p.x < G.camX - 100 || p.x > G.camX + VW + 100) continue;
     const nest = TURRETS[p.kind].nest, [tag, col] = (nest ? NEST_TAG : TOWER_TAG)[clamp(p.lv, 1, 3)], night = G.state === 'playing';
@@ -1550,6 +1555,7 @@ function fortSnap() {
     tr: trainSnap(),   // New York's subway train (v0.21, js/subway.js)
     sg: signSnap(),    // Las Vegas's neon signs (v0.22, js/neon.js)
     hu: stormSnap(),   // the Florida Swamp's lightning (v0.34, js/storm.js)
+    bz: bridgeSnap(),   // Appalachian Hollow's rope bridge (v0.35, js/bridge.js)
     pn: penSnap(),    // the Roadside Zoo's pens (v0.33, js/pens.js)
     ca: caveSnap(),   // Crystal Caverns' crystals, spores and lights (v0.32, js/caverns.js)
     si: siloSnap(), vc: G.level && G.level.vents ? G.diggers.filter(z => z.T.vent).map(z => Math.round(z.x)) : 0,   // the Mountain Bunker's missile and the Vent Crawlers in the ducts (v0.31, js/silo.js)
@@ -1591,6 +1597,7 @@ function applyFortSnap(s) {
   applyCaveSnap(s.ca);    // Crystal Caverns (v0.32)
   applyPenSnap(s.pn);     // the Roadside Zoo (v0.33)
   applyStormSnap(s.hu);   // the Florida Swamp (v0.34)
+  applyBridgeSnap(s.bz);   // Appalachian Hollow (v0.35)
   G.ventX = Array.isArray(s.vc) ? s.vc.slice(0, 60).filter(Number.isFinite).map(x => clamp(x, -500, 9000)) : null;
   G.krak = Array.isArray(s.kr) && Number.isFinite(+s.kr[0]) && Number.isFinite(+s.kr[1]) ? { x: clamp(+s.kr[0], 0, G.level.worldW), t: clamp(+s.kr[1], 0, 5) } : null;
   G.erupt = G.level.volcano && Number.isFinite(+s.er) && +s.er >= 0 ? { t: clamp(+s.er, 0, eruptLen), next: 0, bombs: [] } : null;   // the Volcano (v0.17)

@@ -59,6 +59,7 @@ function clearWorld() {
   G.crystals = null; G.glows = []; G.caveFlash = []; G.lightsOut = 0;   // (Crystal Caverns, js/caverns.js)
   G.pens = null;   // (Uncle Bo's Roadside Zoo, js/pens.js)
   G.hurri = null;   // (the Florida Swamp's hurricane, js/storm.js)
+  G.bridge = null;   // (Appalachian Hollow's rope bridge, js/bridge.js)
   G.boss = null; G.banner = null; G.shake = 0; G.hurtFlash = 0; G.hitStop = 0; G.hitStopCd = 0; G.buildFocus = null; G.hoverPad = -1;
   G.waves = []; G.subWave = 0; G.subWaves = 1; G.waveBreak = 0;   // the waves of tonight (startWave)
   G.air = null; G.airCd = null;   // (js/air.js)
@@ -229,7 +230,7 @@ function updateBullets(dt) {
       if (G.crystals && !Net.isGuest && crystalHit(b)) { dead = true; break; }
       if (G.pens && !Net.isGuest && penHit(b)) { dead = true; break; }   // the Roadside Zoo: a shot at a pen's padlock lets the animal out (js/pens.js)   // Crystal Caverns: a shot at a ready crystal makes it blaze (js/caverns.js)
       for (const z of G.zombies) {
-        if (z.dead || b.hit.has(z) || (isFlame(b.kind) && !burnK(z))) continue;   // (flames go right through fireproof zombies, v0.17)
+        if (z.dead || b.hit.has(z) || (isFlame(b.kind) && !burnK(z)) || playingDead(z)) continue;   // (flames go right through fireproof zombies, v0.17; bullets fly over a Zombie Possum playing dead, v0.35)
         if (b.x > z.x - z.w / 2 && b.x < z.x + z.w / 2 && b.y > z.y - z.h && b.y < z.y) {
           if (boom) { boomAt(b, b.x, b.y); dead = true; break; }
           b.hit.add(z);
@@ -366,14 +367,14 @@ const burnK = z => (z.T.fireproof ? 0 : z.T.burn || 1);
 function boomAt(b, x, y) { if (b.kind === 'lava') lavaLand(x, y); else explode(x, y, b.wp); }
 // How far a straight beam (laser, lightning) goes before it hits the ground: the flat ground, or a mountain slope (v0.16).
 function rayGround(sx, sy, dx, dy, end) {
-  if (!(G.level && G.level.slope)) return dy > 0 ? Math.min(end, (GROUND - sy) / dy) : end;
+  if (!roughGround()) return dy > 0 ? Math.min(end, (GROUND - sy) / dy) : end;
   for (let t = 0; t <= end; t += 12) if (sy + dy * t >= groundAt(sx + dx * t)) return t;
   return end;
 }
 // v0.29: can a straight shot from (sx, sy) reach zombie z, or is the mountain in the way? On Mountain Peak, auto-aim, the
 // tower guns and the soldiers pick a zombie they can really hit, not one hidden below the edge (they used to shoot the snow).
 function clearShot(sx, sy, z) {
-  if (!(G.level && G.level.slope)) return true;
+  if (!roughGround()) return true;
   const dx = z.x - sx, dy = (z.y - z.h * 0.5) - sy, d = Math.hypot(dx, dy);
   return d < 24 || rayGround(sx, sy, dx / d, dy / d, d) >= d - 12;
 }
@@ -384,7 +385,7 @@ function fireTesla(p, sx, sy, mx, my, a, wp) {
   let end = wp.range, best = null;
   end = rayGround(sx, sy, dx, dy, end);
   for (const z of G.zombies) {
-    if (z.dead) continue;
+    if (z.dead || playingDead(z)) continue;
     const t = rayBox(sx, sy, dx, dy, z.x - z.w / 2 - 10, z.y - z.h - 10, z.x + z.w / 2 + 10, z.y + 10);
     if (t !== null && t <= end) { end = t; best = z; }
   }
@@ -422,7 +423,7 @@ function fireLaser(p, sx, sy, mx, my, a, wp) {
   G.noShield = true;   // lasers burn right through a riot shield
   const bw = wp.beam || 0;   // a thick beam also catches zombies just off the line
   for (const z of G.zombies.slice()) {
-    if (z.dead) continue;
+    if (z.dead || playingDead(z)) continue;   // (the beam goes over a Zombie Possum playing dead, v0.35)
     const t = rayBox(sx, sy, dx, dy, z.x - z.w / 2 - bw, z.y - z.h - bw, z.x + z.w / 2 + bw, z.y + bw);
     if (t !== null && t <= end) {
       hurtZombie(z, wp.dmg, (Math.sign(dx) || 1) * wp.knock, -60, true);
@@ -616,6 +617,7 @@ function startLevel(i, fresh = false) {
   caveSetup();   // Crystal Caverns: the crystals ready (js/caverns.js)
   penSetup();   // Uncle Bo's Roadside Zoo: the animals in their pens (js/pens.js)
   stormSetup();   // the Florida Swamp: the hurricane (js/storm.js)
+  bridgeSetup();   // Appalachian Hollow: the rope bridge is up (js/bridge.js)
   G.numPlayers = Net.isHost ? 1 : save.numPlayers;
   G.run = { kills: 0, coins: [0, 0, 0, 0] };
   const sx = G.fort.gen.x - 40;
@@ -710,7 +712,7 @@ const wavesIn = (k, wv) => Math.min(4, (k === 0 ? 2 : 3) + (wv.boss ? 1 : 0));
 //    host at the start of every night (G.fp; the HUD shows it), the day shows what it would be now.
 //  * DIFFICULTY: NORMAL / HARD / INSANE on the title screen (save.diff; the host's counts in a Wi-Fi game, G.diff).
 // HORDE_MAX = the most the night's ramp, firepower and difficulty may multiply a night by together.
-const FP_GUN = [50, 120, 300, 340, 380, 450, 480, 520, 560, 600, 650, 700, 725, 750, 775, 800, 850], FP_TOWER = [90, 150, 250, 285, 320, 400, 450, 500, 550, 600, 650, 700, 725, 750, 775, 800, 850], FP_MAX = 2.2, HORDE_MAX = 34;   // v0.13: 34 (the forts' own horde, L.horde, and INSANE go further)
+const FP_GUN = [50, 120, 300, 340, 380, 450, 480, 520, 560, 600, 650, 700, 725, 750, 775, 790, 800, 850], FP_TOWER = [90, 150, 250, 285, 320, 400, 450, 500, 550, 600, 650, 700, 725, 750, 775, 790, 800, 850], FP_MAX = 2.2, HORDE_MAX = 34;   // v0.13: 34 (the forts' own horde, L.horde, and INSANE go further)
 const DIFFS = [
   { name: 'NORMAL', horde: 1, hp: 1, speed: 1, alive: 100, every: 1, desc: 'The game as it was made. Hold a fort for a BRONZE medal.' },
   { name: 'HARD', horde: 1.6, hp: 1.2, speed: 1.05, alive: 130, every: 0.9, desc: 'About 1.6x the zombies, tougher and a bit faster. Hold a fort for a SILVER medal.' },
@@ -809,6 +811,7 @@ function startWave(k) {
   G.genShield = 0; G.genShieldUsed = false; G.genZapT = 2;   // the generator's shield bubble is ready again (v0.24, js/fort.js)
   if (L.signs) neonSetup();   // Las Vegas: the neon signs back up, good as new (js/neon.js)
   if (L.hurricane) { stormSetup(); if (!G.stormTip) { G.stormTip = true; setTimeout(() => toast('LIGHTNING strikes the tallest thing round: build LIGHTNING RODS out in the swamp!'), 3200); } }   // the Florida Swamp (js/storm.js)
+  if (L.ravine) { bridgeSetup(); if (!G.bridgeTip) { G.bridgeTip = true; setTimeout(() => toast('When the horde is on the ROPE BRIDGE, stand at the WINCH and press DOWN: the bridge DROPS!'), 3200); } }   // Appalachian Hollow: the bridge is wound up again (js/bridge.js)
   if (L.pens) { penSetup(); if (!G.penTip) { G.penTip = true; setTimeout(() => toast('Shoot the PADLOCK on an animal pen: Rosie the rhino and Big Bertha will trample the horde!'), 3200); } }   // Uncle Bo's Roadside Zoo (js/pens.js)
   if (L.cave) { caveSetup(); if (!G.caveTip) { G.caveTip = true; setTimeout(() => toast('It is DARK out there! Shoot the glowing CRYSTALS to light up the field.'), 3200); } }   // Crystal Caverns (js/caverns.js)
   if (L.silo) { siloSetup(); if (!G.siloTip) { G.siloTip = true; setTimeout(() => toast('Stand at the LAUNCH CONSOLE and press DOWN: the BIG RED BUTTON fires a missile at the horde!'), 3200); } }   // the Mountain Bunker: one missile a wave (js/silo.js)
@@ -853,7 +856,7 @@ const BOSS_LINES = Object.assign(Object.create(null), {
   yeti: 'The Yeti followed you from the snow. Giant snowballs incoming!', dragon: 'The Zombie Dragon flew after you from the volcano!',
   bgiant: 'The Boulder Giant came down the mountain after you!', breaker: 'He smashes walls with a giant wrecking ball!',
   ztank: 'It shells your walls from far away!', zmech: 'The Zombie Mech followed you from Washington!',
-  capcrab: 'A giant pirate crab! Look out for flying coconuts!',
+  capcrab: 'A giant pirate crab! Look out for flying coconuts!', silverback: 'The Silverback King broke out of the zoo after you!',
 });
 // How many zombies night k sends with this many players (the same sum as startWave), plus the boss
 // and the little zombies that come out of them (King Bloat's bloaters, the slime blobs' little blobs).
@@ -977,7 +980,7 @@ function update(dt) {
   updateDiggers(dt);   // js/fort.js
   updateFort(dt);      // fixed weapons and traps (js/fort.js)
   updateAir(dt);       // the Super Fortress's jets, bombers and gunships (js/air.js)
-  if (!Net.isGuest) { updateMountain(dt); updateMoat(dt); updateEruption(dt); updateFlood(dt); updateSea(dt); updateMech(dt); updateSubway(dt); updateNeon(dt); updateSilo(dt); updateCave(dt); updatePens(dt); updateStorm(dt); updateSoldiers(dt); }   // Mountain Peak's boulders and avalanches, the Volcano's lava moat and eruptions, the Dam's floodgates, the Oil Rig's sea (js/fort.js)
+  if (!Net.isGuest) { updateMountain(dt); updateMoat(dt); updateEruption(dt); updateFlood(dt); updateSea(dt); updateMech(dt); updateSubway(dt); updateNeon(dt); updateSilo(dt); updateCave(dt); updatePens(dt); updateStorm(dt); updateBridge(dt); updateSoldiers(dt); }   // Mountain Peak's boulders and avalanches, the Volcano's lava moat and eruptions, the Dam's floodgates, the Oil Rig's sea (js/fort.js)
   updateBullets(dt);
   updateShots(dt);   // snowballs and goo thrown by bosses (js/bosses.js)
   updateNades(dt);
@@ -1180,6 +1183,7 @@ function drawHUD(c) {
     if (L.mech && !day) drawMechMeter(c, gx + gw + 18, gy);       // Washington DC's Guardian Mech (js/mech.js)
     if (L.subway && !day) drawTrainMeter(c, gx + gw + 18, gy);    // New York's subway (js/subway.js)
     if (L.silo && !day) drawSiloMeter(c, gx + gw + 18, gy);       // the Mountain Bunker's missile (js/silo.js)
+    if (L.ravine && !day) drawBridgeMeter(c, gx + gw + 18, gy);   // Appalachian Hollow's rope bridge (js/bridge.js)
   }
   if (Net.active) {   // the join code is always on screen so late friends can join
     const where = Net.isHost && Net.address ? `  ·  ${Net.address.replace(/^https?:\/\//, '')}` : '';
@@ -1236,7 +1240,7 @@ const pTag = i => (save.numPlayers > 1 ? `<span class="ptag p${i + 1}">P${i + 1}
 const CONTROL_HELP = {
   1: [['<span class="kc">←</span><span class="kc">→</span> or <span class="kc">A</span><span class="kc">D</span>', 'Move'],
     ['<span class="kc">↑</span> or <span class="kc">W</span>', 'Jump'],
-    ['<span class="kc">↓</span> or <span class="kc">S</span>', 'Drop off a platform (in Washington DC: get in the mech)'],
+    ['<span class="kc">↓</span> or <span class="kc">S</span>', 'Drop off a platform (and: get in the mech, press the big red button, drop the rope bridge)'],
     ['<span class="kc wide">SPACE</span> or <span class="kc wide">CLICK</span>', 'Shoot (click aims with the mouse)'],
     ['<span class="kc">1</span>–<span class="kc">0</span> <span class="kc">Q</span><span class="kc">E</span>', 'Switch gun'],
     ['<span class="kc">G</span> or <span class="kc wide">RIGHT-CLICK</span>', 'Throw a grenade'],
@@ -1341,7 +1345,7 @@ function toTitle(mode) {
   G.levelIndex = show; G.level = LEVELS[show];
   clearWorld();
   G.players = [];
-  G.fort = loadFort(G.level, fortSaved(show)); mechSetup(G.level); neonSetup(); siloSetup(); caveSetup(); penSetup(); stormSetup(); refreshFort(true); G.night = 0.75;
+  G.fort = loadFort(G.level, fortSaved(show)); mechSetup(G.level); neonSetup(); siloSetup(); caveSetup(); penSetup(); stormSetup(); bridgeSetup(); refreshFort(true); G.night = 0.75;
   writeSave();
   $('netErr').textContent = '';
   renderTitle(); showOverlay('title');

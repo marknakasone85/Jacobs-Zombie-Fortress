@@ -434,6 +434,29 @@ const ZTYPES = {
   mommagator: { name: 'Momma Gator', body: 'gator', boss: true, swim: true, raise: 12, raiseType: 'croc', raiseText: 'GET EM, BABIES!', lunge: [0.8, 1.3, 400, 360], ram: 340, wallDmg: 3, knock: 2,
     w: 250, h: 80, hp: 3400, speed: [56, 66], dmg: 34, coins: [100, 110], jump: 0, mass: 15, atk: 1, eye: '#ffcc2e', heart: 1,
     skins: ['#4a6a3a', '#42603a'], shirts: ['#8a9a5a'] },
+  // ---- v0.35 APPALACHIAN HOLLOW (the owner: "An appilcha level would be cool"). Zombie Miners (hard hats with headlamps,
+  // pickaxes) dig under your walls and pop up inside, like the Diggers, and their pickaxes chew the generator twice as hard.
+  miner: { name: 'Zombie Miner', gear: true, dig: true, chew: 2, digSpeed: 1.3, news: true, pop: 'ZOMBIE MINERS!', popLine: 'They dig right under your walls with their pickaxes!',
+    w: 32, h: 62, hp: 80, speed: [60, 72], dmg: 12, coins: [4, 6], jump: 480, mass: 1.2, atk: 0.9, eye: '#ffb02e', heart: 0.05,
+    skins: ['#8aa070', '#7a9468'], shirts: ['#4a5a7a', '#5a4a3a'], pants: ['#3a4a6a'] },
+  // Jug Throwers: they lob flaming clay jugs (SHOT_KINDS.jug in js/bosses.js): a little fire where it lands, and wooden walls catch fire.
+  jugger: { name: 'Jug Thrower', gear: true, throws: 'jug', news: true, pop: 'JUG THROWERS!', popLine: 'They throw flaming jugs. Wooden walls catch fire!',
+    w: 32, h: 64, hp: 70, speed: [44, 56], dmg: 10, coins: [4, 6], jump: 480, mass: 1.2, atk: 0.9, eye: '#ffe14a', heart: 0.05,
+    skins: ['#9ab07a', '#8aa46e'], shirts: ['#c87a3a', '#6a8ac8'], pants: ['#4a6aa0'] },
+  // The Zombie Possum PLAYS DEAD: the first time it's badly hurt it flops over on its back (pose 4, z.playDead seconds; bullets
+  // and auto-aim leave it alone, explosions don't), then gets right back up (possumAI in js/bridge.js).
+  possum: { name: 'Zombie Possum', body: 'possum', possum: true, news: true, pop: 'ZOMBIE POSSUMS!', popLine: 'They PLAY DEAD... then get right back up!',
+    w: 38, h: 24, hp: 64, speed: [86, 102], dmg: 8, coins: [3, 5], jump: 380, mass: 0.6, atk: 0.7, eye: '#ff3a2e', heart: 0.03,
+    skins: ['#b8b0a8', '#a8a098'], shirts: ['#f0e8e0'] },
+  // Zombie Moths fly straight for the light: your generator (mothFlit in js/bridge.js), not you.
+  moth: { name: 'Zombie Moth', body: 'moth', fly: true, moth: true, news: true, pop: 'ZOMBIE MOTHS!', popLine: 'They fly straight for the light of your generator!',
+    w: 30, h: 24, hp: 26, speed: [120, 150], dmg: 6, coins: [1, 3], jump: 0, mass: 0.3, atk: 0.8, eye: '#ff3a2e', heart: 0.02,
+    skins: ['#a89a7a', '#9a8a6a', '#b8a888'], shirts: ['#6a5a4a'] },
+  // THE MOTH MONSTER (the hollow's boss): a giant moth with glowing red eyes. Every few seconds it swoops down, grabs a zombie off
+  // the field and CARRIES it over your walls into the fort (mothMonsterAI in js/bridge.js). Hit it hard and it drops it;
+  // freeze or zap it and it falls.
+  mothmon: { name: 'The Moth Monster', body: 'mothmon', boss: true, fly: true, glow: 120, w: 200, h: 130, hp: 3200, speed: [130, 150], dmg: 26, coins: [100, 110], jump: 0, mass: 16, atk: 1, eye: '#ff2a1a', heart: 1,
+    skins: ['#5a4a40', '#54463c'], shirts: ['#8a7a60'] },
 };
 // How hard each kind of animal knocks you back when it hits you.
 const KNOCK = { sheep: 1.4, roo: 1.9, bear: 1.5, mower: 1.8, rat: 1.4, yeti: 1.6, gator: 1.8, ztank: 2, mech: 2 };
@@ -498,7 +521,7 @@ function updateZombies(dt) {
     if (z.dead) {
       if (z.T.sea) { z.deadT += dt; z.y = groundAt(z.x) + z.deadT * 28; if (G.krak && G.krak.by === z.uid) G.krak = null; continue; }   // a sunk boat or the Kraken goes down into the sea (v0.19; its tentacle too)
       z.deadT += dt; z.vy += GRAV * dt; z.prevY = z.y; z.y += z.vy * dt; z.x += z.kbx * dt; z.kbx *= Math.exp(-5 * dt); land(z);
-      if (z.onGround && onSlope(z.x)) z.kbx = Math.max(z.kbx, 300 * slopeAt(z.x));   // (Mountain Peak: they slide down the slope)
+      if (z.onGround && onSlopeGround(z)) z.kbx = Math.max(z.kbx, 300 * slopeAt(z.x));   // (Mountain Peak: they slide down the slope)
       if (z.boomT > 0 && (z.boomT -= dt) <= 0) bombieBlast(z);   // a Bomb Carrier's bomb goes off (js/specials.js)
       if ((z.T.body === 'heli' || z.T.body === 'dragon' || z.T.body === 'blimp') && !z.crashed && (z.onGround || z.deadT > 1)) heliCrash(z);   // KABOOM (js/bosses.js; the dragon too, v0.17)
       if (z.T.body === 'mech' && !z.crashed && z.deadT > 0.5) zombieMechBlast(z);   // the Zombie Mech blows up (js/mech.js)
@@ -525,6 +548,9 @@ function updateZombies(dt) {
     if (z.T.body === 'heli' || z.T.body === 'blimp') { heliAI(z, dt); zombieGroan(z, dt); continue; }   // flies over the field and drops paratroopers (js/bosses.js)
     if (z.T.body === 'dragon' && !(z.frozen > 0 || z.shocked > 0)) { dragonAI(z, dt); zombieGroan(z, dt); continue; }   // hovers and breathes fire (v0.17; frozen or zapped, it drops)
     if (z.T.body === 'batqueen' && !(z.frozen > 0 || z.shocked > 0)) { batQueenAI(z, dt); zombieGroan(z, dt); continue; }   // hovers under the cave roof and screeches (v0.32, js/caverns.js; frozen or zapped, she drops)
+    if (z.T.body === 'mothmon' && !(z.frozen > 0 || z.shocked > 0)) { mothMonsterAI(z, dt); zombieGroan(z, dt); continue; }   // swoops down and carries zombies over your walls (v0.35, js/bridge.js; frozen or zapped, it drops)
+    if (z.heldBy && carriedAI(z, dt)) { zombieGroan(z, dt); continue; }   // hanging from the Moth Monster's claws (v0.35)
+    if (z.T.possum && z.pose === 4 && possumAI(z, dt)) continue;   // a Zombie Possum playing dead (v0.35, js/bridge.js)
     if (z.T.body === 'kraken') {   // the Oil Rig's Kraken: in the sea, slamming its tentacles (v0.19, js/bosses.js; frozen or zapped, it can't)
       if (z.frozen > 0) z.frozen = Math.max(0, z.frozen - dt);
       if (z.pinned > 0) z.pinned = Math.max(0, z.pinned - dt);
@@ -566,11 +592,12 @@ function updateZombies(dt) {
     // down, like you pressing DOWN. It used to stand on the roof over the generator all night, and the night never ended. (v0.26)
     if (z.dropT > 0) z.dropT -= dt;
     else if (z.onPlat && z.onGround && z.onPlat.kind !== 'fortwall' && target && target.y > z.y + 40 && Math.abs(target.x - z.x) < 260) { z.dropT = 0.3; z.onGround = false; z.onPlat = null; }
-    if (z.T.fly) { updateFlyer(z, target, dt); zombieGroan(z, dt); continue; }
+    if (z.T.fly) { if (z.T.moth && G.fort) mothFlit(z, dt); else updateFlyer(z, target, dt); zombieGroan(z, dt); continue; }   // (Zombie Moths fly for the generator's light, v0.35, js/bridge.js)
     let sp = z.speed * (0.8 + 0.25 * Math.sin(G.t * 3 + z.phase)) * (z.rage > 0 ? SCREAM.fast : z.march > 0 ? DRUM.fast : 1);   // (march: a Zombie Drummer's beat, js/mech.js)
     if (z.T.scuttle) sp *= Math.sin(G.t * 5 + z.phase * 3) > -0.2 ? 1.5 : 0.1;   // crabs: quick bursts, then a stop
     if (z.spiked > 0) sp *= z.T.boss ? 0.8 : 0.55;   // spikes slow them down
-    if (!z.T.sure && onSlope(z.x)) sp /= 1 + CLIMB_SLOW * slopeAt(z.x) * (z.mass >= 3 ? 1.4 : 1);   // Mountain Peak: a hard climb up the slope
+    if (z.onPlat && z.onPlat.bridge) sp *= BRIDGE.slow;   // the wobbly rope bridge over Appalachian Hollow's ravine (v0.35, js/bridge.js)
+    if (!z.T.sure && onSlopeGround(z)) { const sl = slopeAt(z.x); sp /= 1 + (G.level.ravine ? (sl > 0 ? BRIDGE.up : BRIDGE.down) * Math.abs(sl) : CLIMB_SLOW * Math.max(0, sl)) * (z.mass >= 3 ? 1.4 : 1); }   // Mountain Peak: a hard climb up the slope; Appalachian Hollow: a scramble down into the ravine and a long climb up out of it (v0.35)
     if (z.T.fish && !(G.level.sea && inSea(z))) sp *= 0.35;   // a shark out of the water just flops about (v0.19)
     if (target) {
       const dx = target.x - z.x, adx = Math.abs(dx), dir = dx >= 0 ? 1 : -1;
@@ -630,7 +657,7 @@ function updateZombies(dt) {
     } else { z.vx = Math.sin(G.t + z.phase) * z.speed * 0.3; z.chargeT = z.windT = 0; z.pose = 0; }   // nobody left: shamble around
     z.vy = Math.min(z.vy + GRAV * dt, 1400);
     z.x = clamp(z.x + (z.vx + z.kbx) * dt, 10, G.level.worldW - 10);
-    z.kbx *= Math.exp(-(z.kbx > 0 && onSlope(z.x) ? 2.5 : 7) * dt);   // knocked back down a mountain slope, it tumbles a long way
+    z.kbx *= Math.exp(-(z.kbx > 0 && onSlopeGround(z) ? 2.5 : 7) * dt);   // knocked back down a mountain slope, it tumbles a long way
     z.prevY = z.y; z.y += z.vy * dt;
     land(z);
     fortClamp(z);   // walls stop them (js/fort.js)
@@ -769,7 +796,7 @@ function hurtZombie(z, dmg, kx, ky, showNum = true, flash = true) {
   if (showNum) hitNum(z.uid, z.x, z.y - z.h - 8, dmg);   // js/fx.js: hits close together add up
   if (dmg >= 200) hitStop(0.06);
   if (z.hp <= 0) killZombie(z, kx);
-  else Sound.zombie(z, 'hit');
+  else { Sound.zombie(z, 'hit'); if (z.T.possum && !z.played && z.hp < z.maxHp * POSSUM.at && !z.heldBy) possumFlop(z); }   // a Zombie Possum plays dead (v0.35, js/bridge.js)
   return false;
 }
 function killZombie(z, kx) {
@@ -854,7 +881,7 @@ function drawZombie(c, z) {
   const fl = z.flash > 0;
   const skin = fl ? '#ffffff' : z.skin, dark = fl ? '#eeeeee' : z.dark, shirt = fl ? '#ffffff' : z.shirt, pants = fl ? '#eeeeee' : z.pants;
   c.save(); c.translate(z.x, z.y);
-  if (z.onGround && onSlope(z.x)) c.rotate(Math.atan(slopeAt(z.x)) * (z.dead ? 1 : -0.3));   // Mountain Peak: leaning into the climb (lying on the slope)
+  if (z.onGround && onSlopeGround(z)) c.rotate(clamp(Math.atan(slopeAt(z.x)), -0.9, 0.9) * (z.dead ? 1 : -0.3));   // Mountain Peak: leaning into the climb (lying on the slope)
   if (z.dead) { c.rotate(-z.facing * Math.min(1, z.deadT * 3) * 1.45); c.globalAlpha = clamp((1.7 - z.deadT) / 0.6, 0, 1); }
   c.scale(z.facing * s, s);
   if (z.pose === 4 && z.type === 'climber') { drawClimber(c, z, fl); c.restore(); return; }   // clinging to a wall (js/specials.js)
@@ -924,7 +951,7 @@ function drawZombieBars(c) {
 // Each one is drawn facing right with its feet at (0, 0), at its normal size (BASE_H tall), then scaled.
 const BASE_H = { dog: 30, sheep: 42, roo: 78, crow: 22, bear: 66, mower: 100, rat: 70, yeti: 146, gator: 64, bat: 20, slime: 36,
   penguin: 34, snake: 14, spider: 26, crab: 22, gull: 22, mascot: 160, catfish: 66, scorpion: 24, ztank: 110, mole: 26, groundhog: 36, worm: 120, beetle: 58,
-  bull: 74, bigfoot: 120, mammoth: 110, gorilla: 96, heli: 80, truck: 100, goat: 40, bgiant: 160, golem: 120, dragon: 110, hippo: 80, boat: 60, shark: 34, kraken: 160, mech: 170, taxi: 56, blimp: 110, bunny: 30, crawler: 30, drone: 22, dropper: 40, batqueen: 110, parrot: 26, ostrich: 76, raccoon: 26, flamingo: 30, python: 24, manatee: 62, monkey: 40 };
+  bull: 74, bigfoot: 120, mammoth: 110, gorilla: 96, heli: 80, truck: 100, goat: 40, bgiant: 160, golem: 120, dragon: 110, hippo: 80, boat: 60, shark: 34, kraken: 160, mech: 170, taxi: 56, blimp: 110, bunny: 30, crawler: 30, drone: 22, dropper: 40, batqueen: 110, parrot: 26, ostrich: 76, raccoon: 26, flamingo: 30, python: 24, manatee: 62, monkey: 40, possum: 24, moth: 24, mothmon: 130 };
 function zEye(c, x, y, r, col, dead) {
   if (dead) {
     c.strokeStyle = '#1a1a1a'; c.lineWidth = 1.1;
@@ -944,17 +971,17 @@ function drawAnimal(c, z) {
   const b = z.T.body, s = z.h / BASE_H[b], fl = z.flash > 0;
   const col = { fur: fl ? '#ffffff' : z.skin, dark: fl ? '#eeeeee' : z.dark, two: fl ? '#ffffff' : z.shirt, fl };
   c.save(); c.translate(z.x, z.y);
-  if (z.onGround && onSlope(z.x) && !z.T.fly && b !== 'goat' && b !== 'bgiant') c.rotate(Math.atan(slopeAt(z.x)));   // Mountain Peak: standing along the slope (the goat and the Boulder Giant do it themselves: slopeTilt in js/creatures.js)
+  if (z.onGround && onSlopeGround(z) && !z.T.fly && b !== 'goat' && b !== 'bgiant') c.rotate(clamp(Math.atan(slopeAt(z.x)), -0.5, 0.5));   // Mountain Peak: standing along the slope (the goat and the Boulder Giant do it themselves: slopeTilt in js/creatures.js)
   if (z.dead) {   // (a tank, the worm and the truck don't fall over; a helicopter nose-dives)
-    if (b === 'heli' || b === 'dragon' || b === 'blimp' || b === 'drone' || b === 'batqueen') c.rotate(z.facing * Math.min(0.7, z.deadT * 1.6));   // a nose-dive (v0.17: it used to tip nose-up)
-    else if (b !== 'ztank' && b !== 'worm' && b !== 'truck' && b !== 'boat' && b !== 'shark' && b !== 'kraken' && b !== 'mech' && b !== 'taxi' && b !== 'crawler' && b !== 'dropper' && b !== 'ostrich' && b !== 'raccoon' && b !== 'flamingo' && b !== 'python' && b !== 'manatee') c.rotate(-z.facing * Math.min(1, z.deadT * 3) * 1.45);
+    if (b === 'heli' || b === 'dragon' || b === 'blimp' || b === 'drone' || b === 'batqueen' || b === 'mothmon') c.rotate(z.facing * Math.min(0.7, z.deadT * 1.6));   // a nose-dive (v0.17: it used to tip nose-up)
+    else if (b !== 'ztank' && b !== 'worm' && b !== 'truck' && b !== 'boat' && b !== 'shark' && b !== 'kraken' && b !== 'mech' && b !== 'taxi' && b !== 'crawler' && b !== 'dropper' && b !== 'ostrich' && b !== 'raccoon' && b !== 'flamingo' && b !== 'python' && b !== 'manatee' && b !== 'possum' && b !== 'moth') c.rotate(-z.facing * Math.min(1, z.deadT * 3) * 1.45);
     c.globalAlpha = clamp((1.7 - z.deadT) / 0.6, 0, 1);
   }
   c.scale(z.facing * s, s);
   const atk = z.atkAnim > 0 ? Math.sin((1 - z.atkAnim / 0.35) * Math.PI) : 0;
   ({ dog: drawDog, sheep: drawSheep, roo: drawRoo, crow: drawCrow, bear: drawBear, mower: drawMower, rat: drawRat, yeti: drawYeti, gator: drawGator, bat: drawBat, slime: drawSlimeBlob,
     penguin: drawPenguin, snake: drawSnake, spider: drawSpider, crab: drawCrab, gull: drawGull, mascot: drawMascot, catfish: drawCatfish, scorpion: drawScorpion, ztank: drawZombieTank, mole: drawMole, groundhog: drawGroundhog, worm: drawWorm, beetle: drawBeetle,
-    bull: drawBull, bigfoot: drawBigfoot, mammoth: drawMammoth, gorilla: drawGorilla, heli: drawZombieHeli, truck: drawZombieTruck, goat: drawGoat, bgiant: drawBoulderGiant, golem: drawGolem, dragon: drawDragon, hippo: drawHippo, boat: drawZombieBoat, shark: drawShark, kraken: drawKraken, mech: drawZombieMech, taxi: drawZombieTaxi, blimp: drawZombieBlimp, bunny: drawZombieBunny, crawler: drawCrawler, drone: drawRogueDrone, dropper: drawDropper, batqueen: drawBatQueen, parrot: drawParrot, ostrich: drawOstrich, raccoon: drawRaccoon, flamingo: drawFlamingo, python: drawPython, manatee: drawManatee, monkey: drawMonkey })[b](c, z, col, atk);
+    bull: drawBull, bigfoot: drawBigfoot, mammoth: drawMammoth, gorilla: drawGorilla, heli: drawZombieHeli, truck: drawZombieTruck, goat: drawGoat, bgiant: drawBoulderGiant, golem: drawGolem, dragon: drawDragon, hippo: drawHippo, boat: drawZombieBoat, shark: drawShark, kraken: drawKraken, mech: drawZombieMech, taxi: drawZombieTaxi, blimp: drawZombieBlimp, bunny: drawZombieBunny, crawler: drawCrawler, drone: drawRogueDrone, dropper: drawDropper, batqueen: drawBatQueen, parrot: drawParrot, ostrich: drawOstrich, raccoon: drawRaccoon, flamingo: drawFlamingo, python: drawPython, manatee: drawManatee, monkey: drawMonkey, possum: drawPossum, moth: drawZombieMoth, mothmon: drawMothMonster })[b](c, z, col, atk);
   c.restore();
 }
 function dogLeg(c, x, y, ang, color, len = 14) {
