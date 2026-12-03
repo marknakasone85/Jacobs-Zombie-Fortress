@@ -60,6 +60,7 @@ function clearWorld() {
   G.pens = null;   // (Uncle Bo's Roadside Zoo, js/pens.js)
   G.hurri = null;   // (the Florida Swamp's hurricane, js/storm.js)
   G.bridge = null;   // (Appalachian Hollow's rope bridge, js/bridge.js)
+  G.ranch = null;   // (Texas: the prairie, twisters, lassos, js/ranch.js)
   G.boss = null; G.banner = null; G.shake = 0; G.hurtFlash = 0; G.hitStop = 0; G.hitStopCd = 0; G.buildFocus = null; G.hoverPad = -1;
   G.waves = []; G.subWave = 0; G.subWaves = 1; G.waveBreak = 0;   // the waves of tonight (startWave)
   G.air = null; G.airCd = null;   // (js/air.js)
@@ -105,6 +106,7 @@ function onKey(k) {
     if (c.next.includes(k)) NetGame.press('next');
     if (c.nade.includes(k)) NetGame.press('nade');
     if (c.ntype.includes(k)) NetGame.press('ntype');
+    if (c.lasso && c.lasso.includes(k)) NetGame.press('lasso');   // Texas (v0.38)
     if (/^[0-9]$/.test(k)) NetGame.press('s' + slotOfKey(k));
     return;
   }
@@ -118,6 +120,7 @@ function onKey(k) {
       if (c.next.includes(k)) cycleWeapon(p, 1);
       if (c.nade.includes(k)) throwNade(p);
       if (c.ntype.includes(k)) cycleNade(p);
+      if (c.lasso && c.lasso.includes(k)) ranchLasso(p);   // Texas: your lasso (v0.38, js/ranch.js)
       if (c.slots && /^[0-9]$/.test(k)) selectSlot(p, slotOfKey(k));
     }
   } else if (G.state === 'paused' && (k === 'p' || k === 'escape')) resumeGame();
@@ -182,6 +185,7 @@ document.querySelectorAll('#touch [data-k]').forEach(b => {
     if (k === 'swap') { if (Net.isGuest) NetGame.press('next'); else if (p) cycleWeapon(p, 1); return; }
     if (k === 'nade') { if (Net.isGuest) { NetGame.guestAim = 'keys'; NetGame.press('nade'); } else if (p) { p.aimMode = 'keys'; throwNade(p); } return; }
     if (k === 'ntype') { if (Net.isGuest) NetGame.press('ntype'); else if (p) cycleNade(p); return; }
+    if (k === 'lasso') { if (Net.isGuest) { NetGame.guestAim = 'keys'; NetGame.press('lasso'); } else if (p) { p.aimMode = 'keys'; ranchLasso(p); } return; }
     if (k === 'pause') { pauseGame(); return; }
     touch[k] = true;
     if (k === 'jump') { if (Net.isGuest) NetGame.press('jump'); else if (p) p.jumpBuf = 0.13; }
@@ -322,7 +326,7 @@ function blastDiggers(x, y, radius) {
 // A blast shakes the world too (explode, hand grenades in js/grenades.js, exploding barrels in js/barrels.js): Mountain Peak's
 // snow on the slope (snowLoad), the Oil Rig's oil slick (igniteOil), Las Vegas's neon sign poles (neonBlast). (v0.22: hand
 // grenades and barrels used to skip these, so a grenade never lit the oil or loaded the snow, as the README says it does.)
-function worldBlast(x, y, dmg) { snowLoad(x, dmg); igniteOil(x, y); neonBlast(x, y, dmg); caveBlast(x, y); penBlast(x, y); }   // (and a cave lights up, v0.32)
+function worldBlast(x, y, dmg) { snowLoad(x, dmg); igniteOil(x, y); neonBlast(x, y, dmg); caveBlast(x, y); penBlast(x, y); if (G.ranch) prairieBlast(x, y, dmg); }   // (and a cave lights up, v0.32)
 function explode(x, y, wp) {
   blastZombies(x, y, wp.radius, wp.blast || wp.dmg, wp.knock);
   worldBlast(x, y, wp.blast || wp.dmg || 0);
@@ -618,6 +622,7 @@ function startLevel(i, fresh = false) {
   penSetup();   // Uncle Bo's Roadside Zoo: the animals in their pens (js/pens.js)
   stormSetup();   // the Florida Swamp: the hurricane (js/storm.js)
   bridgeSetup();   // Appalachian Hollow: the rope bridge is up (js/bridge.js)
+  ranchSetup();   // Texas: the prairie grass grown, no twisters (js/ranch.js)
   G.numPlayers = Net.isHost ? 1 : save.numPlayers;
   G.run = { kills: 0, coins: [0, 0, 0, 0] };
   const sx = G.fort.gen.x - 40;
@@ -651,7 +656,8 @@ function startDay(k) {
   G.killGoal = G.run.kills; for (let j = k; j < (L.endless ? k + 1 : L.waves.length); j++) G.killGoal += waveSize(j);
   setState('day');
   saveFort();
-  banner(k === 0 ? L.name.toUpperCase() : `DAY ${k + 1}`, k === 0 ? 'Tap a glowing sign to build. Start the night when you are ready!' : 'Fix up the fort, build, shop... then start the night!', 3.2, '#FFD23F');
+  if (L.prairie) ranchDay();   // Texas: the grass grown back, the sky clear of twisters (js/ranch.js)
+  banner(k === 0 ? L.name.toUpperCase() : `DAY ${k + 1}`, ranchForecast(k) || (k === 0 ? 'Tap a glowing sign to build. Start the night when you are ready!' : 'Fix up the fort, build, shop... then start the night!'), 3.2, '#FFD23F');
   if (k === 0 && !save.help && typeof document !== 'undefined') openHowto();   // the very first day: how it all works
 }
 
@@ -712,7 +718,7 @@ const wavesIn = (k, wv) => Math.min(4, (k === 0 ? 2 : 3) + (wv.boss ? 1 : 0));
 //    host at the start of every night (G.fp; the HUD shows it), the day shows what it would be now.
 //  * DIFFICULTY: NORMAL / HARD / INSANE on the title screen (save.diff; the host's counts in a Wi-Fi game, G.diff).
 // HORDE_MAX = the most the night's ramp, firepower and difficulty may multiply a night by together.
-const FP_GUN = [50, 120, 300, 340, 380, 450, 480, 520, 560, 600, 650, 700, 725, 750, 775, 790, 800, 850], FP_TOWER = [90, 150, 250, 285, 320, 400, 450, 500, 550, 600, 650, 700, 725, 750, 775, 790, 800, 850], FP_MAX = 2.2, HORDE_MAX = 34;   // v0.13: 34 (the forts' own horde, L.horde, and INSANE go further)
+const FP_GUN = [50, 120, 300, 340, 380, 450, 480, 520, 560, 600, 650, 700, 725, 740, 750, 775, 790, 800, 850], FP_TOWER = [90, 150, 250, 285, 320, 400, 450, 500, 550, 600, 650, 700, 725, 740, 750, 775, 790, 800, 850], FP_MAX = 2.2, HORDE_MAX = 34;   // v0.13: 34 (the forts' own horde, L.horde, and INSANE go further)
 const DIFFS = [
   { name: 'NORMAL', horde: 1, hp: 1, speed: 1, alive: 100, every: 1, desc: 'The game as it was made. Hold a fort for a BRONZE medal.' },
   { name: 'HARD', horde: 1.6, hp: 1.2, speed: 1.05, alive: 130, every: 0.9, desc: 'About 1.6x the zombies, tougher and a bit faster. Hold a fort for a SILVER medal.' },
@@ -811,6 +817,7 @@ function startWave(k) {
   G.genShield = 0; G.genShieldUsed = false; G.genZapT = 2;   // the generator's shield bubble is ready again (v0.24, js/fort.js)
   if (L.signs) neonSetup();   // Las Vegas: the neon signs back up, good as new (js/neon.js)
   if (L.hurricane) { stormSetup(); if (!G.stormTip) { G.stormTip = true; setTimeout(() => toast('LIGHTNING strikes the tallest thing round: build LIGHTNING RODS out in the swamp!'), 3200); } }   // the Florida Swamp (js/storm.js)
+  if (L.prairie) { ranchNight(); if (!G.ranchTip) { G.ranchTip = true; setTimeout(() => toast(`Rope zombies with your LASSO (${IS_TOUCH ? 'the LASSO button' : 'press C'}) and fling them back out!`), 3200); } }   // Texas (v0.38, js/ranch.js)
   if (L.ravine) { bridgeSetup(); if (!G.bridgeTip) { G.bridgeTip = true; setTimeout(() => toast('When the horde is on the ROPE BRIDGE, stand at the WINCH and press DOWN: the bridge DROPS!'), 3200); } }   // Appalachian Hollow: the bridge is wound up again (js/bridge.js)
   if (L.pens) { penSetup(); if (!G.penTip) { G.penTip = true; setTimeout(() => toast('Shoot the PADLOCK on an animal pen: Rosie the rhino and Big Bertha will trample the horde!'), 3200); } }   // Uncle Bo's Roadside Zoo (js/pens.js)
   if (L.cave) { caveSetup(); if (!G.caveTip) { G.caveTip = true; setTimeout(() => toast('It is DARK out there! Shoot the glowing CRYSTALS to light up the field.'), 3200); } }   // Crystal Caverns (js/caverns.js)
@@ -874,7 +881,7 @@ function updateSpawning(dt) {
   const alive = aliveZombies() + G.diggers.length;
   if (G.queue.length && G.spawnT <= 0 && alive < G.maxAlive) {
     const pk = G.level.pack || PACK, pack = Math.min(G.queue.length, G.maxAlive - alive, randi(pk[0], pk[1]));   // they come in packs
-    for (let k = 0; k < pack; k++) spawnZombie(G.queue.pop());
+    for (let k = 0; k < pack && G.queue.length; k++) spawnZombie(G.queue.pop());   // (a Texas longhorn takes its herd out of the queue, v0.38)
     G.spawnT = G.every * pack * rand(0.55, 1.35) / (1 + 0.2 * (G.players.length - 1));
   }
   const lastWave = G.subWave >= G.subWaves - 1;
@@ -980,7 +987,7 @@ function update(dt) {
   updateDiggers(dt);   // js/fort.js
   updateFort(dt);      // fixed weapons and traps (js/fort.js)
   updateAir(dt);       // the Super Fortress's jets, bombers and gunships (js/air.js)
-  if (!Net.isGuest) { updateMountain(dt); updateMoat(dt); updateEruption(dt); updateFlood(dt); updateSea(dt); updateMech(dt); updateSubway(dt); updateNeon(dt); updateSilo(dt); updateCave(dt); updatePens(dt); updateStorm(dt); updateBridge(dt); updateSoldiers(dt); }   // Mountain Peak's boulders and avalanches, the Volcano's lava moat and eruptions, the Dam's floodgates, the Oil Rig's sea (js/fort.js)
+  if (!Net.isGuest) { updateMountain(dt); updateMoat(dt); updateEruption(dt); updateFlood(dt); updateSea(dt); updateMech(dt); updateSubway(dt); updateNeon(dt); updateSilo(dt); updateCave(dt); updatePens(dt); updateStorm(dt); updateBridge(dt); updateRanch(dt); updateSoldiers(dt); }   // Mountain Peak's boulders and avalanches, the Volcano's lava moat and eruptions, the Dam's floodgates, the Oil Rig's sea (js/fort.js)
   updateBullets(dt);
   updateShots(dt);   // snowballs and goo thrown by bosses (js/bosses.js)
   updateNades(dt);
@@ -1184,6 +1191,7 @@ function drawHUD(c) {
     if (L.subway && !day) drawTrainMeter(c, gx + gw + 18, gy);    // New York's subway (js/subway.js)
     if (L.silo && !day) drawSiloMeter(c, gx + gw + 18, gy);       // the Mountain Bunker's missile (js/silo.js)
     if (L.ravine && !day) drawBridgeMeter(c, gx + gw + 18, gy);   // Appalachian Hollow's rope bridge (js/bridge.js)
+    if (L.prairie) drawRanchMeter(c, gx + gw + 18, gy);   // Texas: the weather (in the day too), twisters, your lasso (js/ranch.js)
   }
   if (Net.active) {   // the join code is always on screen so late friends can join
     const where = Net.isHost && Net.address ? `  ·  ${Net.address.replace(/^https?:\/\//, '')}` : '';
@@ -1245,18 +1253,19 @@ const CONTROL_HELP = {
     ['<span class="kc">1</span>–<span class="kc">0</span> <span class="kc">Q</span><span class="kc">E</span>', 'Switch gun'],
     ['<span class="kc">G</span> or <span class="kc wide">RIGHT-CLICK</span>', 'Throw a grenade'],
     ['<span class="kc">R</span>', 'Switch grenade type'],
+    ['<span class="kc">C</span>', 'Throw your lasso (in Texas)'],
     ['<span class="kc">P</span> <span class="kc">M</span> <span class="kc">V</span>', 'Pause, sound, zoom the view']],
   2: [['<span class="ptag p1">P1</span> <span class="kc">A</span><span class="kc">D</span> <span class="kc">W</span> <span class="kc">S</span>', 'Move, jump, drop'],
     ['<span class="ptag p1">P1</span> <span class="kc">F</span> or <span class="kc wide">CLICK</span>', 'Shoot'],
     ['<span class="ptag p1">P1</span> <span class="kc">Q</span><span class="kc">E</span> <span class="kc">1</span>–<span class="kc">0</span>', 'Switch gun'],
-    ['<span class="ptag p1">P1</span> <span class="kc">G</span> <span class="kc">R</span>', 'Grenade, switch type'],
+    ['<span class="ptag p1">P1</span> <span class="kc">G</span> <span class="kc">R</span> <span class="kc">C</span>', 'Grenade, switch type, lasso (Texas)'],
     ['<span class="ptag p2">P2</span> <span class="kc">←</span><span class="kc">→</span> <span class="kc">↑</span> <span class="kc">↓</span>', 'Move, jump, drop'],
     ['<span class="ptag p2">P2</span> <span class="kc wide">ENTER</span> or <span class="kc">/</span>', 'Shoot'],
     ['<span class="ptag p2">P2</span> <span class="kc">,</span><span class="kc">.</span>', 'Switch gun'],
-    ['<span class="ptag p2">P2</span> <span class="kc wide">RIGHT SHIFT</span> <span class="kc">\'</span>', 'Grenade, switch type']],
+    ['<span class="ptag p2">P2</span> <span class="kc wide">RIGHT SHIFT</span> <span class="kc">\'</span> <span class="kc">L</span>', 'Grenade, switch type, lasso (Texas)']],
 };
 // Shown under the keys once a game controller is plugged in (js/gamepad.js).
-const PAD_HELP = 'stick move · <span class="kc">A</span> jump · <span class="kc">RT</span> shoot · <span class="kc">LT</span> grenade · <span class="kc">Y</span> grenade type · <span class="kc">LB</span><span class="kc">RB</span> gun · <span class="kc wide">START</span> pause';
+const PAD_HELP = 'stick move · <span class="kc">A</span> jump · <span class="kc">RT</span> shoot · <span class="kc">LT</span> grenade · <span class="kc">Y</span> grenade type · <span class="kc">LB</span><span class="kc">RB</span> gun · stick click: lasso (Texas) · <span class="kc wide">START</span> pause';
 let titleMode = String(save.numPlayers);   // '1', '2' or 'net'
 function renderTitle() {
   $('verLine').textContent = `PART 2  ·  VERSION ${VERSION}`;
@@ -1345,7 +1354,7 @@ function toTitle(mode) {
   G.levelIndex = show; G.level = LEVELS[show];
   clearWorld();
   G.players = [];
-  G.fort = loadFort(G.level, fortSaved(show)); mechSetup(G.level); neonSetup(); siloSetup(); caveSetup(); penSetup(); stormSetup(); bridgeSetup(); refreshFort(true); G.night = 0.75;
+  G.fort = loadFort(G.level, fortSaved(show)); mechSetup(G.level); neonSetup(); siloSetup(); caveSetup(); penSetup(); stormSetup(); bridgeSetup(); ranchSetup(); refreshFort(true); G.night = 0.75;
   writeSave();
   $('netErr').textContent = '';
   renderTitle(); showOverlay('title');
@@ -1831,6 +1840,7 @@ function tick(now) {
   renderDaybar();
   if (IS_TOUCH) updateTouchNade();
   document.body.classList.toggle('ingame', PLAYING.includes(G.state));
+  document.body.classList.toggle('lasso', !!(G.level && G.level.lasso && PLAYING.includes(G.state)));   // Texas: the LASSO button (v0.38)
 }
 function updateTouchNade() {
   const p = Net.isGuest ? G.players.find(q => q.id === Net.id) : G.players[0];

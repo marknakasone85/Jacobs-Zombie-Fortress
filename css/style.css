@@ -200,6 +200,9 @@ h1.small { font-size: 34px; }
 .t-nade .ncount { position: absolute; right: 9px; bottom: 5px; font-size: 13px; pointer-events: none; }
 .t-nade.empty { opacity: .45; }
 .t-ntype { right: calc(104px + env(safe-area-inset-right)); bottom: calc(178px + env(safe-area-inset-bottom)); width: 46px; height: 46px; font-size: 10px; }
+/* Texas (v0.38): the LASSO button, only there */
+.t-lasso { display: none; right: calc(160px + env(safe-area-inset-right)); bottom: calc(176px + env(safe-area-inset-bottom)); width: 54px; height: 54px; font-size: 10px; background: rgba(200, 160, 96, .28); }   /* (left of the grenade type button: higher up, it covered the gun bar) */
+body.lasso .t-lasso { display: block; }
 
 /* ---- Phones ---- */
 #rotate { display: none; position: fixed; inset: 0; z-index: 40; background: #0b0716; color: var(--text); align-items: center; justify-content: center; text-align: center; font-family: 'Bungee'; font-size: 20px; padding: 30px; line-height: 1.4; }

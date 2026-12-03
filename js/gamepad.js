@@ -27,7 +27,7 @@ function padButtons(gp) {
   const ax = i => gp.axes[i] || 0;
   return {
     left: b(14) || ax(0) < -0.45, right: b(15) || ax(0) > 0.45, down: b(13) || ax(1) > 0.7,
-    jump: b(0) || b(12), fire: b(7) || b(2), nade: b(6) || b(1), ntype: b(3),
+    jump: b(0) || b(12), fire: b(7) || b(2), nade: b(6) || b(1), ntype: b(3), lasso: b(10) || b(11),   // (lasso: a stick click, Texas, v0.38)
     prev: b(4), next: b(5), start: b(9),
   };
 }

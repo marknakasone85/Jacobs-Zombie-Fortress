@@ -6,11 +6,11 @@
   window.onerror = (m, src, l) => { document.title = 'ERR ' + m + ' @' + l; };
   setTimeout(() => {
     try {
-      save.unlocked = LEVELS.length; save.numPlayers = 1; save.help = true; save.fort = null; save.gifts = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18];
-      save.view = sc === 'super' || sc === 'mountain' || sc === 'dam' || sc === 'rig' || sc === 'nyc' ? 2 : sc === 'dc' || sc === 'vegas' || sc === 'bunker' || sc === 'cave' || sc === 'zoo' || sc === 'swamp' || sc === 'hollow' ? 1 : 0; applyView();   // (the pictures were set up for the CLOSE view; the Super Fortress, Mountain Peak, the Dam and the Oil Rig are HUGE, Washington DC WIDE)
+      save.unlocked = LEVELS.length; save.numPlayers = 1; save.help = true; save.fort = null; save.gifts = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19];
+      save.view = sc === 'super' || sc === 'mountain' || sc === 'dam' || sc === 'rig' || sc === 'nyc' ? 2 : sc === 'dc' || sc === 'vegas' || sc === 'bunker' || sc === 'cave' || sc === 'zoo' || sc === 'swamp' || sc === 'hollow' || sc === 'texas' ? 1 : 0; applyView();   // (the pictures were set up for the CLOSE view; the Super Fortress, Mountain Peak, the Dam and the Oil Rig are HUGE, Washington DC WIDE)
       const suits = ['military', 'space'];
       save.players.forEach((pr, i) => { pr.owned = ['pistol', 'rifle', 'harpoon', 'saw', 'cryo', 'tesla', 'minigun', 'rocket', 'quad']; pr.coins = 9000; pr.armors = ARMORS.map(a => a.id); pr.armor = suits[i % 2]; });
-      const lvl = { night: 0, build: 0, wifi: 0, forest: 1, desert: 2, vegas: 3, dam: 4, arctic: 5, volcano: 6, mountain: 7, bunker: 8, city: 9, cave: 10, base: 11, zoo: 12, rig: 13, swamp: 14, hollow: 15, dc: 16, nyc: 17, big: 5, vehicles: 11, guns: 2, super: 18, journey: 4 }[sc];
+      const lvl = { night: 0, build: 0, wifi: 0, forest: 1, desert: 2, vegas: 3, dam: 4, arctic: 5, volcano: 6, mountain: 7, bunker: 8, city: 9, cave: 10, base: 11, zoo: 12, texas: 13, rig: 14, swamp: 15, hollow: 16, dc: 17, nyc: 18, big: 5, vehicles: 11, guns: 2, super: 19, journey: 4 }[sc];
       startLevel(lvl, true);
       const p = G.players[0];
       const pad = (type, x) => G.fort.pads.findIndex(q => q.type === type && q.x === x);
@@ -352,6 +352,28 @@
         run(0.05, hold); calm();
         for (const z of G.zombies) if (!z.dead) z.hp = z.maxHp;   // (no health bars)
         cam = 760;
+      } else if (sc === 'texas') {   // v0.38: Texas Ranch (WIDE view, the boss night's dry storm): the BBQ smoker with zombies eating round it, the prairie on fire, a twister out on the field, a Zombie Cowboy twirling his lasso, your lasso flinging a zombie, longhorns charging, an armadillo rolled up, vultures
+        build('tower', 770, 'nest', 1); build('tower', 660, 'mg', 1); build('tower', 550, 'mg'); build('wall', 1120, 'wood'); build('wall', 1120, 'stone'); build('trap', 1270, 'bbq');
+        night(3);
+        onTower(p, 770); p.weapon = 'minigun';
+        const tough = { hp: 1e5, maxHp: 1e5 }, R = G.ranch, sm = G.fort.pads[pad('trap', 1270)];
+        sm.smoking = true; sm.tick = 99; sm.smoke = 1;
+        for (let i = 0; i < 5; i++) place(pick(['walker', 'runner', 'walker']), 1225 + i * 22, Object.assign({ facing: i % 2 ? 1 : -1, eatT: 99, eatOff: 0 }, tough));   // eating at the smoker
+        for (let i = 0; i < 3; i++) place(pick(['walker', 'runner']), 1150 + i * 22, Object.assign({ facing: -1, atkCd: rand(0, 0.9) }, tough));   // at the outer wall
+        const cb = place('cowboy', 1390, Object.assign({ facing: -1, twirlT: 99, lassoCd: 99, pose: 1 }, tough));
+        place('armadillo', 1450, Object.assign({ facing: -1, rollT: 99, pose: 4 }, tough));
+        for (let i = 0; i < 3; i++) place('longhorn', 1480 + i * 60, Object.assign({ facing: -1, pose: i === 0 ? 2 : 0, chargeT: i === 0 ? 99 : 0 }, tough));
+        for (let i = 0; i < 2; i++) place('vulture', 1000 + i * 160, Object.assign({ y: GROUND - 230 - i * 40, facing: -1 }, tough));
+        for (let i = 0; i < 5; i++) place(pick(['walker', 'runner', 'snake']), 1640 + i * 36, Object.assign({ facing: -1 }, tough));   // in the fire
+        prairieIgnite(1660, 1700);
+        R.tw.push({ id: 9, x: 1840, goal: 1840, goalT: 99, t: 6, life: 99, k: 1, fire: 99, hitT: 0 }); R.twCd = 99;
+        const hold = () => { cb.twirlT = 99; cb.pose = 1; sm.smoking = true; sm.tick = 99; };
+        run(+extra || 2.2, hold);
+        const fz = place('walker', 1000, Object.assign({ facing: -1 }, tough)); p.lassoCd = 0; p.facing = 1; p.aimMode = 'keys'; p.target = fz;
+        ranchLasso(p); run(0.42, hold);
+        calm();
+        for (const z of G.zombies) if (!z.dead) z.hp = z.maxHp;   // (no health bars)
+        cam = 700;
       } else if (sc === 'hollow') {   // v0.35: Appalachian Hollow (WIDE view): the rope bridge swinging down and the zombies on it falling into the ravine, the Moth Monster carrying a zombie over the walls, moths flying at the generator, a Jug Thrower's flaming jug, a possum playing dead
         build('tower', 770, 'nest', 1); build('tower', 660, 'mg', 1); build('tower', 550, 'mg'); build('wall', 1120, 'wood'); build('wall', 1120, 'stone');
         night();

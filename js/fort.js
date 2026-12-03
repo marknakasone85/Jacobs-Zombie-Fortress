@@ -60,6 +60,10 @@ const TRAPS = Object.assign(Object.create(null), {
   // swamp water carries it to every zombie wading within zap px of it (js/storm.js). It never wears out.
   rod: { name: 'Lightning Rod', price: 60, up: 100, w: [40, 50], zap: [250, 320], dmg: [180, 280], only: 'swamp',
     desc: 'Only in the swamp! Lightning strikes it in the storm and zaps every zombie in the water round it. ZZZAP!' },
+  // v0.38 Only in Texas, out on the field (edge): it smokes on and off at night, and the zombies round it stop to EAT, bunched up
+  // where your guns, mines and barrels are (js/ranch.js). It runs out of meat (TRAP_WEAR.bbq servings).
+  bbq: { name: 'BBQ Smoker', price: 55, up: 90, w: [90, 110], only: 'texas', edge: true,
+    desc: "Only in Texas! When it smokes, no zombie can resist: they stop to EAT, right where your guns and barrels are waiting." },
 });
 // Can this trap be built in this fort? (Quicksand only in the desert.)
 const hereOK = (T, L) => !!T && (!T.only || (!!L && L.theme === T.only));   // things with only: '<theme>' are built in that fort only
@@ -73,9 +77,9 @@ const edgeSpot = (p, L) => !!(L && L.fort && p.x > Math.max(...L.fort.walls.map(
 // back. Slime never wears out. So a bigger horde wears them out sooner. Full at the start of every night, topped up at
 // every new wave (TRAP_WEAR_WAVE). By level 1, level 2 (mines: booms).
 // (In v0.11 traps hurt every zombie queuing on them all night: on INSANE a fort full of traps killed whole hordes.)
-const TRAP_WEAR = Object.assign(Object.create(null), { spike: [1000, 1700], fence: [900, 1500], quick: [600, 1000], mines: [3, 7], rocks: [7, 10] });   // (boulder piles: boulders)
+const TRAP_WEAR = Object.assign(Object.create(null), { spike: [1000, 1700], fence: [900, 1500], quick: [600, 1000], mines: [3, 7], rocks: [7, 10], bbq: [30, 60] });   // (boulder piles: boulders; BBQ smokers: servings)
 const TRAP_WEAR_WAVE = 0.35;
-const WORN_WORD = Object.assign(Object.create(null), { spike: 'FULL OF BODIES', fence: 'NO POWER', quick: 'NO MORE GULPS', mines: 'NO MINES LEFT', rocks: 'NO BOULDERS LEFT' });
+const WORN_WORD = Object.assign(Object.create(null), { spike: 'FULL OF BODIES', fence: 'NO POWER', quick: 'NO MORE GULPS', mines: 'NO MINES LEFT', rocks: 'NO BOULDERS LEFT', bbq: 'OUT OF BBQ' });
 const trapWear = p => clamp(p.wear === undefined ? 1 : +p.wear || 0, 0, 1);
 const trapWorn = p => p.type === 'trap' && !!TRAP_WEAR[p.kind] && p.kind !== 'mines' && trapWear(p) <= 0;
 // How far a zombie has sunk into quicksand, in pixels (worked out from where it is, so Wi-Fi guests see it too).
@@ -145,7 +149,7 @@ function nestWeapon(wp, nb) {   // a copy of the gun with the nest's bonus (kept
 // How far the muzzle is from the gun's pivot (the barrels in js/fortart.js; level 3 guns are 15% bigger).
 const MUZZLE = { mg: 62, cannon: 38, flame: 45, missile: 40, minigun: 58, gl40: 40, xbow: 50 };
 // Every kind of thing, by number, for Wi-Fi (index 0 = empty).
-const NEW_KINDS = ['titan', 'rocks', 'gen', 'rod'];   // (new kinds go at the end, so the older ones keep their numbers)
+const NEW_KINDS = ['titan', 'rocks', 'gen', 'rod', 'bbq'];   // (new kinds go at the end, so the older ones keep their numbers)
 const FORT_KINDS = ['', ...WALL_ORDER, ...Object.keys(TURRETS), ...Object.keys(TRAPS).filter(k => !NEW_KINDS.includes(k)), ...Object.keys(BARREL_PRICE), ...NEW_KINDS];
 const KIND_OK = { wall: k => !!WALLS[k], tower: k => !!TURRETS[k], trap: k => !!TRAPS[k], barrel: k => !!BARREL_PRICE[k], gen: k => k === 'gen' };
 
@@ -530,6 +534,7 @@ function signAt(wx, wy) {
 function fortTarget(z) {
   if (!G.fort) return nearestPlayer(z.x, z.y);
   if (z.T.towerJam) { const t = jamTarget(z); if (t) return t; }   // a Zombie Monkey: the nearest tower gun (v0.25)
+  if (G.ranch) { const b = smokerFor(z); if (b) return b; }   // Texas: a smoking BBQ close by beats everything (v0.38, js/ranch.js)
   const p = nearestPlayer(z.x, z.y);
   // v0.11: a player up on a tower or a wall higher than this zombie can jump isn't worth waiting under (it used to hop
   // there forever, and the night never ended): it goes for the generator instead.
@@ -1340,6 +1345,8 @@ function updateTrap(pad, dt) {
       addText(z.x, GROUND - 70, 'GULP!', '#ffd23f', 16);
       Sound.play('thud', z.x);
     }
+  } else if (pad.kind === 'bbq') {   // v0.38 Texas: smoking on and off (the eating is in js/ranch.js: smokerFor, bbqStart)
+    bbqTrap(pad, dt, live);
   } else if (pad.kind === 'rocks') {   // v0.16: a boulder down the slope now and then, while zombies are coming up it
     pad.tick -= dt;
     if (!live || pad.tick > 0 || !G.zombies.some(z => !z.dead && !z.T.fly && z.x > pad.x + 40 && z.x < pad.x + 1300)) return;
@@ -1373,6 +1380,7 @@ function drawFortBack(c) {
   if (G.crystals) drawCaveCrystals(c);   // Crystal Caverns: the giant crystals out on the field (v0.32, js/caverns.js)
   if (G.pens) drawPensBack(c);   // the Roadside Zoo's animal pens (v0.33, js/pens.js)
   if (G.bridge) drawBridgeBack(c);   // Appalachian Hollow: the winch and the rope bridge over the ravine (v0.35, js/bridge.js)
+  if (G.ranch) drawRanchBack(c);   // Texas: the prairie grass behind the zombies, the tornado siren (v0.38, js/ranch.js)
   if (G.level.flood) {   // the Dam: the floodgate lever, the water and the spillway (js/fortart.js)
     const FL = G.level.flood, fd = G.flood, on = floodOn();
     if (typeof drawFloodLever === 'function') drawFloodLever(c, FL.lever, !!(fd && fd.ready), fd ? fd.hold / FLOOD.hold : 0, on, G.t);
@@ -1389,6 +1397,7 @@ function drawFortBack(c) {
     if (p.type === 'tower' && p.mount === undefined) drawTower(c, p.x, GROUND - TOWER_H, TOWER_W);
     else if (p.type === 'trap' && p.kind === 'rocks') { if (typeof drawBoulderPile === 'function') drawBoulderPile(c, p.x, p.lv, trapWear(p), G.t); }   // (js/fortart.js)
     else if (p.type === 'trap' && p.kind === 'rod') { if (typeof drawLightningRod === 'function') drawLightningRod(c, p.x, p.lv, p.rodGlow || 0, G.t); }   // the Florida Swamp (v0.34)
+    else if (p.type === 'trap' && p.kind === 'bbq') { if (typeof drawBBQSmoker === 'function') drawBBQSmoker(c, p.x, p.smoke || 0, G.state === 'playing' ? trapWear(p) : 1, p.lv, G.t, G.night || 0); }   // Texas (v0.38)
     else if (p.type === 'trap' && p.kind) {
       const worn = p.kind === 'fence' && trapWorn(p);   // a fence with no power: faded, until the next wave
       if (worn) { c.save(); c.globalAlpha = 0.35; }
@@ -1428,6 +1437,7 @@ function drawFortFront(c) {
   if (G.level.silo) drawSiloFront(c);   // the Mountain Bunker's missile and its target (v0.31, js/silo.js)
   if (G.pens) drawPensFront(c);   // the Roadside Zoo: Rosie and Bertha trampling the horde (v0.33, js/pens.js)
   if (G.bridge) drawBridgeFront(c);   // Appalachian Hollow: the bridge's near handrail, in front of the zombies on it (v0.35)
+  if (G.ranch) drawRanchFront(c);   // Texas: the grass and flames in front of their feet, twisters, lassos (v0.38, js/ranch.js)
   if (G.hurri) drawStormFront(c);   // the Florida Swamp: rain, lightning (v0.34, js/storm.js)
   if (typeof drawWallFire === 'function') for (const p of F.pads) if (p.fire > 0 && wallStanding(p) && p.x > G.camX - 100 && p.x < G.camX + VW + 100) drawWallFire(c, p.x, WALLS[p.kind].w, WALLS[p.kind].h, G.t);   // burning wooden walls
   F.pads.forEach((p, i) => {
@@ -1479,6 +1489,7 @@ function drawFortHints(c) {
   if (G.pens) drawPensLight(c);   // the Roadside Zoo: the padlocks shine in the dark (v0.33, js/pens.js)
   if (G.hurri) drawStormBolt(c);   // the Florida Swamp: lightning, bright in the dark (v0.34, js/storm.js)
   if (G.bridge) drawBridgeHint(c);   // Appalachian Hollow: DROP IT! when there's a crowd on the bridge (v0.35, js/bridge.js)
+  if (G.ranch) drawRanchHints(c);   // Texas: DOWN: SIREN! when a twister is out (v0.38)
   for (const p of F.pads) {
     if (p.type !== 'tower' || !p.kind || p.fixed || p.x < G.camX - 100 || p.x > G.camX + VW + 100) continue;
     const nest = TURRETS[p.kind].nest, [tag, col] = (nest ? NEST_TAG : TOWER_TAG)[clamp(p.lv, 1, 3)], night = G.state === 'playing';
@@ -1561,6 +1572,7 @@ function fortSnap() {
     sg: signSnap(),    // Las Vegas's neon signs (v0.22, js/neon.js)
     hu: stormSnap(),   // the Florida Swamp's lightning (v0.34, js/storm.js)
     bz: bridgeSnap(),   // Appalachian Hollow's rope bridge (v0.35, js/bridge.js)
+    tx: ranchSnap(),   // Texas: the grass and its fire, twisters, the siren, the smokers, lassos, lightning (v0.38, js/ranch.js)
     pn: penSnap(),    // the Roadside Zoo's pens (v0.33, js/pens.js)
     ca: caveSnap(),   // Crystal Caverns' crystals, spores and lights (v0.32, js/caverns.js)
     si: siloSnap(), vc: G.level && G.level.vents ? G.diggers.filter(z => z.T.vent).map(z => Math.round(z.x)) : 0,   // the Mountain Bunker's missile and the Vent Crawlers in the ducts (v0.31, js/silo.js)
@@ -1603,6 +1615,7 @@ function applyFortSnap(s) {
   applyPenSnap(s.pn);     // the Roadside Zoo (v0.33)
   applyStormSnap(s.hu);   // the Florida Swamp (v0.34)
   applyBridgeSnap(s.bz);   // Appalachian Hollow (v0.35)
+  applyRanchSnap(s.tx);   // Texas (v0.38)
   G.ventX = Array.isArray(s.vc) ? s.vc.slice(0, 60).filter(Number.isFinite).map(x => clamp(x, -500, 9000)) : null;
   G.krak = Array.isArray(s.kr) && Number.isFinite(+s.kr[0]) && Number.isFinite(+s.kr[1]) ? { x: clamp(+s.kr[0], 0, G.level.worldW), t: clamp(+s.kr[1], 0, 5) } : null;
   G.erupt = G.level.volcano && Number.isFinite(+s.er) && +s.er >= 0 ? { t: clamp(+s.er, 0, eruptLen), next: 0, bombs: [] } : null;   // the Volcano (v0.17)

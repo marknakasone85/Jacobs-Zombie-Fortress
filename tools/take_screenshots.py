@@ -48,6 +48,7 @@ SCENES = {
     'zoo': ('roadside-zoo', 4000),
     'swamp': ('florida-swamp', 4000),
     'hollow': ('appalachian-hollow', 4000),
+    'texas': ('texas-ranch', 4000),
 }
 
 

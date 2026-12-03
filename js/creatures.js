@@ -6020,3 +6020,576 @@ function drawMothMonster(c, z, k, atk) {
   c.restore();
   c.lineCap = 'butt'; c.lineJoin = 'miter';
 }
+
+// ==== Texas Ranch (v0.38): the Zombie Longhorn, the armadillo, the prairie dog, the vulture and THE RODEO KING ===========
+// The Zombie Longhorn (body 'longhorn', BASE_H 60, about 84 wide): a lean, rangy Texas longhorn steer gone zombie: a patchy
+// hide (k.fur with cream patches: k.two) with green rot, bony hips, its ribs showing and a gash in its side, long thin legs,
+// a long face with a cream blaze and a pale muzzle, droopy ears, glowing eyes (z.eye), a swishing tail, and HUGE wide horns:
+// the near one sweeps forward, the far one back over its neck, the tips curling up about 45 out each side of its head.
+//   pose 0 = trotting (diagonal pairs, from z.walkT). atk = a horn toss (the head swings up).
+//   pose 1 = the WIND-UP (sheepCharge): standing, head down, pawing the ground with a front hoof, snorting steam.
+//   pose 2 = CHARGING: head down, the horns pointing forward, legs stretched out in a gallop, dust kicked up behind.
+//   Dead: keeled over: down on the ground, legs stiff in the air, its chin in the dirt, tongue out, X eyes. (It falls over by
+//   itself: leave 'longhorn' out of drawAnimal's tipping over.)
+// THE RODEO KING's bull (drawRodeoKing) is the same picture TRK_BS times the size, darker and meaner (boss = true).
+const TLH = { rotC: '#7fa865', horn: '#ece2c6', hornDk: '#bcae8a', hornEdge: '#8a7a5a', tip: '#3a2c20', ring: 'rgba(120,96,62,0.55)',
+  hoof: '#1e1814', hoofFar: '#120e0c', bone: '#ece2c8', gash: '#3a1418', meat: '#7a2a2e', rot: 'rgba(120,170,70,0.9)', nose: '#2a1a18', tongue: '#c8606e',
+  ear: '#b87a72', brass: '#e0b040', steam: '#ececf2', dust: '#c8a46e', rib: 'rgba(40,20,20,0.45)' };
+const TLH_COLS = {};
+const tlhCols = skin => TLH_COLS[skin] || (TLH_COLS[skin] = { deep: shade(skin, -0.45), mid: shade(skin, -0.12), muz: shade(skin, 0.5) });
+// The outline of a horn tapering along the points P (x, y, x, y...) from w0 wide to w1, as a flat list (made once, at load).
+function tlhHornPoly(P, w0, w1, sx = 1, sy = 1) {
+  const n = P.length / 2, L = [], R = [];
+  for (let i = 0; i < n; i++) {
+    const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1), x = P[i * 2] * sx, y = P[i * 2 + 1] * sy;
+    const an = Math.atan2((P[b * 2 + 1] - P[a * 2 + 1]) * sy, (P[b * 2] - P[a * 2]) * sx) + Math.PI / 2, hw = lerp(w0, w1, i / (n - 1)) / 2;
+    L.push(x + Math.cos(an) * hw, y + Math.sin(an) * hw); R.push(x - Math.cos(an) * hw, y - Math.sin(an) * hw);
+  }
+  const ex = P[n * 2 - 2] * sx, ey = P[n * 2 - 1] * sy, ea = Math.atan2(ey - P[n * 2 - 3] * sy, ex - P[n * 2 - 4] * sx);
+  L.push(ex + Math.cos(ea) * (w1 / 2 + 1), ey + Math.sin(ea) * (w1 / 2 + 1));
+  for (let i = R.length - 2; i >= 0; i -= 2) L.push(R[i], R[i + 1]);
+  return L;
+}
+const TLH_HC = [0, 0, 9, -1.6, 18, -2.2, 27, -3.2, 35, -6.4, 41, -11.8, 44.5, -19];   // a horn's middle line, out from its root on the poll
+const TLH_HN = tlhHornPoly(TLH_HC, 7, 1.3), TLH_HF = tlhHornPoly(TLH_HC, 6.4, 1.2, -0.88, 0.95);   // the near horn, and the far one (back, a bit shorter)
+const TLH_TN = tlhHornPoly(TLH_HC.slice(8), 3.7, 1.3), TLH_TF = tlhHornPoly(TLH_HC.slice(8), 3.4, 1.2, -0.88, 0.95);   // their dark tips
+const TLH_HIP = [20, -33, 15, -34, -26, -33, -21, -34];   // the legs' hips: near front, far front, near back, far back
+const TLH_TROT = [0, Math.PI, Math.PI, 0], TLH_GALLOP = [0, 0.5, Math.PI, Math.PI + 0.5];
+const TLH_LG = new Float64Array(24);   // this call's legs: [hip x, y, knee x, y, foot x, y] for each
+const TLH_P = { bob: 0, tilt: 0, shake: 0 };
+function tlhLeg(i, hx, hy, a1, a2, l1, l2) {   // a leg from its hip: thigh turned a1, shin a2 (0 = straight down, + = swung back)
+  const o = i * 6, kx = hx - Math.sin(a1) * l1, ky = hy + Math.cos(a1) * l1;
+  TLH_LG[o] = hx; TLH_LG[o + 1] = hy; TLH_LG[o + 2] = kx; TLH_LG[o + 3] = ky; TLH_LG[o + 4] = kx - Math.sin(a2) * l2; TLH_LG[o + 5] = ky + Math.cos(a2) * l2;
+}
+function tlhHoof(c, o, s) {   // a cloven hoof on the end of leg o's shin, turned along it (added to the path)
+  const L = TLH_LG, fx = L[o + 4], fy = L[o + 5];
+  let dx = fx - L[o + 2], dy = fy - L[o + 3]; const n = Math.hypot(dx, dy) || 1; dx = dx / n * s; dy = dy / n * s;
+  const ax = dy, ay = -dx;   // (towards its toe when the leg points down)
+  c.moveTo(fx - ax * 2.2 - dx * 2.4, fy - ay * 2.2 - dy * 2.4); c.lineTo(fx + ax * 2.4 - dx * 2.4, fy + ay * 2.4 - dy * 2.4);
+  c.lineTo(fx + ax * 3.3 + dx * 1.4, fy + ay * 3.3 + dy * 1.4); c.lineTo(fx - ax * 2.5 + dx * 1.4, fy - ay * 2.5 + dy * 1.4); c.closePath();
+}
+function tlhLimb(c, o, w1, w2) {   // leg o as one tapering shape, a knobbly knee (added to the path)
+  const L = TLH_LG, hx = L[o], hy = L[o + 1], kx = L[o + 2], ky = L[o + 3], fx = L[o + 4], fy = L[o + 5];
+  let ax = ky - hy, ay = hx - kx, n = Math.hypot(ax, ay) || 1; ax /= n; ay /= n;   // across the thigh
+  let bx = fy - ky, by = kx - fx; n = Math.hypot(bx, by) || 1; bx /= n; by /= n;    // across the shin
+  let mx = ax + bx, my = ay + by; n = Math.hypot(mx, my) || 1; const kw = w2 * 0.66; mx = mx / n * kw; my = my / n * kw;   // across the knee
+  const t = w1 / 2, u = w2 / 2;
+  c.moveTo(hx + ax * t, hy + ay * t); c.lineTo(kx + mx, ky + my); c.lineTo(fx + bx * u, fy + by * u);
+  c.lineTo(fx - bx * u, fy - by * u); c.lineTo(kx - mx, ky - my); c.lineTo(hx - ax * t, hy - ay * t); c.closePath();
+}
+function tlhLegPair(c, i, j, col, hoof, w1, w2) {   // two legs (one fill), then their hooves
+  c.fillStyle = col; c.beginPath(); tlhLimb(c, i * 6, w1, w2); tlhLimb(c, j * 6, w1, w2); c.fill();
+  c.fillStyle = hoof; c.beginPath(); tlhHoof(c, i * 6, w2 / 4); tlhHoof(c, j * 6, w2 / 4); c.fill();
+}
+// How its body bobs and tips (TLH_P), for tlhDraw and the Rodeo King's rider (trkRig).
+function tlhPose(z, run, paw, atk) {
+  const P = TLH_P, w = z.walkT * (run ? 1.9 : 1.1);
+  if (z.dead) { P.bob = 0; P.tilt = 0.03; P.shake = 0; }
+  else if (run) { P.bob = -Math.abs(Math.sin(w)) * 2.6; P.tilt = 0.06 + Math.sin(w) * 0.03; P.shake = 0; }
+  else if (paw) { P.bob = 0; P.tilt = 0.05; P.shake = Math.sin(G.t * 38) * 0.6; }
+  else { P.bob = -Math.abs(Math.sin(w)) * 0.9; P.tilt = Math.sin(w * 2) * 0.012; P.shake = 0; }
+  if (!z.dead) P.tilt -= atk * 0.08;
+  return P;
+}
+function tlhBodyPath(c, dy, px, py, boss) {   // one outline: rump, a bony hip, a dipped back, the withers (the bull's big hump), the neck up to its head, the chest and a lean belly
+  const h = boss ? 7 : 0, b = boss ? 1.6 : 0;
+  c.beginPath(); c.moveTo(-38, -41 + dy);
+  c.quadraticCurveTo(-38.6, -51.4 + dy, -27.4, -52.2 + dy); c.quadraticCurveTo(-24.2, -55.4 + dy, -19.8, -52.2 + dy);
+  c.quadraticCurveTo(-8, -50 - h * 0.3 + dy, 2, -52.4 - h * 0.6 + dy); c.quadraticCurveTo(10, -56.6 - h * 1.5 + dy, 18, -53.2 - h * 0.5 + dy);
+  c.lineTo(px - 2, py - 4); c.lineTo(px + 5, py + 6); c.lineTo(27.4, -34 + dy);
+  c.quadraticCurveTo(28.4, -27.6 + b + dy, 16, -27.6 + b + dy); c.quadraticCurveTo(-4, -26.6 + b + dy, -20, -28.8 + dy); c.quadraticCurveTo(-36.4, -29 + dy, -38, -41 + dy);
+  c.closePath();
+}
+function tlhHorn(c, near, fl) {   // in the horn frame (the root on the poll, + x = forward)
+  c.fillStyle = fl ? '#ffffff' : near ? TLH.horn : TLH.hornDk; c.beginPath(); zmhPoly(c, near ? TLH_HN : TLH_HF); c.fill();
+  if (fl) return;
+  if (near) { c.strokeStyle = TLH.hornEdge; c.lineWidth = 0.8; c.stroke(); }
+  c.fillStyle = TLH.tip; c.beginPath(); zmhPoly(c, near ? TLH_TN : TLH_TF); c.fill();
+  if (near) { c.strokeStyle = TLH.ring; c.lineWidth = 0.9; c.beginPath(); c.moveTo(4, -4.2); c.lineTo(4.6, 2.6); c.moveTo(7.6, -4.4); c.lineTo(8.2, 2); c.stroke(); }   // growth rings
+}
+function tlhHead(c, z, k, C, boss, dead, atk, hard, fl) {   // the head's frame: the poll at (0, 0), + x down its long face
+  const W = fl ? '#ffffff' : '';
+  c.fillStyle = k.dark; c.beginPath(); hmnEll(c, -4.2, 3.6, 6.4, 2.5, -0.53); c.fill();   // a droopy ear
+  if (!fl) { c.fillStyle = TLH.ear; c.beginPath(); hmnEll(c, -4.6, 3.9, 4.2, 1.1, -0.53); c.fill(); }
+  fillRR(c, -5, -5, 22, 10.6, 5.2, k.fur);               // the long face
+  fillRR(c, 13, -4.6, 12.8, 9.8, 4.6, W || C.muz);       // the pale muzzle
+  if (!fl) {
+    c.fillStyle = k.two; c.beginPath(); c.moveTo(-3, -4.7); c.lineTo(10, -4.9); c.quadraticCurveTo(14.4, -3.6, 13.8, -1.4); c.lineTo(2.6, -2.4); c.closePath(); c.fill();   // a cream blaze
+    c.fillStyle = TLH.rotC; c.beginPath(); hmnEll(c, 4.6, 2.6, 2.6, 1.8, 0.2); c.fill();   // a rotten cheek
+    c.fillStyle = 'rgba(0,0,0,0.2)'; c.fillRect(13.6, 3.4, 12, 1.6);
+  }
+  c.fillStyle = W || TLH.nose; c.beginPath(); hmnEll(c, 23.4, -1.4, 1.6, 1.1, 0.3); c.fill();   // a nostril
+  c.fillStyle = W || '#2a0f12'; c.fillRect(16, 3.8, 9, 1.2 + atk * 2.2);   // the mouth (bellowing on a toss)
+  if (dead) fillRR(c, 19.4, 4.4, 3, 5.8, 1.5, W || TLH.tongue);   // tongue out
+  if (boss) {
+    poly(c, [0.6, -6.6, 12.4, -4, 12, -1.7, 1.4, -3.8], W || C.deep);   // a mean brow
+    c.strokeStyle = W || TLH.brass; c.lineWidth = 1.6; c.beginPath(); c.arc(25.4, 2.6, 2.9, 0, Math.PI * 2); c.stroke();   // a brass nose ring
+  }
+  zEye(c, 6.6, -1.3, boss ? 2.1 : 1.6, z.eye, dead);
+  if (dead || fl || (!hard && !boss)) return;
+  const ga = c.globalAlpha; c.fillStyle = TLH.steam;   // steam snorting out of its nostrils
+  for (let i = 0; i < 3; i++) {
+    const u = (G.t * (hard ? 2.6 : 0.9) + i / 3 + (z.phase || 0)) % 1;
+    c.globalAlpha = ga * (1 - u) * (hard ? 0.55 : 0.3); c.beginPath(); c.arc(24.5 + u * 9, -1 + u * 6 - u * u * 9, 1.3 + u * (hard ? 4.4 : 3), 0, Math.PI * 2); c.fill();
+  }
+  c.globalAlpha = ga;
+}
+// The whole steer (or the Rodeo King's bull: boss), in its own units (feet at y 0, BASE_H 60). charge = head down, galloping.
+function tlhDraw(c, z, k, atk, boss, charge) {
+  const dead = z.dead, fl = k.fl, W = fl ? '#ffffff' : '', C = tlhCols(z.skin), ph = z.phase || 0;
+  const paw = charge && z.pose === 1, run = charge && !paw;
+  const w = dead ? 0 : z.walkT * (run ? 1.9 : 1.1), P = tlhPose(z, run, paw, atk), dy = dead ? 21 : 0;
+  const fur = k.fur, dark = k.dark, deep = W || C.deep, w1 = boss ? 8.4 : 6, w2 = boss ? 5.6 : 4, l1 = 15.2, l2 = 34 - l1 - 1.4 * w2 / 4;
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  c.save(); c.translate(-30 + P.shake, P.bob); c.rotate(P.tilt); c.translate(30, 0);
+  let px, py, ha, hornA;   // the head (its poll, between the horns), its turn, and the horns' turn
+  if (dead) { px = 41; py = -15; ha = 0.32; hornA = 0.15; }
+  else if (charge) { px = 37; py = -40 + (run ? Math.sin(w * 2) * 1.2 : Math.sin(G.t * 9 + ph) * 0.8); ha = 1.05 - atk * 0.6; hornA = 0.3 - atk * 0.4; }
+  else { const nod = Math.sin(w * 2) * 1.2; px = 31; py = -50 + nod; ha = 0.58 + nod * 0.03 - atk * 0.95; hornA = -0.06 + nod * 0.01 - atk * 0.55; }
+  const ca = Math.cos(ha), sa = Math.sin(ha), hbx = px + ca + sa * 4.8, hby = py + sa - ca * 4.8, hs = boss ? 1.15 : 1;   // the horns' root
+  c.save(); c.translate(hbx, hby); c.rotate(hornA); c.scale(hs, hs); tlhHorn(c, false, fl); c.restore();   // the far horn, behind it all
+  // the legs: trotting in diagonal pairs, galloping, pawing the ground, or stiff in the air
+  for (let i = 0; i < 4; i++) {
+    const front = i < 2, near = !(i & 1);
+    let a1, kn;
+    if (dead) { a1 = (front ? -1 : 1) * (near ? 2.45 : 2.15); kn = 0; }
+    else if (paw && i === 0) { const s = G.t * 11 + ph; a1 = -0.1 + Math.sin(s) * 0.45; kn = Math.max(0, Math.sin(s + 1.3)) * 1.1; }
+    else if (paw) { a1 = front ? -0.2 : 0.18; kn = 0.05; }
+    else { const s = w + (run ? TLH_GALLOP : TLH_TROT)[i]; a1 = Math.sin(s) * (run ? 0.8 : 0.36); kn = Math.max(0, -Math.cos(s)) * (run ? 1.2 : 0.65); }
+    tlhLeg(i, TLH_HIP[i * 2], TLH_HIP[i * 2 + 1] + dy, a1, a1 + kn, l1, l2);
+  }
+  tlhLegPair(c, 1, 3, dark, W || TLH.hoofFar, w1, w2);
+  // the tail, a tuft on its end (swishing, streaming out behind in a gallop, limp when it's dead)
+  const sw = dead ? 0 : Math.sin(G.t * (run ? 8 : 3) + ph) * (run ? 3 : 4), tx = dead ? -50 : run ? -56 : -40 + sw * 0.6, ty = dead ? -4 : run ? -45 + sw : -25;
+  c.strokeStyle = dark; c.lineWidth = boss ? 3 : 2.2; c.beginPath(); c.moveTo(-36, -46 + dy);
+  if (dead) c.quadraticCurveTo(-46, -22, tx, ty); else if (run) c.quadraticCurveTo(-48, -53, tx, ty); else c.quadraticCurveTo(-42, -44, tx, ty);
+  c.stroke(); c.fillStyle = deep; c.beginPath(); hmnEll(c, tx, ty + (run ? 0 : 2), run ? 4 : 2.4, run ? 2.2 : 4.2, run ? 0.3 : 0.1); c.fill();
+  // the body: a lean, patchy hide, ribs showing, a gash, rot, a bony hip
+  tlhBodyPath(c, dy, px, py, boss); c.fillStyle = fur; c.fill();
+  if (!fl) {   // (no clipping: the patches sit inside its outline)
+    c.fillStyle = k.two; c.beginPath();   // cream patches
+    if (boss) { hmnEll(c, -8, -32 + dy, 8.6, 3.2, 0); hmnEll(c, 17, -37 + dy, 4.6, 3.4, 0.4); }
+    else { hmnEll(c, 15, -44 + dy, 8.5, 6.5, 0.4); hmnEll(c, -27, -37 + dy, 6.2, 8, -0.2); hmnEll(c, -8, -32.2 + dy, 9, 3.4, 0); }
+    c.fill();
+    const h = boss ? 7 : 0, b = boss ? 1.6 : 0;   // (tlhBodyPath's)
+    c.strokeStyle = 'rgba(0,0,0,0.26)'; c.lineWidth = 4; c.beginPath();   // darker underneath (just inside its outline)
+    c.moveTo(26.2, -33.6 + dy); c.quadraticCurveTo(26.6, -29.6 + b + dy, 16, -29.6 + b + dy); c.quadraticCurveTo(-4, -28.6 + b + dy, -20, -30.8 + dy); c.quadraticCurveTo(-34.4, -31 + dy, -36, -39 + dy); c.stroke();
+    c.strokeStyle = 'rgba(255,236,210,0.2)'; c.lineWidth = 2.2; c.beginPath();   // a light rim along its back (it shows at night)
+    c.moveTo(-36.6, -43 + dy); c.quadraticCurveTo(-37, -49.8 + dy, -27.6, -50.8 + dy);
+    c.moveTo(-17.6, -50.6 + dy); c.quadraticCurveTo(-8, -48.8 - h * 0.3 + dy, 2, -51 - h * 0.6 + dy); c.quadraticCurveTo(10, -55.2 - h * 1.5 + dy, 16.6, -52.2 - h * 0.5 + dy); c.stroke();
+    c.fillStyle = TLH.rotC; c.beginPath(); hmnEll(c, 5, -46.5 + dy, 4.4, 3, -0.3); hmnEll(c, -2, -36 + dy, 5.6, 3.9, 0.15); c.fill();   // rot, and round a gash
+    c.fillStyle = TLH.gash; c.beginPath(); hmnEll(c, -2, -36 + dy, 4.4, 2.8, 0.15); c.fill();
+    c.fillStyle = TLH.meat; c.beginPath(); hmnEll(c, -2.8, -36.8 + dy, 3, 1.4, 0.15); c.fill();
+    c.strokeStyle = TLH.bone; c.lineWidth = 1; c.beginPath(); c.moveTo(-4.2, -38.2 + dy); c.quadraticCurveTo(-3, -36 + dy, -3.8, -33.6 + dy); c.moveTo(-0.8, -38.4 + dy); c.quadraticCurveTo(0.4, -36 + dy, -0.4, -33.8 + dy); c.stroke();   // its ribs in the gash
+    c.strokeStyle = TLH.rib; c.lineWidth = 1.1; c.beginPath();   // ribs showing through its hide, stitches on the rot
+    for (let i = 0; i < 4; i++) { const x = -15 + i * 4.4; c.moveTo(x, -47 + dy); c.quadraticCurveTo(x + 2.8, -40 + dy, x + 0.8, -32.5 + dy); }
+    c.moveTo(1.2, -45.2 + dy); c.lineTo(8.8, -47.8 + dy); for (let i = 0; i < 3; i++) { const x = 2.6 + i * 2.6; c.moveTo(x - 0.6, -48.6 + dy + i * -0.9); c.lineTo(x + 0.8, -44.6 + dy + i * -0.9); }
+    if (boss) { c.moveTo(18, -48 + dy); c.lineTo(25, -40 + dy); c.moveTo(21, -50 + dy); c.lineTo(27, -43 + dy); c.moveTo(-30, -44 + dy); c.lineTo(-24, -40 + dy); }   // (and old scars)
+    c.stroke();
+    circle(c, -23, -51.6 + dy, 2.1, TLH.bone);   // a hip bone poking through
+  }
+  if (boss) trkSaddle(c, fl, dy);
+  tlhLegPair(c, 0, 2, fur, W || TLH.hoof, w1, w2);
+  c.save(); c.translate(px, py); c.rotate(ha); tlhHead(c, z, k, C, boss, dead, atk, charge, fl); c.restore();
+  c.save(); c.translate(hbx, hby); c.rotate(hornA); c.scale(hs, hs); tlhHorn(c, true, fl); c.restore();   // the near horn
+  c.restore();
+  if (run && !fl) {   // dust kicked up behind its hooves
+    const ga = c.globalAlpha; c.fillStyle = TLH.dust;
+    for (let i = 0; i < 4; i++) {
+      const u = (G.t * 2.6 + i / 4 + ph) % 1, x = (i & 1 ? 10 : -30) - u * 20, y = -2 - u * 9;
+      c.globalAlpha = ga * (1 - u) * 0.5; c.beginPath(); c.arc(x, y, 2 + u * 5.5, 0, Math.PI * 2); c.fill();
+    }
+    c.globalAlpha = ga;
+  }
+  c.lineCap = 'butt'; c.lineJoin = 'miter';
+}
+function drawLonghorn(c, z, k, atk) { tlhDraw(c, z, k, atk, false, !z.dead && (z.pose === 1 || z.pose === 2)); }
+
+// THE RODEO KING (body 'rodeo', BASE_H 150, about 120 wide; the boss): a giant zombie longhorn BULL (tlhDraw at TRK_BS x the
+// size: dark and scarred, a mean brow, a brass nose ring, glowing red eyes, steam snorting out of its nose) with a saddle on
+// a red blanket, a bucking strap with a fleece pad round its flank, and a bull rope with a cowbell round its chest; and on
+// its back THE RODEO KING himself: a big zombie cowboy (the same rider as the 'kingrider' gear in js/specials.js) with a
+// huge white hat with a gold crown band, a sparkly blue rodeo shirt with white fringe, a GIANT gold star buckle, black chaps,
+// red boots with spurs, and a ragged red cape.
+//   pose 0 = walking, the King waving his free hand high in the air (rodeo style).
+//   pose 1 = the WIND-UP (sheepCharge): the bull's head down, pawing the ground, snorting; the King leans forward, hanging on.
+//   pose 2 = CHARGING: the bull's head down, galloping; the King leans forward hanging on, spurring it, his cape streaming.
+//   pose 3 = the King twirling a LASSO loop over his head (it spins with G.t) while the bull walks.
+//   Dead: the bull keeled over on its side WITHOUT the rider (he jumps off and fights on as the 'kingrider').
+// rodeoRiderHand(z) = where his lasso hand is, in world coordinates (for the thrown rope). Leave 'rodeo' out of drawAnimal's
+// tipping over (it falls by itself).
+const TRK_BS = 1.6, TRK_RS = 1.2, TRK_SEAT_X = -4.4, TRK_SEAT_Y = -55.4;   // the bull's size (x the longhorn's), the rider's (x a walker's), the saddle seat
+const TRK_COLS = {};
+function trkCols() {   // the rider's colours: the 'kingrider' zombie's (so he looks the same on foot), else TRK's
+  const T = typeof ZTYPES !== 'undefined' && ZTYPES.kingrider, skin = (T && T.skins[0]) || TRK.skin, shirt = (T && T.shirts[0]) || TRK.shirt;
+  return TRK_COLS[skin + shirt] || (TRK_COLS[skin + shirt] = { skin, shirt, dark: shade(skin, -0.28) });
+}
+const TRK_R = { sx: 0, sy: 0, lean: 0, front: 0, back: 0, kick: 0, flow: 0, charge: false };   // this call's rider (trkRig)
+function trkRig(z, atk) {   // where the King sits and how he moves (drawRodeoKing and rodeoRiderHand)
+  const R = TRK_R, ph = z.phase || 0, charge = !z.dead && (z.pose === 1 || z.pose === 2), paw = charge && z.pose === 1, run = charge && !paw;
+  const P = tlhPose(z, run, paw, atk), w = z.walkT * (run ? 1.9 : 1.1), dx = TRK_SEAT_X + 30, ct = Math.cos(P.tilt), st = Math.sin(P.tilt);
+  R.sx = TRK_BS * (-30 + P.shake + dx * ct - TRK_SEAT_Y * st);
+  R.sy = TRK_BS * (P.bob + dx * st + TRK_SEAT_Y * ct) - Math.abs(Math.cos(w)) * (run ? 2.4 : 0.7);   // (he bounces in the saddle)
+  R.charge = charge; R.flow = charge ? 0.9 : 0.4;
+  R.lean = charge ? 0.36 + Math.sin(w * 2) * 0.04 : z.pose === 3 ? -0.06 : -0.1 + Math.sin(w * 2) * 0.04;
+  R.front = z.pose === 3 ? -1.75 + Math.sin(G.t * 12.5 + ph) * 0.1 : charge ? 0.3 + Math.sin(G.t * 9 + ph) * 0.12 : -2.45 + Math.sin(G.t * 6 + ph) * 0.25;
+  R.back = charge ? 0.6 : 0.95; R.kick = charge ? Math.sin(G.t * 12 + ph) * 0.18 : 0;
+  return R;
+}
+function rodeoRiderHand(z) {
+  const R = trkRig(z, z.atkAnim > 0 ? Math.sin((1 - z.atkAnim / 0.35) * Math.PI) : 0), s = z.h / (BASE_H.rodeo || 150);
+  const hx = 2.8 + Math.cos(R.front) * 24, hy = -21 + Math.sin(R.front) * 24, cl = Math.cos(R.lean), sl = Math.sin(R.lean);
+  const x = R.sx + TRK_RS * (hx * cl - hy * sl), y = R.sy + TRK_RS * (hx * sl + hy * cl);
+  return { x: z.x + z.facing * s * x, y: z.y + s * y };
+}
+// The saddle and straps (in the longhorn's units, on the bull's back, dy = how far it's down: dead).
+function trkSaddle(c, fl, dy) {
+  const W = fl ? '#ffffff' : '';
+  c.lineCap = 'butt';
+  c.strokeStyle = W || '#5a3a22'; c.lineWidth = 2.6; c.beginPath(); c.moveTo(-16, -52 + dy); c.quadraticCurveTo(-23, -40 + dy, -20.5, -28 + dy); c.stroke();   // the bucking strap
+  c.strokeStyle = W || '#c8a464'; c.lineWidth = 1.8; c.beginPath(); c.moveTo(5, -57 + dy); c.quadraticCurveTo(11, -42 + dy, 9, -26.6 + dy); c.stroke();   // the bull rope
+  c.fillStyle = W || '#e8dcc4'; c.beginPath(); shagPath(c, -20.5, -28 + dy, 4.6, 3, 6, 0.2, 0.25); c.fill();   // its fleece pad
+  poly(c, [6.8, -27 + dy, 11.2, -27 + dy, 12.4, -21 + dy, 5.6, -21 + dy], W || '#c8a040');   // the cowbell
+  if (!fl) { circle(c, 9, -20.4 + dy, 1.1, '#3a3020'); c.fillStyle = 'rgba(255,255,255,0.4)'; c.fillRect(7.4, -26 + dy, 1, 4); }
+  poly(c, [-16.4, -56 + dy, 8.6, -57.4 + dy, 9.6, -42.4 + dy, -15.6, -41.2 + dy], W || '#a8282c');   // the red blanket
+  if (!fl) { c.fillStyle = '#ece2c8'; c.beginPath(); c.rect(-15.8, -44.6 + dy, 25.2, 1.2); c.rect(-15.9, -47.6 + dy, 25.2, 0.8); c.fill(); }
+  c.fillStyle = W || '#6a3e20'; c.beginPath();   // the saddle: the skirt, the seat with its high back, the horn at the front
+  c.moveTo(-13.4, -55 + dy); c.lineTo(6.6, -56.6 + dy); c.lineTo(7.4, -46 + dy); c.quadraticCurveTo(-3, -44 + dy, -12.6, -45.6 + dy); c.closePath();
+  c.moveTo(-13.6, -54.6 + dy); c.quadraticCurveTo(-15.2, -61 + dy, -11.6, -62 + dy); c.quadraticCurveTo(-8.6, -56.4 + dy, -2, -56.6 + dy);
+  c.lineTo(3.6, -57.2 + dy); c.quadraticCurveTo(6.4, -58 + dy, 6.8, -61.6 + dy); c.lineTo(5.8, -62.6 + dy); c.lineTo(9.8, -63.4 + dy); c.lineTo(9.6, -61.8 + dy); c.lineTo(8.6, -61.6 + dy); c.quadraticCurveTo(8.6, -57 + dy, 6.8, -55 + dy); c.closePath();
+  c.moveTo(-6.6, -52 + dy); c.lineTo(-1.6, -52 + dy); c.lineTo(-0.4, -38.6 + dy); c.lineTo(-5.6, -38.2 + dy); c.closePath(); c.fill();   // the fender
+  if (!fl) {
+    c.strokeStyle = '#a8703e'; c.lineWidth = 0.7; c.beginPath(); c.moveTo(-12, -50 + dy); c.quadraticCurveTo(-3, -48.6 + dy, 5.6, -50.6 + dy); c.moveTo(-12.4, -59.4 + dy); c.quadraticCurveTo(-9.6, -56 + dy, -3, -56 + dy); c.stroke();   // tooling
+    c.fillStyle = '#c8ccd4'; c.beginPath(); hmnEll(c, -10, -47.6 + dy, 0.9, 0.9, 0); hmnEll(c, 4.6, -48.6 + dy, 0.9, 0.9, 0); c.fill();   // conchos
+  }
+  c.lineCap = 'round';
+}
+// His near leg over the bull's side, a boot in the stirrup (the rider's hip frame, not leaned): the thigh forward along the
+// bull's side, the shin down, black chaps with a white fringe and silver conchos, a red boot with a spur.
+function trkSeatLeg(c, fl, R) {
+  const W = fl ? '#ffffff' : '';
+  c.save(); c.translate(2.4, -1.4); c.rotate(-1.2 + R.kick);   // (down the leg = + y)
+  c.fillStyle = W || TRK.chaps; c.beginPath(); c.moveTo(-4.4, -2.4); c.lineTo(4.4, -2.4); c.lineTo(4, 14.4); c.lineTo(-3.8, 14.4); c.closePath(); c.fill();   // the thigh
+  if (!fl) {
+    c.strokeStyle = TRK.fringe; c.lineWidth = 0.9; c.beginPath(); for (let y = 0; y < 14; y += 2) { c.moveTo(4.1, y); c.lineTo(6.6, y + 1.2); } c.stroke();   // its fringe (underneath)
+    c.fillStyle = TRK.concho; c.beginPath(); hmnEll(c, -2.6, 3, 1.3, 1.3, 0); hmnEll(c, -2.6, 9, 1.3, 1.3, 0); c.fill();
+  }
+  c.translate(0, 13.4); c.rotate(1.38 - R.kick * 0.6);   // the knee: the shin goes down
+  c.fillStyle = W || TRK.chaps; c.beginPath(); c.moveTo(-4, -2.6); c.lineTo(4, -2.6); c.lineTo(4.4, 7.4); c.lineTo(-4.4, 8.2); c.closePath(); c.fill();
+  if (!fl) { c.strokeStyle = TRK.fringe; c.lineWidth = 0.9; c.beginPath(); for (let y = -1.6; y < 7.6; y += 2) { c.moveTo(-4.2, y); c.lineTo(-6.6, y + 1.6); } c.stroke(); }
+  c.fillStyle = W || '#4a2a16'; c.fillRect(-1.6, 6, 2.2, 11.4);   // the stirrup leather
+  tcbBoot(c, -3.4, 3.4, 4.4, TRK, true, fl, G.t * 4);
+  fillRR(c, -4.6, 16, 15, 2.6, 1.1, W || '#8a5a30');   // the wooden stirrup under his boot
+  c.restore();
+}
+function trkRider(c, z, k, atk) {
+  const R = TRK_R, RC = trkCols(), fl = k.fl, W = fl ? '#ffffff' : '', bw = 1.4, tw = 9 * bw, skin = W || RC.skin, dark = fl ? '#eeeeee' : RC.dark, shirt = W || RC.shirt, ph = z.phase || 0;
+  c.save(); c.translate(R.sx, R.sy); c.scale(TRK_RS, TRK_RS);
+  c.save(); c.rotate(R.lean);
+  trkCape(c, z, tw, fl, R.flow);   // streaming out behind him
+  zArm(c, -1 * bw, -21, R.back, dark, shirt, bw);   // the back arm, a hand on the bull rope
+  poly(c, [-tw, -26, tw, -26, tw, -3, tw * 0.55, 1, tw * 0.15, -3, -tw * 0.25, 2, -tw * 0.6, -2, -tw, 1], shirt);   // his body (like drawZombie's)
+  if (!fl) { poly(c, [tw * 0.05, -17, tw * 0.6, -13, tw * 0.15, -9], RC.skin); c.fillStyle = 'rgba(0,0,0,0.18)'; c.fillRect(-tw, -26, tw * 0.5, 27); }
+  trkBody(c, z, tw, fl, false);   // the sparkly shirt, the belt and the giant buckle
+  c.restore();
+  trkSeatLeg(c, fl, R);
+  c.save(); c.rotate(R.lean);
+  c.save(); c.translate(3, -34); c.rotate(0.14 + Math.sin(G.t * 3 + ph) * 0.08 - (R.charge ? 0.3 : 0));   // his head
+  fillRR(c, -8, -9, 17, 18, 7, skin);
+  c.fillStyle = dark; c.fillRect(-7, -9, 9, 4); c.fillRect(-8, -3, 3, 5);
+  const ga = c.globalAlpha;
+  c.globalAlpha = ga * 0.35; circle(c, 5, -2, 3.6, z.eye); circle(c, 0.5, -2.5, 3, z.eye);
+  c.globalAlpha = ga; circle(c, 5, -2, 1.7, z.eye); circle(c, 0.5, -2.5, 1.3, z.eye);
+  c.fillStyle = '#2a0f12'; c.fillRect(1, 3, 7, 3); c.fillStyle = '#e8e0c8'; c.fillRect(2, 3, 1.5, 1.5);
+  trkHead(c, z, fl);
+  c.restore();
+  zArm(c, 2 * bw, -21, R.front, skin, shirt, bw);   // the front arm: waving high, hanging on, or twirling the lasso
+  const hx = 2 * bw + Math.cos(R.front) * 24, hy = -21 + Math.sin(R.front) * 24;
+  if (!fl) {
+    c.save(); c.translate(2 * bw, -21); c.rotate(R.front);
+    c.strokeStyle = TRK.fringe; c.lineWidth = 0.8; c.beginPath(); for (let x = 0.5; x < 9; x += 1.6) { c.moveTo(x, 3.4 * bw); c.lineTo(x - 1.2, 3.4 * bw + 3); } c.stroke();   // the sleeve's fringe
+    c.restore();
+  }
+  circle(c, hx, hy, 3.2 * bw, W || TRK.glove);
+  if (z.pose === 3) { c.save(); c.translate(hx, hy); c.rotate(-R.lean); tcbLasso(c, 1.2, G.t + ph, fl); c.restore(); }
+  c.restore();
+  c.restore();
+}
+function drawRodeoKing(c, z, k, atk) {
+  c.save(); c.scale(TRK_BS, TRK_BS); tlhDraw(c, z, k, atk, true, !z.dead && (z.pose === 1 || z.pose === 2)); c.restore();
+  if (z.dead) return;   // (he's jumped off: the 'kingrider' fights on)
+  trkRig(z, atk); c.lineCap = 'butt'; trkRider(c, z, k, atk);
+}
+
+// The Zombie Armadillo (body 'armadillo', BASE_H 22, about 34 wide): a little armadillo gone zombie: a domed, banded shell
+// (k.fur, the bands' lines k.dark) with a cracked hole showing green rot, a pointy snout under an armour cap, two upright
+// ears, glowing eyes, a long banded tail, wrinkly grey-pink skin (k.two) and digging claws.
+//   pose 0 = scurrying (quick little steps, from z.walkT). atk = a snap (the head lunges, the jaw opens).
+//   pose 4 = ROLLED UP into a ball about 22 across, turning as it rolls (with z.walkT): the head plate and tail tip on its
+//   edge, an eye peeping out of the seam.
+//   Dead: belly up, little legs in the air, its head flopped over, X eyes, tongue out. (Leave 'armadillo' out of drawAnimal's
+//   tipping over.)
+const TAD = { claw: '#e8dcc4', nose: '#3a2a2a', rot: '#7fa865', hole: '#2a1418', ear: '#d89a98', tongue: '#c8606e' };
+const TAD_COLS = {};
+const tadCols = (skin, two) => TAD_COLS[skin + two] || (TAD_COLS[skin + two] = { lite: shade(skin, 0.3), deep: shade(skin, -0.45), skinDk: shade(two, -0.3) });
+const TAD_TAIL = tlhHornPoly([-12, -8.6, -16.4, -7.6, -20.6, -6, -24.6, -3.8, -27.8, -2.2], 5.2, 1);
+const TAD_TOP = x => -6.6 - 12.4 * Math.sqrt(Math.max(0, 1 - ((x + 1) / 13.6) ** 2));   // the top of its shell
+const TAD_DOTS = [8, -14.6, 10.6, -11.6, 7.4, -10.4, 10, -8.4, 7, -7.6, -8.6, -15, -11.4, -11.6, -8.2, -9.2, -12.6, -8.2, -10.4, -14.2];   // scales on its front and back shields
+function tadClaws(c, x, y, a) {   // three little claws at (x, y), pointing along a (added to the path)
+  for (let i = -1; i <= 1; i++) { const b = a + i * 0.35; c.moveTo(x, y); c.lineTo(x + Math.cos(b) * 2.4, y + Math.sin(b) * 2.4); }
+}
+function drawArmadillo(c, z, k, atk) {
+  const fl = k.fl, W = fl ? '#ffffff' : '', C = tadCols(z.skin, z.shirt), skin = k.two, ph = z.phase || 0;
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  if (z.dead) tadBack(c, z, k, C, fl);
+  else if (z.pose === 4) tadBall(c, z, k, C, fl);
+  else {
+    const t = z.walkT * 2.4 + ph, bob = -Math.abs(Math.sin(t)) * 0.6;
+    c.save(); c.translate(0, bob);
+    c.save(); c.translate(-12, -8.6); c.rotate(Math.sin(t * 0.5) * 0.08); c.translate(12, 8.6);   // the tail, swishing
+    c.fillStyle = k.fur; c.beginPath(); zmhPoly(c, TAD_TAIL); c.fill();
+    if (!fl) { c.strokeStyle = k.dark; c.lineWidth = 0.8; c.beginPath(); for (let x = -15; x > -27; x -= 3) { const y = -7.6 - (x + 15) * 0.47; c.moveTo(x, y - 2.2 + (x + 15) * 0.06); c.lineTo(x - 0.6, y + 1.8 - (x + 15) * 0.05); } c.stroke(); }
+    c.restore();
+    // the legs: short, quick, with big digging claws (far ones first)
+    for (let n = 0; n < 2; n++) {
+      c.strokeStyle = n ? skin : C.skinDk; c.lineWidth = 2.8; c.beginPath();
+      for (const [hx, p] of n ? [[7.4, 0], [-8.6, Math.PI]] : [[5.4, Math.PI], [-10.6, 0]]) { const a = Math.sin(t + p) * 0.7; c.moveTo(hx, -6.6); c.lineTo(hx - Math.sin(a) * 5.4, -6.6 + Math.cos(a) * 5.4 - 0.6); }
+      c.stroke();
+      if (!fl) { c.strokeStyle = TAD.claw; c.lineWidth = 0.7; c.beginPath(); for (const [hx, p] of n ? [[7.4, 0], [-8.6, Math.PI]] : [[5.4, Math.PI], [-10.6, 0]]) { const a = Math.sin(t + p) * 0.7; tadClaws(c, hx - Math.sin(a) * 5.4 + 0.8, -1.2 + Math.cos(a) * 0.4 - 0.4, 0.3); } c.stroke(); }
+    }
+    c.fillStyle = skin; c.beginPath(); hmnEll(c, -1, -5.8, 12.6, 2.6, 0); c.fill();   // its wrinkly underside
+    tadShell(c, k, C, fl);
+    // the head: an armour cap over a pointy snout, upright ears, the jaw snapping
+    c.save(); c.translate(10.6, -8.6); c.rotate(-atk * 0.25 + Math.sin(t * 0.5) * 0.04); c.translate(atk * 2.4 - 10.6, 8.6);
+    c.fillStyle = W || C.skinDk; c.beginPath(); hmnEll(c, 12.2, -14.4, 1.4, 3.2, -0.35); c.fill();   // the far ear
+    c.fillStyle = skin; c.beginPath(); c.moveTo(10.4, -11.4); c.lineTo(15, -12.4); c.quadraticCurveTo(19.4, -9.8, 22.8, -6.8); c.lineTo(22.4, -5.4);
+    c.lineTo(18.6, -5 + atk * 1.6); c.lineTo(12, -5.2); c.lineTo(10, -7); c.closePath(); c.fill();
+    if (atk > 0.05) { c.fillStyle = '#2a0f12'; c.beginPath(); c.moveTo(14, -5.4); c.lineTo(22, -5.6); c.lineTo(18.6, -5 + atk * 2.2); c.closePath(); c.fill(); }
+    c.fillStyle = k.fur; c.beginPath(); c.moveTo(10, -12.2); c.lineTo(14.6, -13.6); c.lineTo(18, -11.2); c.lineTo(14.2, -9.6); c.lineTo(10.2, -9.8); c.closePath(); c.fill();   // the cap
+    c.fillStyle = skin; c.beginPath(); hmnEll(c, 13.6, -15, 1.5, 3.4, -0.2); c.fill();   // the near ear
+    if (!fl) { c.fillStyle = TAD.ear; c.beginPath(); hmnEll(c, 13.8, -15, 0.7, 2.2, -0.2); c.fill(); c.strokeStyle = C.skinDk; c.lineWidth = 0.5; c.beginPath(); c.moveTo(17, -7); c.lineTo(18, -9); c.moveTo(19, -6.6); c.lineTo(19.6, -8.2); c.stroke(); }
+    circle(c, 22.6, -6.1, 0.9, W || TAD.nose);
+    zEye(c, 15.4, -9, 0.95, z.eye, false);
+    c.restore();
+    c.restore();
+  }
+  c.lineCap = 'butt'; c.lineJoin = 'miter';
+}
+function tadShell(c, k, C, fl) {   // the shell, walking (the dome over (-1, -6.6))
+  c.fillStyle = k.fur; c.beginPath(); c.moveTo(-14.6, -6.6); c.ellipse(-1, -6.6, 13.6, 12.4, 0, Math.PI, Math.PI * 2);
+  for (let x = 12.6, i = 0; x > -14.6; x -= 3.4, i++) c.lineTo(x, i & 1 ? -6.2 : -4.8);   // its scalloped edge
+  c.closePath(); c.fill();
+  if (fl) return;
+  c.fillStyle = C.lite; c.beginPath(); for (let x = -5.4; x < 5; x += 2.2) { const y = TAD_TOP(x); c.moveTo(x, y + 0.6); c.lineTo(x + 0.9, y + 0.5); c.lineTo(x + 0.4, -5.6); c.lineTo(x - 0.5, -5.6); c.closePath(); } c.fill();   // the bands' lit edges
+  c.strokeStyle = k.dark; c.lineWidth = 0.95; c.beginPath();
+  for (let x = -6.4; x < 6; x += 2.2) { const y = TAD_TOP(x); c.moveTo(x, y + 0.3); c.quadraticCurveTo(x - 1.1, (y - 5.6) / 2, x - 0.4, -5.4); }   // the bands
+  c.moveTo(-14, -7.4); c.lineTo(12.2, -7.4); c.stroke();
+  c.fillStyle = C.deep; c.beginPath(); for (let i = 0; i < TAD_DOTS.length; i += 2) hmnEll(c, TAD_DOTS[i], TAD_DOTS[i + 1], 0.9, 0.7, 0); c.fill();   // scales
+  c.strokeStyle = 'rgba(255,240,220,0.3)'; c.lineWidth = 1.4; c.beginPath(); c.ellipse(-1, -6.6, 12.4, 11.2, 0, Math.PI * 1.15, Math.PI * 1.6); c.stroke();   // a light rim on top
+  c.fillStyle = TAD.rot; c.beginPath(); hmnEll(c, -9.2, -11.6, 2.9, 2.2, 0.3); c.fill();   // a cracked hole, rot showing
+  c.fillStyle = TAD.hole; c.beginPath(); hmnEll(c, -9.2, -11.6, 1.9, 1.3, 0.3); c.fill();
+  c.strokeStyle = 'rgba(30,20,20,0.7)'; c.lineWidth = 0.6; c.beginPath(); c.moveTo(-7, -12.6); c.lineTo(-5.6, -14.6); c.lineTo(-4.8, -13.4); c.stroke();
+}
+function tadBall(c, z, k, C, fl) {   // rolled up tight, turning as it rolls
+  const r = 11, a = z.walkT * 1.25 + (z.phase || 0);
+  c.save(); c.translate(0, -r); c.rotate(a);
+  circle(c, 0, 0, r, k.fur);
+  if (!fl) {
+    c.strokeStyle = k.dark; c.lineWidth = 1.1; c.beginPath();
+    for (let d = -6.6; d < 7; d += 3.3) { const h = Math.sqrt(r * r - d * d) - 0.4; c.moveTo(d, -h); c.quadraticCurveTo(d * 1.35, 0, d, h); }   // its bands
+    c.stroke();
+    c.fillStyle = C.lite; c.beginPath(); c.moveTo(7, -3.4); c.lineTo(10.8, -1.2); c.lineTo(10.8, 2); c.lineTo(7, 3.4); c.closePath(); c.fill();   // the head plate
+    c.strokeStyle = C.deep; c.lineWidth = 2.2; c.beginPath(); c.arc(0, 0, r - 1.6, 0.5, 1.45); c.stroke();   // the tail tip, tucked round its edge
+    c.fillStyle = TAD.rot; c.beginPath(); hmnEll(c, -5, -5.4, 2.2, 1.6, 0.6); c.fill();
+    zEye(c, 8.6, -4.4, 0.9, z.eye, false);   // peeping out of the seam
+  }
+  c.restore();
+  if (fl) return;
+  c.strokeStyle = 'rgba(0,0,0,0.28)'; c.lineWidth = 3; c.beginPath(); c.arc(0, -r, r - 1.6, -0.2, 1.9); c.stroke();   // shade (it doesn't turn)
+  c.strokeStyle = 'rgba(255,245,230,0.3)'; c.lineWidth = 2; c.beginPath(); c.arc(0, -r, r - 2.8, 3.5, 4.6); c.stroke();
+  c.strokeStyle = C.deep; c.lineWidth = 0.9; c.beginPath(); c.arc(0, -r, r, 0, Math.PI * 2); c.stroke();
+}
+function tadBack(c, z, k, C, fl) {   // dead: belly up
+  const skin = k.two, W = fl ? '#ffffff' : '';
+  c.fillStyle = k.fur; c.beginPath(); zmhPoly(c, TAD_TAIL); c.fill();   // the tail, limp
+  c.fillStyle = k.fur; c.beginPath(); c.moveTo(12.6, -12.4); c.ellipse(-1, -12.4, 13.6, 11.6, 0, 0, Math.PI); c.closePath(); c.fill();   // the shell, upside down
+  if (!fl) { c.strokeStyle = k.dark; c.lineWidth = 0.95; c.beginPath(); for (let x = -6.4; x < 6; x += 2.2) { const y = -12.4 + 11.6 * Math.sqrt(1 - ((x + 1) / 13.6) ** 2); c.moveTo(x, y - 0.4); c.quadraticCurveTo(x - 1, (y - 12.4) / 2, x - 0.4, -12); } c.stroke(); }
+  c.strokeStyle = skin; c.lineWidth = 2.6; c.beginPath();   // little legs in the air
+  c.moveTo(7, -13.6); c.lineTo(8.6, -19.6); c.moveTo(3.4, -14.2); c.lineTo(3.8, -20); c.moveTo(-6, -14.2); c.lineTo(-7, -20); c.moveTo(-9.6, -13.6); c.lineTo(-11.6, -19.4); c.stroke();
+  if (!fl) { c.strokeStyle = TAD.claw; c.lineWidth = 0.7; c.beginPath(); tadClaws(c, 8.8, -20.4, -1.3); tadClaws(c, 3.8, -20.8, -1.57); tadClaws(c, -7.2, -20.8, -1.75); tadClaws(c, -11.8, -20.2, -1.9); c.stroke(); }
+  c.fillStyle = skin; c.beginPath(); hmnEll(c, -1, -12.8, 12.6, 3.4, 0); c.fill();   // its belly
+  if (!fl) { c.strokeStyle = C.skinDk; c.lineWidth = 0.5; c.beginPath(); for (let x = -9; x < 9; x += 3) { c.moveTo(x, -14.6); c.quadraticCurveTo(x + 1, -12.8, x, -11); } c.stroke(); }
+  c.save(); c.translate(12, -10.6); c.rotate(0.9);   // its head, flopped over
+  c.fillStyle = skin; c.beginPath(); c.moveTo(-1.6, -2.6); c.lineTo(3, -3.4); c.quadraticCurveTo(7.4, -1, 10.8, 1.6); c.lineTo(10.4, 2.8); c.lineTo(0, 3); c.closePath(); c.fill();
+  c.fillStyle = k.fur; c.beginPath(); c.moveTo(-1.8, -3.2); c.lineTo(2.6, -4.4); c.lineTo(6, -2.2); c.lineTo(2.2, -0.6); c.lineTo(-1.6, -0.8); c.closePath(); c.fill();
+  c.fillStyle = skin; c.beginPath(); hmnEll(c, 1.4, -5.6, 1.4, 3, -0.6); c.fill();
+  fillRR(c, 7.4, 2.4, 1.8, 3.6, 0.9, W || TAD.tongue);
+  zEye(c, 3.4, -0.4, 1, z.eye, true);
+  c.restore();
+}
+
+// The Zombie Prairie Dog (body 'pdog', BASE_H 24, about 22 wide): a chubby little prairie dog gone zombie: sandy fur (k.fur),
+// a darker back (k.dark), a pale belly and muzzle (k.two), a bald rotten patch with stitches, a torn ear, big yellow buck
+// teeth, a black-tipped tail and glowing eyes. It digs under the walls and pops up inside.
+//   pose 0 = running on all fours (low, about 14 tall, bounding along, from z.walkT).
+//   atk = it stands up on its hind legs and BITES (head forward, mouth open, the buck teeth showing).
+//   pose 3 = standing up tall on its hind legs, paws at its chest, looking round (back, at you, then ahead).
+//   Dead: flat on its tummy, legs splayed, X eyes, tongue out. (Leave 'pdog' out of drawAnimal's tipping over.)
+const TPD = { tooth: '#f0d860', toothDk: '#b89a30', nose: '#2a1a1a', tip: '#241a14', bald: '#9aa878', stitch: 'rgba(30,14,20,0.85)', tongue: '#c8606e', mouth: '#2a0f12' };
+function tpdHead(c, z, k, look, open, dead) {   // the head at (0, 0): look 1 = in profile to the right, 0 = at you; open = biting
+  const fl = k.fl, W = fl ? '#ffffff' : '';
+  if (look) {
+    c.fillStyle = k.dark; c.beginPath(); hmnEll(c, -2.4, -3.6, 1.6, 1.4, 0); c.fill();   // the ear (a bite out of it)
+    circle(c, 0, 0, 4.6, k.fur);
+    c.fillStyle = k.two; c.beginPath(); hmnEll(c, 3.4, 1.4, 3, 2.4, 0.1); c.fill();   // the muzzle
+    if (open > 0.05) { c.fillStyle = W || TPD.mouth; c.beginPath(); c.moveTo(1.4, 3); c.lineTo(6.4, 2.4); c.lineTo(5, 3.4 + open * 2.6); c.closePath(); c.fill(); }
+    c.fillStyle = W || TPD.tooth; c.fillRect(4.4, 3.2, 1.1, 2 + open * 0.6); c.fillRect(5.6, 3, 1, 2 + open * 0.6);   // buck teeth
+    circle(c, 6.2, 0.4, 0.85, W || TPD.nose);
+    if (dead) fillRR(c, 3, 3.4, 1.6, 3.4, 0.8, W || TPD.tongue);
+    zEye(c, 1.4, -1.2, 1.05, z.eye, dead);
+  } else {
+    c.fillStyle = k.dark; c.beginPath(); hmnEll(c, -3.6, -3.2, 1.4, 1.3, 0); hmnEll(c, 3.6, -3.2, 1.4, 1.3, 0); c.fill();
+    circle(c, 0, 0, 4.6, k.fur);
+    c.fillStyle = k.two; c.beginPath(); hmnEll(c, 0, 2, 2.8, 2.1, 0); c.fill();
+    c.fillStyle = W || TPD.tooth; c.fillRect(-1.1, 3.2, 1, 2); c.fillRect(0.1, 3.2, 1, 2);
+    circle(c, 0, 1, 0.85, W || TPD.nose);
+    zEye(c, -1.8, -0.8, 0.95, z.eye, false); zEye(c, 1.8, -0.8, 0.95, z.eye, false);
+  }
+}
+function drawPrairieDog(c, z, k, atk) {
+  const fl = k.fl, W = fl ? '#ffffff' : '', ph = z.phase || 0;
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  if (z.dead) {   // flat on its tummy
+    c.strokeStyle = k.dark; c.lineWidth = 2.2; c.beginPath(); c.moveTo(-10, -2.4); c.lineTo(-15.6, -1.2); c.moveTo(4.6, -2); c.lineTo(9.6, -0.6); c.moveTo(-5.6, -2); c.lineTo(-10.4, -0.4); c.stroke();
+    circle(c, -16.4, -1.2, 1.4, W || TPD.tip);
+    c.fillStyle = k.fur; c.beginPath(); hmnEll(c, -1.5, -3.4, 10.6, 3.6, 0); c.fill();
+    if (!fl) { c.fillStyle = k.dark; c.beginPath(); hmnEll(c, -2, -5.6, 8, 1.4, 0); c.fill(); c.fillStyle = TPD.bald; c.beginPath(); hmnEll(c, -4, -4, 2.2, 1.4, 0); c.fill(); }
+    c.strokeStyle = k.fur; c.lineWidth = 2.2; c.beginPath(); c.moveTo(3, -1.6); c.lineTo(6.6, 0.2); c.moveTo(-7, -1.6); c.lineTo(-12, 0); c.stroke();
+    c.save(); c.translate(10.4, -3.6); c.rotate(0.2); tpdHead(c, z, k, 1, 0.2, true); c.restore();
+  } else if (z.pose === 3 || atk > 0.12) {   // up on its hind legs
+    const bite = atk > 0.12 ? atk : 0, look = bite ? 1 : Math.sin(G.t * 1.7 + ph * 3), sway = Math.sin(G.t * 2.2 + ph) * 0.03;
+    c.strokeStyle = k.dark; c.lineWidth = 2.2; c.beginPath(); c.moveTo(-4, -2); c.quadraticCurveTo(-7, -1.2, -9.6, -2.4); c.stroke();   // the tail on the ground
+    circle(c, -10.2, -2.6, 1.4, W || TPD.tip);
+    c.save(); c.translate(0, -1); c.rotate(sway + bite * 0.28); c.translate(0, 1);
+    c.fillStyle = k.fur; c.beginPath(); hmnEll(c, -0.6, -4.6, 5.6, 4.6, 0); hmnEll(c, 0.2, -11.2, 5.4, 8, 0); c.fill();   // haunch and body
+    c.fillStyle = k.two; c.beginPath(); hmnEll(c, 2.4, -10.4, 3, 6.2, 0); c.fill();   // pale belly
+    if (!fl) {
+      c.fillStyle = 'rgba(40,24,10,0.25)'; c.beginPath(); hmnEll(c, -2.8, -12, 2.4, 6, 0); c.fill();
+      c.fillStyle = TPD.bald; c.beginPath(); hmnEll(c, -2.4, -7.6, 1.9, 1.5, 0.3); c.fill();
+      c.strokeStyle = TPD.stitch; c.lineWidth = 0.5; c.beginPath(); c.moveTo(-4, -7.6); c.lineTo(-0.8, -7.6); c.moveTo(-3.2, -8.6); c.lineTo(-3, -6.6); c.moveTo(-1.8, -8.6); c.lineTo(-1.6, -6.6); c.stroke();
+    }
+    c.fillStyle = k.fur; c.beginPath(); hmnEll(c, 2.4, -0.9, 3.2, 1.3, 0); c.fill();   // its foot
+    c.fillStyle = k.dark; c.beginPath(); hmnEll(c, 4.2 + bite * 2.2, -13.6 - bite * 0.8, 1.3, 1.6, 0.4); hmnEll(c, 4.8 + bite * 2.4, -12, 1.2, 1.4, 0.4); c.fill();   // little paws
+    c.save(); c.translate(1.2 + bite * 2.6, -19.8 + bite * 1.4); c.rotate(bite * 0.2);
+    if (look < -0.4) { c.scale(-1, 1); tpdHead(c, z, k, 1, 0, false); }   // looking back
+    else tpdHead(c, z, k, look > 0.35 || bite ? 1 : 0, bite, false);
+    c.restore(); c.restore();
+  } else {   // bounding along on all fours
+    const t = z.walkT * 1.5 + ph, f = Math.sin(t), bob = -Math.abs(Math.cos(t)) * 1.4;
+    c.save(); c.translate(0, bob); c.rotate(f * 0.07);
+    c.strokeStyle = k.dark; c.lineWidth = 2.2; c.beginPath(); c.moveTo(-8.4, -8.6); c.quadraticCurveTo(-11, -10, -12.4, -11.6 - f * 1.2); c.stroke();
+    circle(c, -12.8, -12.2 - f * 1.2, 1.4, W || TPD.tip);
+    c.strokeStyle = k.dark; c.lineWidth = 2.3; c.beginPath(); c.moveTo(4.4, -5.4); c.lineTo(4.4 + f * 3, -1 - bob); c.moveTo(-5.4, -5); c.lineTo(-5.4 - f * 3, -1 - bob); c.stroke();   // far legs
+    c.fillStyle = k.fur; c.beginPath(); hmnEll(c, -1, -7.8, 9, 5.4, 0); c.fill();
+    c.fillStyle = k.two; c.beginPath(); hmnEll(c, 0.4, -4.4, 6.6, 2, 0); c.fill();
+    if (!fl) {
+      c.fillStyle = 'rgba(40,24,10,0.3)'; c.beginPath(); hmnEll(c, -1.6, -11.6, 7.2, 1.8, 0); c.fill();
+      c.fillStyle = TPD.bald; c.beginPath(); hmnEll(c, -3.4, -8.6, 2.4, 1.7, 0); c.fill();
+      c.strokeStyle = TPD.stitch; c.lineWidth = 0.5; c.beginPath(); c.moveTo(-5.4, -8.6); c.lineTo(-1.4, -8.6); c.moveTo(-4.4, -9.8); c.lineTo(-4.2, -7.4); c.moveTo(-2.6, -9.8); c.lineTo(-2.4, -7.4); c.stroke();
+    }
+    c.strokeStyle = k.fur; c.lineWidth = 2.5; c.beginPath(); c.moveTo(6.2, -5); c.lineTo(6.2 - f * 3, -1 - bob); c.moveTo(-3.6, -4.6); c.lineTo(-3.6 + f * 3, -1 - bob); c.stroke();   // near legs
+    c.save(); c.translate(7.4, -10.2); c.rotate(-f * 0.1); tpdHead(c, z, k, 1, 0, false); c.restore();
+    c.restore();
+  }
+  c.lineCap = 'butt'; c.lineJoin = 'miter';
+}
+
+// The Zombie Vulture (body 'vulture', BASE_H 30, about 40 wide, a flyer): a scruffy black vulture gone zombie: big ragged
+// wings (k.fur, the flight feathers a dusty grey) with feathers missing and a bare wing bone showing on the near one, a
+// ragged ruff, a bald wrinkly red-grey head and neck (k.two), a hooked ivory beak, glowing eyes (z.eye) and dangling talons.
+// It soars with its wings held up in a V, with a slow heavy flap (from z.walkT).
+//   pose 1 = DIVING: nose down, wings swept right back, talons thrown forward. atk = it strikes (talons forward, beak open).
+//   Dead: tumbling over and over as it falls (z.deadT), feathers coming loose; on the ground (z.onGround) it lies on its back,
+//   wings spread, feet in the air. (Leave 'vulture' out of drawAnimal's tipping over and nose-dive.)
+const TVU = { quill: '#6a5e5a', quillDk: '#3e3638', bone: '#e8dcc0', rot: '#7fa865', beak: '#e2d6ba', beakTip: '#3a3030', leg: '#8a8a86', talon: '#1e1a1a', ruff: '#4a4044' };
+const TVU_WING = [0, 0, 4, -7, 5.4, -15, 3.6, -22, 1.6, -27, 0.4, -33.6, -1.2, -28.4, -3.6, -34.4, -5, -28.8, -7.6, -33.8, -8.6, -28.4, -11.6, -32, -12, -27,
+  -15, -28.6, -14.8, -24.4, -17.6, -22.6, -18, -19.4, -16, -18.6, -19.6, -15.4, -19.8, -11, -18.4, -7, -14.4, -3.4, -8.6, -0.8];   // a broad wing pointing up, fingered tip, a feather missing (root at 0, 0, + x = forward)
+const TVU_COVERT = [0, 0, 4, -7, 5.4, -15, 3.4, -21, -2, -23, -8, -21.6, -13, -16.4, -14, -10, -12, -5, -7, -1.4];   // its darker inner part
+const TVU_QUILLS = [-1.6, -22.6, -0.2, -32, -4.4, -22.6, -3.8, -32.6, -7.6, -21.8, -7.6, -32, -10.4, -19.6, -11.2, -30.4, -12.8, -16.4, -16.6, -21.6, -13.6, -12, -18.6, -13.4, -12.4, -6.6, -17.2, -6.4];   // the quills' lines
+function tvuWing(c, x, y, rot, f, near, k, fl) {   // a wing from the shoulder (x, y): rot = turned back, f = up (1) .. edge on (0) .. down (-1)
+  const W = fl ? '#ffffff' : '', sf = Math.abs(f) < 0.12 ? (f < 0 ? -0.12 : 0.12) : f;
+  c.save(); c.translate(x, y); c.rotate(rot); c.scale(near ? 0.84 : 0.76, sf * (near ? 1.14 : 1.02));
+  c.fillStyle = W || (near ? TVU.quill : TVU.quillDk); c.beginPath(); zmhPoly(c, TVU_WING); c.fill();
+  c.fillStyle = near ? k.fur : k.dark; c.beginPath(); zmhPoly(c, TVU_COVERT); c.fill();
+  if (!fl) {
+    c.strokeStyle = near ? 'rgba(20,14,16,0.65)' : 'rgba(10,8,8,0.6)'; c.lineWidth = 0.7; c.beginPath();
+    for (let i = 0; i < TVU_QUILLS.length; i += 4) { c.moveTo(TVU_QUILLS[i], TVU_QUILLS[i + 1]); c.lineTo(TVU_QUILLS[i + 2], TVU_QUILLS[i + 3]); }
+    c.stroke();
+    if (near) {   // feathers torn off: the bare wing bone showing, rot round it
+      c.fillStyle = TVU.rot; c.beginPath(); hmnEll(c, 3, -11.4, 2, 4.4, 0.1); c.fill();
+      c.strokeStyle = TVU.bone; c.lineWidth = 1.3; c.beginPath(); c.moveTo(2.4, -7); c.lineTo(3.8, -13); c.lineTo(3.2, -15.8); c.stroke();
+      circle(c, 3.8, -13, 0.9, TVU.bone);
+    }
+  }
+  c.restore();
+}
+function tvuHead(c, z, k, open, dead, fl) {   // the neck, ruff, bald head and hooked beak (body frame)
+  const W = fl ? '#ffffff' : '';
+  c.strokeStyle = k.two; c.lineWidth = 3.4; c.beginPath(); c.moveTo(6, -17); c.quadraticCurveTo(10, -21, 13.4, -21.8); c.stroke();   // the bare neck
+  c.fillStyle = W || TVU.ruff; c.beginPath(); shagPath(c, 6.6, -17.4, 4.6, 3.8, 7, 0.4, 0.3); c.fill();   // a ragged ruff
+  c.fillStyle = k.two; c.beginPath(); hmnEll(c, 15, -22.4, 4.6, 3.6, -0.1); c.fill();   // the bald head
+  c.save(); c.translate(18.6, -21.6); c.rotate(open * 0.5);   // the lower beak
+  c.fillStyle = W || TVU.beak; c.beginPath(); c.moveTo(0, 0.2); c.lineTo(4.4, 0.4); c.lineTo(3.8, 1.6); c.lineTo(0, 1.4); c.closePath(); c.fill();
+  c.restore();
+  c.fillStyle = W || TVU.beak; c.beginPath(); c.moveTo(18.2, -24.2); c.lineTo(22.4, -23.8); c.quadraticCurveTo(24.8, -23, 24.4, -20.2); c.lineTo(23.2, -19.6); c.lineTo(22.8, -21.2); c.lineTo(18.4, -21); c.closePath(); c.fill();
+  if (fl) return;
+  c.fillStyle = TVU.beakTip; c.beginPath(); c.moveTo(22.4, -23.8); c.quadraticCurveTo(24.8, -23, 24.4, -20.2); c.lineTo(23.2, -19.6); c.lineTo(22.8, -21.2); c.lineTo(22, -22.6); c.closePath(); c.fill();
+  c.strokeStyle = 'rgba(60,20,20,0.55)'; c.lineWidth = 0.6; c.beginPath(); c.moveTo(11.6, -24); c.quadraticCurveTo(12.6, -22.4, 11.8, -20.6); c.moveTo(13.4, -25.4); c.quadraticCurveTo(14.2, -24.4, 14, -23.4); c.stroke();   // wrinkles
+  c.fillStyle = 'rgba(90,30,30,0.5)'; c.beginPath(); hmnEll(c, 13, -19.8, 0.9, 0.9, 0); hmnEll(c, 17.4, -25.2, 0.8, 0.8, 0); c.fill();   // warts
+  zEye(c, 16.2, -23.4, 1.2, z.eye, dead);
+}
+function tvuLegs(c, fwd, fl) {   // dangling legs with talons (fwd = thrown forward to grab)
+  c.strokeStyle = fl ? '#ffffff' : TVU.leg; c.lineWidth = 1.5; c.beginPath();
+  const tx = lerp(0.6, 10, fwd), ty = lerp(-3.6, -7.4, fwd);
+  c.moveTo(-1.6, -10); c.lineTo(tx - 2.4, ty + 0.6); c.moveTo(0.8, -10); c.lineTo(tx, ty); c.stroke();
+  if (fl) return;
+  c.strokeStyle = TVU.talon; c.lineWidth = 0.9; c.beginPath();
+  for (const [x, y] of [[tx - 2.4, ty + 0.6], [tx, ty]]) { const s = 1 + fwd; c.moveTo(x, y); c.quadraticCurveTo(x + 2 * s, y, x + 2.4 * s, y + 1.4); c.moveTo(x, y); c.quadraticCurveTo(x - 1.4 * s, y + 0.4, x - 1.8 * s, y + 1.6); }
+  c.stroke();
+  c.fillStyle = TVU.ruff; c.beginPath(); hmnEll(c, -0.6, -10.6, 3, 1.8, 0); c.fill();   // feathery "trousers"
+}
+function drawVulture(c, z, k, atk) {
+  const fl = k.fl, W = fl ? '#ffffff' : '', ph = z.phase || 0, dead = z.dead, dive = !dead && z.pose === 1;
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  if (dead && z.onGround) {   // lying on its back, wings spread
+    c.save(); c.translate(0, 9);
+    tvuWing(c, -2, -14, -1.25, 0.8, false, k, fl);
+    c.fillStyle = k.fur; c.beginPath(); hmnEll(c, 0, -14, 10, 5.2, 0.05); c.fill();
+    tvuWing(c, 2, -14.6, 1.15, 0.7, true, k, fl);
+    c.strokeStyle = fl ? '#ffffff' : TVU.leg; c.lineWidth = 1.5; c.beginPath(); c.moveTo(-1, -18); c.lineTo(-2.4, -24); c.moveTo(1.4, -18); c.lineTo(1.8, -24.4); c.stroke();   // feet in the air
+    c.save(); c.translate(9, -14); c.rotate(0.9); c.translate(-12, 18); tvuHead(c, z, k, 0.4, true, fl); c.restore();
+    c.restore();
+    c.lineCap = 'butt'; c.lineJoin = 'miter';
+    return;
+  }
+  const ga = c.globalAlpha;
+  if (dead && !fl) {   // feathers coming loose
+    c.fillStyle = TVU.quillDk;
+    for (let i = 0; i < 3; i++) { const u = z.deadT * (0.8 + i * 0.3), x = -6 + i * 7 + Math.sin(u * 5 + i) * 4, y = -24 - u * 16 + i * 4; c.globalAlpha = ga * clamp(1 - u * 0.6, 0, 1); c.beginPath(); hmnEll(c, x, y, 2.6, 0.8, u * 4 + i); c.fill(); }
+    c.globalAlpha = ga;
+  }
+  const flap = 0.45 + 0.55 * Math.sin(z.walkT * 0.42 + ph), lunge = dead ? 0 : Math.max(atk, dive ? 1 : 0);
+  c.save(); c.translate(0, -15 - (dead ? 0 : flap * 1.2));
+  c.rotate(dead ? z.deadT * 9 : dive ? 0.62 : -0.04 - flap * 0.04 + atk * 0.15); c.translate(0, 15);
+  const fNear = dead ? -0.5 : dive ? 0.42 : flap, fFar = dead ? 0.75 : dive ? 0.38 : flap * 0.9 + 0.05, sweep = dive ? 1.3 : dead ? 0.4 : 0.5 - flap * 0.12;
+  tvuWing(c, -3, -18.8, sweep + (dive ? 0.08 : 0.45), fFar, false, k, fl);
+  // the tail and the body
+  c.fillStyle = k.dark; c.beginPath(); c.moveTo(-8.6, -16.6); c.lineTo(-19.4, -19.6); c.lineTo(-20.4, -17.4); c.lineTo(-18.8, -16.4); c.lineTo(-21, -14.6); c.lineTo(-19, -13.2); c.lineTo(-9, -12); c.closePath(); c.fill();
+  c.fillStyle = k.fur; c.beginPath(); hmnEll(c, -1, -15, 10.6, 6.2, -0.12); c.fill();
+  if (!fl) { c.fillStyle = 'rgba(0,0,0,0.3)'; c.beginPath(); hmnEll(c, -0.4, -11.8, 8, 2.6, -0.1); c.fill(); c.strokeStyle = 'rgba(255,240,230,0.16)'; c.lineWidth = 1.4; c.beginPath(); c.ellipse(-1, -15, 9.6, 5.2, -0.12, Math.PI * 1.1, Math.PI * 1.8); c.stroke(); }
+  tvuLegs(c, lunge, fl);
+  tvuHead(c, z, k, dead ? 0.3 : atk, dead, fl);
+  tvuWing(c, 2, -18, sweep, fNear, true, k, fl);
+  c.restore();
+  c.lineCap = 'butt'; c.lineJoin = 'miter';
+}

@@ -259,7 +259,7 @@ const LEVELS = [
   },
   {
     // Fort 13 (v0.33, the owner: "funny red neck zoo in the south... including monkeys or gorillas as zombies"; built in auto):
-    // UNCLE BO'S ROADSIDE ZOO, between the Military Base and the Oil Rig. Its trick (js/pens.js): the ANIMAL PENS out on the
+    // UNCLE BO'S ROADSIDE ZOO, between the Military Base and the Oil Rig (and Texas, since v0.38). Its trick (js/pens.js): the ANIMAL PENS out on the
     // field (pens = [[x, kind]]): shoot a pen's padlock and its animal (Rosie the rhino, Big Bertha the elephant: they're on
     // YOUR side, they never turned) charges out and tramples the horde up and down the field, then trots back in and rests.
     // Zombie Parrots squawk BRAINS!, Zombie Ostriches jump wooden walls, Zombie Raccoons climb in and STEAL your coins, the
@@ -274,6 +274,26 @@ const LEVELS = [
       { mix: { walker: 16, runner: 6, monkey: 4, parrot: 6, ostrich: 4, raccoon: 3, sheep: 4, goat: 4, gorilla: 1, truck: 1 }, boss: 'gator', every: 0.95, max: 18 },
       { mix: { walker: 18, runner: 8, monkey: 5, parrot: 8, ostrich: 5, raccoon: 4, bull: 2, bombie: 3, gorilla: 2, heli: 1, truck: 1 }, boss: 'grizz', every: 0.85, max: 22 },
       { mix: { walker: 22, runner: 10, monkey: 6, parrot: 10, ostrich: 6, raccoon: 5, bull: 2, bombie: 4, brute: 3, giant: 1, gorilla: 3, heli: 1, truck: 1 }, boss: true, every: 0.75, max: 26 },
+    ],
+  },
+  {
+    // Fort 14 (v0.38, the owner: "texas seems empty is there a unique level there with texas themes, texmex, steers, cowboys",
+    // then of four tricks offered: "you can mix all of those for Texas, its cool to change the weather and stuff at days too"):
+    // TEXAS RANCH, between Uncle Bo's Zoo and the Oil Rig (js/ranch.js). Every night has its own WEATHER (weather: clear, wind,
+    // storm, drystorm; the day before shows it): the BBQ SMOKER (a trap out on the field) makes the horde stop to eat, the dry
+    // PRAIRIE (prairie = [x0, x1]) burns when something blows up on it, TWISTERS in a storm (the SIREN at x siren pulls one to
+    // your walls) and every player's LASSO (lasso: true). Zombie Cowboys lasso YOU off your walls, Zombie Longhorns come in
+    // herds, Armadillos roll up into armored balls, Prairie Dogs dig in, Vultures dive... and THE RODEO KING rides a giant bull.
+    name: 'Texas Ranch', blurb: 'A ranch town on the Texas prairie, with tornado weather! Build a BBQ SMOKER and the horde stops to eat, set the dry grass on fire, call a TWISTER with the siren, and rope zombies with your LASSO. Cowboys, longhorn stampedes, armadillos, prairie dogs, vultures... and THE RODEO KING.',
+    theme: 'texas', horde: 2.05, worldW: 2700, hp: 2.6, speed: 1.14, dark: 0.3, boss: 'The Rodeo King', bossType: 'rodeo', bossLine: "He rides a giant zombie bull... and he's got a LASSO!",
+    prairie: [1210, 2700], siren: 815, lasso: true,
+    platforms: [], coins: [],
+    fort: { gen: 300, walls: [[860, 'wood'], [1120]], towers: [550, 660, 770], traps: [1000, 1270, 1480, 1700], barrels: [920, 1190] },
+    waves: [
+      { mix: { walker: 14, runner: 4, cowboy: 3, longhorn: 4, armadillo: 3, pdog: 4, vulture: 3, snake: 3, bull: 1 }, boss: 'ram', every: 1.0, max: 16, weather: 'clear' },
+      { mix: { walker: 16, runner: 6, cowboy: 4, longhorn: 6, armadillo: 4, pdog: 5, vulture: 4, snake: 4, bull: 1, truck: 1 }, boss: 'mummyking', every: 0.95, max: 18, weather: 'wind' },
+      { mix: { walker: 18, runner: 8, cowboy: 5, longhorn: 8, armadillo: 5, pdog: 6, vulture: 6, bull: 2, bombie: 3, heli: 1, truck: 1 }, boss: 'silverback', every: 0.85, max: 22, weather: 'storm' },
+      { mix: { walker: 22, runner: 10, cowboy: 6, longhorn: 10, armadillo: 6, pdog: 7, vulture: 8, bull: 2, bombie: 4, brute: 3, giant: 1, heli: 1, truck: 1 }, boss: true, every: 0.75, max: 26, weather: 'drystorm' },
     ],
   },
   {
@@ -451,6 +471,9 @@ const FORT_TIPS = {
   "Uncle Bo's Roadside Zoo": { tip: 'Shoot the PADLOCK on an animal pen: Rosie the rhino or Big Bertha the elephant charges out and tramples the horde!',
     tips: ['The animals go back in for a rest, then you can let them out again.', 'Zombie Raccoons steal your coins and run for it: shoot them to get your coins back!',
       'Zombie Ostriches jump wooden walls. Build stone!', 'The Silverback King beats his chest and the zombies round him go wild.'] },
+  'Texas Ranch': { tip: 'Build a BBQ SMOKER out on the field: when it smokes, the zombies stop to EAT, right where your guns, mines and barrels are!',
+    tips: ['The dry prairie grass BURNS: blow something up out there and the fire runs out across the field. The rain puts it out.', 'Rope zombies with your LASSO (C, or the LASSO button) and fling them back out over your walls!',
+      'TWISTER in a storm? Press DOWN at the SIREN by the gate to pull it in close: but not too close!', 'Zombie Cowboys lasso you right off your wall. Shoot them first!', 'Every day the weather changes: read the forecast!'] },
   'Florida Swamp': { tip: 'Lightning strikes the tallest thing round: build LIGHTNING RODS out in the swamp and every strike zaps the zombies wading round them!',
     tips: ['No rods? Then the lightning strikes your tower guns and knocks them out for a few seconds.', 'The swamp water carries electricity: try the Tesla Gun!',
       'Zombie Pythons wrap round your walls and squeeze. Shoot them off!', 'Sand Crabs burrow under your walls and pop up inside.'] },

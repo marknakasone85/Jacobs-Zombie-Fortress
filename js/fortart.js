@@ -4908,3 +4908,419 @@ function drawWinchRope(c, wx, ax, mode, k, t) {
   }
   hlwRope(c, 2, '#c8b088');
 }
+
+// ---- v0.38 TEXAS RANCH: the BBQ smoker, the prairie grass and its fire, the twister, the tornado siren, the lasso ------
+// (for js/ranch.js; the town and the weather are js/texas.js). All in world coordinates; n = G.night (0 day .. 1 night).
+//   drawBBQSmoker(c, x, smoke, meat, lv, t, n)   a backyard barrel smoker standing on the ground at x (a trap spot): the lid
+//        propped open over the rack, a firebox on the left, a tall chimney on the right, legs with a shelf of firewood, a
+//        little BBQ sign stuck in the dirt in front. Level 1: one barrel, about 85 wide (x - 47 .. x + 37) and 105 tall (its
+//        chimney top at GROUND - 104); level 2: two barrels on one long frame, about 125 wide (x - 66 .. x + 63), 117 tall. smoke 0..1 = how hard it's
+//        smoking (big puffs rolling up out of the chimney and drifting off downwind, the firebox glowing); meat 0..1 = how
+//        much is left on the rack (ribs, brisket, sausages; 0 = an empty rack).
+//   drawPrairie(c, x0, cellW, fuel, fire, t, n, wind, layer)   the prairie grass from world x0, one cell per cellW px:
+//        fuel[i] 0..1 (1 = tall golden grass about 34 px, a little = short regrowth, under 0.12 = black stubble, under
+//        0.08 with no fire = embers glowing in it, just burnt), fire[i] = flames on that cell (clamped to 0..1, so seconds
+//        of burning left works too: the flames die down over the last second; up to about 70 px tall), wind -1..1 leans
+//        the grass, the flames and the smoke. layer 'back' = before the zombies (the grass behind them, burnt ground, the
+//        flames' back row and smoke), 'front' = after the zombies (short grass over their feet, the front flames, sparks,
+//        embers), 'light' = (optional) after the night's dark: the fire's glow, so a grass fire lights up the night.
+//        Only the cells in view are drawn (G.camX .. G.camX + VW).
+//   drawTwister(c, x, h, k, t, n, fire)   a tornado touching down at x: a dusty grey funnel h px tall (about 520) under
+//        its cloud, swirling bands, a dust cloud round its foot, planks, a tumbleweed, a hay bale and a board flying round
+//        it. k 0..1 = forming/dying (thinner and see-through when small). fire (true or 0..1) = a FIRENADO: orange-red,
+//        flames spiralling up it, glowing.
+//   drawTornadoSiren(c, x, on, t, n)   a tornado siren on a pole (about 190 tall to the light on top, the horn at GROUND - 176): a horn on a drum that
+//        turns round when on (sound waves out of it, the red light flashing), a grey control box at player height (GROUND
+//        - 70 .. GROUND - 40) with a big red lever: up when off, pulled down when on.
+//   drawLasso(c, x0, y0, x1, y1, k, t)   a rope from a hand at (x0, y0) to a lasso loop round (x1, y1): k 0..1 = in flight
+//        (a slack, swinging rope and a loop about 24 x 10 spinning, the knot running round it), at 1 tight round something.
+const TXS_FSPR = {}, TXS_FGL = {};
+let TXS_FGLC = null, TXS_FRND = null, TXS_FPCK = -1, TXS_FPC = null;
+const txsFWrap = (v, span) => ((v % span) + span) % span;
+function txsFStamp(c, key, x, y, w, h, ox, oy, draw, a) {   // drawn once at twice the size, then stamped (like flaStamp)
+  let cv = TXS_FSPR[key];
+  if (!cv) {
+    if (document.fonts && document.fonts.check && !document.fonts.check('12px ' + FONT)) { draw(c, x, a); return; }   // (it has writing: wait for the font)
+    cv = TXS_FSPR[key] = document.createElement('canvas'); cv.width = Math.ceil(w * 2); cv.height = Math.ceil(h * 2);
+    const g = cv.getContext('2d'); g.scale(2, 2); g.translate(ox - x, oy - y); draw(g, x, a);
+  }
+  c.drawImage(cv, x - ox, y - oy, w, h);
+}
+function txsFGlow(c, x, y, rx, ry, a, rgb) {   // a soft light in any colour (one cached gradient per colour, scaled; 'lighter' is the caller's)
+  if (TXS_FGLC !== c) { TXS_FGLC = c; for (const k in TXS_FGL) delete TXS_FGL[k]; }
+  let gr = TXS_FGL[rgb];
+  if (!gr) { gr = TXS_FGL[rgb] = c.createRadialGradient(0, 0, 0, 0, 0, 1); gr.addColorStop(0, `rgba(${rgb},1)`); gr.addColorStop(0.4, `rgba(${rgb},0.35)`); gr.addColorStop(1, `rgba(${rgb},0)`); }
+  c.save(); c.translate(x, y); c.scale(rx, ry); c.globalAlpha = clamp(a, 0, 1); c.fillStyle = gr; c.fillRect(-1, -1, 2, 2); c.restore();
+}
+const txsFRnd = i => { if (!TXS_FRND) { const r = seeded(3301); TXS_FRND = new Float32Array(4096); for (let k = 0; k < 4096; k++) TXS_FRND[k] = r(); } return TXS_FRND[i & 4095]; };
+function txsFWindNow() { try { const w = typeof texasWeather === 'function' ? texasWeather() : null; return clamp(+(w && w.wind) || 0, -1, 1); } catch (e) { return 0; } }
+// A flame tongue (added to path P): its foot (x, y) w px either side, its tip h px up and leaning to tipx.
+function txsFlamePath(P, x, y, w, h, tipx) {
+  const mx = (x + tipx) / 2;
+  P.moveTo(x - w, y); P.quadraticCurveTo(x - w * 1.08, y - h * 0.42, mx - w * 0.3, y - h * 0.68); P.quadraticCurveTo(tipx - w * 0.15, y - h * 0.86, tipx, y - h);
+  P.quadraticCurveTo(tipx + w * 0.32, y - h * 0.74, mx + w * 0.42, y - h * 0.52); P.quadraticCurveTo(x + w * 1.1, y - h * 0.3, x + w, y); P.closePath();
+}
+
+// ---- The BBQ smoker ----
+// per level: barrels [[middle, half length]], their radius, the axle height (the rack), the firebox [from, to], the chimneys
+// [[x, top]], the legs, the wheel, the sign; the picture's box (w, h, ox, oy).
+const TXS_SMK = [
+  { bar: [[2, 26]], r: 13, ay: 50, box: [-44, -24], chim: [[23, 103]], legs: [-16, 20], wheel: 30, sign: -2, w: 96, h: 112, ox: 50, oy: 108 },
+  { bar: [[-24, 24], [28, 24]], r: 15, ay: 54, box: [-66, -48], chim: [[48, 116], [2, 100]], legs: [-40, -6, 10, 44], wheel: 56, sign: -22, w: 140, h: 124, ox: 72, oy: 120 },
+];
+// The meat on the rack: [x from the barrel's middle, kind] (r = ribs, b = brisket, s = sausages).
+const TXS_MEAT = [[-15, 'r'], [-1, 'b'], [12, 'r'], [21, 's']];
+function txsSmokerArt(g, x, lv) {   // everything that doesn't move (origin: its middle on the ground)
+  const S = TXS_SMK[lv - 1], gy = GROUND, ay = gy - S.ay, r = S.r, l0 = S.legs[0], l1 = S.legs[S.legs.length - 1];
+  // chimneys (behind the barrels)
+  for (const [cx, top] of S.chim) {
+    g.fillStyle = '#262224'; g.fillRect(x + cx - 3.4, gy - top + 3, 6.8, top - S.ay - 6);
+    g.fillStyle = '#4a4446'; g.fillRect(x + cx - 2.4, gy - top + 3, 1.4, top - S.ay - 6);
+    g.fillStyle = '#1e1a1c'; g.beginPath(); g.moveTo(x + cx - 7, gy - top + 3); g.lineTo(x + cx, gy - top - 1); g.lineTo(x + cx + 7, gy - top + 3); g.closePath(); g.fill();   // the cap
+    g.fillRect(x + cx - 1, gy - top + 3, 2, 3);
+  }
+  // legs (A-frames), a shelf with firewood, a wheel
+  g.strokeStyle = '#2a2628'; g.lineWidth = 3; g.lineCap = 'round'; g.beginPath();
+  for (const lx of S.legs) { g.moveTo(x + lx - 5, gy - 1); g.lineTo(x + lx, ay + 4); g.moveTo(x + lx + 5, gy - 1); g.lineTo(x + lx, ay + 4); }
+  g.stroke(); g.lineCap = 'butt';
+  g.fillStyle = '#6a5038'; g.fillRect(x + l0 - 4, gy - 17, l1 - l0 + 8, 3); g.fillStyle = '#4a3828'; g.fillRect(x + l0 - 4, gy - 14.5, l1 - l0 + 8, 1);
+  for (let i = 0; i < (lv > 1 ? 9 : 5); i++) { const lx = x + l0 + 3 + i * 6.4, ly = gy - 20.5 - (i % 2) * 2.4; circle(g, lx, ly, 3.4, '#7a5434'); circle(g, lx, ly, 2.2, '#c8a070'); }
+  circle(g, x + S.wheel, gy - 7, 7, '#1e1c1e'); circle(g, x + S.wheel, gy - 7, 2.6, '#8a8a90');
+  g.strokeStyle = '#2a2628'; g.lineWidth = 2.4; g.beginPath(); g.moveTo(x + l1 + 4, ay + 8); g.lineTo(x + S.wheel, gy - 7); g.stroke();
+  // the firebox: a smaller drum on the left, lower down, a door with vent slits (the glow is live)
+  const [b0, b1] = S.box, fy = ay - 6;
+  fillRR(g, x + b0, fy, b1 - b0 + 3, 26, 4, '#2c282a');
+  g.fillStyle = '#48424a'; g.fillRect(x + b0 + 2, fy + 2, b1 - b0 - 1, 2);
+  fillRR(g, x + b0 + 3, fy + 6, b1 - b0 - 4, 15, 2, '#3a3436');
+  g.fillStyle = '#121012'; for (let k = 0; k < 3; k++) g.fillRect(x + b0 + 5, fy + 9 + k * 4, b1 - b0 - 8, 1.6);   // vent slits
+  g.strokeStyle = '#b8b0a0'; g.lineWidth = 1.4; g.beginPath(); g.moveTo(x + b0 - 1, fy + 12); g.lineTo(x + b0 - 5, fy + 12); g.lineTo(x + b0 - 5, fy + 16); g.stroke();   // its handle
+  for (const [bx, hl] of S.bar) {
+    const X = x + bx;
+    // the lid, propped open: we see inside it (dark), its handle along the top
+    g.fillStyle = '#3a3436'; g.beginPath(); g.moveTo(X - hl, ay); g.lineTo(X - hl, ay - r * 1.5); g.quadraticCurveTo(X - hl, ay - r * 2.3, X - hl + r * 0.7, ay - r * 2.3); g.lineTo(X + hl - r * 0.7, ay - r * 2.3); g.quadraticCurveTo(X + hl, ay - r * 2.3, X + hl, ay - r * 1.5); g.lineTo(X + hl, ay); g.closePath(); g.fill();
+    g.fillStyle = '#231e1e'; g.beginPath(); g.moveTo(X - hl + 3, ay); g.lineTo(X - hl + 3, ay - r * 1.45); g.quadraticCurveTo(X - hl + 3, ay - r * 2.05, X - hl + r * 0.8, ay - r * 2.05); g.lineTo(X + hl - r * 0.8, ay - r * 2.05); g.quadraticCurveTo(X + hl - 3, ay - r * 2.05, X + hl - 3, ay - r * 1.45); g.lineTo(X + hl - 3, ay); g.closePath(); g.fill();
+    const ig = g.createLinearGradient(0, ay - r * 2, 0, ay); ig.addColorStop(0, 'rgba(120,80,50,0.35)'); ig.addColorStop(1, 'rgba(255,140,60,0.18)'); g.fillStyle = ig; g.fillRect(X - hl + 3, ay - r * 2, hl * 2 - 6, r * 2);   // smoky inside, lit by the fire below
+    g.fillStyle = '#5a5458'; for (const hx of [X - hl * 0.55, X + hl * 0.55]) g.fillRect(hx - 1, ay - r * 2.3 - 5, 2, 5);
+    fillRR(g, X - hl * 0.62, ay - r * 2.3 - 7, hl * 1.24, 3.4, 1.7, '#9a7448');
+    // the rack
+    g.fillStyle = '#9a9aa2'; g.fillRect(X - hl + 1, ay - 1.6, hl * 2 - 2, 1.6);
+    g.fillStyle = '#6a6a72'; for (let k = X - hl + 4; k < X + hl - 2; k += 4) g.fillRect(k, ay - 1.6, 0.8, 1.6);
+    // the bowl (the bottom half of the barrel)
+    g.fillStyle = '#383234'; g.beginPath(); g.moveTo(X - hl - 1, ay); g.lineTo(X + hl + 1, ay); g.lineTo(X + hl + 1, ay + r * 0.45); g.quadraticCurveTo(X + hl, ay + r, X + hl - r * 0.7, ay + r); g.lineTo(X - hl + r * 0.7, ay + r); g.quadraticCurveTo(X - hl, ay + r, X - hl - 1, ay + r * 0.45); g.closePath(); g.fill();
+    g.fillStyle = '#5e575a'; g.fillRect(X - hl + 3, ay + r * 0.28, hl * 2 - 6, 2.4); g.fillStyle = 'rgba(255,255,255,0.12)'; g.fillRect(X - hl + 6, ay + r * 0.28, hl * 0.8, 1);   // its shine
+    g.fillStyle = '#4a4446'; g.fillRect(X - hl - 2, ay, hl * 2 + 4, 2.4);   // the rim
+    circle(g, X - hl * 0.5, ay + r * 0.55, 3.4, '#8a8a90'); circle(g, X - hl * 0.5, ay + r * 0.55, 2.5, '#f2eee2');   // a thermometer
+    g.strokeStyle = '#c02a1a'; g.lineWidth = 0.8; g.beginPath(); g.moveTo(X - hl * 0.5, ay + r * 0.55); g.lineTo(X - hl * 0.5 + 1.6, ay + r * 0.55 - 1.4); g.stroke();
+    g.fillStyle = '#5e585c'; for (const rx of [X - hl + 2.5, X + hl - 2.5]) for (const ry of [ay + 4, ay + r * 0.7]) circle(g, rx, ry, 0.9);
+  }
+  if (S.bar.length > 1) { g.fillStyle = '#2a2628'; g.fillRect(x + S.bar[0][0] + S.bar[0][1], ay + 2, S.bar[1][0] - S.bar[1][1] - S.bar[0][0] - S.bar[0][1], 6); }   // the pipe between the barrels
+  // the little sign stuck in the dirt in front
+  const sx = x + S.sign;
+  g.fillStyle = '#6a4a2e'; g.fillRect(sx - 1.2, gy - 24, 2.4, 24);
+  g.save(); g.translate(sx, gy - 27); g.rotate(-0.06);
+  fillRR(g, -14, -7, 28, 14, 2, '#f0dcae'); g.strokeStyle = '#8a5a30'; g.lineWidth = 1.2; rr(g, -14, -7, 28, 14, 2); g.stroke();
+  text(g, 'BBQ', 0, 0.6, { size: 8, color: '#c0281a' });
+  g.restore();
+}
+function txsMeatPiece(c, x, y, kind, s) {   // one piece of meat on the rack (its foot on the rack at x, y), s = how much of it is left
+  if (s <= 0.02) return;
+  if (kind === 'r') {   // a rack of ribs: dark bark, a shiny glaze, the bones sticking out
+    const w = 13 * s;
+    fillRR(c, x - w / 2, y - 6, w, 6, 2.6, '#8a3016'); c.fillStyle = '#c8562a'; c.fillRect(x - w / 2 + 1.5, y - 5.2, w - 3, 1.4);
+    c.fillStyle = '#f2e4c6'; for (let bx = x - w / 2 + 2; bx < x + w / 2 - 1; bx += 3.4) c.fillRect(bx, y - 1.6, 1.4, 2.4);
+  } else if (kind === 'b') {   // a brisket: a black crust, its cut end pink with the smoke ring
+    const w = 12 * s;
+    fillRR(c, x - w / 2, y - 8, w, 8, 2.4, '#4a2014'); c.fillStyle = '#6a3420'; c.fillRect(x - w / 2 + 1.4, y - 7.2, w - 3, 1.4);
+    c.fillStyle = '#b84a3a'; c.fillRect(x + w / 2 - 2.6, y - 7, 2.6, 7); c.fillStyle = '#e09080'; c.fillRect(x + w / 2 - 1.8, y - 6, 1.4, 5);
+  } else {   // two sausages
+    c.fillStyle = '#b8401e'; c.beginPath(); c.ellipse(x - 2.4 * s, y - 2.6, 3.6 * s, 2.4, 0, 0, Math.PI * 2); c.ellipse(x + 2.8 * s, y - 2.6, 3.6 * s, 2.4, 0, 0, Math.PI * 2); c.fill();
+    c.fillStyle = 'rgba(255,200,160,0.5)'; c.fillRect(x - 4 * s, y - 4.2, 2.4 * s, 0.9); c.fillRect(x + 1.4 * s, y - 4.2, 2.4 * s, 0.9);
+  }
+}
+function drawBBQSmoker(c, x, smoke, meat, lv, t, n) {
+  const L = lv >= 2 ? 2 : 1, S = TXS_SMK[L - 1], g = GROUND, ay = g - S.ay, sm = clamp(+smoke || 0, 0, 1), mt = clamp(+meat || 0, 0, 1), nn = clamp(+n || 0, 0, 1);
+  txsFStamp(c, 'smoker' + L, x, g, S.w, S.h, S.ox, S.oy, txsSmokerArt, L);
+  // the fire in the firebox: the vent slits glow (brighter while it smokes)
+  const fl = 0.7 + 0.3 * Math.sin(t * 13 + x) * Math.sin(t * 7.3 + 1), [b0, b1] = S.box, fy = ay - 6, fa = (0.3 + 0.7 * sm) * fl;
+  c.fillStyle = `rgba(255,${Math.round(110 + 90 * fl)},40,${fa})`; for (let k = 0; k < 3; k++) c.fillRect(x + b0 + 5, fy + 9 + k * 4, b1 - b0 - 8, 1.6);
+  c.save(); c.globalCompositeOperation = 'lighter'; txsFGlow(c, x + (b0 + b1) / 2, fy + 13, 24 + 10 * sm, 18 + 6 * sm, (0.15 + 0.45 * sm) * fl * (0.6 + 0.6 * nn), '255,130,40'); c.restore();
+  // the meat on the rack: the pieces go one by one as it runs out
+  const N = TXS_MEAT.length * S.bar.length, v = mt * N;
+  let i = 0;
+  for (const [bx, hl] of S.bar) for (const [mx, kind] of TXS_MEAT) { txsMeatPiece(c, x + bx + mx * hl / 26, ay - 1.6, kind, clamp(v - i, 0, 1)); i++; }
+  if (sm < 0.02) return;
+  // the smoke: big puffs rolling up out of the chimneys and drifting off downwind; a little curling off the meat
+  const wd = txsFWindNow(), dir = wd < -0.05 ? -1 : 1, ws = Math.abs(wd), Pk = [new Path2D(), new Path2D(), new Path2D()], Hi = new Path2D();
+  S.chim.forEach(([cx, top], ci) => {
+    const nP = ci ? 5 : 9, sx = x + cx, sy = g - top - 2, big = ci ? 0.7 : 1;
+    for (let j = 0; j < nP; j++) {
+      const u = txsFWrap(t * (0.32 + 0.1 * sm) + j / nP + ci * 0.37, 1), px = sx + dir * u * (26 + 90 * ws) + Math.sin(t * 1.3 + j * 2.1) * 5 * u, py = sy - u * (115 - 55 * ws) * big;
+      const rr2 = (4 + u * (16 + 12 * sm)) * big, k = Math.min(2, Math.floor(u * 3));
+      if (u > 0.92) continue;
+      Pk[k].moveTo(px + rr2, py); Pk[k].arc(px, py, rr2, 0, Math.PI * 2);
+      Hi.moveTo(px - rr2 * 0.25 + rr2 * 0.5, py - rr2 * 0.3); Hi.arc(px - rr2 * 0.25, py - rr2 * 0.3, rr2 * 0.5, 0, Math.PI * 2);
+    }
+  });
+  const sc = nn > 0.5 ? '150,150,166' : '214,210,204';
+  c.fillStyle = `rgba(${sc},${0.62 * sm})`; c.fill(Pk[0]); c.fillStyle = `rgba(${sc},${0.42 * sm})`; c.fill(Pk[1]); c.fillStyle = `rgba(${sc},${0.22 * sm})`; c.fill(Pk[2]);
+  c.fillStyle = `rgba(255,255,255,${0.18 * sm * (1 - nn * 0.6)})`; c.fill(Hi);
+  if (mt > 0.02) {   // wisps curling up off the meat
+    c.strokeStyle = `rgba(240,236,230,${0.35 * sm})`; c.lineWidth = 1.2; c.beginPath();
+    for (const [bx, hl] of S.bar) for (let j = 0; j < 3; j++) { const u = txsFWrap(t * 0.7 + j / 3 + bx * 0.01, 1), wx = x + bx + (j - 1) * hl * 0.6, wy = ay - 6 - u * 18; c.moveTo(wx, wy); c.quadraticCurveTo(wx + 4 * Math.sin(t * 3 + j), wy - 5, wx + dir * 3, wy - 10); }
+    c.stroke();
+  }
+}
+
+// ---- The prairie grass and its fire ----
+function txsPrairieCols(n) {   // the grass colours (a little darker and bluer at night; the night's dark goes over them too)
+  const k = Math.round(clamp(+n || 0, 0, 1) * 10);
+  if (k === TXS_FPCK) return TXS_FPC;
+  TXS_FPCK = k;
+  const d = k / 10 * 0.3, m = a => { const q = [lerp(a[0], 30, d), lerp(a[1], 30, d), lerp(a[2], 60, d)]; return `rgb(${q.map(Math.round).join(',')})`; };
+  TXS_FPC = { back: m([168, 128, 58]), mid: m([200, 156, 72]), lit: m([222, 184, 92]), head: m([238, 212, 136]), fr0: m([150, 112, 48]), fr1: m([184, 142, 62]), stub: m([34, 26, 22]),
+    soot: ['rgba(60,40,28,0.25)', 'rgba(40,28,22,0.5)', 'rgba(28,20,18,0.72)', 'rgba(20,14,12,0.88)'].map(s => s) };
+  return TXS_FPC;
+}
+function drawPrairie(c, x0, cellW, fuel, fire, t, n, wind, layer) {
+  if (!fuel || !fuel.length) return;
+  const cw = +cellW || 24, N = fuel.length, cam = G.camX || 0, g = GROUND;
+  const i0 = Math.max(0, Math.floor((cam - 70 - x0) / cw)), i1 = Math.min(N - 1, Math.ceil((cam + VW + 70 - x0) / cw));
+  if (i1 < i0) return;
+  const wd = clamp(+wind || 0, -1, 1), aw = Math.abs(wd), C = txsPrairieCols(n), fireAt = i => (fire ? clamp(+fire[i] || 0, 0, 1) : 0);
+  if (layer === 'light') {   // after the night's dark: the fire lights up the night
+    c.save(); c.globalCompositeOperation = 'lighter';
+    for (let i = i0 - (i0 & 1); i <= i1; i += 2) { const fi = Math.max(fireAt(i), i + 1 < N ? fireAt(i + 1) : 0); if (fi > 0.02) { const fl = 0.85 + 0.15 * Math.sin(t * 9 + i * 1.7); txsFGlow(c, x0 + (i + 1) * cw + wd * 10, g - 30, 76, 60, fi * fl * (0.14 + 0.5 * clamp(+n || 0, 0, 1)), '255,140,50'); } }
+    c.restore();
+    return;
+  }
+  const front = layer === 'front', Fl = [new Path2D(), new Path2D(), new Path2D()];
+  let anyFire = false;
+  if (!front) {
+    // 1. burnt ground under the grass (darker the less is left), 2. the grass: three rows of blades, seed heads, stubble
+    const Sd = [new Path2D(), new Path2D(), new Path2D(), new Path2D()], B = [new Path2D(), new Path2D(), new Path2D()], Hd = new Path2D(), St = new Path2D(), Sm = [new Path2D(), new Path2D(), new Path2D()];
+    for (let i = i0; i <= i1; i++) {
+      const fu = clamp(+fuel[i] || 0, 0, 1), fi = fireAt(i), cx = x0 + i * cw, ri = i * 16;
+      if (fu < 0.97) Sd[Math.min(3, Math.floor((1 - fu) * 4))].rect(cx, g - 14, cw + 0.6, 15.5);
+      if (fu >= 0.12) {
+        const sw = Math.sin(t * (1.5 + 1.6 * aw) + cx * 0.04) * (0.07 + 0.22 * aw);   // (the wind sways each cell as one)
+        for (let j = 0; j < 9; j++) {
+          const row = j % 3, bx = cx + (j + 0.2 + txsFRnd(ri + j) * 0.6) * cw / 9, by = g - 12 + row * 3.4, h = 34 * fu * (0.62 + 0.38 * txsFRnd(ri + j + 7)) * (1 - 0.1 * row);
+          const lean = wd * 0.55 + sw * (0.8 + 0.4 * txsFRnd(ri + j + 3)), tx = bx + lean * h, ty = by - h * (1 - 0.16 * Math.abs(lean));
+          B[row].moveTo(bx - 2.1, by); B[row].quadraticCurveTo(bx + lean * h * 0.25, by - h * 0.55, tx, ty); B[row].lineTo(bx + 2.1, by);
+          if (row === 1 && fu > 0.55) { Hd.moveTo(tx + 1.4, ty + 2.4); Hd.ellipse(tx, ty + 2.4, 1.4, 3.4, lean, 0, Math.PI * 2); }
+        }
+      } else for (let j = 0; j < 6; j++) { const bx = cx + (j + 0.3) * cw / 6, by = g - 11 + (j % 3) * 3.4, h = 2.5 + txsFRnd(ri + j) * 3.5 + fu * 20; St.rect(bx, by - h, 1.3, h); }
+      if (fi > 0.02) {   // the back row of flames, smoke rising
+        anyFire = true;
+        for (let j = 0; j < 2; j++) {
+          const fl = 0.5 + 0.5 * Math.sin(t * (8 + 5 * txsFRnd(ri + j + 3)) + i * 1.7 + j * 2.3), bx = cx + cw * (0.28 + 0.46 * j) + (txsFRnd(ri + j + 5) - 0.5) * 4;
+          const fh = 70 * fi * (0.55 + 0.45 * fl) * (0.7 + 0.3 * txsFRnd(ri + j + 9)), w = cw * 0.42 * (0.7 + 0.3 * fi), tx = bx + wd * fh * 0.45 + Math.sin(t * 6 + i + j) * 3;
+          txsFlamePath(Fl[0], bx, g - 8, w, fh, tx); txsFlamePath(Fl[1], bx, g - 8, w * 0.68, fh * 0.7, lerp(bx, tx, 0.7)); txsFlamePath(Fl[2], bx, g - 8, w * 0.4, fh * 0.42, lerp(bx, tx, 0.4));
+        }
+      }
+      const smk = fi > 0.02 ? fi : fu < 0.06 ? (0.06 - fu) * 6 : 0;   // smoke from the fire, a thin wisp from grass just burnt
+      if (smk > 0.02) for (let j = 0; j < (fi > 0.02 ? 3 : 1); j++) {
+        const u = txsFWrap(t * 0.3 + txsFRnd(ri + j + 11), 1), r = (fi > 0.02 ? 12 : 4) + u * (fi > 0.02 ? 34 : 12);
+        const sx = cx + cw / 2 + u * (20 + 90 * aw) * (wd < -0.05 ? -1 : 1) + Math.sin(t * 1.3 + i + j) * 6 * u, sy = g - 24 - fi * 36 - u * (150 - 50 * aw);
+        Sm[Math.min(2, Math.floor(u * 3))].moveTo(sx + r, sy); Sm[Math.min(2, Math.floor(u * 3))].arc(sx, sy, r, 0, Math.PI * 2);
+      }
+    }
+    for (let k = 0; k < 4; k++) { c.fillStyle = C.soot[k]; c.fill(Sd[k]); }
+    c.fillStyle = C.stub; c.fill(St);
+    c.fillStyle = C.back; c.fill(B[0]); c.fillStyle = C.mid; c.fill(B[1]); c.fillStyle = C.lit; c.fill(B[2]); c.fillStyle = C.head; c.fill(Hd);
+    if (anyFire) {
+      c.save(); c.globalCompositeOperation = 'lighter';
+      for (let i = i0 - (i0 & 1); i <= i1; i += 2) { const fi = Math.max(fireAt(i), i + 1 < N ? fireAt(i + 1) : 0); if (fi > 0.02) txsFGlow(c, x0 + (i + 1) * cw, g - 22, 56, 40, 0.22 * fi * (1 + clamp(+n || 0, 0, 1)), '255,120,40'); }
+      c.restore();
+      c.fillStyle = '#e4421a'; c.fill(Fl[0]); c.fillStyle = '#ff9420'; c.fill(Fl[1]); c.fillStyle = '#ffe27a'; c.fill(Fl[2]);
+    }
+    c.fillStyle = 'rgba(74,66,62,0.24)'; c.fill(Sm[0]); c.fillStyle = 'rgba(92,86,82,0.16)'; c.fill(Sm[1]); c.fillStyle = 'rgba(110,104,100,0.09)'; c.fill(Sm[2]);
+    return;
+  }
+  // 'front': short grass over the zombies' feet, stubble, embers, the front flames, sparks
+  const F0 = new Path2D(), F1 = new Path2D(), St = new Path2D(), Em = new Path2D(), Em2 = new Path2D(), Sp = new Path2D();
+  for (let i = i0; i <= i1; i++) {
+    const fu = clamp(+fuel[i] || 0, 0, 1), fi = fireAt(i), cx = x0 + i * cw, ri = i * 16 + 8;
+    const sw = fu >= 0.12 ? Math.sin(t * (1.6 + 1.6 * aw) + cx * 0.05) * (0.08 + 0.2 * aw) : 0;
+    if (fu >= 0.12) for (let j = 0; j < 4; j++) {
+      const bx = cx + (j + 0.15 + txsFRnd(ri + j) * 0.7) * cw / 4, by = g + 2 + txsFRnd(ri + j + 4) * 2.4, h = 15 * fu * (0.6 + 0.4 * txsFRnd(ri + j + 2));
+      const lean = wd * 0.5 + sw * (0.8 + 0.4 * txsFRnd(ri + j + 1)), P = j % 2 ? F1 : F0;
+      P.moveTo(bx - 1.6, by); P.quadraticCurveTo(bx + lean * h * 0.3, by - h * 0.55, bx + lean * h, by - h); P.lineTo(bx + 1.6, by);
+    } else for (let j = 0; j < 4; j++) { const bx = cx + (j + 0.4) * cw / 4, h = 2 + txsFRnd(ri + j) * 3 + fu * 14; St.rect(bx, g + 2 - h, 1.4, h); }
+    if (fu < 0.08 && fi < 0.05) for (let j = 0; j < 3; j++) {   // embers glowing in grass just burnt
+      const on = Math.sin(t * (5 + 3 * txsFRnd(ri + j + 1)) + j * 2 + i) > 0.1, ex = cx + (j + 0.3 + txsFRnd(ri + j + 6) * 0.5) * cw / 3, ey = g - 2 - txsFRnd(ri + j + 9) * 9;
+      if ((0.08 - fu) / 0.08 < txsFRnd(ri + j + 12) * 0.6) continue;
+      (on ? Em : Em2).rect(ex, ey, 1.8, 1.4);
+    }
+    if (fi > 0.02) {
+      anyFire = true;
+      const fl = 0.5 + 0.5 * Math.sin(t * (9 + 4 * txsFRnd(ri + 1)) + i * 2.1), bx = cx + cw * 0.5, fh = 44 * fi * (0.55 + 0.45 * fl), w = cw * 0.38, tx = bx + wd * fh * 0.4 + Math.sin(t * 7 + i) * 2.5;
+      txsFlamePath(Fl[0], bx, g + 4, w, fh, tx); txsFlamePath(Fl[1], bx, g + 4, w * 0.66, fh * 0.68, lerp(bx, tx, 0.68)); txsFlamePath(Fl[2], bx, g + 4, w * 0.38, fh * 0.4, lerp(bx, tx, 0.4));
+      for (let j = 0; j < 3; j++) {   // sparks flying up
+        const u = txsFWrap(t * (0.8 + 0.4 * txsFRnd(ri + j + 13)) + txsFRnd(ri + j + 14), 1);
+        if (u > 0.85) continue;
+        Sp.rect(cx + txsFRnd(ri + j + 15) * cw + u * wd * 70 + Math.sin(t * 5 + i + j) * 5, g - 10 - u * 130 * (0.5 + 0.5 * fi), 1.7, 1.7);
+      }
+    }
+  }
+  c.fillStyle = C.fr0; c.fill(F0); c.fillStyle = C.fr1; c.fill(F1); c.fillStyle = C.stub; c.fill(St);
+  c.fillStyle = '#ff7a26'; c.fill(Em); c.fillStyle = '#8a2a10'; c.fill(Em2);
+  if (anyFire) { c.fillStyle = '#e4421a'; c.fill(Fl[0]); c.fillStyle = '#ff9420'; c.fill(Fl[1]); c.fillStyle = '#ffe27a'; c.fill(Fl[2]); c.fillStyle = '#ffd87a'; c.fill(Sp); }
+}
+
+// ---- The twister ----
+const TXS_TW = { dust: [[160, 142, 112], [110, 70, 46]], top: [[56, 58, 64], [70, 22, 14]], mid: [[92, 90, 90], [204, 74, 22]], bot: [[146, 128, 102], [255, 178, 70]], cap: [[54, 56, 62], [48, 38, 38]],
+  lite: [[190, 186, 176], [255, 226, 130]], dark: [[30, 30, 36], [110, 20, 10]] };
+const txsTwCol = (k, fk, n, al) => { const C = TXS_TW[k], a = C[0].map((v, i) => lerp(lerp(v, C[1][i], fk), [18, 20, 40][i], 0.35 * n * (1 - fk))); return `rgba(${a.map(Math.round).join(',')},${al === undefined ? 1 : al})`; };
+function drawTwister(c, x, h, k, t, n, fire) {
+  const K = clamp(+k || 0, 0, 1), fk = fire === true ? 1 : clamp(+fire || 0, 0, 1), g = GROUND, H = Math.max(80, +h || 520), nn = clamp(+n || 0, 0, 1);
+  if (K <= 0.01) return;
+  const top = g - H, wid = u => (16 + 34 * u + 160 * Math.pow(u, 2.3)) * (0.4 + 0.6 * K);
+  const cxu = u => x + Math.sin(u * 2.4 + t * 1.1) * 40 * u * (1 - u) + Math.sin(t * 0.7) * 12 * u + Math.sin(t * 3.1 + u * 9) * 6 * (1 - u);
+  const edge = (u, s) => wid(u) / 2 * (1 + 0.08 * Math.sin(u * 23 - t * 9 + s) + 0.05 * Math.sin(u * 51 + t * 14 + s * 2));   // ragged, churning edges
+  const NS = 24, al = 0.3 + 0.7 * K, CX = [], WL = [], WR = [];
+  for (let i = 0; i <= NS; i++) { const u = i / NS; CX.push(cxu(u)); WL.push(edge(u, 0)); WR.push(edge(u, 1.7)); }   // (worked out once, used by every outline)
+  const shape = (wk, dx, u0) => {   // the funnel's outline from height share u0 up (wk = how wide, dx = shifted sideways by that share of its width)
+    c.beginPath();
+    const i0 = Math.round(u0 * NS);
+    for (let i = i0; i <= NS; i++) { const w = WL[i] * wk, y = g - i / NS * H; i > i0 ? c.lineTo(CX[i] - w + dx * w, y) : c.moveTo(CX[i] - w + dx * w, y); }
+    for (let i = NS; i >= i0; i--) { const w = WR[i] * wk; c.lineTo(CX[i] + w + dx * w, g - i / NS * H); }
+    c.closePath();
+  };
+  c.save();
+  // the funnel: dark at the top, dusty (or burning) lower down, lit on its left side, shady on its right
+  const gr = c.createLinearGradient(0, top, 0, g);
+  gr.addColorStop(0, txsTwCol('top', fk, nn, al)); gr.addColorStop(0.55, txsTwCol('mid', fk, nn, al * 0.94)); gr.addColorStop(1, txsTwCol('bot', fk, nn, al * 0.88));
+  c.fillStyle = gr; shape(1, 0, 0); c.fill();
+  c.fillStyle = txsTwCol('lite', fk, nn, 0.22 * al); shape(0.45, -0.42, 0.04); c.fill();
+  c.fillStyle = txsTwCol('dark', fk, nn, 0.22 * al); shape(0.35, 0.6, 0.04); c.fill();
+  // bands swirling up it (the front half of each turn), light and dark
+  const BL = new Path2D(), BD = new Path2D();
+  for (let j = 0; j < 14; j++) {
+    const v = txsFWrap(j / 14 + t * 0.4, 1), cx = cxu(v), w = edge(v, 0.8) * 0.96, y = g - v * H, P = j % 2 ? BL : BD, ry = 1.5 + w * 0.1;
+    P.moveTo(cx + w, y); P.ellipse(cx, y, w, ry, 0, 0, Math.PI * (0.55 + 0.45 * hash(j)));
+  }
+  c.lineCap = 'round';
+  c.lineWidth = 3; c.strokeStyle = txsTwCol('lite', fk, nn, 0.4 * al); c.stroke(BL);
+  c.lineWidth = 2.6; c.strokeStyle = txsTwCol('dark', fk, nn, 0.35 * al); c.stroke(BD);
+  c.lineCap = 'butt';
+  // the cloud it hangs from
+  c.fillStyle = txsTwCol('cap', fk, nn, al); c.beginPath();
+  const cw2 = 110 + 80 * K;
+  for (let j = 0; j < 8; j++) { const u = j / 7 - 0.5, px = cxu(1) + u * cw2 * 2, py = top - 6 + Math.abs(u) * 12 + Math.sin(t * 0.8 + j) * 3, rx = (56 + 22 * Math.cos(u * 3)) * (0.6 + 0.4 * K), ry = 26 + 6 * Math.cos(j); c.moveTo(px + rx, py); c.ellipse(px, py, rx, ry, 0, 0, Math.PI * 2); }
+  for (let j = 0; j < 5; j++) { const u = j / 4 - 0.5, px = cxu(1) + u * cw2 * 1.3 + 10, py = top - 30 - Math.cos(u * 2.6) * 10 + Math.sin(t * 0.6 + j * 2) * 3, r = (30 + 12 * Math.cos(j * 1.7)) * (0.6 + 0.4 * K); c.moveTo(px + r, py); c.arc(px, py, r, 0, Math.PI * 2); }   // billows on top
+  c.fill();
+  c.fillStyle = txsTwCol('top', fk, nn, 0.7 * al); c.beginPath(); c.ellipse(cxu(1), top + 14, wid(1) * 0.7, 12, 0, 0, Math.PI * 2); c.fill();   // where the funnel goes into it
+  if (fk > 0.02) {   // the firenado: glowing, flames licking out of it all the way up, embers flung out
+    c.globalCompositeOperation = 'lighter';
+    for (const u of [0.08, 0.3, 0.55, 0.8]) txsFGlow(c, cxu(u), g - u * H, wid(u) * 0.8 + 50, 80, 0.3 * fk * al, '255,110,30');
+    txsFGlow(c, cxu(1), top + 18, cw2 * 1.2, 40, 0.35 * fk * al, '255,100,30');
+    c.fillStyle = `rgba(255,220,120,${0.25 * fk * al})`; shape(0.3, -0.1, 0); c.fill();   // its white-hot core
+    c.globalCompositeOperation = 'source-over';
+    const F = [new Path2D(), new Path2D(), new Path2D()];
+    for (let j = 0; j < 18; j++) {
+      const u = txsFWrap(j / 18 + t * 0.45, 1), side = j % 2 ? 1 : -1, w = edge(u, side) * 0.85, px = cxu(u) + side * w, py = g - u * H;
+      const fh = (16 + 26 * (1 - u * 0.6)) * fk * (0.7 + 0.3 * Math.sin(t * 9 + j * 1.9)), tip = px + side * fh * 0.5;
+      txsFlamePath(F[0], px, py, 6 + 4 * (1 - u), fh, tip); txsFlamePath(F[1], px, py, 4 + 2.4 * (1 - u), fh * 0.66, lerp(px, tip, 0.66)); txsFlamePath(F[2], px, py, 2.2 + (1 - u), fh * 0.36, lerp(px, tip, 0.36));
+    }
+    c.globalAlpha = al; c.fillStyle = '#e8401a'; c.fill(F[0]); c.fillStyle = '#ff9a22'; c.fill(F[1]); c.fillStyle = '#ffe27a'; c.fill(F[2]);
+    c.fillStyle = '#ffd27a'; c.beginPath();
+    for (let j = 0; j < 14; j++) { const u = txsFWrap(t * 0.6 + j / 14, 1), a = t * 3 + j * 2.1, rr2 = wid(u * 0.7) * 0.5 + u * 70, ex = cxu(u * 0.7) + Math.cos(a) * rr2, ey = g - u * H * 0.7 - 10; c.rect(ex, ey, 2.2, 2.2); }
+    c.fill(); c.globalAlpha = 1;
+  }
+  // things flying round it (in front when they come round the front), dust specks swirling
+  c.fillStyle = txsTwCol('dust', fk, nn, 0.8 * al); c.beginPath();
+  for (let j = 0; j < 16; j++) { const u = 0.05 + 0.5 * hash(j * 1.7), a = t * (4 - u * 2) + j * 2.4; if (Math.sin(a) < 0) continue; const px = cxu(u) + Math.cos(a) * (edge(u, 0) + 6), py = g - u * H + Math.sin(a) * 4; c.rect(px, py, 2.2, 2.2); }
+  c.fill();
+  for (let j = 0; j < 5; j++) {
+    const hk = 0.1 + j * 0.15, a = t * (3.4 - hk * 1.6) + j * 1.26, cx = cxu(hk), w = wid(hk) / 2 + 14, px = cx + Math.cos(a) * w, py = g - hk * H + Math.sin(a) * w * 0.14 - 6;
+    if (Math.sin(a) < -0.3 && K > 0.5) continue;   // (behind the funnel: hidden)
+    c.save(); c.translate(px, py); c.rotate(t * (3 + j) + j); c.globalAlpha = al;
+    if (j === 0 || j === 3) { fillRR(c, -12, -2.2, 24, 4.4, 1, j ? '#b0926a' : '#8a6440'); c.fillStyle = '#5a4028'; c.fillRect(-12, 1.2, 24, 1); }
+    else if (j === 1) { c.strokeStyle = '#9a7a44'; c.lineWidth = 1.3; for (let q = 0; q < 3; q++) { c.beginPath(); c.ellipse(0, 0, 8, 3 + q * 2.4, q, 0, Math.PI * 2); c.stroke(); } }
+    else if (j === 2) { fillRR(c, -8, -5.5, 16, 11, 2, '#dcbc62'); c.fillStyle = '#b8984a'; c.fillRect(-8, -2, 16, 1.2); c.fillRect(-8, 2, 16, 1.2); }
+    else { fillRR(c, -6, -1.6, 12, 3.2, 1, '#7a5434'); }
+    if (fk > 0.3) { c.fillStyle = '#ff9a22'; c.beginPath(); c.moveTo(-4, -2); c.quadraticCurveTo(0, -12, 3, -2); c.closePath(); c.fill(); }
+    c.restore();
+  }
+  // the dust cloud boiling round its foot
+  const D = new Path2D();
+  for (let j = 0; j < 14; j++) { const a = t * 2.4 + j * 0.45, lv = j % 4, px = cxu(lv * 0.03) + Math.cos(a) * (26 + 26 * K + lv * 6) * (1 - lv * 0.12), py = g - 8 - lv * 11 + Math.sin(a) * 4, r = (13 + 9 * ((j * 7) % 5) / 5 + 7 * K) * (1 - lv * 0.12); D.moveTo(px + r, py); D.arc(px, py, r, 0, Math.PI * 2); }
+  D.moveTo(x + 90 * K + 20, g - 4); D.ellipse(x, g - 4, 90 * K + 20, 10, 0, 0, Math.PI * 2);
+  c.fillStyle = txsTwCol('dust', fk, nn, 0.5 * al); c.fill(D);
+  c.fillStyle = txsTwCol('lite', fk, nn, 0.2 * al); c.save(); c.translate(-4, -5); c.fill(D); c.restore();
+  c.restore();
+}
+
+// ---- The tornado siren ----
+const TXS_SIREN_H = 176;   // the horn's middle above the ground
+function txsSirenArt(g, x) {   // the pole, its foot, the cable, the control box (the horn, the light and the lever are live)
+  const gy = GROUND, top = gy - TXS_SIREN_H + 10;
+  fillRR(g, x - 12, gy - 8, 24, 9, 2, '#9a968e'); g.fillStyle = '#b6b2aa'; g.fillRect(x - 12, gy - 8, 24, 2);
+  g.fillStyle = '#868c92'; g.beginPath(); g.moveTo(x - 3.6, gy - 8); g.lineTo(x - 2.4, top); g.lineTo(x + 2.4, top); g.lineTo(x + 3.6, gy - 8); g.closePath(); g.fill();
+  g.fillStyle = '#b4bac0'; g.fillRect(x - 2.2, top + 2, 1.3, gy - 10 - top);
+  for (let k = 0; k < 5; k++) { g.fillStyle = k % 2 ? '#222' : '#ffcc2a'; g.fillRect(x - 3.6, gy - 32 + k * 4.8, 7.2, 4.8); }   // stripes at the bottom
+  g.strokeStyle = '#2a2a2c'; g.lineWidth = 1.3; g.beginPath(); g.moveTo(x + 2.6, top + 4); g.lineTo(x + 3.4, gy - 74); g.quadraticCurveTo(x + 4, gy - 71, x + 8, gy - 70); g.stroke();   // the cable
+  g.fillStyle = '#4e5258'; g.fillRect(x - 9, top - 2, 18, 5);   // the bracket at the top
+  // the control box
+  fillRR(g, x + 3, gy - 70, 24, 31, 2.4, '#5e646a'); fillRR(g, x + 5, gy - 68, 20, 27, 1.6, '#767c82');
+  g.fillStyle = '#1e1e20'; g.fillRect(x + 6, gy - 67, 18, 7); text(g, 'SIREN', x + 15, gy - 63.3, { size: 4.6, color: '#ffd23f' });
+  for (let k = 0; k < 4; k++) { g.fillStyle = k % 2 ? '#222' : '#ffcc2a'; g.fillRect(x + 5 + k * 5, gy - 44, 5, 3); }
+  circle(g, x + 15, gy - 54, 3.4, '#3e4248');   // the lever's pivot
+}
+function drawTornadoSiren(c, x, on, t, n) {
+  const gy = GROUND, hy = gy - TXS_SIREN_H, nn = clamp(+n || 0, 0, 1);
+  txsFStamp(c, 'siren', x, gy, 64, TXS_SIREN_H + 14, 30, TXS_SIREN_H + 8, txsSirenArt);
+  // the lever: up when off, pulled down when on (a big red knob)
+  const la = on ? 1.05 : -1.05, kx = x + 15 + Math.cos(la) * 14, ky = gy - 54 + Math.sin(la) * 14;
+  c.strokeStyle = '#2e3236'; c.lineWidth = 3; c.lineCap = 'round'; c.beginPath(); c.moveTo(x + 15, gy - 54); c.lineTo(kx, ky); c.stroke(); c.lineCap = 'butt';
+  circle(c, kx, ky, 4.4, '#9a1a10'); circle(c, kx, ky, 3.6, '#e8321e'); circle(c, kx - 1.2, ky - 1.2, 1.2, '#ff9a8a');
+  const blink = on && Math.sin(t * 14) > 0;
+  circle(c, x + 22, gy - 47, 1.6, on ? (blink ? '#ff4a3a' : '#6a1a14') : '#4ad04a');   // a little lamp on the box
+  // the horn on its drum: it turns round when it's on
+  const a = on ? t * 2.6 + x * 0.01 : 0.55, ca = Math.cos(a), sa = Math.sin(a), len = 34 * Math.abs(ca) + 4, xm = x + Math.sign(ca || 1) * len, mrx = 2 + 11 * Math.abs(sa);
+  const horn = () => {
+    c.fillStyle = '#aab0b6'; c.beginPath(); c.moveTo(x + Math.sign(ca || 1) * 5, hy - 5); c.lineTo(xm, hy - 12.5); c.lineTo(xm, hy + 12.5); c.lineTo(x + Math.sign(ca || 1) * 5, hy + 5); c.closePath(); c.fill();
+    c.fillStyle = '#868c92'; c.beginPath(); c.moveTo(x + Math.sign(ca || 1) * 5, hy + 1); c.lineTo(xm, hy + 3); c.lineTo(xm, hy + 12.5); c.lineTo(x + Math.sign(ca || 1) * 5, hy + 5); c.closePath(); c.fill();
+    c.fillStyle = '#c8ced4'; c.beginPath(); c.ellipse(xm, hy, mrx, 13, 0, 0, Math.PI * 2); c.fill();
+    if (sa > 0.05) { c.fillStyle = '#2a2e34'; c.beginPath(); c.ellipse(xm, hy, mrx * 0.72, 9.6, 0, 0, Math.PI * 2); c.fill(); }   // its mouth, when it faces you
+  };
+  if (sa <= 0) horn();
+  fillRR(c, x - 9, hy - 9, 18, 18, 4, '#7e848a'); c.fillStyle = '#9aa0a6'; for (let k = 0; k < 3; k++) c.fillRect(x - 8, hy - 6 + k * 5, 16, 1.6);   // the drum
+  if (sa > 0) horn();
+  // the red light on top
+  const ly = hy - 12;
+  c.fillStyle = '#3a3e44'; c.fillRect(x - 4, ly + 1, 8, 2.4);
+  c.fillStyle = on ? (blink ? '#ff3a2a' : '#b8281c') : '#6a2420'; c.beginPath(); c.arc(x, ly + 1, 4, Math.PI, 0); c.fill();
+  if (on) {
+    c.save(); c.globalCompositeOperation = 'lighter';
+    if (blink) txsFGlow(c, x, ly - 1, 34, 30, 0.6 + 0.3 * nn, '255,60,40');
+    c.restore();
+    if (Math.abs(ca) > 0.2) {   // sound waves out of the horn: WOOOO
+      c.lineWidth = 2; const d = ca > 0 ? 0 : Math.PI;
+      for (let j = 0; j < 3; j++) { const u = txsFWrap(t * 1.5 + j / 3, 1), r = 14 + u * 70; c.strokeStyle = `rgba(255,255,255,${(1 - u) * 0.6 * Math.abs(ca)})`; c.beginPath(); c.arc(xm, hy, r, d - 0.55, d + 0.55); c.stroke(); }
+    }
+  }
+}
+
+// ---- The lasso ----
+function txsRope(c, lw) {   // stroke the current path as a rope: dark edge, tan rope, light twist
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  c.strokeStyle = '#5a3a1c'; c.lineWidth = lw + 1.4; c.stroke();
+  c.strokeStyle = '#c8954e'; c.lineWidth = lw; c.stroke();
+  c.setLineDash([2, 3.4]); c.strokeStyle = '#ecc888'; c.lineWidth = lw * 0.45; c.stroke(); c.setLineDash([]);
+  c.lineCap = 'butt'; c.lineJoin = 'miter';
+}
+function drawLasso(c, x0, y0, x1, y1, k, t) {
+  const K = clamp(+k || 0, 0, 1), tight = K >= 0.999, d = Math.hypot(x1 - x0, y1 - y0), dir = x1 >= x0 ? 1 : -1;
+  const rx = tight ? 10 : 12, ry = tight ? 6.5 : 5, spin = tight ? Math.PI : t * 16, tilt = tight ? 0 : Math.sin(t * 9) * 0.2;
+  // the knot runs round the loop while it spins; the rope goes to it
+  const kx = tight ? x1 - dir * rx : x1 + Math.cos(spin) * rx, ky = tight ? y1 : y1 + Math.sin(spin) * ry;
+  const sag = tight ? 2 : (1 - K * 0.7) * Math.min(60, d * 0.22) + 4, mx = (x0 + kx) / 2 + Math.sin(t * 11) * 3 * (1 - K), my = (y0 + ky) / 2 + sag + Math.sin(t * 7) * 4 * (1 - K);
+  c.save();
+  c.beginPath(); c.ellipse(x1, y1, rx, ry, tilt, Math.PI, Math.PI * 2); txsRope(c, 1.6);   // the back of the loop
+  c.beginPath(); c.moveTo(x0, y0); c.quadraticCurveTo(mx, my, kx, ky); txsRope(c, 2);   // the rope
+  c.beginPath(); c.ellipse(x1, y1, rx, ry, tilt, 0, Math.PI); txsRope(c, 2);   // the front of the loop
+  circle(c, kx, ky, 2.6, '#8a5a2a'); circle(c, kx - 0.6, ky - 0.6, 1.2, '#e0b878');   // the knot
+  c.restore();
+}

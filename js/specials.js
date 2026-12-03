@@ -127,6 +127,8 @@ function gearBody(c, z, tw, fl) {
   if (z.type === 'troll') { cvtBody(c, z, tw, fl); return; }      // thick bare legs, the far arm, a hunched mossy body with crystals, a rag and a loincloth
   if (z.type === 'miner') { hmnMinerBody(c, z, tw, fl); return; }   // boots, blue overalls over a work shirt, coal dust, the lamp's battery and cord (v0.35)
   if (z.type === 'jugger') { hjgBody(c, z, tw, fl); return; }      // old boots, a checked shirt, patched overalls (a strap undone), a spare jug at his back (v0.35)
+  if (z.type === 'cowboy') { tcbBody(c, z, tw, fl); return; }      // chaps, boots with spurs, a torn vest over a checked shirt, a bandana, a coiled rope (v0.38)
+  if (z.type === 'kingrider') { trkBody(c, z, tw, fl); return; }   // the Rodeo King: black chaps, red boots, a ragged red cape, a sparkly shirt, the GIANT star buckle (v0.38)
   if (fl) return;
   if (z.type === 'riot') {   // a police uniform: belt, badge and shoulder patch
     c.fillStyle = '#16192a'; c.fillRect(-tw, -6, tw * 2, 3);
@@ -195,6 +197,8 @@ function gearHead(c, z, fl) {
   else if (z.type === 'troll') cvtHead(c, z, fl);       // a small lumpy troll head: a big nose, tusks, little glowing eyes, a mossy tuft
   else if (z.type === 'miner') hmnMinerHead(c, z, fl);  // an orange hard hat with a lit headlamp (a faint beam ahead), coal dust on his face
   else if (z.type === 'jugger') hjgHead(c, z, fl);       // a long scraggly beard, a floppy old felt hat with a hole in it
+  else if (z.type === 'cowboy') tcbHat(c, z, fl);        // a battered cowboy hat with a bullet hole, and stubble (v0.38)
+  else if (z.type === 'kingrider') trkHead(c, z, fl);    // the huge white hat with a gold crown band, a gold tooth (v0.38)
   else if (z.type === 'riot') {   // a riot helmet with a see-through visor
     c.fillStyle = W1 || '#1e2438'; c.beginPath(); c.ellipse(0.5, -6, 10, 7.5, 0, Math.PI, 0); c.fill();
     c.fillRect(-9.5, -6.5, 19.5, 3);
@@ -260,6 +264,7 @@ function gearArm(z, atk) {
   if (z.dead) return walk;
   if (z.type === 'miner') return hmnSwing(z);    // the pickaxe over his shoulder, swung right back and DOWN (v0.35)
   if (z.type === 'jugger') return hjgArm(z, atk);   // the jug at his side, or wound right back to throw it (pose 1, v0.35)
+  if (z.type === 'cowboy' || z.type === 'kingrider') return tcbArm(z, atk);   // a lasso twirled over his head (pose 1), thrown (pose 2) (v0.38)
   if (z.type === 'bombie') return z.pose === 1 ? -1.55 + Math.sin(G.t * 30) * 0.05 : 0.15;
   if (z.type === 'thrower' && z.pose === 1) return -2.5;
   if (z.type === 'subject0') return -2.45 + Math.sin(G.t * 25) * 0.04;   // winding up to throw a blob of goo (pose 1: bossThrowAI in js/bosses.js)
@@ -296,6 +301,7 @@ function gearHand(c, z, bw, a, fl) {
   if (z.type === 'troll') { cvtArm(c, z, bw, a, fl); return; }       // a huge bare arm, moss on the shoulder, and the STALACTITE club in its fist
   if (z.dead) return;
   const hx = 2 * bw + Math.cos(a) * 24, hy = -21 + Math.sin(a) * 24;
+  if (z.type === 'cowboy' || z.type === 'kingrider') { tcbHand(c, z, hx, hy, bw, a, fl); return; }   // a glove, and the spinning lasso (pose 1) (v0.38)
   if (z.type === 'miner') hmnPick(c, hx, hy, a, lumberSwing(z), fl);   // the pickaxe (v0.35)
   else if (z.type === 'jugger') hjgHeld(c, z, hx, hy, a, fl);   // the flaming clay jug (v0.35)
   else if (z.type === 'bombie') drawBombieBomb(c, hx + 2, hy + 4, z.pose === 1, fl);
@@ -3212,4 +3218,287 @@ function hjgHeld(c, z, hx, hy, a, fl) {
   else { const r = Math.sin(z.walkT) * 0.12; c.rotate(r); c.translate(4.2, 3); hjgJug(c, 0.66, fl, 1, -r - lean - 0.3, t); }
   c.restore();
   circle(c, hx, hy, 3.1, fl ? '#ffffff' : z.skin);   // his fist round its neck
+}
+
+// ---- Texas Ranch (v0.38): the Zombie Cowboy, THE RODEO KING on foot, and Cookie's radio picture --------------------------
+// The Zombie Cowboy ('cowboy', gear): a generic Wild West cowboy gone zombie: a battered brown hat (a pinched, dented crown
+// with a bullet hole, a floppy brim with a bite out of it), a red bandana with white dots knotted round his neck, a torn
+// leather vest over a checked shirt (z.shirt), a belt and buckle, leather chaps with a fringe over his jeans (z.pants), pointy
+// boots with spurs (the rowels spin as he walks), and a coiled rope on his belt.
+//   pose 1 = twirling a LASSO loop up over his head (the loop spins with G.t, his wrist circles with it).
+//   pose 2 = the throw: his arm out in front, the loop gone (the flying rope is drawn by the game from cowboyHand(z)).
+// THE RODEO KING on foot ('kingrider', gear; after his bull falls): the same rider as on the bull (drawRodeoKing in
+// js/creatures.js): a huge white hat with a gold crown band, a sparkly blue rodeo shirt (z.shirt = TRK.shirt) with white
+// piping and fringe, a GIANT gold belt buckle with a star, black chaps with silver conchos, red boots with big silver spurs,
+// a gold tooth, and a ragged red cape. pose 1 = twirling a lasso, like the cowboy. (Drawn best with bw 1.4: put 'kingrider'
+// in drawZombie's big list.)
+const TCB = { hat: '#7a5a3a', hatDk: '#563c22', hatLt: '#9c7a52', band: '#2e2016', hole: '#140c08', bandana: '#c8382e', dot: '#f4e6d4',
+  vest: '#5c4028', vestDk: '#3c2818', vestLt: '#80603e', belt: '#2a1c12', buckle: '#c8ccd4', buckleDk: '#7a7e88',
+  chaps: '#8a5a32', chapsDk: '#5e3a1e', chapsLt: '#b07a48', fringe: '#c89a62', concho: '',
+  boot: '#6a3e22', bootFar: '#462816', bootLt: '#9a6238', spur: '#c8ccd2', spurDk: '#7a7e86', rope: '#d4b87e', ropeDk: '#9a7c48', glove: '#8a6a44' };
+const TRK = { hat: '#f2eee4', hatDk: '#c4bba6', hatLt: '#ffffff', grime: 'rgba(90,100,60,0.35)', gold: '#f2c23a', goldDk: '#a87818', goldLt: '#fff2a8', gem: '#e8364a', gemLt: '#ff9aa8',
+  shirt: '#2a6ab8', skin: '#8a9a6a', pants: '#2e2a36', piping: '#f2eee4', sparkle: '#fff6c8', tooth: '#f2c23a', sideburn: '#8a8a80',
+  cape: '#b82a30', capeDk: '#761a20', capeLt: '#d84a4a',
+  chaps: '#2c2830', chapsDk: '#18161c', chapsLt: '#4e4a56', fringe: '#ece6d8', concho: '#dfe3ea',
+  boot: '#8a1e26', bootFar: '#5a1218', bootLt: '#c04048', spur: '#eef0f4', spurDk: '#8a8e96', glove: '#ece6d8' };
+const TCB_L = new Float64Array(3);   // a leg's place and turn for tcbTo: x, cos, sin
+function tcbTo(c, x, y, move) {   // a point in that leg's frame, added to the path in the body's frame
+  const X = TCB_L[0] + x * TCB_L[1] - y * TCB_L[2], Y = -1 + x * TCB_L[2] + y * TCB_L[1];
+  if (move) c.moveTo(X, Y); else c.lineTo(X, Y);
+}
+// The chaps, boots and spurs over both legs (gearBody's frame: they follow drawZombie's legs, like hmnBoots). P = TCB or TRK.
+// (The fringes and the spurs of both legs go in one stroke each: worked out in this frame from each leg's angle.)
+function tcbLegs(c, z, bw, P, fl) {
+  const walk = z.dead ? 0 : Math.sin(z.walkT), bodyA = bnkLean(z), x0 = -3.5 * bw, x1 = 3.5 * bw, W = fl ? '#ffffff' : '';
+  for (let i = 0; i < 2; i++) {
+    const lx = (i ? 3 : -3) * bw, la = (i ? -walk : walk) * 0.45 - bodyA;
+    c.translate(lx, -1); c.rotate(la);
+    c.fillStyle = W || (i ? P.chaps : P.chapsDk); c.beginPath();   // the chaps: over the leg, flaring out over the boot
+    c.moveTo(x0 - 1, -0.6); c.lineTo(x1 + 1.3, -0.6); c.lineTo(x1 + 2, 15.6); c.lineTo(x0 - 1.8, 16.6); c.closePath(); c.fill();
+    if (i && !fl) {
+      c.fillStyle = P.chapsLt; c.fillRect(x1 + 0.1, 0, 1.2, 15);   // the seam
+      if (P.concho) { c.fillStyle = P.concho; c.beginPath(); hmnEll(c, x1 - 0.8, 3.4, 1.3, 1.3, 0); hmnEll(c, x1 - 0.8, 8.4, 1.3, 1.3, 0); hmnEll(c, x1 - 0.6, 13.2, 1.3, 1.3, 0); c.fill(); }
+    }
+    tcbBoot(c, x0, x1, 12, P, i, fl, 0, false);
+    c.rotate(-la); c.translate(-lx, 1);
+  }
+  // the fringes down the chaps' back edges (swinging) and the spurs (the rowels turn as he walks), both legs at once
+  const sp = z.walkT * 1.7, r = 2.1;
+  for (let pass = 0; pass < 2; pass++) {
+    if (pass === 0 && fl) continue;
+    c.beginPath();
+    for (let i = 0; i < 2; i++) {
+      const la = (i ? -walk : walk) * 0.45 - bodyA;
+      TCB_L[0] = (i ? 3 : -3) * bw; TCB_L[1] = Math.cos(la); TCB_L[2] = Math.sin(la);
+      if (pass === 0) for (let y = 1.2; y < 16; y += 2.1) { tcbTo(c, x0 - 1.3, y, true); tcbTo(c, x0 - 3.8 + walk * (i ? -0.6 : 0.6), y + 1.9, false); }
+      else {
+        const sx = x0 - 4.4, sy = 21.6;
+        tcbTo(c, x0 - 0.8, 22, true); tcbTo(c, sx + 1.1, sy, false);
+        for (let j = 0; j < 3; j++) { const a = sp + j * 1.047, dx = Math.cos(a) * r, dy = Math.sin(a) * r; tcbTo(c, sx + dx, sy + dy, true); tcbTo(c, sx - dx, sy - dy, false); }
+      }
+    }
+    c.strokeStyle = pass ? W || P.spur : P.fringe; c.lineWidth = 0.9; c.stroke();
+  }
+}
+// A pointy cowboy boot, its shaft's top at y top (x0..x1 = the leg's sides), a raised heel, and (spur) a spur with a star
+// rowel (turned spin). near = the near one (lighter, with a welt).
+function tcbBoot(c, x0, x1, top, P, near, fl, spin, spur = true) {
+  const W = fl ? '#ffffff' : '', b = top + 12;
+  c.fillStyle = W || (near ? P.boot : P.bootFar); c.beginPath();
+  c.moveTo(x0 - 0.7, top); c.lineTo(x0 + 1.6, top + 0.9); c.lineTo(x1 - 1.4, top - 0.4); c.lineTo(x1 + 0.7, top + 0.4);
+  c.lineTo(x1 + 0.9, b - 5.6); c.quadraticCurveTo(x1 + 5.6, b - 5.6, x1 + 8.4, b - 1.6); c.lineTo(x1 + 7.8, b + 0.3);   // (it covers drawZombie's foot)
+  c.lineTo(x0 + 3.4, b + 0.3); c.lineTo(x0 + 3, b + 1.5); c.lineTo(x0 - 0.6, b + 1.5); c.lineTo(x0 - 0.9, b - 4); c.closePath(); c.fill();
+  if (!fl && near) { c.fillStyle = P.bootLt; c.fillRect(x0 - 0.5, b - 1, x1 - x0 + 7, 0.9); }   // the welt
+  if (!spur) return;
+  const sx = x0 - 4.4, sy = b - 2.4, r = 2.1;
+  c.strokeStyle = W || (near ? P.spur : P.spurDk); c.lineWidth = 0.9; c.beginPath(); c.moveTo(x0 - 0.8, b - 2); c.lineTo(sx + 1.1, sy);
+  for (let j = 0; j < 3; j++) { const a = spin + j * 1.047; c.moveTo(sx + Math.cos(a) * r, sy + Math.sin(a) * r); c.lineTo(sx - Math.cos(a) * r, sy - Math.sin(a) * r); }
+  c.stroke();
+}
+// The Zombie Cowboy's clothes (gearBody: torso frame, tw = half the body's width).
+function tcbBody(c, z, tw, fl) {
+  const W = fl ? '#ffffff' : '', bw = tw / 9;
+  tcbLegs(c, z, bw, TCB, fl);
+  if (!fl) {   // a checked shirt
+    c.fillStyle = 'rgba(16,10,12,0.34)'; c.beginPath();
+    for (let x = -tw + 1; x < tw - 1; x += 5) c.rect(x, -26, 2.2, 24);
+    for (let y = -24.5; y < -3; y += 5.5) c.rect(-tw, y, tw * 2, 2);
+    c.fill();
+  }
+  if (z.pose === 0 || z.dead) {   // the coiled rope hanging off his belt at the back (it's in his hand when he lassos)
+    c.strokeStyle = W || TCB.rope; c.lineWidth = 1.3; c.beginPath();
+    for (let i = 0; i < 2; i++) hmnEll(c, -tw - 1.2 + i * 1.1, -8.4 + i * 0.4, 4 - i * 0.4, 5.6 - i * 0.4, 0.2);
+    c.stroke();
+  }
+  // the torn leather vest: a front and a back panel, ragged at the bottom, the shirt showing between them
+  c.fillStyle = W || TCB.vest; c.beginPath();
+  c.moveTo(tw * 0.3, -26.6); c.lineTo(tw + 0.6, -26.6); c.lineTo(tw + 0.8, -7); c.lineTo(tw * 0.78, -4.6); c.lineTo(tw * 0.6, -6.8); c.lineTo(tw * 0.42, -4.4);
+  c.lineTo(tw * 0.24, -9.6); c.lineTo(tw * 0.12, -17.4); c.closePath();
+  c.moveTo(-tw - 0.6, -26.6); c.lineTo(-tw * 0.28, -26.6); c.lineTo(-tw * 0.4, -15); c.lineTo(-tw * 0.22, -5.4); c.lineTo(-tw * 0.48, -7.6);
+  c.lineTo(-tw * 0.7, -4.8); c.lineTo(-tw * 0.86, -7.2); c.lineTo(-tw - 0.8, -5.2); c.closePath(); c.fill();
+  if (!fl) {
+    c.fillStyle = TCB.vestDk; c.beginPath(); c.moveTo(tw * 0.3, -26.6); c.lineTo(tw * 0.12, -17.4); c.lineTo(tw * 0.24, -9.6); c.lineTo(tw * 0.36, -10); c.lineTo(tw * 0.26, -17.6); c.lineTo(tw * 0.46, -26.6); c.closePath(); c.fill();   // the lapel
+    c.fillStyle = '#1a120c'; c.beginPath(); hmnEll(c, -tw * 0.62, -17, 1.6, 2.2, 0.3); c.fillRect(tw * 0.5, -14.4, tw * 0.42, 0.7); c.fill();   // a hole torn in the back, a pocket's edge
+  }
+  fillRR(c, -tw - 0.6, -5.2, tw * 2 + 1.2, 3, 0.8, W || TCB.belt);   // the belt and its buckle
+  fillRR(c, tw * 0.36, -5.9, 4.8, 4.4, 1.2, W || TCB.buckle);
+  if (!fl) { c.fillStyle = TCB.buckleDk; c.fillRect(tw * 0.36 + 1.4, -4.6, 2, 1.8); }
+  // the bandana knotted round his neck, a point hanging down his chest, two ends flapping behind
+  const fla = z.dead ? 0 : Math.sin(G.t * 5 + (z.phase || 0)) * 1.2;
+  c.fillStyle = W || TCB.bandana; c.beginPath(); c.moveTo(-tw * 0.3, -26.4); c.lineTo(-tw * 0.62 - 3, -24.6 + fla); c.lineTo(-tw * 0.58 - 2.6, -22.2 + fla); c.lineTo(-tw * 0.3, -24.4); c.closePath();
+  c.moveTo(-tw * 0.36, -27.8); c.lineTo(tw * 0.86, -27.8); c.lineTo(tw * 0.82, -24.8); c.lineTo(tw * 0.44, -17.2); c.lineTo(tw * 0.04, -24.4); c.lineTo(-tw * 0.36, -24.6); c.closePath(); c.fill();
+  if (!fl) { c.fillStyle = TCB.dot; c.beginPath(); hmnEll(c, tw * 0.2, -25.6, 0.7, 0.7, 0); hmnEll(c, tw * 0.58, -26, 0.7, 0.7, 0); hmnEll(c, tw * 0.42, -21.6, 0.7, 0.7, 0); hmnEll(c, tw * 0.62, -23.4, 0.6, 0.6, 0); c.fill(); }
+}
+// His battered hat (gearHead: the head's frame, the face looking right).
+function tcbHat(c, z, fl) {
+  const W = fl ? '#ffffff' : '';
+  if (!fl) { c.fillStyle = 'rgba(30,24,20,0.45)'; c.beginPath(); for (let i = 0; i < 6; i++) hmnEll(c, 1 + i * 1.4, 7.4 + (i % 2) * 0.8, 0.45, 0.45, 0); c.fill(); }   // stubble
+  c.fillStyle = W || TCB.hat; c.beginPath();
+  c.moveTo(-7.6, -8.4); c.quadraticCurveTo(-8.8, -16.8, -4.4, -18); c.quadraticCurveTo(-1.2, -16, 1.4, -17.4); c.quadraticCurveTo(7.6, -19.2, 8.2, -8.4); c.closePath();   // the crown, pinched and dented
+  c.moveTo(-15.4, -11.6); c.quadraticCurveTo(-14.6, -7.6, -6, -7.8); c.lineTo(5, -7.8); c.quadraticCurveTo(13.6, -7.6, 17.4, -6.2);   // the brim: curled up at the back,
+  c.lineTo(16.6, -4.8); c.lineTo(13.4, -5.4); c.lineTo(12.2, -4.2); c.lineTo(10.6, -5.6); c.lineTo(5, -5.8);   // floppy at the front with a bite out of it
+  c.lineTo(-6, -5.8); c.quadraticCurveTo(-14.2, -6.2, -15.4, -11.6); c.fill();
+  if (fl) return;
+  c.fillStyle = TCB.hatDk; c.beginPath(); c.moveTo(-7.6, -8.4); c.quadraticCurveTo(-8.8, -16.8, -4.4, -18); c.quadraticCurveTo(-6.6, -13.4, -5.4, -8.6); c.closePath();   // shade on the crown
+  c.moveTo(-15.4, -11.6); c.quadraticCurveTo(-14.2, -6.2, -6, -5.8); c.lineTo(5, -5.8); c.lineTo(5, -6.8); c.lineTo(-6, -6.8); c.quadraticCurveTo(-13.6, -7, -15.4, -11.6); c.fill();   // under the brim
+  c.fillStyle = TCB.band; c.fillRect(-8, -10.6, 16.4, 2);
+  c.fillStyle = TCB.hole; c.beginPath(); hmnEll(c, 3.6, -14.4, 1.3, 1.1, 0); c.fill();   // a bullet hole
+  c.strokeStyle = TCB.hatLt; c.lineWidth = 0.7; c.beginPath(); c.moveTo(-12.6, -9); c.quadraticCurveTo(0, -8.4, 14, -7.2); c.moveTo(-2.4, -16.4); c.quadraticCurveTo(1, -12, 0.2, -9.6); c.stroke();
+}
+// The near arm's angle (gearArm) for the cowboy and the Rodeo King: up over his head twirling a lasso (pose 1: the wrist
+// circles with the loop), out in front after the throw (pose 2), or a swinging walk and a punch.
+function tcbArm(z, atk) {
+  if (z.pose === 1) return -1.75 + Math.sin(G.t * 12.5 + (z.phase || 0)) * 0.1;   // (up past the back of his head, so his face shows)
+  if (z.pose === 2) return -0.42 + Math.sin(G.t * 3 + (z.phase || 0)) * 0.03;
+  return -0.06 + Math.sin(z.walkT) * 0.08 - atk * 1.15;
+}
+// The hand (gearHand, the torso's frame): a leather glove, a fringe along the King's sleeve, and the spinning lasso.
+function tcbHand(c, z, hx, hy, bw, a, fl) {
+  const king = z.type === 'kingrider', P = king ? TRK : TCB;
+  if (king && !fl) {
+    c.save(); c.translate(2 * bw, -21); c.rotate(a);
+    c.strokeStyle = TRK.fringe; c.lineWidth = 0.8; c.beginPath();
+    for (let x = 0.5; x < 9; x += 1.6) { c.moveTo(x, 3.4 * bw); c.lineTo(x - 1.2, 3.4 * bw + 3); }
+    c.stroke(); c.restore();
+  }
+  circle(c, hx, hy, 3.2 * bw, fl ? '#ffffff' : P.glove);
+  if (z.pose !== 1) return;
+  c.save(); c.translate(hx, hy); c.rotate(-bnkLean(z)); tcbLasso(c, king ? 1.2 : 1, G.t + (z.phase || 0), fl); c.restore();
+}
+// A lasso twirled over the head: from the hand (0, 0, in a level frame) a short rope up to a loop spinning above it (the
+// knot going round, a faint swoosh behind it). sc = its size, t = the time (it spins with it).
+function tcbLasso(c, sc, t, fl) {
+  const th = t * 12.5, rx = 15 * sc * (1 + Math.sin(th * 2) * 0.05), ry = 4.3 * sc, cx = -2.5 * sc + Math.cos(th) * 2 * sc, cy = -14.5 * sc + Math.sin(th) * 0.8 * sc;
+  const kx = cx + Math.cos(th) * rx, ky = cy + Math.sin(th) * ry;   // the knot (the honda)
+  c.lineCap = 'round';
+  c.strokeStyle = fl ? '#eeeeee' : TCB.ropeDk; c.lineWidth = 1.1 * sc; c.beginPath(); c.ellipse(cx, cy, rx, ry, 0, Math.PI, Math.PI * 2); c.stroke();   // the back half
+  c.strokeStyle = fl ? '#ffffff' : TCB.rope; c.lineWidth = 1.4 * sc; c.beginPath();
+  c.moveTo(0, 0); c.quadraticCurveTo(kx * 0.35, ky * 0.55, kx, ky);   // the rope up from the hand
+  c.moveTo(cx + rx, cy); c.ellipse(cx, cy, rx, ry, 0, 0, Math.PI); c.stroke();   // the front half
+  if (!fl) {
+    const ga = c.globalAlpha; c.globalAlpha = ga * 0.4; c.strokeStyle = '#fff4d8'; c.lineWidth = 0.8 * sc;
+    c.beginPath(); c.ellipse(cx, cy, rx + 2.4 * sc, ry + 1.4 * sc, 0, th - 1.3, th - 0.15); c.stroke(); c.globalAlpha = ga;
+  }
+  circle(c, kx, ky, 1.4 * sc, fl ? '#ffffff' : TCB.ropeDk);
+  c.lineCap = 'butt';
+}
+// Where the lasso hand is, in world coordinates (for the thrown rope): the cowboy and the Rodeo King on foot. (bw 1.4 for
+// the King: drawZombie's big list.)
+function cowboyHand(z) {
+  const bw = z.type === 'kingrider' ? 1.4 : 1, s = z.h / 62, atk = z.atkAnim > 0 ? Math.sin((1 - z.atkAnim / 0.35) * Math.PI) : 0;
+  const a = tcbArm(z, atk), lean = bnkLean(z), hx = 2 * bw + Math.cos(a) * 24, hy = -21 + Math.sin(a) * 24, cl = Math.cos(lean), sl = Math.sin(lean);
+  return { x: z.x + z.facing * s * (hx * cl - hy * sl), y: z.y + s * (hx * sl + hy * cl - 25) };
+}
+// The Rodeo King's clothes (gearBody, and on the bull: trkRider in js/creatures.js). legs = draw the chaps and boots too.
+function trkBody(c, z, tw, fl, legs = true) {
+  const W = fl ? '#ffffff' : '', bw = tw / 9;
+  if (legs) { tcbLegs(c, z, bw, TRK, fl); trkCape(c, z, tw, fl, 0); }
+  if (!fl) {
+    c.strokeStyle = TRK.piping; c.lineWidth = 1.1; c.beginPath();   // white piping: the yoke and the cuffs of the pocket flaps
+    c.moveTo(-tw, -21.4); c.quadraticCurveTo(-tw * 0.2, -15.6, tw * 0.3, -17.4); c.lineTo(tw, -22.6);
+    c.moveTo(tw * 0.42, -12.6); c.lineTo(tw * 0.9, -13.2); c.stroke();
+    c.lineWidth = 0.7; c.beginPath(); for (let x = -tw + 1; x < tw * 0.9; x += 1.8) { const y = x < tw * 0.3 ? -21.4 + (x + tw) / (tw * 1.3) * 4.4 : -17.4 - (x - tw * 0.3) / (tw * 0.7) * 5; c.moveTo(x, y + 0.6); c.lineTo(x - 0.5, y + 3.4); } c.stroke();   // its fringe
+    c.fillStyle = TRK.piping; c.beginPath(); hmnEll(c, tw * 0.7, -10, 0.8, 0.8, 0); hmnEll(c, tw * 0.74, -6.6, 0.8, 0.8, 0); c.fill();   // pearl snaps
+    const ga = c.globalAlpha, t = G.t * 5 + (z.phase || 0);   // rhinestones twinkling all over the shirt
+    c.fillStyle = TRK.sparkle; c.beginPath();
+    for (let i = 0; i < 8; i++) hmnEll(c, -tw * 0.8 + ((i * 7) % 9) * tw * 0.2, -24 + ((i * 5) % 8) * 2.6, 0.55, 0.55, 0);
+    c.fill();
+    const j = Math.floor(t) % 8, u = t % 1, sx = -tw * 0.8 + ((j * 7) % 9) * tw * 0.2, sy = -24 + ((j * 5) % 8) * 2.6, r = 2.6 * Math.sin(u * Math.PI);
+    c.globalAlpha = ga * 0.9; c.strokeStyle = '#ffffff'; c.lineWidth = 0.6; c.beginPath(); c.moveTo(sx - r, sy); c.lineTo(sx + r, sy); c.moveTo(sx, sy - r); c.lineTo(sx, sy + r); c.stroke(); c.globalAlpha = ga;
+  }
+  fillRR(c, -tw - 0.6, -5.4, tw * 2 + 1.2, 3.4, 0.8, W || '#1a1418');   // the belt (silver conchos), and the GIANT buckle
+  if (!fl) { c.fillStyle = TRK.concho; c.beginPath(); hmnEll(c, -tw * 0.7, -3.7, 0.9, 0.9, 0); hmnEll(c, -tw * 0.15, -3.7, 0.9, 0.9, 0); c.fill(); }
+  trkBuckle(c, tw * 0.5, -3.8, bw * 0.8, fl);
+}
+// A giant oval gold rodeo buckle with a star and a red gem, centred on (x, y), s = its size.
+function trkBuckle(c, x, y, s, fl) {
+  const W = fl ? '#ffffff' : '';
+  c.fillStyle = W || TRK.goldDk; c.beginPath(); hmnEll(c, x, y, 6 * s, 4.6 * s, 0); c.fill();
+  c.fillStyle = W || TRK.gold; c.beginPath(); hmnEll(c, x, y, 5 * s, 3.7 * s, 0); c.fill();
+  if (fl) return;
+  c.fillStyle = TRK.goldLt; c.beginPath();
+  for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = (i % 2 ? 1.25 : 3.1) * s; if (i) c.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r * 0.9); else c.moveTo(x + Math.cos(a) * r, y + Math.sin(a) * r * 0.9); }
+  c.closePath(); c.fill();
+  circle(c, x, y + 0.1 * s, 0.95 * s, TRK.gem);
+  c.fillStyle = 'rgba(255,255,255,0.7)'; c.fillRect(x - 3.6 * s, y - 2.6 * s, 1.2 * s, 0.8 * s);
+}
+// His ragged red cape, from his shoulders down his back (torso frame). flow 0..1 = streaming out behind him (riding).
+function trkCape(c, z, tw, fl, flow) {
+  const W = fl ? '#ffffff' : '', t = G.t * 4 + (z.phase || 0), f = z.dead ? 0 : Math.sin(t) * 1.2, f2 = z.dead ? 0 : Math.sin(t * 1.3 + 1) * 1.4;
+  const bx = -tw - 2 - flow * 10, by = 6 - flow * 14;   // where its hem is
+  c.fillStyle = W || TRK.cape; c.beginPath();
+  c.moveTo(-tw * 0.1, -27.6); c.lineTo(-tw - 1.6, -26.4); c.quadraticCurveTo(-tw - 4 - flow * 6, -14 - flow * 4, bx - 5 + f, by - 2);
+  c.lineTo(bx - 3 + f, by + 3); c.lineTo(bx - 0.6 + f2, by - 0.4); c.lineTo(bx + 1.4 + f2, by + 4.6); c.lineTo(bx + 3.6, by + 0.6); c.lineTo(bx + 5.6 + f, by + 3.4);
+  c.lineTo(-tw + 2.6, by - 6 + flow * 8); c.lineTo(-tw + 2.2, -20); c.closePath(); c.fill();
+  if (fl) return;
+  c.fillStyle = TRK.capeDk; c.beginPath(); c.moveTo(-tw + 2.6, by - 6 + flow * 8); c.lineTo(bx + 5.6 + f, by + 3.4); c.lineTo(bx + 3.6, by + 0.6); c.lineTo(-tw + 0.6, by - 7 + flow * 7); c.lineTo(-tw + 1, -20); c.lineTo(-tw + 2.2, -20); c.closePath(); c.fill();   // its lining
+  c.strokeStyle = TRK.capeLt; c.lineWidth = 0.8; c.beginPath(); c.moveTo(-tw - 1.6, -25.6); c.quadraticCurveTo(-tw - 3.4 - flow * 5, -15 - flow * 4, bx - 3.4 + f, by - 2.6); c.stroke();
+  c.fillStyle = TRK.gold; c.beginPath(); hmnEll(c, tw * 0.15, -26.6, 1.5, 1.5, 0); c.fill();   // a gold clasp
+}
+// The Rodeo King's head (gearHead and trkRider): grey sideburns, a gold tooth, and the huge white hat with a gold crown band.
+function trkHead(c, z, fl) {
+  const W = fl ? '#ffffff' : '';
+  if (!fl) {
+    c.fillStyle = TRK.sideburn; c.beginPath(); c.moveTo(-3.6, -6.4); c.lineTo(-0.6, -6.4); c.lineTo(0.4, 3.6); c.lineTo(-2.2, 6.2); c.lineTo(-3.8, 2); c.closePath(); c.fill();
+    c.fillStyle = TRK.tooth; c.fillRect(5, 3, 1.5, 1.6);   // a gold tooth
+    c.strokeStyle = 'rgba(40,20,20,0.6)'; c.lineWidth = 0.8; c.beginPath(); c.moveTo(6.4, -6.4); c.lineTo(8.6, 0.4); c.stroke();   // a scar
+  }
+  c.fillStyle = W || TRK.hat; c.beginPath();
+  c.moveTo(-8.6, -8.6); c.quadraticCurveTo(-9.8, -20.4, -5.2, -22.2); c.quadraticCurveTo(-1.6, -20, 1.4, -21.6); c.quadraticCurveTo(8.8, -23.6, 9.2, -8.6); c.closePath();   // a tall creased crown
+  c.moveTo(-17.6, -14.6); c.quadraticCurveTo(-17, -8, -7, -8.2); c.lineTo(7, -8.2); c.quadraticCurveTo(17.4, -8, 19.6, -14.4);   // a wide brim, curled right up at both ends
+  c.quadraticCurveTo(19.8, -5.6, 7.4, -5.4); c.lineTo(-7.4, -5.4); c.quadraticCurveTo(-18.4, -5.6, -17.6, -14.6); c.fill();
+  if (!fl) {
+    c.fillStyle = TRK.hatDk; c.beginPath(); c.moveTo(-8.6, -8.6); c.quadraticCurveTo(-9.8, -20.4, -5.2, -22.2); c.quadraticCurveTo(-7.2, -15, -6, -8.8); c.closePath();
+    c.moveTo(-17.6, -14.6); c.quadraticCurveTo(-18.4, -5.6, -7.4, -5.4); c.lineTo(7.4, -5.4); c.quadraticCurveTo(19.8, -5.6, 19.6, -14.4); c.quadraticCurveTo(18, -6.8, 7, -6.8); c.lineTo(-7, -6.8); c.quadraticCurveTo(-16.4, -7, -17.6, -14.6); c.fill();
+    c.fillStyle = TRK.grime; c.beginPath(); hmnEll(c, -3, -17, 2.2, 1.4, 0.4); hmnEll(c, 5.6, -13.6, 1.6, 1.1, 0); hmnEll(c, 13, -7.2, 2, 0.8, 0); c.fill();   // zombie grime
+  }
+  // the gold crown band: a band with three crown points, a red gem under each
+  c.fillStyle = W || TRK.gold; c.beginPath(); c.moveTo(-8.9, -11.6); c.lineTo(-6.6, -11.6); c.lineTo(-5.2, -15.6); c.lineTo(-3.8, -11.6); c.lineTo(-0.6, -11.6); c.lineTo(0.8, -16.2);
+  c.lineTo(2.2, -11.6); c.lineTo(4.6, -11.6); c.lineTo(6, -15.4); c.lineTo(7.4, -11.6); c.lineTo(9.2, -11.6); c.lineTo(9.2, -8.8); c.lineTo(-8.9, -8.8); c.closePath(); c.fill();
+  if (fl) return;
+  c.fillStyle = TRK.goldDk; c.fillRect(-8.9, -9.8, 18.1, 1);
+  c.fillStyle = TRK.gem; c.beginPath(); hmnEll(c, -5.2, -10.6, 0.9, 0.9, 0); hmnEll(c, 0.8, -10.8, 1.1, 1.1, 0); hmnEll(c, 6, -10.6, 0.9, 0.9, 0); c.fill();
+  c.fillStyle = TRK.goldLt; c.beginPath(); hmnEll(c, -5.2, -15.4, 0.6, 0.6, 0); hmnEll(c, 0.8, -16, 0.7, 0.7, 0); hmnEll(c, 6, -15.2, 0.6, 0.6, 0); c.fill();
+}
+
+// COOKIE, the old ranch cook on the radio (story.js talkFace calls this): a battered hat, kind eyes under bushy white
+// eyebrows, a big red nose, a HUGE white handlebar moustache, a red bandana, and a cook's apron with barbecue-sauce stains
+// over a blue work shirt. talkFace's frame: the face a circle of 10 round (0, 0), the shoulders below y 10 (the picture's
+// frame shows about y -14 to 15.6). open = talking.
+function drawCookieFace(c, open) {
+  fillRR(c, -15, 10, 30, 22, 8, '#4e6e9a');   // the work shirt
+  c.fillStyle = '#ece4d2'; c.beginPath(); c.moveTo(-8.6, 32); c.lineTo(-7.6, 11.2); c.lineTo(7.6, 11.2); c.lineTo(8.6, 32); c.closePath();   // the apron's bib and straps
+  c.rect(-7.6, 7, 1.8, 5); c.rect(5.8, 7, 1.8, 5); c.fill();
+  c.fillStyle = '#d4c8b0'; c.fillRect(-7.6, 11.2, 15.2, 1.1);
+  c.fillStyle = 'rgba(160,48,30,0.75)'; c.beginPath(); hmnEll(c, -4.4, 14, 1.9, 1.3, 0.4); hmnEll(c, 4.6, 14.6, 1.4, 1, 0); hmnEll(c, 1, 13.2, 0.7, 0.7, 0); hmnEll(c, -1.4, 15.4, 0.9, 0.6, 0); c.fill();   // sauce stains
+  c.fillStyle = '#d0906c'; c.fillRect(-3.5, 6, 7, 4);   // his neck
+  c.fillStyle = '#c8382e'; c.beginPath(); c.moveTo(-6, 7.2); c.lineTo(6.2, 7.2); c.lineTo(6, 9.6); c.lineTo(3.2, 9.8); c.lineTo(0.8, 13.6); c.lineTo(-1.4, 9.8); c.lineTo(-6, 9.8); c.closePath(); c.fill();   // the bandana
+  c.fillStyle = '#f4e6d4'; c.beginPath(); hmnEll(c, -3.6, 8.5, 0.55, 0.55, 0); hmnEll(c, 3.4, 8.5, 0.55, 0.55, 0); hmnEll(c, 0.9, 11.2, 0.55, 0.55, 0); c.fill();
+  circle(c, -9.6, 1.4, 2.3, '#dc9c7c');   // his ear
+  circle(c, 0, 0, 10, '#e8aa88');
+  c.fillStyle = '#ecebe6'; c.beginPath();   // white sideburns
+  c.moveTo(-9.9, -3.6); c.lineTo(-7.8, -3.6); c.quadraticCurveTo(-7.4, 0, -8, 2.6); c.quadraticCurveTo(-9.6, 1.6, -9.9, -3.6);
+  c.moveTo(9.9, -3.6); c.lineTo(7.8, -3.6); c.quadraticCurveTo(7.4, 0, 8, 2.6); c.quadraticCurveTo(9.6, 1.6, 9.9, -3.6); c.fill();
+  c.fillStyle = 'rgba(240,110,100,.35)'; c.beginPath(); hmnEll(c, -5.8, 3.4, 2, 1.5, 0); hmnEll(c, 5.8, 3.4, 2, 1.5, 0); c.fill();   // rosy cheeks
+  for (const ex of [-3.4, 3.4]) { circle(c, ex, -0.8, 1.6, '#1d1d24'); circle(c, ex + 0.5, -1.4, 0.55, '#ffffff'); }   // kind eyes, crinkled at the corners
+  c.strokeStyle = '#b8765c'; c.lineWidth = 0.6; c.beginPath(); c.moveTo(-5.6, -1.4); c.lineTo(-6.8, -2.2); c.moveTo(-5.6, -0.2); c.lineTo(-6.8, 0.2); c.moveTo(5.6, -1.4); c.lineTo(6.8, -2.2); c.moveTo(5.6, -0.2); c.lineTo(6.8, 0.2); c.stroke();
+  c.fillStyle = '#f4f2ee'; c.beginPath(); c.moveTo(-6, -4); c.quadraticCurveTo(-3.4, -5.8, -1, -3.8); c.lineTo(-1.4, -2.9); c.quadraticCurveTo(-3.6, -4, -6.2, -2.9); c.closePath();   // bushy white eyebrows
+  c.moveTo(6, -4); c.quadraticCurveTo(3.4, -5.8, 1, -3.8); c.lineTo(1.4, -2.9); c.quadraticCurveTo(3.6, -4, 6.2, -2.9); c.closePath(); c.fill();
+  if (open) { c.fillStyle = '#6a1e22'; c.beginPath(); c.ellipse(0, 6.4, 2.4, 1.9, 0, 0, Math.PI * 2); c.fill(); c.fillStyle = '#e88a8a'; c.beginPath(); c.ellipse(0, 7.3, 1.3, 0.7, 0, 0, Math.PI * 2); c.fill(); }   // his mouth, under the moustache
+  else { c.strokeStyle = '#7a3a2a'; c.lineWidth = 1; c.lineCap = 'round'; c.beginPath(); c.arc(0, 4.4, 2.6, 0.25 * Math.PI, 0.75 * Math.PI); c.stroke(); c.lineCap = 'butt'; }
+  circle(c, 0.3, 1.9, 2.4, '#d8786a'); circle(c, -0.4, 1.1, 0.8, 'rgba(255,255,255,0.55)');   // a big red nose
+  c.fillStyle = '#f4f2ee'; c.beginPath();   // the HUGE white handlebar moustache, its ends curled up
+  c.moveTo(0, 3.4); c.quadraticCurveTo(-3, 2.4, -6.2, 3.8); c.quadraticCurveTo(-8.8, 4.8, -9.8, 2.6); c.quadraticCurveTo(-10.2, 0.6, -8.6, 0.4); c.quadraticCurveTo(-7.8, 0.8, -8.2, 1.8);
+  c.quadraticCurveTo(-8.4, 2.6, -6.8, 2.4); c.quadraticCurveTo(-3.4, 1.4, 0, 2.4);
+  c.quadraticCurveTo(3.4, 1.4, 6.8, 2.4); c.quadraticCurveTo(8.4, 2.6, 8.2, 1.8); c.quadraticCurveTo(7.8, 0.8, 8.6, 0.4); c.quadraticCurveTo(10.2, 0.6, 9.8, 2.6);
+  c.quadraticCurveTo(8.8, 4.8, 6.2, 3.8); c.quadraticCurveTo(3, 2.4, 0, 3.4); c.closePath(); c.fill();
+  c.strokeStyle = '#c8c4bc'; c.lineWidth = 0.5; c.beginPath(); c.moveTo(-1.6, 3); c.lineTo(-5, 3.4); c.moveTo(1.6, 3); c.lineTo(5, 3.4); c.moveTo(-3.2, 2.3); c.lineTo(-6.4, 3); c.moveTo(3.2, 2.3); c.lineTo(6.4, 3); c.stroke();
+  // his battered old hat: a dented crown with a patch, a band, a brim with a bent edge
+  c.fillStyle = '#8a6a44'; c.beginPath(); c.moveTo(-8, -5.6); c.quadraticCurveTo(-8.6, -12.4, -4.4, -12.8); c.quadraticCurveTo(-1, -11.2, 1.6, -12.4); c.quadraticCurveTo(7.6, -13.2, 8.2, -5.6); c.closePath(); c.fill();
+  c.fillStyle = '#6a4e30'; c.beginPath(); c.moveTo(-8, -5.6); c.quadraticCurveTo(-8.6, -12.4, -4.4, -12.8); c.quadraticCurveTo(-6.2, -9.4, -5.6, -5.6); c.closePath(); c.fill();
+  c.fillStyle = '#3a2818'; c.fillRect(-8.3, -7.8, 16.8, 2);
+  c.fillStyle = '#a8865a'; c.fillRect(2.6, -11.6, 3.2, 2.6); c.strokeStyle = '#efe2c4'; c.lineWidth = 0.4; c.strokeRect(2.8, -11.4, 2.8, 2.2);   // a patch
+  c.fillStyle = '#7a5a38'; c.beginPath(); c.moveTo(-15.4, -8.6); c.quadraticCurveTo(-14.2, -5.2, -6, -5.6); c.lineTo(6, -5.6); c.quadraticCurveTo(14.6, -5.2, 15.6, -8.2);
+  c.quadraticCurveTo(15.2, -3.4, 6, -3.6); c.lineTo(-6, -3.6); c.quadraticCurveTo(-15.2, -3.6, -15.4, -8.6); c.fill();
+  c.strokeStyle = '#a8865a'; c.lineWidth = 0.7; c.beginPath(); c.moveTo(-13, -5.8); c.quadraticCurveTo(0, -5, 13.4, -5.8); c.stroke();
 }

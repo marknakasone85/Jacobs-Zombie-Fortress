@@ -432,9 +432,9 @@ const Sound = (() => {
   };
   // Zombie animals: a growling, barking dog, a bleating sheep, a grunting kangaroo, a cawing crow, a roaring bear.
   // v0.13 big zombies roar like bears (2 = deeper, like a boss: the mammoth).
-  const BIG_VOICE = { bull: 1, bigfoot: 1, gorilla: 1, mammoth: 2, bgiant: 2, golem: 2, dragon: 2, manatee: 2 };   // big ones roar like a bear (2 = deeper)
+  const BIG_VOICE = { bull: 1, bigfoot: 1, gorilla: 1, mammoth: 2, bgiant: 2, golem: 2, dragon: 2, manatee: 2, longhorn: 1, rodeo: 2 };   // big ones roar like a bear (2 = deeper)
   // v0.17: animals without a voice of their own borrow one (before, they were silent). Machines (helicopter, truck, tank) stay quiet.
-  const VOICE_LIKE = { goat: 'sheep', groundhog: 'rat', mole: 'rat', scorpion: 'crab', beetle: 'crab', worm: 'gator', crawler: 'rat', dropper: 'rat', batqueen: 'bat', parrot: 'crow', ostrich: 'crow', raccoon: 'rat', flamingo: 'crow', python: 'snake', possum: 'rat', moth: 'bat', mothmon: 'bat' };   // (v0.31: the Vent Crawler screeches like a rat; the Rogue Drone is a machine)
+  const VOICE_LIKE = { goat: 'sheep', groundhog: 'rat', mole: 'rat', scorpion: 'crab', beetle: 'crab', worm: 'gator', crawler: 'rat', dropper: 'rat', batqueen: 'bat', parrot: 'crow', ostrich: 'crow', raccoon: 'rat', flamingo: 'crow', python: 'snake', possum: 'rat', moth: 'bat', mothmon: 'bat', armadillo: 'rat', pdog: 'rat', vulture: 'crow' };   // (v0.31: the Vent Crawler screeches like a rat; the Rogue Drone is a machine)
   const AV = {
     dog: { f0: [95, 125], shift: 1.25, rasp: 0.8, raspHz: 38, breath: 0.5, vol: 0.42 },
     sheep: { f0: [170, 230], shift: 1.2, rasp: 0.5, raspHz: 30, breath: 0.3, vol: 0.42, wobble: 0.13 },

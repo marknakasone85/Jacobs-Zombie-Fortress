@@ -59,7 +59,8 @@ const JOURNEY_STOPS = Object.assign(Object.create(null), {
   'City Stronghold': { x: 600, y: 176, icon: 'city', go: 'bus', story: 'A yellow school bus with the keys still in it! HONK HONK. The road east goes right into a giant cave. Lights on!' },
   'Crystal Caverns': { x: 636, y: 222, icon: 'cave', go: 'bus', story: 'Out of the dark at last! The school bus rattles on east to the old army base.' },
   'Military Base': { x: 668, y: 262, icon: 'tank', go: 'heli', story: "ACE's helicopter heads south for the oil rig... and runs low on fuel. Time to land. Down there: a zoo?!" },
-  "Uncle Bo's Roadside Zoo": { x: 612, y: 306, icon: 'roadzoo', go: 'heli', story: "Uncle Bo fills ACE's helicopter right up from his old tractor pump. Next stop: the oil rig, far out at sea!" },
+  "Uncle Bo's Roadside Zoo": { x: 612, y: 306, icon: 'roadzoo', go: 'heli', story: "Uncle Bo's old tractor pump gets ACE's helicopter as far as Texas, to his buddy Cookie's ranch on the prairie." },
+  'Texas Ranch': { x: 452, y: 318, icon: 'texas', go: 'heli', story: "Cookie fills ACE's helicopter right up with Texas fuel (and a box of brisket). Next stop: the oil rig, far out at sea!" },
   'The Super Fortress': { x: 870, y: 136, icon: 'superfort', go: '', story: '' },
   // Coming in later versions (drawn once they are in LEVELS; their places on the map are kept free):
   'Las Vegas': { x: 210, y: 230, icon: 'neon', go: 'truck', story: 'The neon lights fizzle out. You borrow a monster truck and roar off towards the big dam. It even jumps the river!' },
@@ -228,6 +229,7 @@ function journeyIcon(c, kind) {
     case 'roadzoo': if (typeof drawZooMapIcon === 'function') drawZooMapIcon(c); break;
     case 'swamp': if (typeof drawSwampMapIcon === 'function') drawSwampMapIcon(c); break;
     case 'hollow': if (typeof drawHollowMapIcon === 'function') drawHollowMapIcon(c); break;
+    case 'texas': if (typeof drawTexasMapIcon === 'function') drawTexasMapIcon(c); break;
     case 'peak': poly(c, [-13, 9, 0, -12, 13, 9], '#a89474'); poly(c, [-5, -4, 0, -12, 5, -4, 2, -6, -2, -3], '#f6f2e6'); line(1.2); c.beginPath(); c.moveTo(-13, 9); c.lineTo(0, -12); c.lineTo(13, 9); c.stroke(); c.fillStyle = STORY_INK; c.fillRect(-0.5, -19, 1, 8); poly(c, [0.5, -19, 6, -17, 0.5, -15], '#c0392b'); break;
     case 'volcano': poly(c, [-13, 9, -4, -6, 4, -6, 13, 9], '#8a6a50'); poly(c, [-4, -6, -2, -2, 0, -5, 2, -1, 4, -6], '#e8502a'); line(1.2); c.beginPath(); c.moveTo(-13, 9); c.lineTo(-4, -6); c.lineTo(4, -6); c.lineTo(13, 9); c.stroke(); c.fillStyle = 'rgba(90,80,80,0.6)'; c.beginPath(); c.arc(0, -11, 3.5, 0, Math.PI * 2); c.arc(3, -16, 2.5, 0, Math.PI * 2); c.fill(); break;
     case 'oilrig': c.fillStyle = '#7a9aa4'; c.fillRect(-13, 7, 26, 3); line(1.2); c.beginPath(); for (const x of [-8, 8]) { c.moveTo(x, 9); c.lineTo(x, 0); } c.stroke(); c.fillStyle = '#9a8a7a'; c.fillRect(-11, -1, 22, 3); c.beginPath(); c.moveTo(-3, -1); c.lineTo(0, -14); c.lineTo(3, -1); c.moveTo(-2, -6); c.lineTo(2, -6); c.stroke(); poly(c, [5, -4, 12, -4, 12, -1, 5, -1], '#c8372b'); break;
@@ -359,6 +361,7 @@ const TALKERS = Object.assign(Object.create(null), {
   pilot: { name: 'ACE', sub: 'GUNSHIP PILOT', col: '#5ab8ff', bg: '#16284a', radio: true },
   bo: { name: 'UNCLE BO', sub: 'RUNS THE ROADSIDE ZOO', col: '#ff9a4a', bg: '#3a2a18', radio: false },
   granny: { name: 'GRANNY MAE', sub: 'UP IN THE HOLLOW, ON THE CB RADIO', col: '#f0a0d0', bg: '#3a2236', radio: true },
+  cookie: { name: 'COOKIE', sub: 'THE RANCH COOK, ON THE RANCH RADIO', col: '#ffb060', bg: '#3a2414', radio: true },
 });
 // Every fort's talk, by its name: [who, line]. 'start' = arriving, 'held' = after the last night ('final' for the last fort).
 const TALKS = Object.assign(Object.create(null), {
@@ -479,8 +482,23 @@ const TALKS = Object.assign(Object.create(null), {
       ['bo', "Rosie the rhino and Big Bertha? They're on OUR side! Shoot the padlock on their gate and they'll stomp them zombies flat."],
       ['you', 'This is the BEST zoo ever.']],
     held: [['bo', "Whoo-ee! The Silverback King's gone, and my zoo's still standing! Rosie, Bertha, y'all did good."],
-      ['bo', 'Here, ACE: a full tank from my old tractor pump. On the house!'],
-      ['pilot', 'Thanks, Uncle Bo! Everybody in. Next stop: the oil rig!']],
+      ['bo', "Here, ACE: all the fuel my old tractor pump's got. On the house!"],
+      ['pilot', "That gets us as far as Texas. Then we need more for the long hop out to sea."],
+      ['bo', "Then you go see my buddy Cookie! He's got a ranch on the prairie, and the best BBQ in the whole South."],
+      ['you', 'Did somebody say BBQ?']],
+  },
+  'Texas Ranch': {
+    start: [['pilot', "Texas! That's the ranch, down by the big water tower. Hold on, it's windy out here!"],
+      ['cookie', "Howdy, y'all! I'm Cookie. Them zombies done ate my cattle... and now my longhorns are zombies too! Stampedes every night."],
+      ['cookie', "Here's a trick: build my BBQ SMOKER out on the field. When she's smokin', no zombie can resist my brisket. They'll stop to EAT, right where you want 'em!"],
+      ['scout', 'The grass out there is dry as a bone.'],
+      ['cookie', "One spark and the whole prairie BURNS. Blow somethin' up out there and watch it go! Rain puts it out, mind."],
+      ['cookie', "And this here's tornado country. When a twister's out there, pull the SIREN by the gate and it'll come a-runnin'. Just not TOO close!"],
+      ['cookie', "Oh, and every hand on my ranch gets a LASSO. Rope one of them critters and fling it right back out!"],
+      ['you', 'Yee-haw?']],
+    held: [['cookie', "Well I'll be! The Rodeo King's been bucked for good. That's some fine ropin', partner."],
+      ['cookie', "ACE, your bird's filled right up with Texas fuel. And here's a box of brisket for the road."],
+      ['pilot', 'Thanks, Cookie! Everybody in. Next stop: the oil rig!']],
   },
   'Oil Rig at Sea': {
     start: [['pilot', 'Welcome to the oil rig! Nothing but sea for miles. The zombies cannot get here... right?'],
@@ -653,6 +671,7 @@ function talkFace(c, who, talking) {
       mouth(0.6, 5.6, 4.4);
       break;
     }
+    case 'cookie': if (typeof drawCookieFace === 'function') drawCookieFace(c, open); break;   // Cookie, the ranch cook (v0.38, js/specials.js)
     case 'cmd': {   // an old soldier in a plain cap, with a radio headset and a big grey moustache
       fillRR(c, -15, 10, 30, 22, 8, '#56663a'); poly(c, [-3.5, 10, 3.5, 10, 0, 15], '#d8d0b0'); poly(c, [-7, 9.5, 0, 15, -9, 16], '#45542d'); poly(c, [7, 9.5, 0, 15, 9, 16], '#45542d');
       c.fillStyle = '#c99470'; c.fillRect(-3.5, 6, 7, 5);

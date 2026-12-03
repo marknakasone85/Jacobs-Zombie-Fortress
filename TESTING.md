@@ -1,18 +1,28 @@
-# Family test: version 0.37
+# Family test: version 0.38
 
-A checklist for testing everything that's new since 0.18: nine new forts, seven new things in every fort, and the changes from your tests (0.29 and 0.30). Tick what you've tried, and write down anything odd (see **Telling us about a problem** at the bottom).
+A checklist for testing everything that's new since 0.18: ten new forts, seven new things in every fort, and the changes from your tests (0.29 and 0.30). Tick what you've tried, and write down anything odd (see **Telling us about a problem** at the bottom).
 
-The title screen should say **PART 2 · VERSION 0.37**. If it shows an older number, reload the page (on a phone's home-screen game, open it once with internet).
+The title screen should say **PART 2 · VERSION 0.38**. If it shows an older number, reload the page (on a phone's home-screen game, open it once with internet).
 
 ## Getting to the new forts quickly (optional)
 
-The new forts are far along the journey (forts 4, 9, 11, 13, 14, 15, 16, 17 and 18). To jump straight there, use this test save. It opens every fort, gives each player 2,000 coins and the starter SMG, and counts the Farmhouse Fort as held (so Endless Survival opens).
+The new forts are far along the journey (forts 4, 9, 11, 13, 14, 15, 16, 17, 18 and 19). To jump straight there, use this test save. It opens every fort, gives each player 2,000 coins and the starter SMG, and counts the Farmhouse Fort as held (so Endless Survival opens).
 
 **It replaces your own progress.** So first press **Move my progress** on the title screen, **COPY MY SAVE CODE** and keep it somewhere (a note or an email to yourself). Then paste the test code below into **Paste a save code** and press **LOAD THIS SAVE**. To get your own game back afterwards, paste your own code the same way.
 
 ```text
-ZF1-eyJwbGF5ZXJzIjpbeyJjb2lucyI6MjAwMCwib3duZWQiOlsicGlzdG9sIl0sImVxdWlwcGVkIjoicGlzdG9sIiwiYXJtb3JzIjpbXSwiYXJtb3IiOiIiLCJib29zdCI6MCwibmFkZXMiOnsiZnJhZyI6MywiaGUiOjAsImFjaWQiOjAsImNyeW8iOjB9LCJuYWRlIjoiZnJhZyJ9LHsiY29pbnMiOjIwMDAsIm93bmVkIjpbInBpc3RvbCJdLCJlcXVpcHBlZCI6InBpc3RvbCIsImFybW9ycyI6W10sImFybW9yIjoiIiwiYm9vc3QiOjAsIm5hZGVzIjp7ImZyYWciOjMsImhlIjowLCJhY2lkIjowLCJjcnlvIjowfSwibmFkZSI6ImZyYWcifV0sInVubG9ja2VkIjoxOSwiYmVhdGVuIjpbMF0sIm1lZGFscyI6WzFdLCJiZXN0IjpbXSwibnVtUGxheWVycyI6MSwiZm9ydCI6bnVsbCwiZ2lmdHMiOltdLCJ2IjoxNn0
+ZF1-eyJwbGF5ZXJzIjpbeyJjb2lucyI6MjAwMCwib3duZWQiOlsicGlzdG9sIl0sImVxdWlwcGVkIjoicGlzdG9sIiwiYXJtb3JzIjpbXSwiYXJtb3IiOiIiLCJib29zdCI6MCwibmFkZXMiOnsiZnJhZyI6MywiaGUiOjAsImFjaWQiOjAsImNyeW8iOjB9LCJuYWRlIjoiZnJhZyJ9LHsiY29pbnMiOjIwMDAsIm93bmVkIjpbInBpc3RvbCJdLCJlcXVpcHBlZCI6InBpc3RvbCIsImFybW9ycyI6W10sImFybW9yIjoiIiwiYm9vc3QiOjAsIm5hZGVzIjp7ImZyYWciOjMsImhlIjowLCJhY2lkIjowLCJjcnlvIjowfSwibmFkZSI6ImZyYWcifV0sInVubG9ja2VkIjoyMCwiYmVhdGVuIjpbMF0sIm1lZGFscyI6WzFdLCJiZXN0IjpbXSwibnVtUGxheWVycyI6MSwiZm9ydCI6bnVsbCwiZ2lmdHMiOltdLCJ2IjoxN30
 ```
+
+## New in 0.38: Texas Ranch (fort 14)
+
+- [ ] **The weather changes every day**: sunny, windy, thunderstorms, a dry storm. Does the sky show it in the day too? Does the day's banner say the forecast?
+- [ ] Build a **BBQ SMOKER** on a trap spot out on the field. When it smokes at night, do the zombies round it stop to eat? Does it run out of meat?
+- [ ] Blow something up in the **dry grass** out on the field (a grenade, a rocket, a barrel): does the **prairie catch fire** and the fire run out across the field? Does it stay away from your walls? Does the grass grow back?
+- [ ] On the **thunderstorm** night, does a **TWISTER** come? Press **DOWN** at the **tornado siren** by the gate: does the twister come right up to your walls?
+- [ ] Your **LASSO**: press **C** (on a phone, the **LASSO** button): does it rope a zombie and fling it far out over your walls? A big one just gets held for a moment.
+- [ ] **Zombie Cowboys** lasso you off your wall or tower; **longhorns** come in herds; **armadillos** roll up into balls (bullets bounce off, grenades don't); **prairie dogs** pop up inside; **vultures** dive at you.
+- [ ] **The Rodeo King**: when his bull falls, does he jump off and fight on? Does **Cookie** on the radio make sense?
 
 ## New in 0.37
 
@@ -27,7 +37,7 @@ ZF1-eyJwbGF5ZXJzIjpbeyJjb2lucyI6MjAwMCwib3duZWQiOlsicGlzdG9sIl0sImVxdWlwcGVkIjoi
 - [ ] **Florida Swamp:** a tower gun hit by lightning says **KNOCKED OUT!** (not JAMMED!) for a few seconds, on every screen.
 - [ ] A **night repair** with too few coins says no (before, it went ahead and your coins went below zero).
 
-## New in 0.35: Appalachian Hollow (fort 16)
+## New in 0.35: Appalachian Hollow (fort 17)
 
 - [ ] Wait till the horde is on the **rope bridge**, then stand at the **winch** inside your fort and press **DOWN** (on a phone, **▼**): does the bridge drop and the zombies fall into the ravine?
 - [ ] Hold **DOWN** at the winch: does the bridge wind back up? Can you drop it again?
@@ -36,7 +46,7 @@ ZF1-eyJwbGF5ZXJzIjpbeyJjb2lucyI6MjAwMCwib3duZWQiOlsicGlzdG9sIl0sImVxdWlwcGVkIjoi
 - [ ] **Zombie Moths** fly at your generator; **Zombie Miners** dig in; **Jug Throwers** set wooden walls on fire.
 - [ ] **The Moth Monster** carries zombies over your walls: hit it hard, does it drop them? Do Granny Mae's radio talks make sense?
 
-## New in 0.34: Florida Swamp (fort 15)
+## New in 0.34: Florida Swamp (fort 16)
 
 - [ ] Build **Lightning Rods** on the trap spots out in the swamp: when lightning strikes one, do the zombies wading round it get zapped?
 - [ ] With **no rods**, does lightning hit your tower guns (and knock them out for a few seconds)?
@@ -73,9 +83,9 @@ ZF1-eyJwbGF5ZXJzIjpbeyJjb2lucyI6MjAwMCwib3duZWQiOlsicGlzdG9sIl0sImVxdWlwcGVkIjoi
 ## The new forts
 
 - [ ] **Las Vegas** (fort 4): shoot a rocket or throw a grenade at a giant neon sign's pole when **BLOW IT UP!** shows over it. Does it fall onto the zombies and zap them? Do the Zombie Magicians vanish and pop up closer? Does The Great Zombini pull bunnies out of his hat?
-- [ ] **Oil Rig at Sea** (fort 14): wait for zombies to swim into the oil slick, then blow it up: **the sea catches fire**. Do the sharks leap onto the deck? Do the boats unload at the ladder? Does the Kraken slam its tentacles down on your walls?
-- [ ] **Washington DC** (fort 17): at night, stand next to the Guardian Mech and press **DOWN** (on a phone, the **▼** button) to climb in. Walk it, fire its cannon and missiles, stomp zombies inside the fort, then climb out. Does its power bar run down?
-- [ ] **New York City** (fort 18): stand at the signal lever inside the fort until the **EXPRESS TRAIN** comes. Does it flatten the zombies on the tracks? Does it come again after the wait?
+- [ ] **Oil Rig at Sea** (fort 15): wait for zombies to swim into the oil slick, then blow it up: **the sea catches fire**. Do the sharks leap onto the deck? Do the boats unload at the ladder? Does the Kraken slam its tentacles down on your walls?
+- [ ] **Washington DC** (fort 18): at night, stand next to the Guardian Mech and press **DOWN** (on a phone, the **▼** button) to climb in. Walk it, fire its cannon and missiles, stomp zombies inside the fort, then climb out. Does its power bar run down?
+- [ ] **New York City** (fort 19): stand at the signal lever inside the fort until the **EXPRESS TRAIN** comes. Does it flatten the zombies on the tracks? Does it come again after the wait?
 
 ## New things in every fort
 
