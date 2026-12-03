@@ -131,6 +131,11 @@ function gearBody(c, z, tw, fl) {
   if (z.type === 'jugger') { hjgBody(c, z, tw, fl); return; }      // old boots, a checked shirt, patched overalls (a strap undone), a spare jug at his back (v0.35)
   if (z.type === 'cowboy') { tcbBody(c, z, tw, fl); return; }      // chaps, boots with spurs, a torn vest over a checked shirt, a bandana, a coiled rope (v0.38)
   if (z.type === 'kingrider') { trkBody(c, z, tw, fl); return; }   // the Rodeo King: black chaps, red boots, a ragged red cape, a sparkly shirt, the GIANT star buckle (v0.38)
+  if (z.type === 'steelshield') { armSteelBody(c, z, tw, fl); return; }   // work boots and a heavy work jacket (the steel shield is in gearHand) (v0.43)
+  if (z.type === 'armorvest') { armVestBody(c, z, tw, fl); return; }      // a bulky plate carrier with pouches and a radio (cracking as it wears), knee pads, boots (v0.43)
+  if (z.type === 'fireman') { armFireBody(c, z, tw, fl); return; }        // a long turnout coat and trousers with reflective bands, rubber boots, a mask at the chest, soot (v0.43)
+  if (z.type === 'knight') { armKnightBody(c, z, tw, fl); return; }       // plate on the legs and chest (pieces missing as it wears), a tattered tabard, a sword belt (v0.43)
+  if (z.type === 'shieldgen') { armGenBody(c, z, tw, fl); return; }       // a lab coat and the humming SHIELD GENERATOR backpack (glowing while the bubble is up) (v0.43)
   if (fl) return;
   if (z.type === 'riot') {   // a police uniform: belt, badge and shoulder patch
     c.fillStyle = '#16192a'; c.fillRect(-tw, -6, tw * 2, 3);
@@ -201,6 +206,11 @@ function gearHead(c, z, fl) {
   else if (z.type === 'jugger') hjgHead(c, z, fl);       // a long scraggly beard, a floppy old felt hat with a hole in it
   else if (z.type === 'cowboy') tcbHat(c, z, fl);        // a battered cowboy hat with a bullet hole, and stubble (v0.38)
   else if (z.type === 'kingrider') trkHead(c, z, fl);    // the huge white hat with a gold crown band, a gold tooth (v0.38)
+  else if (z.type === 'steelshield') armBeanie(c, z, fl);      // a knitted work beanie and stubble (v0.43)
+  else if (z.type === 'armorvest') armVestHelmet(c, z, fl);    // a tan combat helmet with rails, a night-vision mount and a chinstrap (v0.43)
+  else if (z.type === 'fireman') armFireHelmet(c, z, fl);      // a red firefighter's helmet with a long tail and a plain shield badge, soot on his face (v0.43)
+  else if (z.type === 'knight') armKnightHelm(c, z, fl);       // a great helm with a glowing eye slit and a plume (the visor goes, then the helm) (v0.43)
+  else if (z.type === 'shieldgen') armGenHead(c, z, fl);       // wild grey hair and lab goggles over glowing blue eyes (v0.43)
   else if (z.type === 'riot') {   // a riot helmet with a see-through visor
     c.fillStyle = W1 || '#1e2438'; c.beginPath(); c.ellipse(0.5, -6, 10, 7.5, 0, Math.PI, 0); c.fill();
     c.fillRect(-9.5, -6.5, 19.5, 3);
@@ -263,6 +273,9 @@ function gearArm(z, atk) {
   if (z.type === 'strongman') return lvzLift(z)[0];     // the barbell up over his head (dead ones too), or SMASHED down in front of him
   if (z.type === 'troll') return cvtSwing(z);           // the stalactite club held up, then wound back and SMASHED down (dead ones too)
   if (z.type === 'mutant' || (z.type === 'subject0' && (z.dead || z.pose !== 1))) return 0.3 + Math.sin(z.walkT) * 0.08 - atk * 1.5;   // a huge heavy arm hanging forward, then a clubbing swing
+  if (z.type === 'steelshield') return 0.28 + Math.sin(z.walkT) * 0.03 - atk * 0.12;   // holding the steel shield up in front (dead ones too), shoved at you (v0.43)
+  if (z.type === 'fireman') return armFireArm(z);   // the fire axe held up in front, swung back over his head and CHOPPED down (v0.43)
+  if (z.type === 'knight') return armKnightArm(z);   // the big sword held up in front, then a heavy overhead chop (v0.43)
   if (z.dead) return walk;
   if (z.type === 'miner') return hmnSwing(z);    // the pickaxe over his shoulder, swung right back and DOWN (v0.35)
   if (z.type === 'jugger') return hjgArm(z, atk);   // the jug at his side, or wound right back to throw it (pose 1, v0.35)
@@ -301,6 +314,11 @@ function gearHand(c, z, bw, a, fl) {
   if (z.type === 'subject0') { s0Arm(c, z, bw, a, fl); return; }     // a shoulder plate, a torn sleeve, a giant green arm with a broken cuff (and the goo it throws)
   if (z.type === 'shroom') { shrmArm(c, z, bw, a, fl); return; }     // little mushrooms on its arm, and glowing spores drifting up off it
   if (z.type === 'troll') { cvtArm(c, z, bw, a, fl); return; }       // a huge bare arm, moss on the shoulder, and the STALACTITE club in its fist
+  if (z.type === 'steelshield') { armSteelShield(c, z, bw, a, fl); return; }   // the big riveted STEEL SHIELD (it never breaks) (v0.43)
+  if (z.type === 'armorvest') { armVestArm(c, z, bw, a, fl); return; }        // an elbow pad and a black glove (v0.43)
+  if (z.type === 'fireman') { armFireHand(c, z, bw, a, fl); return; }         // a coat sleeve with a reflective band, a leather glove and the FIRE AXE (v0.43)
+  if (z.type === 'knight') { armKnightHand(c, z, bw, a, fl); return; }        // arm plates, a gauntlet, the pauldron (first to go) and the sword (v0.43)
+  if (z.type === 'shieldgen') { armGenHand(c, z, bw, a, fl); return; }        // a lab-coat sleeve, a blue glove and the generator's remote (v0.43)
   if (z.dead) return;
   const hx = 2 * bw + Math.cos(a) * 24, hy = -21 + Math.sin(a) * 24;
   if (z.type === 'cowboy' || z.type === 'kingrider') { tcbHand(c, z, hx, hy, bw, a, fl); return; }   // a glove, and the spinning lasso (pose 1) (v0.38)
@@ -362,7 +380,7 @@ function drawJunk(c, kind) {
 }
 // The riot shield, in front of the zombie (in its facing frame, feet at 0). It cracks as it takes hits.
 function drawRiotShield(c, z) {
-  if (z.type === 'juggernaut' || z.type === 'deepdiver') return;   // a Juggernaut's shield is its armored suit (juggerSuit), a Deep-Sea Diver's is his brass helmet (deepHelmet)
+  if (z.type === 'juggernaut' || z.type === 'deepdiver' || ARM_TYPES[z.type]) return;   // (v0.43: the armored zombies' z.shield is their armor or bubble, drawn by their own gear) a Juggernaut's shield is its armored suit (juggerSuit), a Deep-Sea Diver's is his brass helmet (deepHelmet)
   const k = clamp(z.shield / (z.maxShield || 1), 0, 1), fl = z.shieldFlash > 0;
   const x = 12, top = -60, h = 56, w = 9;
   fillRR(c, x, top, w, h, 3, fl ? 'rgba(255,255,255,0.9)' : 'rgba(150,190,225,0.55)');
@@ -3697,4 +3715,574 @@ function drawCookieFace(c, open) {
   c.fillStyle = '#7a5a38'; c.beginPath(); c.moveTo(-15.4, -8.6); c.quadraticCurveTo(-14.2, -5.2, -6, -5.6); c.lineTo(6, -5.6); c.quadraticCurveTo(14.6, -5.2, 15.6, -8.2);
   c.quadraticCurveTo(15.2, -3.4, 6, -3.6); c.lineTo(-6, -3.6); c.quadraticCurveTo(-15.2, -3.6, -15.4, -8.6); c.fill();
   c.strokeStyle = '#a8865a'; c.lineWidth = 0.7; c.beginPath(); c.moveTo(-13, -5.8); c.quadraticCurveTo(0, -5, 13.4, -5.8); c.stroke();
+}
+
+// ---- v0.43 ARMORED ZOMBIES: the Steel Shield Zombie, the Body Armor Soldier, the Firefighter Zombie, the Knight Zombie and
+// the Shield Generator Zombie (stats in ZTYPES in js/zombies.js, what stops them in js/armor.js). All humanoid (gear): drawn
+// on top of drawZombie's plain zombie through gearBody / gearHead / gearArm / gearHand (frames as described there). The
+// armor's strength is z.shield: armK = the share left (a Wi-Fi guest gets the share with maxShield 1), and the armor wears
+// as it goes down (cracks, dents, then pieces missing). Everything is drawn white while the zombie flashes on a hit (fl), and
+// a hit on the armor (z.shieldFlash) makes it shine. drawRiotShield skips them (ARM_TYPES). No gradients made per frame (the
+// generator's glow is mcGlow: made once), colours made once per look.
+const ARM_TYPES = Object.assign(Object.create(null), { steelshield: 1, armorvest: 1, fireman: 1, knight: 1, shieldgen: 1 });
+const armK = z => (z.maxShield > 0 ? clamp((z.shield || 0) / z.maxShield, 0, 1) : 1);   // the armor left: 1 = whole, 0 = gone
+// Into leg i's frame (0 = the far leg, 1 = the near one) from the body's frame, like hmnBoots: x across the leg (+ = forwards),
+// y down it (the knee about 10, drawZombie's foot 19-24). armLegOut undoes it.
+function armLegIn(c, z, bw, i) {
+  const walk = z.dead ? 0 : Math.sin(z.walkT), la = (i ? -walk : walk) * 0.45 - bnkLean(z);
+  c.translate((i ? 3 : -3) * bw, -1); c.rotate(la); return la;
+}
+function armLegOut(c, bw, i, la) { c.rotate(-la); c.translate((i ? -3 : 3) * bw, 1); }
+// The far arm's frame (drawZombie draws it behind the body: only x > the body's front shows), for gloves and plates on it.
+const armFarA = z => -0.04 + Math.sin(z.walkT + 1) * 0.08 - bnkAtk(z) * 0.9;
+// A thin crack (a list of x, y points), dark.
+function armCrack(c, pts, col) {
+  c.strokeStyle = col; c.lineWidth = 0.8; c.beginPath(); c.moveTo(pts[0], pts[1]);
+  for (let i = 2; i < pts.length; i += 2) c.lineTo(pts[i], pts[i + 1]);
+  c.stroke();
+}
+// A wisp of smoke rising off it now and then (worked out from the time, no particles): from (x, y), in the current frame.
+function armWisp(c, z, x, y, col, k) {
+  const t = G.t * 0.5 + z.phase, u = t % 1;
+  if (z.dead || Math.floor(t) % 3 === 1) return;
+  const ga = c.globalAlpha; c.fillStyle = col; c.beginPath();
+  for (let i = 0; i < 3; i++) { const v = (u + i * 0.3) % 1, r = (1.2 + v * 3) * k; hmnEll(c, x - v * 6 + Math.sin(v * 7 + z.phase + i) * 2, y - v * 24 * k, r, r * 0.8, 0); }
+  c.globalAlpha = ga * 0.22 * (1 - u * 0.5); c.fill(); c.globalAlpha = ga;
+}
+
+// ---- the STEEL SHIELD ZOMBIE: a big zombie worker in a knitted beanie and a heavy work jacket, holding a huge riveted steel
+// plate in front of him (knees to over his head): hazard stripes along the bottom, a reinforcing band, a narrow viewing slot,
+// dents, scratches and bullet pocks. It never breaks (always drawn, whatever z.shield says).
+const ARM_SS = { steel: '#59606a', dk: '#3c4149', lt: '#8f97a2', rim: '#25292f', rivet: '#1f2328', rivetLt: '#b9c1ca', slot: '#08090b', band: '#4a5059',
+  hazard: '#f0c020', hazardDk: '#1c1c20', scratch: 'rgba(220,228,238,0.5)', dent: 'rgba(12,14,18,0.42)', pock: '#c4ccd6',
+  beanie: '#2f3546', beanieDk: '#222733', beanieLt: '#4a5570', boot: '#57402c', bootFar: '#3a2a1e', bootLt: '#80603f', glove: '#7a5a3a', patch: '#6a5a44' };
+function armSteelBody(c, z, tw, fl) {
+  const bw = tw / 9, K = bnkCols(z.shirt, z.skin, z.pants), P = ARM_SS;
+  hmnBoots(c, z, bw, P.boot, P.bootFar, P.bootLt, false, fl);
+  if (fl) return;
+  // a heavy work jacket (closed over drawZombie's torn shirt), a grubby T-shirt at the neck, a dark collar, a waistband, a pocket
+  // flap, a patch with stitches on the back
+  c.fillStyle = z.shirt; c.fillRect(-tw * 0.05, -18, tw * 0.75, 10);
+  c.fillStyle = '#b8b2a2'; c.beginPath(); c.moveTo(-tw * 0.1, -26.4); c.lineTo(tw * 0.5, -26.4); c.lineTo(tw * 0.2, -21.6); c.closePath(); c.fill();
+  c.fillStyle = K.suitDk2; c.beginPath();
+  c.moveTo(-tw * 0.7, -26.6); c.lineTo(tw * 0.6, -26.6); c.lineTo(tw * 0.3, -23.4); c.lineTo(-tw * 0.45, -23.8); c.closePath();
+  c.rect(-tw, -4.4, tw * 2, 3.2); c.rect(tw * 0.22, -19.6, tw * 0.62, 1.8);
+  c.fill();
+  c.fillStyle = K.suitLt; c.beginPath(); c.rect(tw * 0.22, -17.8, tw * 0.62, 0.8); c.rect(tw * 0.82, -26, 0.9, 21.6); c.fill();   // the pocket's edge, the zip
+  c.fillStyle = P.patch; c.fillRect(-tw * 0.85, -20, tw * 0.5, 5.2);
+  c.strokeStyle = K.suitLt; c.lineWidth = 0.5; c.beginPath(); for (let x = -tw * 0.85 + 1; x < -tw * 0.35; x += 1.4) { c.moveTo(x, -19.6); c.lineTo(x + 0.6, -19.6); c.moveTo(x, -14.6); c.lineTo(x + 0.6, -14.6); } c.stroke();   // its stitches
+}
+// In the head's frame (gearHead): a knitted beanie with a turned-up cuff, and stubble.
+function armBeanie(c, z, fl) {
+  const W = fl ? '#ffffff' : '', P = ARM_SS;
+  if (!fl) { c.fillStyle = 'rgba(30,26,24,0.4)'; c.beginPath(); for (let i = 0; i < 6; i++) hmnEll(c, 0.6 + i * 1.5, 7.6 + (i % 2) * 0.8, 0.45, 0.45, 0); c.fill(); }   // stubble
+  c.fillStyle = W || P.beanie; c.beginPath(); c.moveTo(-9.8, -5.6); c.quadraticCurveTo(-10.6, -16.4, -0.6, -16.8); c.quadraticCurveTo(10, -16.6, 10.6, -6.4); c.closePath(); c.fill();
+  bnkFillRR(c, -10.4, -8.6, 21.4, 4.6, 1.8, W || P.beanieDk);   // the cuff
+  if (fl) return;
+  c.strokeStyle = P.beanieDk; c.lineWidth = 0.7; c.beginPath();
+  for (let x = -7.5; x < 9; x += 2.4) { c.moveTo(x, -8.6); c.lineTo(x * 0.85, -15); }   // the knitted ribs
+  c.stroke();
+  c.strokeStyle = P.beanieLt; c.lineWidth = 0.6; c.beginPath();
+  for (let x = -9; x < 10.5; x += 1.6) { c.moveTo(x, -8); c.lineTo(x, -4.6); }
+  c.moveTo(-6.6, -13.4); c.quadraticCurveTo(-2, -15.8, 3, -15.2); c.stroke();
+}
+// The steel shield (gearHand: the torso's frame), held by the near hand at its back, upright, shoved forwards when it attacks.
+function armSteelShield(c, z, bw, a, fl) {
+  const P = ARM_SS, atk = bnkAtk(z), hx = 2 * bw + Math.cos(a) * 24, hy = -21 + Math.sin(a) * 24;
+  c.save(); c.translate(hx + atk * 7, hy + atk * 1.5); c.rotate(-bnkLean(z) + atk * 0.1);
+  const x0 = -9, y0 = -41, w = 17, h = 66, x1 = x0 + w, y1 = y0 + h;
+  if (fl) { fillRR(c, x0, y0, w, h, 3, '#ffffff'); c.restore(); return; }
+  fillRR(c, x0, y0, w, h, 3, P.rim);   // the thick rim
+  c.fillStyle = P.steel; c.fillRect(x0 + 1.4, y0 + 1.4, w - 2.8, h - 2.8);
+  c.fillStyle = P.lt; c.beginPath(); c.rect(x0 + 1.4, y0 + 1.4, 1.3, h - 2.8); c.rect(x0 + 1.4, y0 + 1.4, w - 2.8, 1.1); c.rect(x0 + 1.4, 1.6, w - 2.8, 0.8); c.fill();   // lit edges
+  c.fillStyle = P.dk; c.beginPath(); c.rect(x1 - 2.7, y0 + 1.4, 1.3, h - 2.8); c.rect(x0 + 1.4, -3, w - 2.8, 4.6); c.fill();   // the shaded edge, the band across it
+  // hazard stripes along the bottom
+  c.save(); c.beginPath(); c.rect(x0 + 1.4, y1 - 8.6, w - 2.8, 6.2); c.clip();
+  c.fillStyle = P.hazard; c.fillRect(x0, y1 - 9, w, 7);
+  c.fillStyle = P.hazardDk; c.beginPath();
+  for (let x = x0 - 6; x < x1; x += 4.6) { c.moveTo(x, y1 - 2.4); c.lineTo(x + 2.3, y1 - 2.4); c.lineTo(x + 8.5, y1 - 8.6); c.lineTo(x + 6.2, y1 - 8.6); c.closePath(); }
+  c.fill(); c.restore();
+  // the viewing slot (a glint of light on its lower lip)
+  fillRR(c, x0 + 2, -27.4, w - 4, 4.8, 1.4, P.rim);
+  c.fillStyle = P.slot; c.fillRect(x0 + 3, -26.4, w - 6, 2.8);
+  c.fillStyle = P.lt; c.fillRect(x0 + 3, -23.8, w - 6, 0.7);
+  // dents (dark, lit underneath), bullet pocks and scratches
+  c.fillStyle = P.dent; c.beginPath(); hmnEll(c, x0 + 9.4, -13, 2.6, 1.9, 0.3); hmnEll(c, x0 + 5, 8.6, 2.2, 1.6, -0.2); hmnEll(c, x0 + 7.4, -34.4, 1.5, 1.1, 0); c.fill();
+  c.strokeStyle = P.scratch; c.lineWidth = 0.6; c.beginPath();
+  c.moveTo(x0 + 7.2, -11.2); c.quadraticCurveTo(x0 + 9.6, -10.2, x0 + 11.8, -11.8);   // the dents' lit lower edges
+  c.moveTo(x0 + 3.2, 10); c.quadraticCurveTo(x0 + 5, 10.8, x0 + 7, 9.8);
+  c.moveTo(x0 + 3.6, -19.4); c.lineTo(x0 + 8.4, -16.6); c.moveTo(x0 + 6, 14.6); c.lineTo(x0 + 11.4, 12.8); c.moveTo(x0 + 9, 4.6); c.lineTo(x0 + 12, 7);   // scratches
+  c.stroke();
+  c.fillStyle = P.pock; c.beginPath(); hmnEll(c, x0 + 4.4, -15.6, 1.1, 1.1, 0); hmnEll(c, x0 + 10.6, 3.4, 1, 1, 0); hmnEll(c, x0 + 4.8, -36.2, 0.9, 0.9, 0); hmnEll(c, x0 + 10.2, 17.2, 1, 1, 0); c.fill();
+  c.fillStyle = P.rivet; c.beginPath(); hmnEll(c, x0 + 4.4, -15.6, 0.45, 0.45, 0); hmnEll(c, x0 + 10.6, 3.4, 0.4, 0.4, 0); hmnEll(c, x0 + 4.8, -36.2, 0.4, 0.4, 0); hmnEll(c, x0 + 10.2, 17.2, 0.4, 0.4, 0);
+  for (let y = y0 + 4; y < y1 - 9; y += 6.6) { hmnEll(c, x0 + 2.9, y, 0.85, 0.85, 0); hmnEll(c, x1 - 2.9, y, 0.85, 0.85, 0); }   // rivets down both edges
+  hmnEll(c, x0 + w / 2, -0.8, 0.85, 0.85, 0); c.fill();
+  c.fillStyle = 'rgba(255,255,255,0.13)'; c.beginPath(); c.moveTo(x0 + 3, y0 + 18); c.lineTo(x0 + 7, y0 + 8); c.lineTo(x0 + 9.4, y0 + 8); c.lineTo(x0 + 5.4, y0 + 18); c.closePath(); c.fill();   // a shine
+  if (z.shieldFlash > 0) { c.fillStyle = 'rgba(255,255,255,0.5)'; c.fillRect(x0, y0, w, h); }   // CLANG
+  c.restore();
+}
+
+// ---- the BODY ARMOR SOLDIER: an army zombie in a bulky olive plate carrier (pouches, webbing, a padded collar and a radio on
+// its back with a whippy antenna), a tan combat helmet with rails, a night-vision mount and a chinstrap, black knee and elbow
+// pads, fingerless gloves and tan boots. Its armor (z.shield) wears: under 2/3 the vest is dented and cracked and a pouch flap
+// hangs open; under 1/3 the fabric is torn off the front plate (the white ceramic shows, cracked), a pouch is gone and a
+// strap hangs loose; at 0 the front is torn open and hangs off the belt, the camo shirt and the rotten chest under it.
+const ARM_AV = { vest: '#59633b', vestDk: '#414a2a', vestLt: '#7a865a', web: '#363e22', pouch: '#68734a', pouchDk: '#4a5332', pad: '#26282a', padFar: '#18191b', padLt: '#4c5054',
+  boot: '#a08a5e', bootFar: '#76664a', bootLt: '#c6b080', glove: '#232426', ceramic: '#e4dfd2', ceramicDk: '#b8b2a2', crack: 'rgba(18,22,10,0.9)', radio: '#2c302c', ant: '#1c1e1e',
+  helm: '#9a8a5c', helmDk: '#74663f', helmLt: '#c2b282', mount: '#1e1f21', strap: '#202220', camo: 'rgba(40,46,24,0.45)', camo2: 'rgba(150,140,90,0.35)' };
+function armVestBody(c, z, tw, fl) {
+  const bw = tw / 9, W = fl ? '#ffffff' : '', k = armK(z), P = ARM_AV, hit = !fl && z.shieldFlash > 0 && k > 0;
+  hmnBoots(c, z, bw, P.boot, P.bootFar, P.bootLt, false, fl);
+  for (let i = 0; i < 2; i++) {   // knee pads
+    const la = armLegIn(c, z, bw, i);
+    bnkFillRR(c, 0.4 * bw - 0.6, 7.2, 3.1 * bw + 2.6, 7.2, 2.4, W || (i ? P.pad : P.padFar));
+    if (i && !fl) { c.fillStyle = P.padLt; c.fillRect(3.5 * bw + 0.5, 8.6, 0.9, 4.4); }
+    armLegOut(c, bw, i, la);
+  }
+  // the radio on its back, and its antenna whipping about as it walks
+  bnkFillRR(c, -tw - 6.2, -25.4, 5, 10, 1.4, W || P.radio);
+  if (!fl) {
+    const sw = z.dead ? 0.6 : Math.sin(z.walkT * 2 + z.phase) * 0.12;
+    c.strokeStyle = P.ant; c.lineWidth = 0.9; c.beginPath(); c.moveTo(-tw - 5, -25.4); c.quadraticCurveTo(-tw - 6 - sw * 20, -36, -tw - 10 - sw * 40, -45); c.stroke();
+    c.fillStyle = '#d8402f'; c.fillRect(-tw - 3.4, -23.6, 1.4, 1.4);
+  }
+  if (k > 0) {
+    // the plate carrier: bulky (wider than the body), a padded collar and shoulder pad
+    bnkFillRR(c, -tw - 2.8, -28, tw * 2 + 6.4, 25.4, 3.6, W || P.vest);
+    if (fl) { armVestFarGlove(c, z, bw, W); return; }
+    c.fillStyle = P.vestDk; c.beginPath(); c.rect(-tw - 2.2, -27, tw * 0.62, 23.4); c.rect(-tw - 2.8, -6.4, tw * 2 + 6.4, 2.6); c.fill();   // the back panel in shade, the bottom edge
+    c.fillStyle = P.web; c.beginPath(); for (const y of [-22.6, -19.6, -16.6]) c.rect(-tw * 0.25, y, tw * 1.25 + 3.2, 1);   // webbing rows
+    for (let x = -tw * 0.25 + 2; x < tw + 3; x += 3.2) c.rect(x, -22.6, 0.7, 7);
+    c.fill();
+    const flap = k < 0.66 && !z.dead ? 0.5 + Math.sin(G.t * 4 + z.phase) * 0.15 : 0;   // a pouch flap hanging open
+    for (let j = 0; j < 2; j++) {   // two magazine pouches on the front
+      if (j === 1 && k < 0.33) { c.fillStyle = P.web; c.fillRect(tw * 0.62, -12.6, 4.2, 1.6); continue; }   // torn off: a stub of webbing left
+      const px = j ? tw * 0.62 : tw * 0.02;
+      bnkFillRR(c, px, -12.6, 4.4, 8, 1.2, P.pouch);
+      c.fillStyle = P.pouchDk; c.fillRect(px, -6, 4.4, 1.2);
+      if (j === 0 && flap) { c.save(); c.translate(px + 4.4, -12.6); c.rotate(flap); c.fillRect(-4.4, -0.2, 4.6, 2.4); c.restore(); }
+      else c.fillRect(px, -12.6, 4.4, 2.4);
+    }
+    c.fillStyle = P.vestLt; c.beginPath(); c.rect(tw * 0.18, -26, 4.8, 2.4); c.rect(-tw - 2.2, -27.4, tw * 2 + 4, 0.9); c.fill();   // a blank patch, the lit top edge
+    bnkFillRR(c, -tw - 1.8, -30.6, tw * 2 + 2.4, 4.4, 2, P.vestDk);   // the padded collar
+    if (k < 0.66) {   // dented and cracked
+      c.fillStyle = 'rgba(0,0,0,0.28)'; c.beginPath(); hmnEll(c, -tw * 0.45, -20.4, 2.4, 1.8, 0.3); hmnEll(c, tw + 1.2, -14.6, 1.8, 1.4, 0); c.fill();
+      armCrack(c, [-tw * 0.45, -20.4, -tw * 0.15, -17.6, -tw * 0.4, -15.4, -tw * 0.05, -13.4], P.crack);
+      armCrack(c, [-tw * 0.45, -20.4, -tw - 1.6, -23.4], P.crack); armCrack(c, [tw + 1.2, -14.6, tw + 3.2, -16.6], P.crack);
+    }
+    if (k < 0.33) {   // the fabric torn off the side plate: white ceramic, cracked
+      c.fillStyle = P.ceramic; c.beginPath(); c.moveTo(-tw - 1.4, -25.6); c.lineTo(-tw * 0.4, -26.4); c.lineTo(-tw * 0.05, -23); c.lineTo(0.4, -17); c.lineTo(-tw * 0.3, -13.8); c.lineTo(-tw * 0.75, -15.6); c.lineTo(-tw - 1.6, -19); c.closePath(); c.fill();
+      armCrack(c, [-tw - 0.6, -24.4, -tw * 0.6, -21, -tw * 0.7, -18, -tw * 0.25, -15.4], P.ceramicDk);
+      armCrack(c, [-tw * 0.6, -21, -tw * 0.1, -22.4], P.ceramicDk);
+      c.strokeStyle = P.vestDk; c.lineWidth = 1.6; c.beginPath(); c.moveTo(-tw - 2.4, -8); c.quadraticCurveTo(-tw - 4.4, -1, -tw - 3 + (z.dead ? 1 : Math.sin(G.t * 3 + z.phase) * 1.4), 5); c.stroke();   // a loose strap
+    }
+    if (hit) { c.fillStyle = 'rgba(255,255,255,0.55)'; c.beginPath(); bnkRR(c, -tw - 2.8, -28, tw * 2 + 6.4, 25.4, 3.6); c.fill(); }   // a hit on the plate
+  } else {
+    // torn open: the camo shirt with a rip and the rotten chest, the back panel's ragged remains, the front hanging off the belt
+    if (!fl) {
+      c.fillStyle = P.camo; c.beginPath(); hmnEll(c, -tw * 0.4, -20, 3.4, 2, 0.4); hmnEll(c, tw * 0.5, -10, 3, 1.8, -0.3); hmnEll(c, -tw * 0.1, -6, 2.4, 1.6, 0); c.fill();
+      c.fillStyle = P.camo2; c.beginPath(); hmnEll(c, tw * 0.3, -21, 2.4, 1.6, 0.2); hmnEll(c, -tw * 0.6, -11, 2.2, 1.4, 0); c.fill();
+      c.fillStyle = z.skin; c.beginPath(); c.moveTo(-tw * 0.05, -16.4); c.lineTo(tw * 0.7, -17.6); c.lineTo(tw + 0.6, -12.4); c.lineTo(tw * 0.6, -7.4); c.lineTo(tw * 0.1, -9.4); c.closePath(); c.fill();
+      c.strokeStyle = '#e8e0c8'; c.lineWidth = 1; c.beginPath(); c.moveTo(tw * 0.15, -14.4); c.lineTo(tw * 0.85, -14.8); c.moveTo(tw * 0.2, -11.4); c.lineTo(tw * 0.85, -11.6); c.stroke();   // ribs
+    }
+    c.fillStyle = W || P.vestDk; c.beginPath();   // the back panel, ragged
+    c.moveTo(-tw - 2.6, -28); c.lineTo(-tw * 0.2, -28); c.lineTo(-tw * 0.4, -23); c.lineTo(-tw * 0.15, -19); c.lineTo(-tw * 0.55, -14.5); c.lineTo(-tw * 0.3, -9); c.lineTo(-tw * 0.7, -4); c.lineTo(-tw - 2.6, -4.4); c.closePath();
+    c.rect(-tw * 0.3, -29.4, tw * 0.9, 2.6);   // a shoulder strap
+    c.fill();
+    c.save(); c.translate(tw * 0.9, -6); c.rotate(-0.25 + (z.dead ? 0.5 : Math.sin(G.t * 2.6 + z.phase) * 0.16));   // the front panel hanging off the belt
+    if (!fl) { c.strokeStyle = P.web; c.lineWidth = 1.8; c.beginPath(); c.moveTo(0, -0.5); c.lineTo(0.5, 2.5); c.stroke(); }
+    c.fillStyle = W || P.vest; c.beginPath(); c.moveTo(-2, 2); c.lineTo(6, 2); c.lineTo(7, 14); c.lineTo(5, 12.6); c.lineTo(3, 15); c.lineTo(0.6, 12.8); c.lineTo(-2.4, 14.4); c.closePath(); c.fill();
+    if (!fl) { c.fillStyle = P.ceramic; c.beginPath(); c.moveTo(-0.6, 4); c.lineTo(4.6, 4); c.lineTo(5, 9); c.lineTo(2, 7.6); c.lineTo(-0.8, 9.6); c.closePath(); c.fill(); armCrack(c, [1, 4.4, 2.4, 7], P.ceramicDk); }
+    c.restore();
+  }
+  armVestFarGlove(c, z, bw, W);
+}
+function armVestFarGlove(c, z, bw, W) {   // a fingerless glove on the far hand
+  const fa = armFarA(z);
+  c.translate(-bw, -21); c.rotate(fa);
+  bnkFillRR(c, 18.6, -3.1 * bw, 5.4, 6.2 * bw, 2, W || ARM_AV.padFar);
+  c.rotate(-fa); c.translate(bw, 21);
+}
+// In the head's frame (gearHead): the helmet down over the back of the head, cut away over the ear, a chinstrap, rails, a
+// night-vision mount on the front, a couple of darker blotches; scratched and dented once the vest is gone.
+function armVestHelmet(c, z, fl) {
+  const W = fl ? '#ffffff' : '', P = ARM_AV, k = armK(z);
+  if (!fl) { c.strokeStyle = P.strap; c.lineWidth = 1.3; c.beginPath(); c.moveTo(-3.4, -4.6); c.quadraticCurveTo(-1.6, 9.4, 7, 7.8); c.stroke(); }   // the chinstrap
+  c.fillStyle = W || P.helm; c.beginPath();
+  c.moveTo(-11.2, 2); c.quadraticCurveTo(-12.6, -12.4, -1.4, -15.6); c.quadraticCurveTo(10.8, -15.8, 12.6, -6.6); c.lineTo(11.8, -5.2);
+  c.lineTo(3, -5.8); c.quadraticCurveTo(-1.6, -5.4, -3.2, -1.8); c.lineTo(-6.4, 2.6); c.closePath(); c.fill();
+  if (fl) return;
+  c.fillStyle = P.helmDk; c.beginPath(); c.moveTo(-11.2, 2); c.quadraticCurveTo(-12.6, -12.4, -1.4, -15.6); c.quadraticCurveTo(-8.6, -10, -7, 1.8); c.closePath();   // shade at the back
+  c.rect(-3.2, -6.4, 15, 1.1);   // the rim
+  c.fill();
+  c.fillStyle = 'rgba(70,60,34,0.4)'; c.beginPath(); hmnEll(c, 2.6, -11.4, 2.8, 1.6, 0.2); hmnEll(c, -6.4, -7, 2, 1.4, 0.6); c.fill();   // blotches
+  c.fillStyle = P.mount; c.beginPath(); c.rect(-8.6, -9.6, 12.4, 1.5);   // the side rail
+  bnkRR(c, 6.8, -15.8, 4.6, 4.6, 1); c.rect(10.6, -13.4, 2.4, 1.6); c.fill();   // the night-vision mount
+  c.fillStyle = P.helmLt; c.beginPath(); hmnEll(c, -1.4, -13.2, 4.4, 1.3, -0.15); c.fill();   // shine
+  if (k <= 0.33) armCrack(c, [-4, -14.6, -2.6, -11.6, -4, -9.8], 'rgba(30,26,14,0.9)');
+}
+// The near arm (gearHand): an elbow pad and a fingerless glove.
+function armVestArm(c, z, bw, a, fl) {
+  const P = ARM_AV, W = fl ? '#ffffff' : '';
+  c.translate(2 * bw, -21); c.rotate(a);
+  bnkFillRR(c, 6.8, -3.9 * bw, 5.6, 7.8 * bw, 2.2, W || P.pad);
+  bnkFillRR(c, 18.2, -3.3 * bw, 6, 6.6 * bw, 2.2, W || P.glove);
+  if (!fl) { c.fillStyle = P.padLt; c.fillRect(7.6, -3.2 * bw, 4, 0.9); }
+  c.rotate(-a); c.translate(-2 * bw, 21);
+}
+
+// ---- the FIREFIGHTER ZOMBIE: a long tan turnout coat and baggy trousers with lime-and-silver reflective bands, black
+// rubber boots, black clasps, a breathing mask hanging at his chest, a red helmet with a long tail and a plain white shield
+// badge on its front, leather gloves and a FIRE AXE: held up in front of him, swung back over his head and CHOPPED down at
+// your walls. Fireproof: sooty all over, and now and then a wisp of smoke curls off his shoulders.
+const ARM_FF = { band: '#d4ee3a', silver: '#eef2f4', clasp: '#1c1c20', claspLt: '#9aa0a8', boot: '#1d1d21', bootFar: '#121215', bootLt: '#3e3e46',
+  helm: '#c4262a', helmDk: '#86171a', helmLt: '#f2665c', badge: '#f2e8d2', badgeDk: '#c4262a', soot: 'rgba(22,18,16,0.4)', smoke: '#6e6a66',
+  mask: '#1c1d20', maskLt: '#44464c', lens: '#9cc4d2', glove: '#6e5434', gloveDk: '#4a3820', haft: '#e2b63c', haftDk: '#a67c1c', head: '#c8282a', headDk: '#7e1416', edge: '#e6eaf0' };
+const ARM_FF_SOOT = [-0.55, -21, 2.6, 1.6, 0.3, 0.5, -8, 3, 1.8, -0.2, -0.2, -13, 1.8, 1.2, 0, 0.7, 2.5, 2.2, 1.4, 0.4, -0.8, 5, 2.4, 1.4, 0];   // x (x tw), y, rx, ry, angle
+function armFireBody(c, z, tw, fl) {
+  const bw = tw / 9, W = fl ? '#ffffff' : '', P = ARM_FF, K = bnkCols(z.shirt, z.skin, z.pants);
+  hmnBoots(c, z, bw, P.boot, P.bootFar, P.bootLt, false, fl);
+  for (let i = 0; i < 2; i++) {   // baggy turnout trousers over the boot tops, a reflective band below the knee
+    const la = armLegIn(c, z, bw, i), x0 = -3.5 * bw - 1, x1 = 3.5 * bw + 1;
+    c.fillStyle = W || (i ? z.shirt : K.suitDk); c.beginPath(); c.moveTo(x0, 0); c.lineTo(x1, 0); c.lineTo(x1 + 0.7, 15.8); c.lineTo(x0 - 0.7, 15.8); c.closePath(); c.fill();
+    if (!fl) { c.fillStyle = i ? P.band : K.suitDk2; c.fillRect(x0 - 0.5, 11, x1 - x0 + 1, 2.8); if (i) { c.fillStyle = P.silver; c.fillRect(x0 - 0.5, 11.9, x1 - x0 + 1, 1); } }
+    armLegOut(c, bw, i, la);
+  }
+  // the long coat, flaring out to its hem over the thighs
+  c.fillStyle = W || z.shirt; c.beginPath(); c.moveTo(-tw - 1.4, -27); c.lineTo(tw + 1.4, -27); c.lineTo(tw + 2.8, 8.4); c.lineTo(-tw - 2.8, 8.8); c.closePath(); c.fill();
+  if (!fl) {
+    c.fillStyle = K.suitDk; c.beginPath(); c.moveTo(-tw - 1.4, -27); c.lineTo(-tw * 0.45, -27); c.lineTo(-tw * 0.5, 8.6); c.lineTo(-tw - 2.8, 8.8); c.closePath(); c.fill();   // shade at the back
+    c.fillStyle = P.band; c.beginPath(); c.rect(-tw - 1.6, -15.4, tw * 2 + 3.2, 3.2); c.rect(-tw - 2.6, 3, tw * 2 + 5.4, 3.2); c.fill();   // reflective bands round the chest and the hem
+    c.fillStyle = P.silver; c.beginPath(); c.rect(-tw - 1.6, -14.3, tw * 2 + 3.2, 1); c.rect(-tw - 2.6, 4.1, tw * 2 + 5.4, 1); c.fill();
+    c.fillStyle = P.clasp; c.beginPath(); for (const y of [-22, -9.4, -1.4]) c.rect(tw - 1.6, y, 3.6, 1.6); c.fill();   // the clasps
+    c.fillStyle = P.claspLt; c.beginPath(); for (const y of [-22, -9.4, -1.4]) c.rect(tw + 0.8, y + 0.4, 1, 0.8); c.fill();
+    c.fillStyle = K.suitDk2; c.beginPath(); c.moveTo(-tw * 0.8, -26.6); c.lineTo(-tw * 0.7, -31); c.lineTo(tw * 0.4, -30); c.lineTo(tw * 0.55, -26.4); c.closePath(); c.fill();   // the collar, turned up
+    c.fillStyle = P.soot; c.beginPath(); for (let i = 0; i < ARM_FF_SOOT.length; i += 5) hmnEll(c, ARM_FF_SOOT[i] * tw, ARM_FF_SOOT[i + 1], ARM_FF_SOOT[i + 2], ARM_FF_SOOT[i + 3], ARM_FF_SOOT[i + 4]); c.fill();
+    // the breathing mask hanging at his chest on its strap
+    c.strokeStyle = P.mask; c.lineWidth = 0.9; c.beginPath(); c.moveTo(-tw * 0.3, -27); c.quadraticCurveTo(tw * 0.1, -12, tw + 1, -13.6); c.stroke();
+    c.fillStyle = P.mask; c.beginPath(); hmnEll(c, tw + 2.2, -10.4, 3.2, 4.4, 0.15); c.fill();
+    c.fillStyle = P.lens; c.beginPath(); hmnEll(c, tw + 2.7, -11.8, 2.1, 2, 0); c.fill();
+    circle(c, tw + 3, -7, 1.5, P.maskLt);
+  }
+  const fa = armFarA(z);   // the far hand's leather glove
+  c.translate(-bw, -21); c.rotate(fa);
+  bnkFillRR(c, 13, -3.8 * bw, 6, 7.6 * bw, 2.4, W || K.suitDk); bnkFillRR(c, 18.4, -3.4 * bw, 6.8, 6.8 * bw, 2.6, W || P.gloveDk);
+  c.rotate(-fa); c.translate(bw, 21);
+  armWisp(c, z, -tw * 0.4, -30, P.smoke, 1);
+}
+// In the head's frame (gearHead): soot on his face, the helmet: a long tail at the back, a high dome with a comb, and the
+// shield badge standing up on its front.
+function armFireHelmet(c, z, fl) {
+  const W = fl ? '#ffffff' : '', P = ARM_FF;
+  if (!fl) { c.fillStyle = P.soot; c.beginPath(); hmnEll(c, 6.4, 2.4, 2.6, 1.6, 0.2); hmnEll(c, -1, 4.6, 2, 1.4, 0); hmnEll(c, 2.6, -5.4, 1.8, 1, 0); c.fill(); }
+  c.fillStyle = W || P.helmDk; c.beginPath();   // the brim: short at the front, a long tail at the back
+  c.moveTo(-19.8, -0.6); c.lineTo(-15.4, -4.4); c.lineTo(-8, -7.2); c.lineTo(6, -7.8); c.lineTo(13.8, -7.4); c.lineTo(14.4, -5.6); c.lineTo(6, -5.6); c.lineTo(-8, -4.8); c.lineTo(-15.2, -2.2); c.lineTo(-19.4, 1.2); c.closePath(); c.fill();
+  c.fillStyle = W || P.helm; c.beginPath(); c.moveTo(-10, -6.8); c.bezierCurveTo(-10.6, -20, 9.6, -20.6, 10.6, -7.4); c.closePath();   // the dome
+  c.moveTo(-19.8, -0.6); c.lineTo(-15.4, -4.4); c.lineTo(-8, -7.2); c.lineTo(6, -7.8); c.lineTo(13.8, -7.4); c.lineTo(6, -6.8); c.lineTo(-8, -6.2); c.lineTo(-15.6, -3.4); c.closePath();   // the brim's top
+  c.fill();
+  if (!fl) {
+    c.strokeStyle = P.helmDk; c.lineWidth = 1.6; c.beginPath(); c.moveTo(-8.6, -9.6); c.bezierCurveTo(-8, -18, 6.4, -18.6, 8.8, -10); c.stroke();   // the combs over the top
+    c.strokeStyle = P.helmLt; c.lineWidth = 0.9; c.beginPath(); c.moveTo(-6, -14.2); c.quadraticCurveTo(-1.6, -17.6, 3.4, -16.6); c.stroke();
+    c.fillStyle = P.soot; c.beginPath(); hmnEll(c, -5.4, -9.6, 2.6, 1.6, 0.3); hmnEll(c, -14, -2.6, 2.2, 0.9, -0.4); c.fill();
+  }
+  c.fillStyle = W || P.helmDk; c.beginPath(); c.moveTo(1.6, -17.6); c.lineTo(5.4, -19.6); c.lineTo(6.6, -15.4); c.lineTo(3.4, -14.6); c.closePath(); c.fill();   // the badge's holder on the dome
+  c.fillStyle = W || P.badge; c.beginPath(); c.moveTo(3.8, -21); c.lineTo(10.6, -21.8); c.lineTo(11.2, -15.2); c.lineTo(8.6, -11); c.lineTo(5.2, -14); c.closePath(); c.fill();   // the badge (a plain shield)
+  if (!fl) {
+    c.fillStyle = P.badgeDk; c.beginPath(); c.moveTo(5.4, -19.6); c.lineTo(9.5, -20.2); c.lineTo(9.8, -15.6); c.lineTo(8.3, -13.2); c.lineTo(6.3, -15); c.closePath(); c.fill();
+    c.fillStyle = P.badge; c.beginPath(); hmnEll(c, 7.8, -16.9, 1.3, 1.3, 0); c.fill();
+  }
+}
+// The near arm's angle (gearArm): the axe held up in front; attacking, swung back over his head, then DOWN.
+function armFireArm(z) {
+  const k = lumberSwing(z);
+  if (k < 0) return 0.4 + Math.sin(z.walkT) * 0.05;
+  return k < 0.4 ? lerp(0.4, -2.45, Math.sin(k / 0.4 * Math.PI / 2)) : -2.45 + Math.min(1, (k - 0.4) / 0.32) * 3.05;
+}
+// The near arm (gearHand): the coat's sleeve with a reflective band, the fire axe (a yellow handle, a red head with a steel
+// edge and a spike) and the leather glove round it.
+function armFireHand(c, z, bw, a, fl) {
+  const P = ARM_FF, W = fl ? '#ffffff' : '', K = bnkCols(z.shirt, z.skin, z.pants), k = lumberSwing(z);
+  const off = k < 0 ? -1.62 : k < 0.4 ? lerp(-1.62, -0.55, k / 0.4) : lerp(-0.55, 0.05, Math.min(1, (k - 0.4) / 0.32));
+  c.translate(2 * bw, -21); c.rotate(a);
+  bnkFillRR(c, -2.6, -4.3 * bw, 21.4, 8.6 * bw, 3.4, W || z.shirt);
+  if (!fl) {
+    c.fillStyle = K.suitDk; c.fillRect(-2, 2.4 * bw, 20, 1.8 * bw);
+    c.fillStyle = P.band; c.fillRect(11.6, -4.3 * bw, 3, 8.6 * bw); c.fillStyle = P.silver; c.fillRect(12.6, -4.3 * bw, 1, 8.6 * bw);
+  }
+  c.translate(24, 0); c.rotate(off);
+  fillRR(c, -7, -1.6, 35, 3.2, 1.4, W || P.haft);   // the handle
+  if (!fl) { c.fillStyle = P.haftDk; c.fillRect(-7, 0.6, 35, 1); c.fillStyle = '#2a2a2a'; c.fillRect(-7, -1.6, 4, 3.2); }
+  c.fillStyle = W || P.head; c.beginPath();   // the head: the blade (it leads the chop) and the spike behind it
+  c.moveTo(22.4, -1.8); c.lineTo(28.6, -1.8); c.lineTo(30.4, 6); c.quadraticCurveTo(32, 9, 32.4, 12.6); c.lineTo(19.8, 12.6); c.quadraticCurveTo(21.4, 8.6, 22.4, 5.4); c.closePath();
+  c.moveTo(23.4, -1.8); c.lineTo(28, -1.8); c.lineTo(26.6, -6.4); c.lineTo(24.8, -12); c.closePath(); c.fill();
+  if (!fl) {
+    c.fillStyle = P.edge; c.beginPath(); c.moveTo(19.8, 12.6); c.lineTo(32.4, 12.6); c.lineTo(32, 10.8); c.lineTo(20.4, 10.8); c.closePath(); c.fill();   // the steel edge
+    c.fillStyle = P.headDk; c.fillRect(23.6, -1.8, 4.6, 3.6);
+    if (k > 0.62 && k < 0.95) { c.fillStyle = '#5a4a3a'; c.beginPath(); const u = (k - 0.62) * 30; for (let i = 0; i < 3; i++) c.rect(28 + i * 3 + u * (0.4 + i * 0.3), 16 + u * (0.6 - i * 0.25) - i * 2, 1.6, 1.6); c.fill(); }   // chips off the wall
+  }
+  c.rotate(-off); c.translate(-24, 0);
+  bnkFillRR(c, 18.4, -3.8 * bw, 7.4, 7.6 * bw, 2.8, W || P.glove);   // the leather glove round the handle
+  if (!fl) { c.fillStyle = P.gloveDk; c.fillRect(18.4, -3.8 * bw, 2, 7.6 * bw); }
+  c.rotate(-a); c.translate(-2 * bw, 21);
+}
+
+// ---- the KNIGHT ZOMBIE: a zombie knight in full plate: a great helm with a narrow eye slit (red eyes glowing in it) and a
+// ragged plume, a gorget, a breastplate, pauldrons, arm plates and gauntlets, thigh plates, knee cops, greaves and pointed
+// sabatons, a tattered tabard (z.shirt) with a gold chevron hanging from its sword belt, and a big sword. Its armor
+// (z.shield) comes off piece by piece: under 3/4 the shoulder plate is gone, under 1/2 the helm's visor (its face shows),
+// under 1/4 the breastplate is cracked and holed and the arm's plate is gone, and at 0 only a dented skullcap, the gauntlet,
+// the far greave and the sabatons are left over its padded jacket.
+const ARM_KN = { plate: '#b9bfc9', dk: '#878e99', dk2: '#666d78', lt: '#eef1f5', edge: '#454b55', gold: '#d6aa42', goldDk: '#8e6a1e', rust: 'rgba(150,84,40,0.55)',
+  gam: '#a08c68', gamDk: '#76664a', belt: '#3a2618', grip: '#5a3a22', blade: '#d4dae2', bladeDk: '#9aa2ac', slit: '#0a0b0d', crack: 'rgba(20,22,28,0.9)', rot: '#5f7c46' };
+const ARM_KN_COLS = {};
+const armKnCols = shirt => ARM_KN_COLS[shirt] || (ARM_KN_COLS[shirt] = { dk: shade(shirt, -0.35), lt: shade(shirt, 0.3) });
+function armKnightBody(c, z, tw, fl) {
+  const bw = tw / 9, W = fl ? '#ffffff' : '', P = ARM_KN, k = armK(z), hit = !fl && z.shieldFlash > 0 && k > 0, T = armKnCols(z.shirt);
+  for (let i = 0; i < 2; i++) {   // the leg plates (both legs while it has armor; at 0 only the far greave and the sabatons)
+    const la = armLegIn(c, z, bw, i), x0 = -3.5 * bw - 0.9, x1 = 3.5 * bw + 0.9, col = W || (i ? P.plate : P.dk2);
+    if (k > 0) bnkFillRR(c, x0, -0.6, x1 - x0, 10.2, 2.6, col);   // the thigh plate
+    if (k > 0 || !i) bnkFillRR(c, x0 + 0.3, 12, x1 - x0 - 0.6, 8.4, 2, col);   // the greave
+    c.fillStyle = col; c.beginPath(); c.moveTo(x0, 18.4); c.lineTo(x1 + 2.6, 18.4); c.quadraticCurveTo(x1 + 4.8, 19, x1 + 5.8, 20.8); c.lineTo(x1 + 8.6, 23.8); c.lineTo(x1 + 7.8, 24.6); c.lineTo(x0 - 0.4, 24.6); c.closePath(); c.fill();   // the pointed sabaton
+    if (k > 0) { circle(c, 0.6, 11, 3.6 * bw, W || (i ? P.lt : P.dk)); if (!fl && i) { c.fillStyle = P.dk; c.beginPath(); hmnEll(c, 1.2, 11.6, 2, 2, 0); c.fill(); } }   // the knee cop
+    if (i && !fl) {
+      c.strokeStyle = P.edge; c.lineWidth = 0.7; c.beginPath(); c.moveTo(x0, 21.4); c.lineTo(x1 + 3.4, 21.6); c.moveTo(x0, 23); c.lineTo(x1 + 6, 23.2);   // the sabaton's lames
+      if (k > 0) { c.moveTo(x0, 4.6); c.lineTo(x1, 4.6); } c.stroke();
+      c.fillStyle = P.lt; c.beginPath(); if (k > 0) { c.rect(x1 - 1.8, 0.4, 1, 7.6); c.rect(x1 - 1.6, 13, 1, 6); } c.fill();
+    }
+    armLegOut(c, bw, i, la);
+  }
+  // the far arm: a plate on the forearm and the gauntlet (the part in front of the body)
+  const fa = armFarA(z);
+  c.translate(-bw, -21); c.rotate(fa);
+  if (k > 0.25) bnkFillRR(c, 11, -3.9 * bw, 8.6, 7.8 * bw, 2.4, W || P.dk);
+  bnkFillRR(c, 18.2, -3.6 * bw, 8, 7.2 * bw, 2.6, W || P.dk2);
+  c.rotate(-fa); c.translate(bw, 21);
+  if (k > 0) {   // the breastplate, bulging out at the front
+    c.fillStyle = W || P.plate; c.beginPath();
+    c.moveTo(-tw - 1.8, -28.2); c.lineTo(tw * 0.2, -28.6); c.quadraticCurveTo(tw + 4.8, -26.4, tw + 4.2, -15.4); c.quadraticCurveTo(tw + 3.6, -8.4, tw + 1.2, -6); c.lineTo(-tw - 1.8, -6); c.closePath(); c.fill();
+    if (!fl) {
+      c.fillStyle = P.dk; c.beginPath(); c.moveTo(-tw - 1.8, -28.2); c.lineTo(-tw * 0.3, -28.4); c.quadraticCurveTo(-tw * 0.55, -17, -tw * 0.3, -6); c.lineTo(-tw - 1.8, -6); c.closePath(); c.fill();   // the back in shade
+      c.strokeStyle = P.lt; c.lineWidth = 1.4; c.beginPath(); c.moveTo(tw * 0.5, -26.4); c.quadraticCurveTo(tw + 2.8, -23.6, tw + 2.4, -15.4); c.stroke();   // the shine on its curve
+      c.strokeStyle = P.edge; c.lineWidth = 0.9; c.beginPath(); c.moveTo(-tw - 1.8, -28.2); c.lineTo(tw * 0.2, -28.6); c.quadraticCurveTo(tw + 4.8, -26.4, tw + 4.2, -15.4); c.quadraticCurveTo(tw + 3.6, -8.4, tw + 1.2, -6); c.stroke();
+      c.fillStyle = P.edge; c.beginPath(); for (let x = -tw + 1; x < tw * 0.4; x += 4) hmnEll(c, x, -26.4, 0.7, 0.7, 0); c.fill();   // rivets
+      c.fillStyle = P.rust; c.beginPath(); hmnEll(c, -tw * 0.5, -12, 2, 1.4, 0.3); hmnEll(c, tw * 0.6, -9, 1.4, 1, 0); hmnEll(c, -tw * 0.1, -22, 1.1, 0.8, 0); c.fill();
+      if (k <= 0.25) {   // cracked, a dent, and a piece knocked out (the padded jacket under it)
+        c.fillStyle = 'rgba(0,0,0,0.3)'; c.beginPath(); hmnEll(c, tw * 0.75, -20, 2.6, 2, 0.3); c.fill();
+        c.fillStyle = P.gam; c.beginPath(); c.moveTo(tw * 0.1, -14); c.lineTo(tw * 0.55, -15.6); c.lineTo(tw * 0.8, -12.4); c.lineTo(tw * 0.65, -8.8); c.lineTo(tw * 0.25, -9.4); c.lineTo(tw * 0.35, -11.4); c.closePath(); c.fill();
+        c.fillStyle = z.skin; c.beginPath(); hmnEll(c, tw * 0.45, -11.8, 1.4, 1.1, 0); c.fill();
+        armCrack(c, [tw * 0.75, -20, tw * 0.45, -17.4, tw * 0.55, -15.6], P.crack); armCrack(c, [tw * 0.75, -20, tw + 2.6, -24.4], P.crack); armCrack(c, [tw * 0.8, -12.4, tw + 2.4, -10], P.crack);
+      }
+    }
+    if (hit) { c.fillStyle = 'rgba(255,255,255,0.55)'; c.beginPath(); c.moveTo(-tw - 1.8, -28.2); c.lineTo(tw * 0.2, -28.6); c.quadraticCurveTo(tw + 4.8, -26.4, tw + 4.2, -15.4); c.quadraticCurveTo(tw + 3.6, -8.4, tw + 1.2, -6); c.lineTo(-tw - 1.8, -6); c.closePath(); c.fill(); }
+  } else {   // no breastplate: the padded jacket, quilted, torn open over its rotten chest
+    c.fillStyle = W || P.gam; c.beginPath(); c.moveTo(-tw - 1, -27.4); c.lineTo(tw + 1.2, -27.4); c.lineTo(tw + 1.6, -5); c.lineTo(-tw - 1, -5); c.closePath(); c.fill();
+    if (!fl) {
+      c.strokeStyle = P.gamDk; c.lineWidth = 0.7; c.beginPath(); for (let y = -23; y < -6; y += 4) { c.moveTo(-tw - 1, y); c.lineTo(tw + 1.4, y); } for (let x = -tw + 2; x < tw; x += 4.4) { c.moveTo(x, -27); c.lineTo(x, -5); } c.stroke();
+      c.fillStyle = P.rot; c.beginPath(); c.moveTo(tw * 0.1, -22); c.lineTo(tw * 0.7, -23.6); c.lineTo(tw + 1.4, -18); c.lineTo(tw * 0.8, -12); c.lineTo(tw * 0.35, -14); c.closePath(); c.fill();
+      c.strokeStyle = '#e8e0c8'; c.lineWidth = 1; c.beginPath(); c.moveTo(tw * 0.3, -20.6); c.lineTo(tw * 0.95, -21); c.moveTo(tw * 0.4, -17.4); c.lineTo(tw * 1.05, -17.8); c.stroke();
+    }
+  }
+  // the tabard hanging from the belt: front and back flaps, tattered, a gold chevron on the front
+  c.fillStyle = W || z.shirt; c.beginPath();
+  c.moveTo(tw * 0.1, -6.4); c.lineTo(tw + 2.4, -6.4); c.lineTo(tw + 3.4, 11.6); c.lineTo(tw + 1.6, 9.8); c.lineTo(tw + 0.6, 13.4); c.lineTo(tw * 0.65, 10.4); c.lineTo(tw * 0.4, 12.8); c.lineTo(tw * 0.05, 10.2); c.closePath();
+  c.moveTo(-tw - 2, -6.4); c.lineTo(-tw * 0.3, -6.4); c.lineTo(-tw * 0.25, 9.4); c.lineTo(-tw * 0.55, 11.8); c.lineTo(-tw * 0.8, 9); c.lineTo(-tw - 1.4, 12.2); c.lineTo(-tw - 2.8, 9.6); c.closePath(); c.fill();
+  if (!fl) {
+    c.fillStyle = T.dk; c.beginPath(); c.moveTo(-tw - 2, -6.4); c.lineTo(-tw * 0.3, -6.4); c.lineTo(-tw * 0.25, 9.4); c.lineTo(-tw * 0.55, 11.8); c.lineTo(-tw * 0.8, 9); c.lineTo(-tw - 1.4, 12.2); c.lineTo(-tw - 2.8, 9.6); c.closePath();
+    hmnEll(c, tw * 0.9, 6, 1.2, 1.6, 0); c.fill();   // (and a hole in the front)
+    c.fillStyle = P.gold; c.beginPath(); c.moveTo(tw * 0.25, -3); c.lineTo(tw * 0.85, 1.6); c.lineTo(tw * 1.35, -3); c.lineTo(tw * 1.35, -0.4); c.lineTo(tw * 0.85, 4.2); c.lineTo(tw * 0.25, -0.4); c.closePath(); c.fill();   // the chevron
+  }
+  bnkFillRR(c, -tw - 2, -7.6, tw * 2 + 4.6, 2.8, 1, W || P.belt);   // the sword belt and its buckle
+  bnkFillRR(c, tw * 0.4, -8.2, 3.8, 4, 1, W || P.gold);
+}
+// In the head's frame (gearHead): the great helm (visor and all), or once the visor is gone an open helm with the face
+// showing, or at 0 a dented skullcap; the gorget under the chin while it has armor; a ragged plume.
+function armKnightHelm(c, z, fl) {
+  const W = fl ? '#ffffff' : '', P = ARM_KN, k = armK(z), T = armKnCols(z.shirt), ga = c.globalAlpha;
+  if (k > 0) {
+    if (!fl) {   // a ragged plume (the tabard's colour), swaying
+      const sw = z.dead ? 0 : Math.sin(G.t * 3 + z.phase) * 1.2;
+      c.fillStyle = z.shirt; c.beginPath(); c.moveTo(-1, -13.6); c.quadraticCurveTo(-6, -24 + sw, -15, -21 + sw); c.lineTo(-12.4, -19.4 + sw); c.lineTo(-15.6, -17.6 + sw); c.lineTo(-11.6, -16.2 + sw * 0.6); c.lineTo(-14, -13.6 + sw * 0.5); c.quadraticCurveTo(-7, -14, -4.4, -12.6); c.closePath(); c.fill();
+      c.strokeStyle = T.lt; c.lineWidth = 0.7; c.beginPath(); c.moveTo(-2, -13.6); c.quadraticCurveTo(-6.6, -20.6 + sw, -13, -19.6 + sw); c.stroke();
+    }
+    c.fillStyle = W || P.plate; c.beginPath();
+    if (k > 0.5) {   // the great helm: a flat-topped bucket over the whole head, its front coming to a ridge at the eye slit
+      c.moveTo(-10.6, 10.4); c.lineTo(-10.8, -8); c.quadraticCurveTo(-10.4, -14.6, -2, -14.8); c.lineTo(7, -14.6); c.quadraticCurveTo(11.6, -14, 12, -8.4);
+      c.lineTo(12.8, -2.4); c.lineTo(12.2, 6); c.lineTo(10.4, 10.6); c.closePath();
+    } else {   // the visor's gone: an open helm, the face showing
+      c.moveTo(-10.6, 10.4); c.lineTo(-10.8, -8); c.quadraticCurveTo(-10.4, -14.6, -2, -14.8); c.lineTo(7, -14.6); c.quadraticCurveTo(11.6, -14, 11.6, -8.6);
+      c.lineTo(3.4, -7.2); c.quadraticCurveTo(-1.6, -6.8, -2.2, -2); c.lineTo(-1.4, 6); c.lineTo(-3.6, 10.6); c.closePath();
+    }
+    c.fill();
+    if (!fl) {
+      c.fillStyle = P.dk; c.beginPath(); c.moveTo(-10.6, 10.4); c.lineTo(-10.8, -8); c.quadraticCurveTo(-10.4, -14.6, -2, -14.8); c.quadraticCurveTo(-6.4, -10, -6, 10.6); c.closePath(); c.fill();   // shade at the back
+      c.fillStyle = P.dk2; c.fillRect(-10.6, -10.6, k > 0.5 ? 22.6 : 22, 2);   // a band round it, riveted
+      c.fillStyle = P.lt; c.beginPath(); for (const x of [-6.6, -1.8, 3, 7.8]) hmnEll(c, x, -9.6, 0.6, 0.6, 0); hmnEll(c, -1.6, -13.4, 4.4, 0.9, -0.05); c.fill();
+      if (k > 0.5) {
+        c.strokeStyle = P.lt; c.lineWidth = 1; c.beginPath(); c.moveTo(12, -8.4); c.lineTo(12.8, -2.4); c.lineTo(12.2, 6); c.stroke();   // the ridge down its front
+        c.fillStyle = P.slit; c.fillRect(1.6, -3.8, 11.2, 2.4);   // the eye slit, the eyes glowing in it
+        if (!z.dead) { c.fillStyle = z.eye; c.globalAlpha = ga * 0.5; c.beginPath(); hmnEll(c, 6, -2.6, 2.6, 1.6, 0); hmnEll(c, 10.4, -2.7, 2.2, 1.4, 0); c.fill(); c.globalAlpha = ga; c.beginPath(); hmnEll(c, 6, -2.6, 1.3, 0.9, 0); hmnEll(c, 10.4, -2.7, 1.1, 0.8, 0); c.fill(); }
+        c.fillStyle = P.edge; c.beginPath(); for (let j = 0; j < 6; j++) hmnEll(c, 6.6 + (j % 3) * 2, 2.6 + Math.floor(j / 3) * 2.2, 0.55, 0.55, 0); c.fill();   // breathing holes
+        if (k <= 0.75) { c.strokeStyle = P.edge; c.lineWidth = 0.6; c.beginPath(); c.moveTo(3, -13.6); c.lineTo(5.6, -11.8); c.lineTo(4.4, -10.8); c.stroke(); }   // a scratch
+      } else {
+        c.fillStyle = P.edge; c.beginPath(); hmnEll(c, 9.6, -7.2, 1, 1, 0); c.fill();   // where the visor's hinge was
+        c.strokeStyle = P.dk2; c.lineWidth = 0.8; c.beginPath(); c.moveTo(9.6, -7.2); c.lineTo(10.6, -4.4); c.stroke();
+        if (k <= 0.25) armCrack(c, [-4, -14.4, -2.4, -11.6, -3.6, -10.6], P.crack);
+      }
+    }
+    if (z.shieldFlash > 0 && !fl) { c.fillStyle = 'rgba(255,255,255,0.5)'; c.beginPath(); hmnEll(c, 1, -2, 11.5, 12.5, 0); c.fill(); }
+    bnkFillRR(c, -6.4, 8.4, 18.4, 4.6, 2, W || P.dk);   // the gorget under the chin
+    if (!fl) { c.fillStyle = P.lt; c.fillRect(-5.4, 9.2, 16, 0.8); }
+  } else {   // a dented skullcap, knocked crooked
+    c.fillStyle = W || P.dk; c.beginPath(); c.ellipse(-0.8, -6.4, 10.4, 8.4, -0.2, Math.PI, 0); c.closePath(); c.fill();
+    if (!fl) { c.fillStyle = 'rgba(0,0,0,0.25)'; c.beginPath(); hmnEll(c, 2.4, -11.4, 2.4, 1.4, -0.2); c.fill(); c.fillStyle = P.lt; c.beginPath(); hmnEll(c, -4.4, -11.6, 3, 0.8, -0.3); c.fill(); }
+  }
+}
+// The near arm's angle (gearArm): the sword held up in front (heavy, slow), then a big overhead chop.
+function armKnightArm(z) {
+  const k = lumberSwing(z);
+  if (k < 0) return 0.3 + Math.sin(z.walkT * 0.5) * 0.05;
+  return k < 0.4 ? lerp(0.3, -2.3, Math.sin(k / 0.4 * Math.PI / 2)) : -2.3 + Math.min(1, (k - 0.4) / 0.3) * 2.9;
+}
+// The near arm (gearHand): the arm plates (the forearm's go under 1/4, the upper arm's at 0), the elbow cop, the sword
+// (a steel blade with a groove, nicks and rust, a gold cross guard and pommel), the gauntlet round its grip, and the
+// pauldron over the shoulder (the first piece to go: a torn strap and the padding under it).
+function armKnightHand(c, z, bw, a, fl) {
+  const P = ARM_KN, W = fl ? '#ffffff' : '', k = armK(z), s = lumberSwing(z), hit = !fl && z.shieldFlash > 0 && k > 0;
+  const off = s < 0 ? -1.25 : s < 0.4 ? lerp(-1.25, -0.3, s / 0.4) : lerp(-0.3, -0.15, Math.min(1, (s - 0.4) / 0.3));
+  c.translate(2 * bw, -21); c.rotate(a);
+  bnkFillRR(c, -3, -4.4 * bw, 11.4, 8.8 * bw, 3, W || (k > 0 ? P.plate : P.gamDk));   // the upper arm's plate (at 0, the padded sleeve)
+  if (k > 0.25) bnkFillRR(c, 10.6, -3.9 * bw, 8.6, 7.8 * bw, 2.4, W || P.plate);   // the forearm's
+  if (k > 0) { circle(c, 9.4, 0.2, 3.8 * bw, W || P.lt); if (!fl) { c.fillStyle = P.dk; c.beginPath(); hmnEll(c, 9.8, 0.8, 2, 2, 0); c.fill(); } }   // the elbow cop
+  if (!fl && k > 0) { c.fillStyle = P.dk; c.beginPath(); c.rect(-2, 2.6 * bw, 9, 1.4 * bw); if (k > 0.25) c.rect(11, 2.4 * bw, 7.6, 1.2 * bw); c.fill(); }
+  c.translate(24, 0); c.rotate(off);   // the sword
+  c.fillStyle = W || P.blade; c.beginPath(); c.moveTo(5.6, -2.4); c.lineTo(36, -2); c.lineTo(41, 0); c.lineTo(36, 2); c.lineTo(5.6, 2.4); c.closePath(); c.fill();
+  if (!fl) {
+    c.fillStyle = P.bladeDk; c.beginPath(); c.rect(6, -0.4, 28, 0.9); c.moveTo(21, -2.2); c.lineTo(23.4, -2.2); c.lineTo(22.2, -0.8); c.closePath(); c.moveTo(29, 2.1); c.lineTo(31, 2.1); c.lineTo(30, 0.9); c.closePath(); c.fill();   // the groove, nicks
+    c.fillStyle = P.rust; c.beginPath(); hmnEll(c, 12, 1.2, 1.6, 0.8, 0); hmnEll(c, 26, -1.2, 1.2, 0.7, 0); c.fill();
+  }
+  c.fillStyle = W || P.grip; c.fillRect(-4.6, -1.5, 9, 3);   // the grip
+  c.fillStyle = W || P.gold; c.beginPath(); c.rect(4.2, -6.4, 1.8, 12.8); hmnEll(c, -5.6, 0, 2.4, 2.4, 0); c.fill();   // the cross guard and the pommel
+  c.rotate(-off); c.translate(-24, 0);
+  bnkFillRR(c, 18.2, -3.9 * bw, 8.4, 7.8 * bw, 2.6, W || P.plate);   // the gauntlet round the grip, its finger plates
+  if (!fl) { c.strokeStyle = P.edge; c.lineWidth = 0.6; c.beginPath(); for (const x of [21.4, 23.6]) { c.moveTo(x, -3.9 * bw); c.lineTo(x, 3.9 * bw); } c.stroke(); c.fillStyle = P.lt; c.fillRect(18.8, -3.2 * bw, 6.6, 0.9); }
+  if (hit) { c.fillStyle = 'rgba(255,255,255,0.5)'; c.beginPath(); bnkRR(c, -3, -4.4 * bw, 29.6, 8.8 * bw, 3); c.fill(); }
+  c.rotate(-a); c.translate(-2 * bw, 21);
+  c.translate(2 * bw - 1.2, -24); c.rotate(a * 0.25);   // the pauldron: layered plates over the shoulder
+  if (k > 0.75) {
+    const r = bw * 7;   // a domed cop over the shoulder and two lames hanging below it
+    bnkFillRR(c, -r * 0.7, r * 0.6, r * 1.45, 3.2, 1.4, W || P.dk2);
+    bnkFillRR(c, -r * 0.82, r * 0.3, r * 1.65, 3.4, 1.5, W || P.dk);
+    c.fillStyle = W || P.plate; c.beginPath(); c.moveTo(-r, r * 0.4); c.quadraticCurveTo(-r * 1.02, -r * 0.82, 0.4, -r * 0.84); c.quadraticCurveTo(r * 1.04, -r * 0.8, r, r * 0.36); c.quadraticCurveTo(0, r * 0.66, -r, r * 0.4); c.fill();
+    if (!fl) {
+      c.strokeStyle = P.edge; c.lineWidth = 0.9; c.stroke();
+      c.strokeStyle = P.lt; c.lineWidth = 1.2; c.beginPath(); c.moveTo(-r * 0.7, -r * 0.3); c.quadraticCurveTo(-r * 0.4, -r * 0.7, r * 0.2, -r * 0.7); c.stroke();
+      c.fillStyle = P.edge; c.beginPath(); hmnEll(c, -r * 0.7, r * 0.2, 0.75, 0.75, 0); hmnEll(c, r * 0.72, r * 0.16, 0.75, 0.75, 0); hmnEll(c, 0, r * 0.32, 0.75, 0.75, 0); c.fill();
+    }
+    if (hit) { c.fillStyle = 'rgba(255,255,255,0.55)'; c.beginPath(); c.ellipse(0.2, -r * 0.1, r * 1.02, r * 0.78, 0, 0, Math.PI * 2); c.fill(); }
+  } else if (!fl) {   // torn off: the quilted padding under it, and a strap dangling
+    bnkFillRR(c, -4.6, -3.6, 10, 6.4, 2.6, P.gamDk);
+    c.strokeStyle = P.gam; c.lineWidth = 0.7; c.beginPath(); c.moveTo(-4, -0.4); c.lineTo(4.8, -0.4); c.moveTo(0.4, -3.4); c.lineTo(0.4, 2.6); c.stroke();
+    c.strokeStyle = P.belt; c.lineWidth = 1.4; c.beginPath(); c.moveTo(-1.6, 2.4); c.quadraticCurveTo(-3.6, 6, -2.6, 10 + (z.dead ? 0 : Math.sin(G.t * 3 + z.phase))); c.stroke();
+  }
+  c.rotate(-a * 0.25); c.translate(-2 * bw + 1.2, 24);
+}
+
+// ---- the SHIELD GENERATOR ZOMBIE: a zombie lab tech in a long white lab coat (a pen in the pocket, a blank ID badge, a
+// goo stain), wild grey hair, round lab goggles over glowing blue eyes, blue gloves, a remote in its hand, and on its back the
+// humming SHIELD GENERATOR: a boxy machine with a copper coil, lights and an antenna with an emitter on top. While its bubble
+// is up (z.shield > 0) the emitter and the coil glow blue and sparks of energy jump between them (the bubble itself is drawn
+// by the game, js/armor.js); popped (z.shield 0) it's dim, the light blinks red, it sparks and smokes.
+const ARM_SG = { box: '#4c5462', boxDk: '#343a46', boxLt: '#7a8494', copper: '#c27a34', copperDk: '#7e4a1a', copperLt: '#f2b474', rod: '#a2aab6', rodDk: '#5e6672',
+  orb: '#e4f8ff', orbOff: '#3c4856', energy: '#8fdcff', green: '#5aff8a', red: '#ff4a3a', strap: '#2a2e36', spark: '#fff6b8', smoke: '#5a5e66',
+  glove: '#5c9cdc', gloveDk: '#3a76b4', pen: '#2a5ad8', badge: '#f4f6f8', badgeBand: '#3a8ad8', stain: 'rgba(110,170,60,0.6)', hair: '#cfd2c8', hairDk: '#90948a',
+  goggle: '#2a2e34', lens: 'rgba(150,220,255,0.55)', remote: '#30343c', shoe: '#26262c', shoeFar: '#18181c', shoeLt: '#4a4a54' };
+function armGenBody(c, z, tw, fl) {
+  const bw = tw / 9, W = fl ? '#ffffff' : '', P = ARM_SG, K = bnkCols(z.shirt, z.skin, z.pants), on = z.shield > 0 && !z.dead, ga = c.globalAlpha;
+  hmnBoots(c, z, bw, P.shoe, P.shoeFar, P.shoeLt, false, fl);
+  // the lab coat's long tails over the thighs (open at the front, torn at the hem)
+  c.fillStyle = W || z.shirt; c.beginPath();
+  c.moveTo(-tw - 1.2, -8); c.lineTo(tw * 0.15, -8); c.lineTo(tw * 0.1, 11.4); c.lineTo(-tw * 0.3, 13.2); c.lineTo(-tw * 0.55, 11); c.lineTo(-tw - 0.6, 13.6); c.lineTo(-tw - 2.8, 12); c.closePath();
+  c.moveTo(tw * 0.5, -8); c.lineTo(tw + 1.2, -8); c.lineTo(tw + 2.8, 11); c.lineTo(tw + 1.4, 12.6); c.lineTo(tw * 0.8, 10.6); c.lineTo(tw * 0.5, 12); c.closePath(); c.fill();
+  if (!fl) {
+    c.fillStyle = K.suitDk; c.beginPath(); c.moveTo(-tw - 1.2, -8); c.lineTo(-tw * 0.4, -8); c.lineTo(-tw * 0.45, 11.6); c.lineTo(-tw - 0.6, 13.6); c.lineTo(-tw - 2.8, 12); c.closePath();   // shade at the back
+    c.rect(-tw, -26, tw * 0.45, 18); c.fill();
+    c.strokeStyle = K.suitDk2; c.lineWidth = 0.7; c.beginPath();
+    c.moveTo(-tw * 0.15, -26.6); c.lineTo(tw * 0.55, -17); c.lineTo(tw * 0.65, -8);   // the lapel and the coat's front edge
+    c.moveTo(tw * 0.25, -11); c.lineTo(tw * 0.95, -11); c.stroke();   // a pocket
+    c.fillStyle = P.pen; c.fillRect(tw * 0.62, -21.4, 1.2, 4); c.fillStyle = K.suitDk2; c.fillRect(tw * 0.45, -18, tw * 0.5, 0.8);   // a pen in the breast pocket
+    bnkFillRR(c, tw * 0.05, -16.6, 3.8, 5, 0.8, P.badge); c.fillStyle = P.badgeBand; c.fillRect(tw * 0.05, -16.6, 3.8, 1.3); c.fillStyle = '#9aa0a8'; c.fillRect(tw * 0.05 + 0.6, -14.6, 1.4, 1.6);   // a blank ID badge
+    c.fillStyle = P.stain; c.beginPath(); hmnEll(c, tw * 0.7, -5, 2, 1.4, 0.3); hmnEll(c, -tw * 0.2, 5, 1.6, 2.4, 0); hmnEll(c, tw * 0.85, -2.6, 0.8, 0.8, 0); c.fill();   // goo stains
+    c.strokeStyle = P.strap; c.lineWidth = 2.2; c.beginPath(); c.moveTo(-tw + 0.4, -27.2); c.lineTo(tw * 0.15, -28); c.lineTo(tw * 0.3, -9); c.stroke();   // the pack's shoulder strap
+  }
+  // the generator on its back: the copper coil, the box, the antenna and the emitter
+  const cx = -tw - 15, cy = -29.5;
+  bnkFillRR(c, cx, cy, 4.4, 20, 1.6, W || (on ? P.copper : P.copperDk));
+  bnkFillRR(c, -tw - 12, -31.5, 12.4, 25, 2.4, W || P.box);
+  c.strokeStyle = W || P.rod; c.lineWidth = 1.3; c.beginPath(); c.moveTo(-tw - 5, -31.5); c.lineTo(-tw - 6.4, -47); c.stroke();
+  if (fl) { circle(c, -tw - 6.5, -48.6, 2.8, W); armGenFarArm(c, z, bw, W, K); return; }
+  c.strokeStyle = on ? P.copperLt : P.copperDk; c.lineWidth = 0.6; c.beginPath(); for (let y = cy + 1.6; y < cy + 19; y += 1.8) { c.moveTo(cx, y); c.lineTo(cx + 4.4, y); } c.stroke();   // the coil's windings
+  c.fillStyle = P.boxDk; c.beginPath(); c.rect(-tw - 12, -11, 12.4, 4.5); c.rect(-tw - 4, -31.5, 4.4, 20.5); c.fill();   // the box's shaded side and base
+  c.fillStyle = P.boxLt; c.beginPath(); c.rect(-tw - 10.8, -30.4, 6, 1); for (const y of [-26, -23.8, -21.6]) c.rect(-tw - 10.4, y, 5.4, 0.9); c.fill();   // a lit edge, the vent
+  c.fillStyle = '#f0c020'; c.fillRect(-tw - 10.4, -18, 5.4, 2.4); c.fillStyle = '#1c1c20'; c.beginPath(); for (let x = -tw - 10.4; x < -tw - 5.4; x += 2.2) { c.moveTo(x, -15.6); c.lineTo(x + 1.1, -15.6); c.lineTo(x + 2.2, -18); c.lineTo(x + 1.1, -18); c.closePath(); } c.fill();   // hazard stripes
+  const blink = Math.floor(G.t * 3 + z.phase) % 2;
+  c.fillStyle = on ? P.green : '#1e3a26'; c.beginPath(); hmnEll(c, -tw - 9.4, -13.2, 0.9, 0.9, 0); c.fill();   // its lights
+  c.fillStyle = on ? P.energy : !z.dead && blink ? P.red : '#4a1c1a'; c.beginPath(); hmnEll(c, -tw - 6.8, -13.2, 0.9, 0.9, 0); c.fill();
+  c.fillStyle = P.rodDk; c.beginPath(); hmnEll(c, -tw - 6.2, -44, 2.2, 0.9, 0); hmnEll(c, -tw - 6, -40, 2.6, 1, 0); c.fill();   // rings on the antenna
+  const ox = -tw - 6.5, oy = -48.6, pulse = 0.75 + 0.25 * Math.sin(G.t * 6 + z.phase), flash = z.shieldFlash > 0;
+  if (on) {
+    mcGlow(c, ox, oy, (flash ? 18 : 12) + pulse * 3, 'blue', flash ? 1 : 0.85 * pulse);
+    mcGlow(c, cx + 2.2, cy + 10, 9, 'blue', 0.45 * pulse);
+    c.globalCompositeOperation = 'lighter';   // energy crackling from the coil to the antenna, and round the coil
+    c.strokeStyle = P.energy; c.lineWidth = 0.8; c.beginPath();
+    const f = Math.floor(G.t * 14 + z.phase * 3), j = hash(f) * 2 - 1, j2 = hash(f + 7) * 2 - 1;
+    c.moveTo(cx + 2.2, cy); c.lineTo(cx + 2 + j * 2, cy - 4); c.lineTo(cx + 4 + j2 * 2, cy - 8); c.lineTo(ox - 1, oy + 6 + j);
+    c.moveTo(cx - 0.6, cy + 4 + j2 * 3); c.lineTo(cx - 2 + j, cy + 8); c.lineTo(cx - 0.6, cy + 12 + j2 * 2);
+    c.stroke(); c.globalCompositeOperation = 'source-over';
+  }
+  circle(c, ox, oy, 2.8, on ? P.orb : P.orbOff);
+  if (on) { c.fillStyle = P.energy; c.globalAlpha = ga * 0.6; c.beginPath(); c.ellipse(ox, oy, 5 + pulse, 1.6, 0, 0, Math.PI * 2); c.fill(); c.globalAlpha = ga; }   // a ring of light round the emitter
+  else if (!z.dead) {   // popped: it sparks now and then, and smokes
+    const f = Math.floor(G.t * 9 + z.phase * 5);
+    if (hash(f) < 0.4) {
+      const sx = hash(f + 3) < 0.5 ? ox : cx + 2.2, sy = sx === ox ? oy : cy;
+      c.strokeStyle = P.spark; c.lineWidth = 0.9; c.beginPath();
+      for (let i = 0; i < 3; i++) { const an = hash(f + i * 11) * Math.PI * 2, l = 3 + hash(f + i * 5) * 3; c.moveTo(sx, sy); c.lineTo(sx + Math.cos(an) * l * 0.5 + 1, sy + Math.sin(an) * l * 0.5); c.lineTo(sx + Math.cos(an) * l, sy + Math.sin(an) * l); }
+      c.stroke();
+    }
+    armWisp(c, z, -tw - 6, -32, P.smoke, 0.8);
+  }
+  armGenFarArm(c, z, bw, W, K);
+}
+function armGenFarArm(c, z, bw, W, K) {   // the far arm's lab-coat sleeve and blue glove (the part in front of the body)
+  const fa = armFarA(z);
+  c.translate(-bw, -21); c.rotate(fa);
+  bnkFillRR(c, 9.6, -3.8 * bw, 9.6, 7.6 * bw, 2.4, W || K.suitDk);
+  bnkFillRR(c, 18.6, -3.2 * bw, 6.6, 6.4 * bw, 2.4, W || ARM_SG.gloveDk);
+  c.rotate(-fa); c.translate(bw, 21);
+}
+// In the head's frame (gearHead): wild grey hair sticking out, and round lab goggles over its glowing blue eyes.
+function armGenHead(c, z, fl) {
+  const W = fl ? '#ffffff' : '', P = ARM_SG, ga = c.globalAlpha;
+  c.fillStyle = W || P.hair; c.beginPath();
+  c.moveTo(-7.4, 2); c.lineTo(-12.6, 0.6); c.lineTo(-9.4, -2.6); c.lineTo(-14, -6); c.lineTo(-9.6, -7.4); c.lineTo(-12.4, -12.6); c.lineTo(-6.6, -10.4); c.lineTo(-6.4, -16);
+  c.lineTo(-2.4, -11.4); c.lineTo(0.6, -16.6); c.lineTo(2, -11); c.lineTo(6, -14.6); c.lineTo(5.4, -9.4); c.lineTo(9.6, -11.4); c.lineTo(8.4, -7.6); c.lineTo(-4, -7.6); c.lineTo(-6.4, -2); c.closePath(); c.fill();
+  if (!fl) { c.strokeStyle = P.hairDk; c.lineWidth = 0.6; c.beginPath(); c.moveTo(-9, -4.6); c.lineTo(-12, -6); c.moveTo(-6.4, -9.4); c.lineTo(-10.4, -11.6); c.moveTo(-2.6, -9); c.lineTo(-5.6, -14.4); c.moveTo(1.6, -9); c.lineTo(0.8, -14.4); c.stroke(); }
+  c.fillStyle = W || P.goggle; c.beginPath(); c.rect(-9.6, -4.6, 8, 2); hmnEll(c, 0.9, -2.6, 3.1, 3.1, 0); hmnEll(c, 6.6, -2.4, 3.5, 3.5, 0); c.fill();   // the strap and the rims
+  if (fl) return;
+  c.fillStyle = P.lens; c.beginPath(); hmnEll(c, 0.9, -2.6, 2.2, 2.2, 0); hmnEll(c, 6.6, -2.4, 2.6, 2.6, 0); c.fill();
+  if (!z.dead) { c.fillStyle = z.eye; c.globalAlpha = ga * 0.45; c.beginPath(); hmnEll(c, 1, -2.5, 2, 2, 0); hmnEll(c, 6.7, -2.3, 2.4, 2.4, 0); c.fill(); c.globalAlpha = ga; c.beginPath(); hmnEll(c, 1, -2.5, 0.9, 0.9, 0); hmnEll(c, 6.7, -2.3, 1.1, 1.1, 0); c.fill(); }
+  c.fillStyle = 'rgba(255,255,255,0.7)'; c.fillRect(7.2, -4, 1.2, 0.8);
+}
+// The near arm (gearHand): a long lab-coat sleeve, a blue glove, and the generator's remote in it (its light blue while the
+// bubble is up, red when it's popped).
+function armGenHand(c, z, bw, a, fl) {
+  const P = ARM_SG, W = fl ? '#ffffff' : '', K = bnkCols(z.shirt, z.skin, z.pants);
+  c.translate(2 * bw, -21); c.rotate(a);
+  bnkFillRR(c, -2.6, -4.2 * bw, 21.2, 8.4 * bw, 3.2, W || z.shirt);
+  if (!fl) { c.fillStyle = K.suitDk; c.beginPath(); c.rect(-2, 2.4 * bw, 20, 1.6 * bw); c.rect(16.2, -4.2 * bw, 1, 8.4 * bw); c.fill(); }
+  bnkFillRR(c, 21, -6.6, 4.6, 7, 1, W || P.remote);   // the remote, its stubby antenna and light
+  if (!fl) { c.fillStyle = P.remote; c.fillRect(22.4, -9.4, 0.9, 3); c.fillStyle = z.shield > 0 && !z.dead ? P.energy : P.red; c.beginPath(); hmnEll(c, 23.3, -4.6, 0.9, 0.9, 0); c.fill(); }
+  bnkFillRR(c, 18.4, -3.4 * bw, 7, 6.8 * bw, 2.6, W || P.glove);
+  if (!fl) { c.fillStyle = 'rgba(255,255,255,0.25)'; c.fillRect(19.6, -2.6 * bw, 4.4, 0.8); }
+  c.rotate(-a); c.translate(-2 * bw, 21);
 }

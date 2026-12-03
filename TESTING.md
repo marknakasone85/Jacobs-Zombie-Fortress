@@ -1,8 +1,8 @@
-# Family test: version 0.42
+# Family test: version 0.43
 
 A checklist for testing everything that's new since 0.18: ten new forts, seven new things in every fort, and the changes from your tests (0.29 and 0.30). Tick what you've tried, and write down anything odd (see **Telling us about a problem** at the bottom).
 
-The title screen should say **PART 2 · VERSION 0.42**. If it shows an older number, reload the page (on a phone's home-screen game, open it once with internet).
+The title screen should say **PART 2 · VERSION 0.43**. If it shows an older number, reload the page (on a phone's home-screen game, open it once with internet).
 
 ## Getting to the new forts quickly (optional)
 
@@ -13,6 +13,14 @@ The new forts are far along the journey (forts 4, 9, 11, 13, 14, 15, 16, 17, 18 
 ```text
 ZF1-eyJwbGF5ZXJzIjpbeyJjb2lucyI6MjAwMCwib3duZWQiOlsicGlzdG9sIl0sImVxdWlwcGVkIjoicGlzdG9sIiwiYXJtb3JzIjpbXSwiYXJtb3IiOiIiLCJib29zdCI6MCwibmFkZXMiOnsiZnJhZyI6MywiaGUiOjAsImFjaWQiOjAsImNyeW8iOjB9LCJuYWRlIjoiZnJhZyJ9LHsiY29pbnMiOjIwMDAsIm93bmVkIjpbInBpc3RvbCJdLCJlcXVpcHBlZCI6InBpc3RvbCIsImFybW9ycyI6W10sImFybW9yIjoiIiwiYm9vc3QiOjAsIm5hZGVzIjp7ImZyYWciOjMsImhlIjowLCJhY2lkIjowLCJjcnlvIjowfSwibmFkZSI6ImZyYWcifV0sInVubG9ja2VkIjoyMCwiYmVhdGVuIjpbMF0sIm1lZGFscyI6WzFdLCJiZXN0IjpbXSwibnVtUGxheWVycyI6MSwiZm9ydCI6bnVsbCwiZ2lmdHMiOltdLCJ2IjoxN30
 ```
+
+## New in 0.43 (from your tests): armored zombies
+
+- [ ] **Steel Shield Zombie** (the City, the Military Base, DC, New York): do bullets from the front bounce off? Do grenades, fire, the Tesla, the Railgun, sniper rounds and shots from behind get it? From a tower or a wall top, shooting steeply down at one right below: does it go over the shield?
+- [ ] **Body Armor Soldier** (the Mountain Bunker, the Military Base): do bullets barely hurt it until the vest cracks (ARMOR CRACKED!)? Do explosions and the big guns go through?
+- [ ] **Firefighter Zombie** (the Volcano, the City, Texas): does fire do nothing to it? Does its axe chop your walls?
+- [ ] **Knight Zombie** (Las Vegas, DC): do bullets ping off? Do fire and lightning hurt it extra? Do explosions knock its armor off (ARMOR SMASHED!)?
+- [ ] **Shield Generator Zombie** (the Bunker, the Base, New York): is there a blue bubble over the zombies round it, and do your shots hit the bubble? Does lightning pop it fast (BUBBLE POPPED!), and does it come back after a while?
 
 ## New in 0.42 (from your tests): tower guns with range and punch
 

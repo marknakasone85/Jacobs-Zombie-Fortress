@@ -177,7 +177,7 @@ function zapChain(x, y, T, chain) {
       const dir = Math.sign(n.tx - from.x) || 1;
       if (n.barrel) { n.t.chain = Math.max(n.t.chain, chain); setOffBarrel(n.t, CHAIN_DELAY, dir); }
       else {
-        hurtZombie(n.t, T.dmg, dir * T.knock, -80, true);
+        const hk = G.hitKind; G.hitKind = 'zap'; hurtZombie(n.t, T.dmg, dir * T.knock, -80, true); G.hitKind = hk;   // (lightning: the armor rules, v0.43 js/armor.js)
         if (!n.t.dead) shockZombie(n.t, A.stun);
         if (G.level && (G.level.flood || G.level.sea || G.level.swamp)) waterZap(n.t, T, done);   // the Dam's flood (v0.18), the Oil Rig's sea (v0.19) or the Florida Swamp (v0.36: it was left out): it jumps through the water (js/fort.js)
         sparks(n.tx, n.ty, 8, -Math.PI / 2, Math.PI, '#dff4ff', 300);

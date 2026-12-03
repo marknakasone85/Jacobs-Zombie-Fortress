@@ -500,6 +500,23 @@ const ZTYPES = {
   gpking: { name: 'The Guinea Pig King', body: 'gpking', boss: true, raise: 24, raiseType: 'gpig', raiseN: 4, raiseRun: true, raiseText: 'WHEEK WHEEK!',
     w: 116, h: 96, hp: 1700, speed: [64, 76], dmg: 24, coins: [40, 50], jump: 0, mass: 10, atk: 1, eye: '#ff2e2e', heart: 1,
     skins: ['#c8783a'], shirts: ['#6a2a9a'] },
+  // ---- v0.43 ARMORED ZOMBIES (js/armor.js): each needs a different way in. shield = the armor's strength (x L.hp). pack = howMany
+  // takes the square root of the horde (with the full horde the Military Base's last INSANE night had 138 armored soldiers and 28 bubbles).
+  steelshield: { name: 'Steel Shield Zombie', gear: true, steel: true, pack: true, shield: 1, news: true, pop: 'STEEL SHIELD ZOMBIES!', popLine: 'Bullets bounce off their steel shields. Blow them up, burn them, zap them, or shoot them from behind!',
+    w: 36, h: 64, hp: 90, speed: [40, 50], dmg: 14, coins: [6, 8], jump: 420, mass: 2, atk: 1, eye: '#ff4b3b', heart: 0.08,
+    skins: ['#7fa865', '#8fb573'], shirts: ['#4a4f58', '#3a3f47'] },
+  armorvest: { name: 'Body Armor Soldier', gear: true, armor: 'vest', pack: true, shield: 180, news: true, pop: 'BODY ARMOR SOLDIERS!', popLine: 'Bullets barely dent their armor until it cracks. Explosions, the Railgun and the Sniper go right through!',
+    w: 32, h: 64, hp: 80, speed: [58, 72], dmg: 13, coins: [6, 8], jump: 520, mass: 1.4, atk: 0.9, eye: '#ffb02e', heart: 0.08,
+    skins: ['#7fa865', '#8fb573', '#9cbf7a'], shirts: ['#55603e', '#4a5436'], pants: ['#4a5236', '#3e4630'] },
+  fireman: { name: 'Firefighter Zombie', gear: true, fireproof: true, wallDmg: 2, news: true, pop: 'FIREFIGHTER ZOMBIES!', popLine: 'Fire does nothing to them, and their axes chop your walls. Use bullets, ice or explosions!',
+    w: 34, h: 64, hp: 110, speed: [52, 64], dmg: 15, coins: [6, 8], jump: 480, mass: 1.6, atk: 1, eye: '#ffd23f', heart: 0.08,
+    skins: ['#8fb573', '#7fa865'], shirts: ['#c8a040', '#b89030'] },
+  knight: { name: 'Knight Zombie', gear: true, armor: 'plate', pack: true, burn: 1.5, shield: 350, news: true, pop: 'KNIGHT ZOMBIES!', popLine: 'Bullets ping off their plate armor. Burn them, zap them with lightning, or blast the armor off!',
+    w: 40, h: 72, hp: 140, speed: [34, 42], dmg: 22, coins: [10, 14], jump: 380, mass: 3, atk: 1.2, eye: '#ff3a2e', heart: 0.12,
+    skins: ['#7fa865', '#8fb573'], shirts: ['#7a2a3a', '#2a4a7a'] },
+  shieldgen: { name: 'Shield Generator Zombie', gear: true, bubble: { r: 115, regen: 9 }, pack: true, shield: 320, news: true, pop: 'SHIELD GENERATOR!', popLine: 'Its backpack throws a force bubble over the zombies round it. Pop it (lightning pops it fast), then get them!',
+    w: 34, h: 64, hp: 90, speed: [44, 54], dmg: 10, coins: [8, 10], jump: 460, mass: 1.4, atk: 0.9, eye: '#7fd0ff', heart: 0.1,
+    skins: ['#8fb573', '#9cbf7a'], shirts: ['#e8ecf2', '#d8dee8'] },
 };
 // How hard each kind of animal knocks you back when it hits you.
 const KNOCK = { sheep: 1.4, roo: 1.9, bear: 1.5, mower: 1.8, rat: 1.4, yeti: 1.6, gator: 1.8, ztank: 2, mech: 2, longhorn: 1.6, rodeo: 2, wolf: 1.3, hamking: 1.8, gpking: 1.6 };
@@ -840,10 +857,13 @@ function bossStomp(z) {
 // Returns true when a Riot Zombie's shield stopped the hit (then a bullet stops there too).
 function hurtZombie(z, dmg, kx, ky, showNum = true, flash = true) {
   if (z.dead) return false;
-  if (z.shield > 0 && (inBall(z) || (!z.T.ball && !G.noShield && kx && Math.sign(kx) === -z.facing && !(z.frozen > 0)))) { shieldHit(z, dmg, kx); return true; }   // js/specials.js (the Hamster King's ball: every hit, all the way round: inBall, v0.40)
+  if (G.bubbles && G.bubbles.length && bubbleBlock(z, dmg)) return true;   // inside a Shield Generator's force bubble (v0.43, js/armor.js)
+  if (z.T.steel && !G.noShield && G.hitKind !== 'flame' && G.hitKind !== 'slug' && !G.hitSteep && kx && Math.sign(kx) === -z.facing && !(z.frozen > 0)) { steelHit(z, kx); return true; }   // a steel shield never breaks; fire curls round it, sniper slugs punch through, a steep shot from up high goes over it (v0.43)
+  if (z.shield > 0 && (inBall(z) || (!z.T.ball && !z.T.steel && !z.T.armor && !z.T.bubble && !G.noShield && kx && Math.sign(kx) === -z.facing && !(z.frozen > 0)))) { shieldHit(z, dmg, kx); return true; }   // js/specials.js (the Hamster King's ball: every hit, all the way round: inBall, v0.40)
   if (z.frozen > 0) dmg *= FROZEN_HURT;   // frozen zombies take extra damage (js/grenades.js)
   if (z.T.stone) dmg *= G.blasting ? STONE.blast : STONE.hit;   // a Marble Statue: bullets chip it, explosions crack it (js/mech.js)
-  if (z.T.roll && z.pose === 4 && !G.blasting) dmg *= ROLLUP.armor;   // a rolled-up Zombie Armadillo: bullets ping off (v0.38)
+  if (z.T.roll && z.pose === 4 && !G.blasting) dmg *= ROLLUP.armor;
+  if (z.T.armor && z.shield > 0) dmg = armorHit(z, dmg);   // body armor and plate (v0.43, js/armor.js)   // a rolled-up Zombie Armadillo: bullets ping off (v0.38)
   z.hp -= dmg; z.hitT = G.t;   // (hitT: a Lab Mutant only heals when it hasn't been hit for a while, v0.31)
   if (flash) z.flash = 0.07;
   z.kbx += kx / z.mass;

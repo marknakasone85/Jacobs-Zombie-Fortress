@@ -210,6 +210,7 @@ function updateBullets(dt) {
   const bs = G.bullets;
   for (let i = bs.length - 1; i >= 0; i--) {
     const b = bs[i]; let dead = false;
+    G.hitKind = b.kind; G.hitSteep = b.vy > Math.abs(b.vx) * 1.2;   // what a zombie is hit by, and a steep shot down from up high (the armor rules, v0.43, js/armor.js)
     b.life -= dt;
     if (b.kind === 'flame') { const w = b.wp || TURRETS.flame, k = Math.exp(-(w.drag || 2.2) * dt); b.vx *= k; b.vy = b.vy * k - (w.rise ?? 90) * dt; }   // fire slows down and floats up (the Flame Turret's long jet: drag 1, rise 30, v0.39)
     if (b.kind === 'bolt') b.vy += 650 * dt;   // crossbow bolts arc down
@@ -291,6 +292,7 @@ function updateBullets(dt) {
     if (!dead && (b.x < -60 || b.x > G.level.worldW + 60 || b.y < (b.kind === 'mortar' || b.kind === 'lava' ? -1200 : -200))) dead = true;   // (a mortar shell goes way up high)
     if (dead) bs.splice(i, 1);
   }
+  G.hitKind = null; G.hitSteep = false;
 }
 // Hurts every zombie near (x, y): full damage in the middle, half at the edge. onHit(z) runs for each one still standing.
 // A blast goes round a Riot Zombie's shield (G.noShield), and zombies that pop out of one it kills don't get hit by it too.
@@ -426,6 +428,7 @@ function fireLaser(p, sx, sy, mx, my, a, wp) {
   if (G.crystals && !Net.isGuest) crystalRay(sx, sy, dx, dy, end);   // Crystal Caverns: a laser or railgun beam through a ready crystal (v0.32)
   if (G.pens && !Net.isGuest) penRay(sx, sy, dx, dy, end);   // the Roadside Zoo: a beam through a padlock (v0.33)
   G.noShield = true;   // lasers burn right through a riot shield
+  const hk = G.hitKind; G.hitKind = 'beam';   // (the armor rules: beams go through, v0.43)
   const bw = wp.beam || 0;   // a thick beam also catches zombies just off the line
   for (const z of G.zombies.slice()) {
     if (z.dead || playingDead(z)) continue;   // (the beam goes over a Zombie Possum playing dead, v0.35)
@@ -436,7 +439,7 @@ function fireLaser(p, sx, sy, mx, my, a, wp) {
       sparks(sx + dx * t, sy + dy * t, 3, a + Math.PI, 0.9, wp.rail ? '#bfeaff' : '#ff6a4a', 240);
     }
   }
-  G.noShield = false;
+  G.noShield = false; G.hitKind = hk;
   for (const b of G.barrels) {
     if (b.gone || b.drop > 0) continue;
     const t = b.fly ? rayBox(sx, sy, dx, dy, b.cx - 20, b.cy - 20, b.cx + 20, b.cy + 20) : rayBox(sx, sy, dx, dy, b.x - b.w / 2, b.y - b.h, b.x + b.w / 2, b.y);
@@ -1003,7 +1006,7 @@ function update(dt) {
   updateDiggers(dt);   // js/fort.js
   updateFort(dt);      // fixed weapons and traps (js/fort.js)
   updateAir(dt);       // the Super Fortress's jets, bombers and gunships (js/air.js)
-  if (!Net.isGuest) { updateMountain(dt); updateMoat(dt); updateEruption(dt); updateFlood(dt); updateSea(dt); updateMech(dt); updateSubway(dt); updateNeon(dt); updateSilo(dt); updateCave(dt); updatePens(dt); updateStorm(dt); updateBridge(dt); updateRanch(dt); updateSoldiers(dt); }   // Mountain Peak's boulders and avalanches, the Volcano's lava moat and eruptions, the Dam's floodgates, the Oil Rig's sea (js/fort.js)
+  if (!Net.isGuest) { updateMountain(dt); updateMoat(dt); updateEruption(dt); updateFlood(dt); updateSea(dt); updateMech(dt); updateSubway(dt); updateNeon(dt); updateSilo(dt); updateCave(dt); updatePens(dt); updateStorm(dt); updateBridge(dt); updateRanch(dt); updateSoldiers(dt); updateBubbles(dt); }   // Mountain Peak's boulders and avalanches, the Volcano's lava moat and eruptions, the Dam's floodgates, the Oil Rig's sea (js/fort.js)
   updateBullets(dt);
   updateShots(dt);   // snowballs and goo thrown by bosses (js/bosses.js)
   updateNades(dt);
@@ -1056,6 +1059,7 @@ function render() {
     drawShocked(c);
     drawIce(c);
     drawPins(c);   // harpoons (v0.14)
+    drawBubbles(c);   // the Shield Generators' force bubbles (v0.43, js/armor.js)
     for (const p of G.players) drawPlayer(c, p);
   }
   drawFortFront(c);   // the fixed weapons, wall health and the build signs

@@ -7,10 +7,10 @@
   setTimeout(() => {
     try {
       save.unlocked = LEVELS.length; save.numPlayers = 1; save.help = true; save.fort = null; save.gifts = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19];
-      save.view = sc === 'super' || sc === 'mountain' || sc === 'dam' || sc === 'rig' || sc === 'nyc' ? 2 : sc === 'dc' || sc === 'vegas' || sc === 'bunker' || sc === 'cave' || sc === 'zoo' || sc === 'swamp' || sc === 'hollow' || sc === 'texas' || sc === 'kings' || sc === 'towers' ? 1 : 0; applyView();   // (the pictures were set up for the CLOSE view; the Super Fortress, Mountain Peak, the Dam and the Oil Rig are HUGE, Washington DC WIDE)
+      save.view = sc === 'super' || sc === 'mountain' || sc === 'dam' || sc === 'rig' || sc === 'nyc' ? 2 : sc === 'dc' || sc === 'vegas' || sc === 'bunker' || sc === 'cave' || sc === 'zoo' || sc === 'swamp' || sc === 'hollow' || sc === 'texas' || sc === 'kings' || sc === 'towers' || sc === 'armored' ? 1 : 0; applyView();   // (the pictures were set up for the CLOSE view; the Super Fortress, Mountain Peak, the Dam and the Oil Rig are HUGE, Washington DC WIDE)
       const suits = ['military', 'space'];
       save.players.forEach((pr, i) => { pr.owned = ['pistol', 'rifle', 'harpoon', 'saw', 'cryo', 'tesla', 'minigun', 'rocket', 'quad']; pr.coins = 9000; pr.armors = ARMORS.map(a => a.id); pr.armor = suits[i % 2]; });
-      const lvl = { night: 0, build: 0, wifi: 0, soldiers: 0, towers: 5, kings: 1, forest: 1, desert: 2, vegas: 3, dam: 4, arctic: 5, volcano: 6, mountain: 7, bunker: 8, city: 9, cave: 10, base: 11, zoo: 12, texas: 13, rig: 14, swamp: 15, hollow: 16, dc: 17, nyc: 18, big: 5, vehicles: 11, guns: 2, super: 19, journey: 4 }[sc];
+      const lvl = { night: 0, build: 0, wifi: 0, soldiers: 0, towers: 5, armored: 11, kings: 1, forest: 1, desert: 2, vegas: 3, dam: 4, arctic: 5, volcano: 6, mountain: 7, bunker: 8, city: 9, cave: 10, base: 11, zoo: 12, texas: 13, rig: 14, swamp: 15, hollow: 16, dc: 17, nyc: 18, big: 5, vehicles: 11, guns: 2, super: 19, journey: 4 }[sc];
       startLevel(lvl, true);
       const p = G.players[0];
       const pad = (type, x) => G.fort.pads.findIndex(q => q.type === type && q.x === x);
@@ -350,6 +350,25 @@
         stormStrike(Object.assign({ kind: 'rod', pad: rod }, (() => { const [x, y] = rodTip(rod); return { x, y }; })()));
         for (const z of G.zombies) if (!z.dead) { z.hp = z.maxHp; }
         run(0.05, hold); calm();
+        for (const z of G.zombies) if (!z.dead) z.hp = z.maxHp;   // (no health bars)
+        cam = 760;
+      } else if (sc === 'armored') {   // v0.43: the armored zombies at the Military Base (WIDE view): a Steel Shield Zombie's bullets bouncing off,
+        // Body Armor Soldiers (one's vest cracked), a Knight losing his plates, a Firefighter walking through fire, a Shield Generator's bubble
+        build('tower', 660, 'nest', 1); build('tower', 550, 'mg', 1); build('wall', 1140, 'stone');
+        night();
+        onTower(p, 660); p.weapon = 'minigun';
+        const tough = { hp: 1e5, maxHp: 1e5 };
+        const st = place('steelshield', 1200, Object.assign({ facing: -1, atkCd: 99 }, tough));
+        const v1 = place('armorvest', 1270, Object.assign({ facing: -1 }, tough)), v2 = place('armorvest', 1320, Object.assign({ facing: -1 }, tough)); v2.shield = v2.maxShield * 0.15;
+        const kn = place('knight', 1410, Object.assign({ facing: -1 }, tough)); kn.shield = kn.maxShield * 0.4;
+        const fm = place('fireman', 1500, Object.assign({ facing: -1 }, tough));
+        G.pools.push({ kind: 'fire', x: 1500, y: GROUND, w: 90, t: 99, max: 99, dps: 0, tick: 0 });
+        const sg = place('shieldgen', 1660, Object.assign({ facing: -1 }, tough));
+        for (let i = 0; i < 4; i++) place(pick(['walker', 'runner', 'brute']), 1600 + i * 40, Object.assign({ facing: -1 }, tough));
+        const hold = () => { st.x = Math.max(st.x, 1190); v2.shield = v2.maxShield * 0.15; kn.shield = kn.maxShield * 0.4; };
+        run(+extra || 0.6, hold);
+        sg.shieldFlash = 0.1;
+        calm();
         for (const z of G.zombies) if (!z.dead) z.hp = z.maxHp;   // (no health bars)
         cam = 760;
       } else if (sc === 'towers') {   // v0.42: the new tower guns at the Arctic Outpost (WIDE view): the Railgun Turret's blue beam through a line
