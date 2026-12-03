@@ -180,9 +180,11 @@ function buildFort(L) {
   pads.push(genPad);
   // The players' edges: the inner walls; a one-sided fort's back edge is behind the keep.
   const inLeft = pads.find(p => p.inner && p.side < 0), inRight = pads.find(p => p.inner && p.side > 0);
+  const wallsAt = s => pads.filter(p => p.type === 'wall' && p.side === s).map(p => p.x), outL = wallsAt(-1), outR = wallsAt(1);   // (the outermost wall spots: how far the players may go, v0.37)
   const genHp = GEN_HP * (F.genHp || 1);   // the Super Fortress's power plant: several generators' worth (v0.15)
   return { pads, genPad, gen: { x: F.gen, hp: genHp, maxHp: genHp, baseHp: genHp, hurt: 0, warnT: 0 }, plant: F.plant || null, bunkers: F.bunkers || [], flags: F.flags || [],
-    lo: inLeft ? inLeft.x - 18 : Math.max(40, F.gen - 260), hi: inRight ? inRight.x + 18 : Math.min(L.worldW - 40, F.gen + 260),
+    lo: inLeft ? inLeft.x - 18 : Math.max(40, F.gen - 260), hi: inRight ? inRight.x + 18 : Math.min(L.worldW - 40, F.gen + 260),   // the inside of the fort (diggers, paratroopers, drops)
+    reachLo: outL.length ? Math.min(...outL) - 18 : null, reachHi: outR.length ? Math.max(...outR) + 18 : null,   // the players: out to the outermost wall spot, not past it (v0.37)
     edge: Math.max(...pads.map(p => p.x)) + 200,   // past the last build spot: where zombies may appear (spawnZombie)
     outer: Math.max(...pads.filter(p => p.type === 'wall' && p.side > 0).map(p => p.x), F.gen) };   // the outermost wall (autoRange)
 }
@@ -194,8 +196,10 @@ const fortPad = i => (G.fort && Number.isInteger(i) ? G.fort.pads[i] : null);
 const wallStanding = p => p.type === 'wall' && p.kind && !p.broken;
 const padTop = p => (p.type === 'tower' ? turretBase(p) : wallStanding(p) ? GROUND - WALLS[p.kind].h : GROUND);
 const turretBase = p => (p.mount !== undefined ? p.mount : GROUND - TOWER_H);   // where a gun sits: a tower top, or a bunker's roof (v0.15)
-// Where the players can walk: between the inner walls (they can stand on top of them, but not go past).
-function playerBounds() { return G.fort ? [G.fort.lo, G.fort.hi] : [44, G.level.worldW - 44]; }
+// Where the players can walk: out as far as the outermost wall spot (they can stand on top of it, but not go past). v0.37, the
+// owner: "can we make it possible for the player to get to the last wall only, currently can't get past the 1st". Until then
+// it was the inner wall. G.fort.lo/hi stay the INSIDE of the fort (where diggers come up, paratroopers land, drops go).
+function playerBounds() { const F = G.fort; return F ? [F.reachLo ?? F.lo, F.reachHi ?? F.hi] : [44, G.level.worldW - 44]; }
 // The platforms: standing walls and the watchtowers.
 // v0.13 (the owner: "the fort or castle could also have a platform to stay in an elevated position in addition to the 2
 // weapons towers"): the castle's battlements are a place to stand: its two towers (214 tall) and the hall's roof (170) in

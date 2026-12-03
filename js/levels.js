@@ -9,7 +9,7 @@
 //   fort       the build spots (js/fort.js). gen = where the generator stands. Since v0.8 every fort is ONE-SIDED: the
 //              generator at the back (x 300), everything else to its right, and the zombies only come from the right.
 //              walls: [x, 'wood'] = a wall that starts as a wooden barricade, [x] = an empty wall spot.
-//              The walls closest to the generator are the fort's edge: the players stay inside them.
+//              The walls closest to the generator are the fort's inside edge; the players can walk out as far as the outermost wall spot (v0.37).
 //              towers: watchtowers for fixed weapons. traps, barrels: spots outside the walls.
 //   waves      one wave per NIGHT. mix = how many of each zombie, every = seconds between zombies, max = most at once,
 //              boss: true = the fort's boss (bossType) shows up halfway through, or boss: 'ratking' = that boss.
