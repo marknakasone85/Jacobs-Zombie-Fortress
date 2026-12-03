@@ -53,6 +53,7 @@ SCENES = {
     'soldiers': ('four-soldiers', 4000),
     'towers': ('new-tower-guns', 4000),
     'armored': ('armored-zombies', 4000),
+    'siege': ('siege-weapons', 4000),
 }
 
 

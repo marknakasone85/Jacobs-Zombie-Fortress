@@ -1,8 +1,8 @@
-# Family test: version 0.43
+# Family test: version 0.44
 
 A checklist for testing everything that's new since 0.18: ten new forts, seven new things in every fort, and the changes from your tests (0.29 and 0.30). Tick what you've tried, and write down anything odd (see **Telling us about a problem** at the bottom).
 
-The title screen should say **PART 2 · VERSION 0.43**. If it shows an older number, reload the page (on a phone's home-screen game, open it once with internet).
+The title screen should say **PART 2 · VERSION 0.44**. If it shows an older number, reload the page (on a phone's home-screen game, open it once with internet).
 
 ## Getting to the new forts quickly (optional)
 
@@ -13,6 +13,13 @@ The new forts are far along the journey (forts 4, 9, 11, 13, 14, 15, 16, 17, 18 
 ```text
 ZF1-eyJwbGF5ZXJzIjpbeyJjb2lucyI6MjAwMCwib3duZWQiOlsicGlzdG9sIl0sImVxdWlwcGVkIjoicGlzdG9sIiwiYXJtb3JzIjpbXSwiYXJtb3IiOiIiLCJib29zdCI6MCwibmFkZXMiOnsiZnJhZyI6MywiaGUiOjAsImFjaWQiOjAsImNyeW8iOjB9LCJuYWRlIjoiZnJhZyJ9LHsiY29pbnMiOjIwMDAsIm93bmVkIjpbInBpc3RvbCJdLCJlcXVpcHBlZCI6InBpc3RvbCIsImFybW9ycyI6W10sImFybW9yIjoiIiwiYm9vc3QiOjAsIm5hZGVzIjp7ImZyYWciOjMsImhlIjowLCJhY2lkIjowLCJjcnlvIjowfSwibmFkZSI6ImZyYWcifV0sInVubG9ja2VkIjoyMCwiYmVhdGVuIjpbMF0sIm1lZGFscyI6WzFdLCJiZXN0IjpbXSwibnVtUGxheWVycyI6MSwiZm9ydCI6bnVsbCwiZ2lmdHMiOltdLCJ2IjoxN30
 ```
+
+## New in 0.44 (from your tests): zombie siege weapons
+
+- [ ] From night 2: does a **Zombie Catapult** roll out and get **built** on the field (can you see it going up)? Can you smash it before it's finished? Built, does it lob boulders at your outer wall, and sometimes knock out a tower gun (GUN HIT!)?
+- [ ] On the last night: is the **Zombie Trebuchet** far out, throwing fireballs over your walls at the generator? Can your long guns (Sniper Cannon, Railgun, missiles, cannon) reach it?
+- [ ] From night 3: does a **Zombie Siege Tower** roll up to your outer wall, drop its ramp and let zombies climb out over the top? Does fire burn it fast?
+- [ ] Does the night still end with the right count (the zombies inside a wrecked siege tower jump out)?
 
 ## New in 0.43 (from your tests): armored zombies
 

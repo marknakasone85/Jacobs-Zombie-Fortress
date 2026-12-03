@@ -7225,3 +7225,903 @@ function drawGuineaPigKing(c, z, k, atk) {
   else gpkAlive(c, z, k, C, fl, atk);
   c.lineCap = 'butt'; c.lineJoin = 'miter';
 }
+
+// ---- ZOMBIE SIEGE ENGINES: the catapult, the trebuchet and the siege tower (the logic: js/siege.js) -------------------
+// Each is drawn facing +x (the fort it attacks) with the ground (the bottom of its wheels) at y 0, at its BASE_H size:
+//   drawZombieCatapult    body 'catapult'    BASE_H 80:  the frame x -54..52 (about 125 wide with the winch man)
+//   drawZombieTrebuchet   body 'trebuchet'   BASE_H 140: the base x -76..78 (about 170 wide with the winch man)
+//   drawZombieSiegeTower  body 'siegetower'  BASE_H 190: the tower x -46..46 (the ramp reaches x 94, the pushers -96)
+// Wood in k.fur / k.dark (the far side darker), the crew's skin k.two; k.fl = all white. Their crews (2-3 little zombies)
+// are part of the picture, not zombies of their own: they hammer while it's built, wind the winch, pull the release rope
+// and push. Fields: z.build (0..1, the catapult and the trebuchet: below 1 it's a building site that grows with it: a
+// plank pile, the frame on blocks, scaffolding, then the arm, the wheels, the flag), z.pose (1 = THROWING: the arm swings
+// forward in about 0.1 s and stays there while pose is 1, then winds back over about 1.2 s and is loaded again once it's
+// back; for the siege tower 1 = its ramp is DOWN), z.walkT (the wheels), z.vx (rolling: the crew push), z.dead, z.deadT
+// (the wreck falls apart by itself: leave these out of drawAnimal's tip-over list), G.t, z.phase. The pictures keep a
+// little state on the zombie: z.sgA (the arm's swing / the ramp: 0..1, eased over time), z.sgT, z.sgHit.
+// Where a shot leaves (the middle of the boulder / fireball at the moment of the throw) and the siege tower's ramp, in the
+// picture's own units (sgShotFrom / sgRampAt turn them into world positions):
+const SG_SHOT = { catapult: [17, -71], trebuchet: [61, -188] };
+const SG_RAMP = { y: -150, x0: 30, x1: 94 };   // the walking surface: the doorway's floor at x 30..42, the ramp to x 94
+function sgScale(z) { return z.h / ((typeof BASE_H !== 'undefined' && BASE_H[z.T.body]) || (z.T.body === 'catapult' ? 80 : z.T.body === 'trebuchet' ? 140 : 190)); }
+function sgShotFrom(z) {   // the world position a thrown boulder / fireball starts from
+  const P = SG_SHOT[z.T.body] || SG_SHOT.catapult, s = sgScale(z);
+  return { x: z.x + z.facing * s * P[0], y: z.y + s * P[1] };
+}
+function sgRampAt(z) {   // the siege tower's ramp in the world: from x0 (the doorway) to x1 (the tip), at height y
+  const s = sgScale(z);
+  return { x0: z.x + z.facing * s * SG_RAMP.x0, x1: z.x + z.facing * s * SG_RAMP.x1, y: z.y + s * SG_RAMP.y };
+}
+const SG = { iron: '#3b3a3f', ironL: '#8a898f', rope: '#c8a464', ropeD: '#7e5e32', hide: '#b48c60', hideD: '#7e5a38', hideL: '#d2b285',
+  bone: '#ece4ca', boneD: '#a89c7c', goo: '#86d94e', gooD: '#4c9426', pants: '#3e3c4e', pantsD: '#2a2838', boot: '#1f1d1a',
+  mouth: '#2a0f12', tooth: '#e8e0c8', hat: '#e8b820', hatD: '#a67c0c', rag: '#b4342a', flag: '#262220', sack: '#c8b48a', sackD: '#8a7650',
+  inside: '#140e0a', handle: '#8a5a2a' };
+const SG_CLOTH = ['#6b5b8c', '#8c4a3a', '#56707e', '#7a6a3a'];
+const SG_COLS = {};
+const sgHex = (v, d) => (typeof v === 'string' && v.length === 7 && v[0] === '#' ? v : d);
+function sgCols(z) {   // colours made from its wood and its crew's skin, once per colour
+  const w = sgHex(z.skin, '#7a5a3a'), s = sgHex(z.shirt, '#8fb573'), key = w + s;
+  return SG_COLS[key] || (SG_COLS[key] = { wood: w, woodL: shade(w, 0.22), woodD: shade(w, -0.28), woodDD: shade(w, -0.55), woodF: shade(w, -0.4),
+    skin: s, skinD: shade(s, -0.32), cloth: SG_CLOTH.map(v => [v, shade(v, -0.35)]) });
+}
+// z.sgA moves towards want (0 or 1): up = how much a second going up, down = coming back. z.sgHit = when it got to 1.
+function sgEase(z, want, up, down) {
+  const t = G.t, dt = z.sgT === undefined ? 0 : clamp(t - z.sgT, 0, 0.25), a = z.sgA === undefined ? want : z.sgA;
+  z.sgT = t;
+  z.sgA = want > a ? Math.min(want, a + dt * up) : Math.max(want, a - dt * down);
+  if (z.sgA >= 1 && a < 1) z.sgHit = t;
+  return z.sgA;
+}
+// A bar from (x0, y0) to (x1, y1), w thick, added to the current path.
+function sgBar(c, x0, y0, x1, y1, w) {
+  const dx = x1 - x0, dy = y1 - y0, l = Math.hypot(dx, dy) || 1, nx = (-dy / l) * w * 0.5, ny = (dx / l) * w * 0.5;
+  c.moveTo(x0 + nx, y0 + ny); c.lineTo(x1 + nx, y1 + ny); c.lineTo(x1 - nx, y1 - ny); c.lineTo(x0 - nx, y0 - ny); c.closePath();
+}
+// Wooden beams, B = [x0, y0, x1, y1, w, ...]: a dark edge, the wood, and (detail, not flashing) a light top edge, the
+// grain and a nail at each end. All in a few fills, so a machine's frame costs about as much as one beam.
+function sgBeams(c, B, col, edge, W, detail) {
+  const n = B.length;
+  c.beginPath();
+  for (let i = 0; i < n; i += 5) {
+    const x0 = B[i], y0 = B[i + 1], x1 = B[i + 2], y1 = B[i + 3], l = Math.hypot(x1 - x0, y1 - y0) || 1, ux = (x1 - x0) / l, uy = (y1 - y0) / l;
+    sgBar(c, x0 - ux, y0 - uy, x1 + ux, y1 + uy, B[i + 4] + 2);
+  }
+  c.fillStyle = W || edge; c.fill();
+  c.beginPath(); for (let i = 0; i < n; i += 5) sgBar(c, B[i], B[i + 1], B[i + 2], B[i + 3], B[i + 4]);
+  c.fillStyle = W || col; c.fill();
+  if (W || !detail) return;
+  c.lineWidth = 0.9; c.strokeStyle = 'rgba(255,236,200,0.22)'; c.beginPath();
+  for (let i = 0; i < n; i += 5) {
+    const x0 = B[i], y0 = B[i + 1], x1 = B[i + 2], y1 = B[i + 3], l = Math.hypot(x1 - x0, y1 - y0) || 1, ux = (x1 - x0) / l, uy = (y1 - y0) / l;
+    let px = -uy, py = ux; if (py > 0 || (py === 0 && px > 0)) { px = -px; py = -py; }   // the side facing up (or back)
+    const o = B[i + 4] * 0.5 - 0.8;
+    c.moveTo(x0 + px * o + ux, y0 + py * o + uy); c.lineTo(x1 + px * o - ux, y1 + py * o - uy);
+  }
+  c.stroke();
+  c.strokeStyle = 'rgba(40,22,8,0.32)'; c.lineWidth = 0.7; c.beginPath();
+  for (let i = 0; i < n; i += 5) {
+    const x0 = B[i], y0 = B[i + 1], x1 = B[i + 2], y1 = B[i + 3], l = Math.hypot(x1 - x0, y1 - y0) || 1, ux = (x1 - x0) / l, uy = (y1 - y0) / l;
+    if (l < 12) continue;
+    const o = B[i + 4] * 0.16;
+    c.moveTo(x0 - uy * o + ux * 3, y0 + ux * o + uy * 3); c.lineTo(x0 - uy * o + ux * l * 0.55, y0 + ux * o + uy * l * 0.55);
+    c.moveTo(x1 + uy * o * 1.6 - ux * 3, y1 - ux * o * 1.6 - uy * 3); c.lineTo(x1 + uy * o * 1.6 - ux * l * 0.4, y1 - ux * o * 1.6 - uy * l * 0.4);
+  }
+  c.stroke();
+  c.fillStyle = '#2a2420'; c.beginPath();
+  for (let i = 0; i < n; i += 5) {
+    const x0 = B[i], y0 = B[i + 1], x1 = B[i + 2], y1 = B[i + 3], l = Math.hypot(x1 - x0, y1 - y0) || 1, ux = (x1 - x0) / l, uy = (y1 - y0) / l;
+    if (l < 10) continue;
+    c.moveTo(x0 + ux * 2.6 + 0.8, y0 + uy * 2.6); c.arc(x0 + ux * 2.6, y0 + uy * 2.6, 0.8, 0, 6.2832);
+    c.moveTo(x1 - ux * 2.6 + 0.8, y1 - uy * 2.6); c.arc(x1 - ux * 2.6, y1 - uy * 2.6, 0.8, 0, 6.2832);
+  }
+  c.fill();
+}
+// A circle added to the current path the other way round (anticlockwise, like capsule and sgBar), so filling it together
+// with bars and capsules in one go leaves no holes where they overlap.
+function sgDot(c, x, y, r) { c.moveTo(x + r, y); c.arc(x, y, r, 6.2832, 0, true); }
+// A rounded rectangle added to the current path (anticlockwise; rr in js/util.js starts a new path).
+function sgRR(c, x, y, w, h, r) {
+  c.moveTo(x + r, y); c.arcTo(x, y, x, y + h, r); c.arcTo(x, y + h, x + w, y + h, r); c.arcTo(x + w, y + h, x + w, y, r); c.arcTo(x + w, y, x, y, r); c.closePath();
+}
+// A wooden cart wheel with an iron tyre and six spokes (far = the far side: darker and plainer).
+function sgWheel(c, x, y, r, roll, C, W, far) {
+  circle(c, x, y, r, W || (far ? '#232227' : SG.iron));
+  if (!far) circle(c, x, y, r * 0.84, W || C.woodD);
+  circle(c, x, y, r * (far ? 0.78 : 0.64), W || (far ? '#120c08' : C.woodDD));
+  c.beginPath();
+  for (let i = 0; i < 6; i++) { const a = roll + i * 1.0472; sgBar(c, x, y, x + Math.cos(a) * r * 0.72, y + Math.sin(a) * r * 0.72, Math.max(1.5, r * 0.16)); }
+  sgDot(c, x, y, r * 0.26);
+  c.fillStyle = W || (far ? C.woodF : C.wood); c.fill();
+  if (W || far) return;
+  c.fillStyle = SG.ironL; c.beginPath();
+  for (let i = 0; i < 6; i++) { const a = roll + 0.52 + i * 1.0472, px = x + Math.cos(a) * r * 0.92, py = y + Math.sin(a) * r * 0.92; c.moveTo(px + r * 0.075, py); c.arc(px, py, r * 0.075, 0, 6.2832); }
+  c.moveTo(x + r * 0.11, y); c.arc(x, y, r * 0.11, 0, 6.2832); c.fill();
+}
+// A wheel lying flat on the ground (a wreck's): an ellipse w wide.
+function sgFlatWheel(c, x, y, w, C, W) {
+  c.fillStyle = W || SG.iron; c.beginPath(); c.ellipse(x, y, w, w * 0.26, 0, 0, 6.2832); c.fill();
+  c.fillStyle = W || C.woodDD; c.beginPath(); c.ellipse(x, y - 0.6, w * 0.8, w * 0.18, 0, 0, 6.2832); c.fill();
+}
+// Two-part limb (like limbIK, but into SG_IK: no new array each time).
+const SG_IK = [0, 0, 0, 0];
+function sgIK(sx, sy, tx, ty, l1, l2, bend) {
+  const dx = tx - sx, dy = ty - sy, d = clamp(Math.hypot(dx, dy), Math.abs(l1 - l2) + 0.5, l1 + l2 - 0.3);
+  const a = Math.atan2(dy, dx), b = Math.acos(clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1)) * bend;
+  const ex = sx + Math.cos(a + b) * l1, ey = sy + Math.sin(a + b) * l1, ha = Math.atan2(ty - ey, tx - ex);
+  SG_IK[0] = ex; SG_IK[1] = ey; SG_IK[2] = ex + Math.cos(ha) * l2; SG_IK[3] = ey + Math.sin(ha) * l2;
+}
+// One of the little zombie crew, about 42 tall at s 1 (a walker is 62): its feet at (x, y), facing dir (1 = +x). In its
+// own frame (facing +x, feet at 0, 0, before s): lean = how far its body tips forward; f = [near foot x, y, far foot x, y]
+// and h = [near hand x, y, far hand x, y]: its legs and bare arms reach there. tool 1 = a hammer in the near hand, its
+// handle along angle ta (the head's face on the +90 degree side, the way it swings down); 2 = a burning torch along ta.
+// hat 0 none, 1 a dented hard hat, 2 a red rag; ci = its shirt (0..3); open = its mouth (0..1). About 15 fills.
+function sgCrew(c, x, y, s, dir, lean, f, h, tool, ta, hat, ci, open, eye, C, W) {
+  c.save(); c.translate(x, y); c.scale(dir * s, s);
+  const sl = Math.sin(lean), cl = Math.cos(lean), hy = -15.5, sx = sl * 11.5, sy = hy - cl * 11.5, nx = sl * 13.6, ny = hy - cl * 13.6;
+  const cloth = W || C.cloth[ci & 3][0], skin = W || C.skin;
+  // the far leg and the far arm (darker, behind)
+  sgIK(-1, hy, f[2], f[3], 8, 8, -1);
+  const fx2 = SG_IK[2], fy2 = SG_IK[3];
+  c.beginPath(); capsule(c, -1, hy, SG_IK[0], SG_IK[1], 2.7); capsule(c, SG_IK[0], SG_IK[1], fx2, fy2, 2.4); c.fillStyle = W || SG.pantsD; c.fill();
+  sgIK(sx - 1.2, sy + 0.6, h[2], h[3], 6.5, 7, 1);
+  c.beginPath(); capsule(c, sx - 1.2, sy + 0.6, SG_IK[0], SG_IK[1], 2.2); capsule(c, SG_IK[0], SG_IK[1], SG_IK[2], SG_IK[3], 1.9); sgDot(c, SG_IK[2], SG_IK[3], 2.4);
+  c.fillStyle = W || C.skinD; c.fill();
+  // the near leg, then both boots
+  sgIK(1, hy, f[0], f[1], 8, 8, -1);
+  const fx1 = SG_IK[2], fy1 = SG_IK[3];
+  c.beginPath(); capsule(c, 1, hy, SG_IK[0], SG_IK[1], 2.8); capsule(c, SG_IK[0], SG_IK[1], fx1, fy1, 2.5); c.fillStyle = W || SG.pants; c.fill();
+  c.beginPath(); capsule(c, fx2 - 1, fy2 - 1.6, fx2 + 3.4, fy2 - 1.6, 1.8); capsule(c, fx1 - 1, fy1 - 1.6, fx1 + 3.6, fy1 - 1.6, 1.9); c.fillStyle = W || SG.boot; c.fill();
+  // the body: a ragged shirt with a rotten hole in it
+  c.beginPath(); capsule(c, 0, hy - 1, sx, sy + 2.2, 5.6); c.fillStyle = cloth; c.fill();
+  if (!W) { c.fillStyle = C.skinD; c.beginPath(); c.ellipse(sl * 6 + 1.6, hy - cl * 6, 2.3, 2.8, lean, 0, 6.2832); c.fill(); }
+  // what it holds (under its hand)
+  sgIK(sx + 1, sy + 0.4, h[0], h[1], 6.5, 7, 1);
+  const ex = SG_IK[0], ey = SG_IK[1], px = SG_IK[2], py = SG_IK[3];
+  if (tool) {
+    const ca = Math.cos(ta), sa = Math.sin(ta), L = tool === 1 ? 10.5 : 9;
+    c.beginPath(); sgBar(c, px - ca * 2.5, py - sa * 2.5, px + ca * L, py + sa * L, tool === 1 ? 1.8 : 2.2); c.fillStyle = W || SG.handle; c.fill();
+    const hx = px + ca * L, hy2 = py + sa * L;
+    if (tool === 1) { c.beginPath(); sgBar(c, hx + sa * 2.6, hy2 - ca * 2.6, hx - sa * 3.8, hy2 + ca * 3.8, 3.4); c.fillStyle = W || SG.iron; c.fill(); }   // the hammer's head
+    else { circle(c, hx, hy2, 2.4, W || '#3a2a1a'); if (!W) vehFlames(c, hx, hy2 + 1, 6, 11, 2, x * 0.37); }   // a torch: a rag wound round it, its flame
+  }
+  // its skin, all in one: the head (a rounded square), the near arm and its hand
+  c.beginPath(); sgRR(c, nx - 6.2, ny - 12.4, 12.8, 12.8, 5); capsule(c, sx + 1, sy + 0.4, ex, ey, 2.3); capsule(c, ex, ey, px, py, 2.1); sgDot(c, px, py, 2.6);
+  c.fillStyle = skin; c.fill();
+  // the face: glowing eyes, a dark mouth with two teeth; a hat
+  const ga = c.globalAlpha;
+  c.fillStyle = eye; c.globalAlpha = ga * 0.35; c.beginPath(); c.moveTo(nx + 6.9, ny - 7.4); c.arc(nx + 3.6, ny - 7.4, 3.3, 0, 6.2832); c.moveTo(nx + 2.4, ny - 7.8); c.arc(nx - 0.3, ny - 7.8, 2.7, 0, 6.2832); c.fill();
+  c.globalAlpha = ga; c.beginPath(); c.moveTo(nx + 5.2, ny - 7.4); c.arc(nx + 3.6, ny - 7.4, 1.6, 0, 6.2832); c.moveTo(nx + 1, ny - 7.8); c.arc(nx - 0.3, ny - 7.8, 1.3, 0, 6.2832); c.fill();
+  c.fillStyle = W || SG.mouth; c.fillRect(nx + 1.2, ny - 3.8, 4.6, 1.3 + open * 2.3);
+  if (!W) { c.fillStyle = SG.tooth; c.beginPath(); c.rect(nx + 1.9, ny - 3.8, 1.1, 1.1); c.rect(nx + 4.2, ny - 3.8, 1.1, 1.1); c.fill(); }
+  if (hat === 1) {   // a dented hard hat
+    c.fillStyle = W || SG.hat; c.beginPath(); c.ellipse(nx + 0.4, ny - 11, 7, 5.2, 0, Math.PI, 0); c.rect(nx - 7, ny - 11.8, 16.6, 2.2); c.fill();
+    if (!W) { c.fillStyle = SG.hatD; c.beginPath(); c.rect(nx - 7, ny - 10.4, 16.6, 0.9); c.rect(nx - 0.4, ny - 15.8, 1.6, 4.6); c.fill(); }
+  } else if (hat === 2) {   // a red rag tied round its head
+    c.fillStyle = W || SG.rag; c.beginPath(); c.rect(nx - 6.4, ny - 11.6, 13, 3.2); c.moveTo(nx - 5.8, ny - 10.6); c.lineTo(nx - 10.4, ny - 8.6); c.lineTo(nx - 9.6, ny - 6.4); c.lineTo(nx - 5.2, ny - 9.2); c.fill();
+  } else if (!W) { c.fillStyle = C.skinD; c.fillRect(nx - 3, ny - 12.2, 4.4, 1.6); }   // a bald patch
+  c.restore();
+}
+// A hammering rhythm: n = turns (time x speed) -> how far the hammer has come down (0 = raised .. 1 = landed);
+// SG_SW.bonk = 0 the moment it lands .. 1 (the bonk is over).
+const SG_SW = { v: 0, bonk: 1 };
+function sgSwing(n) {
+  const u = n - Math.floor(n);
+  if (u < 0.12) { SG_SW.v = (u / 0.12) * (u / 0.12); SG_SW.bonk = 1; }
+  else if (u < 0.4) { SG_SW.v = 1; SG_SW.bonk = (u - 0.12) / 0.28; }
+  else if (u < 0.85) { const q = (u - 0.4) / 0.45; SG_SW.v = 1 - q * (2 - q); SG_SW.bonk = 1; }
+  else { SG_SW.v = 0; SG_SW.bonk = 1; }
+  return SG_SW.v;
+}
+// The bonk where a hammer lands on (x, y): little impact lines and a puff of sawdust (u = 0 .. 1 gone).
+function sgBonk(c, x, y, u, W) {
+  if (W || u >= 1) return;
+  const a = 1 - u;
+  c.strokeStyle = `rgba(255,246,196,${a})`; c.lineWidth = 1.3; c.beginPath();
+  for (let i = 0; i < 4; i++) { const ang = -2.7 + i * 0.8, r0 = 3 + u * 3, r1 = 6.5 + u * 6; c.moveTo(x + Math.cos(ang) * r0, y + Math.sin(ang) * r0); c.lineTo(x + Math.cos(ang) * r1, y + Math.sin(ang) * r1); }
+  c.stroke();
+  c.fillStyle = `rgba(214,190,140,${a * 0.7})`; c.beginPath();
+  for (let i = 0; i < 3; i++) { const px = x + (i - 1) * (3 + u * 7), py = y - u * 6 - (i === 1 ? 2 : 0), r = 1.2 + u * 2.4; c.moveTo(px + r, py); c.arc(px, py, r, 0, 6.2832); }
+  c.fill();
+}
+// A crew zombie hammering at (tx, ty) (the machine's frame): it stands at (x, y) facing dir, swinging every 1/rate s.
+function sgHammerer(c, x, y, s, dir, tx, ty, rate, ph, hat, ci, eye, C, W) {
+  const v = sgSwing(G.t * rate + ph), bonk = SG_SW.bonk;
+  const lx = ((tx - x) * dir) / s, ly = (ty - y) / s;   // where it's hammering, in its own frame
+  const ta = lerp(-2.3, 0.5, v), cx = lx - Math.cos(0.5) * 10.5 + Math.sin(0.5) * 3.8, cy = ly - Math.sin(0.5) * 10.5 - Math.cos(0.5) * 3.8;
+  const hx = lerp(-3, cx, v), hy = lerp(-38, cy, v);
+  const lean = clamp(0.12 + v * 0.3 + (ly > -20 ? 0.25 : 0), 0, 0.75);
+  sgCrew(c, x, y, s, dir, lean, [4, 0, -4, 0], [hx, hy, lx - 3, ly + 4], 1, ta, hat, ci, v > 0.9 ? 0.8 : 0.3, eye, C, W);
+  sgBonk(c, tx, ty, bonk, W);
+}
+// A pole standing on (x, y), h tall, with a tattered black flag: a skull and crossbones, waving out behind it.
+function sgFlag(c, x, y, h, ph, W) {
+  if (h < 2) return;
+  c.beginPath(); sgBar(c, x, y, x, y - h, 2.2); c.fillStyle = W || '#4a3420'; c.fill();
+  circle(c, x, y - h - 1.4, 1.9, W || SG.bone);
+  if (h < 16) return;
+  const t = G.t * 6 + ph, fy = y - h + 1, L = 21, H = 13, wv = u => Math.sin(t - u * 3.4) * 2.3 * u;
+  c.beginPath(); c.moveTo(x, fy);
+  for (let i = 1; i <= 5; i++) { const u = i / 5; c.lineTo(x - L * u, fy + wv(u)); }
+  const e = wv(1);
+  c.lineTo(x - L + 4, fy + H * 0.3 + e); c.lineTo(x - L - 1, fy + H * 0.52 + e); c.lineTo(x - L + 5, fy + H * 0.74 + e); c.lineTo(x - L + 1, fy + H + e);
+  for (let i = 4; i >= 1; i--) { const u = i / 5; c.lineTo(x - L * u, fy + H + wv(u) + (i === 3 ? 2.5 : 0)); }
+  c.lineTo(x, fy + H); c.closePath(); c.fillStyle = W || SG.flag; c.fill();
+  if (W) return;
+  const sx = x - L * 0.5, sy = fy + H * 0.46 + wv(0.5);   // the skull and crossbones
+  c.strokeStyle = SG.bone; c.lineWidth = 1.5; c.beginPath(); c.moveTo(sx - 5, sy - 3); c.lineTo(sx + 5, sy + 4); c.moveTo(sx + 5, sy - 3); c.lineTo(sx - 5, sy + 4); c.stroke();
+  c.fillStyle = SG.bone; c.beginPath();
+  for (const [bx, by] of [[-5, -3], [5, -3], [-5, 4], [5, 4]]) { c.moveTo(sx + bx + 1.3, sy + by); c.arc(sx + bx, sy + by, 1.3, 0, 6.2832); }
+  c.moveTo(sx + 3.4, sy - 0.6); c.arc(sx, sy - 0.6, 3.4, 0, 6.2832); c.rect(sx - 2, sy + 1.6, 4, 2.2); c.fill();
+  c.fillStyle = SG.flag; c.beginPath(); c.moveTo(sx - 0.2, sy - 0.8); c.arc(sx - 1.3, sy - 0.8, 1.1, 0, 6.2832); c.moveTo(sx + 2.4, sy - 0.8); c.arc(sx + 1.3, sy - 0.8, 1.1, 0, 6.2832); c.fill();
+}
+// Green zombie goo dribbling down from y at each x (lengths L).
+function sgGoo(c, xs, y, L) {
+  c.fillStyle = SG.goo; c.beginPath();
+  for (let i = 0; i < xs.length; i++) {
+    const x = xs[i], l = L[i];
+    c.moveTo(x - 1.6, y); c.lineTo(x + 1.6, y); c.lineTo(x + 0.8, y + l); c.arc(x, y + l, 1.4, 0, Math.PI); c.lineTo(x - 0.8, y + l); c.closePath();
+  }
+  c.fill();
+  c.fillStyle = 'rgba(255,255,255,0.45)'; for (let i = 0; i < xs.length; i++) c.fillRect(xs[i] - 0.9, y + 0.5, 0.7, L[i] * 0.6);
+}
+// A little skull nailed on, centred on (x, y), r big.
+function sgSkull(c, x, y, r, W) {
+  c.fillStyle = W || SG.bone; c.beginPath(); c.moveTo(x + r, y); c.arc(x, y, r, 0, 6.2832); c.rect(x - r * 0.55, y + r * 0.6, r * 1.1, r * 0.6); c.fill();
+  if (W) return;
+  c.fillStyle = '#2a2016'; c.beginPath();
+  c.moveTo(x - 0.2, y); c.arc(x - r * 0.38, y, r * 0.3, 0, 6.2832); c.moveTo(x + r * 0.68, y); c.arc(x + r * 0.38, y, r * 0.3, 0, 6.2832); c.fill();
+  c.fillRect(x - r * 0.06, y + r * 0.3, r * 0.12, r * 0.25);
+  c.strokeStyle = '#2a2016'; c.lineWidth = 0.6; c.beginPath(); c.moveTo(x - r * 0.15, y + r * 0.62); c.lineTo(x - r * 0.15, y + r * 1.15); c.moveTo(x + r * 0.15, y + r * 0.62); c.lineTo(x + r * 0.15, y + r * 1.15); c.stroke();
+}
+// A stack of wooden blocks under a frame (where its wheel will go), top at y, standing on the ground.
+function sgBlocks(c, x, y, C, W) {
+  fillRR(c, x - 7, y, 14, -y * 0.5, 1.5, W || C.woodD);
+  fillRR(c, x - 5.5, y * 0.5, 11, -y * 0.5, 1.5, W || C.wood);
+  if (W) return;
+  c.fillStyle = 'rgba(0,0,0,0.25)'; c.fillRect(x - 7, y * 0.5 - 1, 14, 1.2);
+  c.strokeStyle = 'rgba(40,22,8,0.35)'; c.lineWidth = 0.7; c.beginPath(); c.moveTo(x - 5, y + 2); c.lineTo(x + 4, y + 2.4); c.moveTo(x - 3.5, y * 0.5 + 3); c.lineTo(x + 3, y * 0.5 + 3.4); c.stroke();
+}
+// A pile of planks lying on the ground from x (n of them: the pile gets smaller as the machine is built), a log beside it.
+function sgPile(c, x, n, C, W) {
+  if (n <= 0) return;
+  for (let i = 0; i < n; i++) {
+    const px = x + (i & 1 ? 3 : 0) + hash(i * 3.1) * 3, py = -3.6 * i;
+    fillRR(c, px, py - 4, 30, 4, 1, W || (i & 1 ? C.wood : C.woodL));
+    if (!W) { c.fillStyle = 'rgba(40,22,8,0.3)'; c.fillRect(px + 2, py - 2.4, 22, 0.7); c.fillStyle = C.woodDD; c.fillRect(px + 29, py - 4, 1.2, 4); }
+  }
+  circle(c, x + 36, -4.6, 4.6, W || C.woodD); circle(c, x + 36, -4.6, 3.2, W || C.woodL);
+  if (!W) { c.strokeStyle = C.woodD; c.lineWidth = 0.6; c.beginPath(); c.arc(x + 36, -4.6, 1.8, 0, 6.2832); c.stroke(); }
+}
+// The streak behind a throwing arm as it swings: a swoosh along a circle round its pivot (x, y), from angle a0 to a1.
+function sgSwoosh(c, x, y, r, a0, a1, w, W) {
+  if (W || a1 - a0 < 0.05) return;
+  c.strokeStyle = 'rgba(255,255,255,0.4)'; c.lineWidth = w; c.beginPath(); c.arc(x, y, r, a0, a1); c.stroke();
+  c.strokeStyle = 'rgba(255,255,255,0.25)'; c.lineWidth = w * 0.5; c.beginPath(); c.arc(x, y, r - w * 1.4, a0 + (a1 - a0) * 0.3, a1); c.stroke();
+}
+// The dashed chalk outline of the parts still to build (a building site's plan): segs = [x0, y0, x1, y1, ...], rings =
+// [x, y, r, ...].
+function sgPlan(c, segs, rings, W) {
+  if (W || (!segs.length && !rings.length)) return;
+  c.save(); c.setLineDash([3, 3]); c.lineDashOffset = -G.t * 8; c.strokeStyle = 'rgba(255,255,240,0.42)'; c.lineWidth = 1.1; c.beginPath();
+  for (let i = 0; i < segs.length; i += 4) { c.moveTo(segs[i], segs[i + 1]); c.lineTo(segs[i + 2], segs[i + 3]); }
+  for (let i = 0; i < rings.length; i += 3) { c.moveTo(rings[i] + rings[i + 2], rings[i + 1]); c.arc(rings[i], rings[i + 1], rings[i + 2], 0, 6.2832); }
+  c.stroke(); c.restore();
+}
+
+// Before it's built (z.build 0) a catapult or trebuchet is rolled out to its spot as a cart of planks (and logs, big):
+// one zombie pushes it, one pulls it along on a rope.
+function sgCart(c, z, C, W, ph, eye, big) {
+  const L = big ? 44 : 32, roll = (z.walkT || 0) * 1.25, w = (z.walkT || 0) * 1.5;
+  sgWheel(c, -L + 12, -10, 8, roll, C, W, true); sgWheel(c, L - 6, -10, 8, roll, C, W, true);
+  sgBeams(c, [-L, -15, L, -15, 5, L, -14, L + 16, -20, 2.4], C.woodD, C.woodDD, W, true);
+  c.save(); c.translate(-L + 4, -17.5); sgPile(c, 0, big ? 4 : 3, C, W); if (big) { sgPile(c, 34, 2, C, W); } c.restore();
+  if (big) { c.beginPath(); sgBar(c, -L + 2, -34, L - 4, -30, 7); c.fillStyle = W || C.woodD; c.fill(); circle(c, L - 4, -30, 3.6, W || C.woodL); }   // a long log for the beam
+  c.strokeStyle = W || SG.rope; c.lineWidth = 1.2; c.beginPath(); c.moveTo(-L + 8, -32 - (big ? 6 : 0)); c.lineTo(L - 10, -30 - (big ? 6 : 0)); c.stroke();   // tied on
+  sgWheel(c, -L + 6, -8, 8, roll, C, W, false); sgWheel(c, L - 12, -8, 8, roll, C, W, false);
+  const fw = i => [-6 + Math.sin(w + i) * 5, -Math.max(0, Math.cos(w + i)) * 2.6, -6 - Math.sin(w + i) * 5, -Math.max(0, -Math.cos(w + i)) * 2.6];
+  sgCrew(c, -L - 14, 0, 0.95, 1, 0.62, fw(0), [14 / 0.95, -18 / 0.95, 12 / 0.95, -17 / 0.95], 0, 0, 1, 0, 0.4, eye, C, W);   // pushing
+  const px = L + 30;   // pulling: the rope over its shoulder, back to the cart
+  c.strokeStyle = W || SG.rope; c.lineWidth = 1.2; c.beginPath(); c.moveTo(L + 16, -20); c.quadraticCurveTo(px - 10, -20, px - 3, -26); c.stroke();
+  sgCrew(c, px, 0, 0.95, 1, 0.42, fw(2.2), [-3, -27, -5, -25], 0, 0, 2, 1, 0.6, eye, C, W);
+}
+// ---- The catapult ---------------------------------------------------------------------------------------------------
+// A rickety wooden zombie catapult on four wheels: the frame, two uprights with a padded crossbar, the throwing arm on a
+// rope-wound pivot with a bucket at its end (a boulder in it when it's loaded), a winch at the back with a crank, a skull
+// flag. Crew: the winch man at the back (winds the arm down, cheers when it throws) and the trigger man by its side
+// (pulls the release rope). The arm turns about SGC.p: cranked back it points back (SGC.cock), thrown it leans forward
+// against the crossbar (SGC.fire); the bucket's middle is 9 off the arm's tip (SG_SHOT.catapult when thrown).
+const SGC = { px: -6, py: -30, arm: 46, cock: -2.94, fire: -1.25, dx: -50, dy: -34, crank: 5.5 };
+function drawZombieCatapult(c, z, k, atk) {
+  const C = sgCols(z), W = k.fl ? '#ffffff' : '', ph = z.phase || 0, eye = z.eye || (z.T && z.T.eye) || '#ff3b2e';
+  c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
+  if (z.dead) { if (z.build !== undefined && z.build < 1) sgSiteWreck(c, z, C, W, ph, false); else sgCatapultWreck(c, z, C, W, ph); }
+  else sgCatapult(c, z, C, W, ph, eye, z.build === undefined ? 1 : clamp(z.build, 0, 1));
+  c.restore();
+}
+function sgCatapult(c, z, C, W, ph, eye, b) {
+  if (b <= 0 && Math.abs(z.vx || 0) > 3) { sgCart(c, z, C, W, ph, eye, false); return; }   // still rolling its parts out to the spot
+  const done = b >= 1, P = (a, e) => clamp((b - a) / (e - a), 0, 1), roll = (z.walkT || 0) * 0.91;
+  const moving = done && Math.abs(z.vx || 0) > 3, throwing = done && z.pose === 1;
+  const A = done ? sgEase(z, throwing ? 1 : 0, 14, 0.85) : 0, hitT = z.sgHit !== undefined ? G.t - z.sgHit : 9;
+  const wind = done && !throwing && A === 0 && z.throwT > 0;   // winding up to throw (siege.js z.throwT): the trigger man pulls, the arm strains
+  const wob = A >= 1 && hitT < 0.7 ? Math.sin(hitT * 40) * 0.09 * Math.exp(-hitT * 7) : wind ? Math.sin(G.t * 47) * 0.012 : 0;
+  const th = lerp(SGC.cock, SGC.fire, throwing ? A * A : A) + wob, cs = Math.cos(th), sn = Math.sin(th);
+  const cranking = done && !throwing && A > 0, loaded = done && !throwing && A === 0;
+  const wood = W || C.wood, woodD = W || C.woodD, woodDD = W || C.woodDD;
+  const pF = P(0.02, 0.3), pU = P(0.3, 0.45), pB = P(0.38, 0.5), pA = P(0.5, 0.68);
+  const wOn = [b >= 0.74, b >= 0.82, b >= 0.7, b >= 0.78];   // the wheels: near back, near front, far back, far front
+  const bx0 = -54 + 52 * pF, bx1 = 52 - 52 * pF;   // how far each end of the side beams has got
+  // ---- the far side (darker): its wheels (or blocks), side beam, upright and brace
+  if (!done) sgPile(c, 58, Math.ceil(5 * (1 - b)), C, W);
+  if (wOn[2]) sgWheel(c, -28, -15, 10, roll, C, W, true); else if (pF > 0.2) sgBlocks(c, -28, -26, C, W);
+  if (wOn[3]) sgWheel(c, 36, -15, 10, roll, C, W, true); else if (pF > 0.2) sgBlocks(c, 36, -26, C, W);
+  const FB = [];
+  if (pF >= 1) FB.push(-50, -28, 56, -28, 6); else if (pF > 0) FB.push(-50, -28, bx0 + 4, -28, 6, bx1 + 4, -28, 56, -28, 6);
+  if (pU > 0) FB.push(21, -28, 21, -28 - 34 * pU, 5);
+  if (pB > 0) FB.push(39, -28, 39 - 16 * pB, -28 - 24 * pB, 4);
+  if (FB.length) sgBeams(c, FB, W || C.woodF, W || C.woodDD, W, false);
+  // ---- scaffolding round the uprights while it's built
+  if (!done && b > 0.12 && b < 0.97) {
+    c.beginPath(); sgBar(c, 28, 0, 28, -70, 2.4); sgBar(c, 47, 0, 47, -70, 2.4); sgBar(c, 26, -36, 49, -36, 3.2); sgBar(c, 28, -12, 47, -36, 1.6); sgBar(c, 26, -62, 49, -62, 2);
+    c.fillStyle = W || C.woodL; c.fill();
+    if (!W) { c.fillStyle = SG.rope; for (const [x, y] of [[28, -36], [47, -36], [28, -62], [47, -62]]) c.fillRect(x - 1.8, y - 2.4, 3.6, 4.8); }
+  }
+  // ---- the flag on its nose, the winch at the back
+  if (b >= 0.9) sgFlag(c, 47, -27, 6 + 40 * P(0.9, 1), ph, W);
+  if (b >= 0.6) {
+    circle(c, SGC.dx, SGC.dy, 5.6, woodD); circle(c, SGC.dx, SGC.dy, 4.2, W || SG.rope);
+    if (!W) { c.strokeStyle = SG.ropeD; c.lineWidth = 0.7; c.beginPath(); for (let i = -3; i <= 3; i += 1.5) { c.moveTo(SGC.dx + i, SGC.dy - 3.8); c.lineTo(SGC.dx + i + 0.8, SGC.dy + 3.8); } c.stroke(); }
+  }
+  // the winch rope: hooked onto the arm while it's wound down, hanging loose once it's thrown
+  if (done) {
+    c.strokeStyle = W || SG.rope; c.lineWidth = 1.3; c.beginPath(); c.moveTo(SGC.dx, SGC.dy - 4);
+    if (A < 1) c.lineTo(SGC.px + cs * 34, SGC.py + sn * 34);
+    else c.quadraticCurveTo(SGC.dx + 4, SGC.dy + 4, SGC.dx + 3, SGC.dy + 10);
+    c.stroke();
+  }
+  // ---- the pivot (a fat bundle of twisted rope), the arm, the bucket
+  if (b >= 0.45) {
+    circle(c, SGC.px, SGC.py, 6.4, W || SG.ropeD); circle(c, SGC.px, SGC.py, 5.2, W || SG.rope);
+    if (!W) { c.strokeStyle = SG.ropeD; c.lineWidth = 0.8; c.beginPath(); for (let i = -4; i <= 4; i += 2) { c.moveTo(SGC.px + i - 1, SGC.py - 4.6); c.lineTo(SGC.px + i + 1, SGC.py + 4.6); } c.stroke(); }
+  }
+  if (throwing && A < 1) sgSwoosh(c, SGC.px, SGC.py, SGC.arm + 8, SGC.cock + 0.2, th, 4, W);
+  if (pA > 0) {
+    const L = SGC.arm * pA, tx = SGC.px + cs * L, ty = SGC.py + sn * L;
+    sgBeams(c, [SGC.px - cs * 6, SGC.py - sn * 6, tx, ty, 6], wood, woodDD, W, true);
+    if (!W && pA >= 1) {   // iron bands, and a bone lashed on for luck
+      c.beginPath(); for (const d of [12, 30]) sgBar(c, SGC.px + cs * d, SGC.py + sn * d, SGC.px + cs * (d + 2.2), SGC.py + sn * (d + 2.2), 7.4); c.fillStyle = SG.iron; c.fill();
+      const bx = SGC.px + cs * 21 - sn * 4.4, by = SGC.py + sn * 21 + cs * 4.4;
+      c.strokeStyle = SG.bone; c.lineWidth = 1.8; c.beginPath(); c.moveTo(bx - cs * 5, by - sn * 5); c.lineTo(bx + cs * 5, by + sn * 5); c.stroke();
+      c.fillStyle = SG.bone; c.beginPath(); for (const e of [-5, 5]) { const ex = bx + cs * e, ey = by + sn * e; c.moveTo(ex - sn * 1.3 + 1.2, ey + cs * 1.3); c.arc(ex - sn * 1.3, ey + cs * 1.3, 1.2, 0, 6.2832); c.moveTo(ex + sn * 1.3 + 1.2, ey - cs * 1.3); c.arc(ex + sn * 1.3, ey - cs * 1.3, 1.2, 0, 6.2832); } c.fill();
+    }
+    if (pA >= 1) {   // the bucket at the tip: a wooden bowl opening to the arm's +90 degree side
+      c.save(); c.translate(tx, ty); c.rotate(th);
+      if (loaded) { c.save(); c.translate(0, 9); c.rotate(-th); sgDrawBoulderShot(c, 7.5, ph * 3, W); c.restore(); }
+      c.fillStyle = W || woodDD; c.beginPath(); c.arc(0, 8.4, 8.6, Math.PI, 0); c.closePath(); c.fill();
+      c.fillStyle = W || wood; c.beginPath(); c.arc(0, 8.4, 7, Math.PI + 0.15, -0.15); c.closePath(); c.fill();
+      if (!W) { c.fillStyle = SG.iron; c.fillRect(-8.6, 7.4, 17.2, 1.6); c.fillStyle = 'rgba(40,22,8,0.35)'; c.fillRect(-3, 2.2, 6, 0.8); }
+      c.restore();
+    }
+  }
+  // the crossbar the arm slams into (end on), with a stuffed sack for padding
+  if (b >= 0.47) {
+    c.fillStyle = W || SG.sackD; c.beginPath(); c.ellipse(11.4, -60, 3.8, 6.4, 0, 0, 6.2832); c.fill();
+    c.fillStyle = W || SG.sack; c.beginPath(); c.ellipse(11, -60.4, 2.9, 5.4, 0, 0, 6.2832); c.fill();
+    fillRR(c, 13.5, -66, 11, 11, 2, woodD); circle(c, 19, -60.5, 3.6, wood);
+    if (!W) { c.strokeStyle = C.woodD; c.lineWidth = 0.6; c.beginPath(); c.arc(19, -60.5, 1.9, 0, 6.2832); c.stroke(); }
+  }
+  // ---- the near side: side beam, upright, brace, the winch's post
+  const NB = [];
+  if (pF >= 1) NB.push(-54, -24, 52, -24, 7); else if (pF > 0) NB.push(-54, -24, bx0, -24, 7, bx1, -24, 52, -24, 7);
+  if (pU > 0) NB.push(18, -24, 18, -24 - 33 * pU, 6);
+  if (pB > 0) NB.push(37, -24, 37 - 17 * pB, -24 - 25 * pB, 4.5);
+  if (b >= 0.6) NB.push(SGC.dx, -24, SGC.dx, SGC.dy, 3.6);
+  if (NB.length) sgBeams(c, NB, wood, woodDD, W, true);
+  if (b >= 0.3) {   // the cross beams' ends, a patch nailed over a crack, goo, and a skull on the front for show
+    for (const x of [-40, 34]) { fillRR(c, x - 3.6, -27.6, 7.2, 7.2, 1, woodDD); circle(c, x, -24, 2, wood); }
+    if (!W) {
+      fillRR(c, -26, -27, 11, 6, 0.8, C.woodL);
+      c.strokeStyle = '#2a2420'; c.lineWidth = 0.7; c.beginPath(); c.moveTo(-25, -26); c.lineTo(-23, -24); c.moveTo(-23, -26); c.lineTo(-25, -24); c.moveTo(-18, -26); c.lineTo(-16, -24); c.moveTo(-16, -26); c.lineTo(-18, -24); c.stroke();
+    }
+  }
+  if (b >= 0.6) { if (!W) sgGoo(c, [-6, 9, 26], -20.6, [3.4, 5.6, 2.6]); sgSkull(c, 53.5, -24.5, 4.2, W); }
+  // ---- the crew, the near wheels (or blocks)
+  if (done) {
+    // the trigger man between the wheels: holding the release rope, yanking it when it throws
+    const yank = throwing ? 1 : wind ? 0.55 + Math.sin(G.t * 16) * 0.15 : clamp(A * 1.4 - 0.2, 0, 1), rx = -38, ry = -28.5, bxp = -11;
+    const lean = moving ? 0.5 : lerp(0.12 + Math.sin(G.t * 2.2 + ph) * 0.04, -0.35, yank);
+    const hx = moving ? 11 : lerp(9, 4, yank), hy = moving ? -24 : -21 + yank;
+    c.strokeStyle = W || SG.rope; c.lineWidth = 1.2; c.beginPath(); c.moveTo(rx, ry);
+    const hwx = bxp - hx * 0.95, hwy = hy * 0.95;   // (its hand in the world: it faces back towards the latch)
+    if (!moving) { c.quadraticCurveTo((rx + hwx) / 2, Math.max(ry, hwy) + 6 * (1 - yank), hwx, hwy); c.stroke(); }
+    else { c.quadraticCurveTo(rx + 4, ry + 8, rx + 2, ry + 12); c.stroke(); }
+    if (moving) sgCrew(c, -18, 0, 0.95, 1, 0.55, [-5 + Math.sin(z.walkT * 1.5 + 2) * 5, -Math.max(0, Math.cos(z.walkT * 1.5 + 2)) * 2.5, -5 - Math.sin(z.walkT * 1.5 + 2) * 5, -Math.max(0, -Math.cos(z.walkT * 1.5 + 2)) * 2.5], [16, -24, 14, -23], 0, 0, 2, 1, 0.4, eye, C, W);
+    else sgCrew(c, bxp, 0, 0.95, -1, lean, [3 - yank * 2, 0, -4 - yank * 3, 0], [hx, hy, hx - 2, hy + 1.5], 0, 0, 2, 1, throwing ? 1 : 0.3, eye, C, W);
+  } else {
+    sgHammerer(c, b < 0.3 ? 40 : 37, b < 0.3 ? 0 : -36, 0.95, -1, b < 0.3 ? Math.max(bx1, 26) : b < 0.5 ? 20 : 15, b < 0.3 ? -27.5 : b < 0.5 ? -28 - 33 * pU + 3 : -58, 1.7, ph + 0.5, 1, 1, eye, C, W);
+  }
+  if (wOn[0]) sgWheel(c, -34, -11, 11, roll, C, W, false); else if (pF > 0.2) sgBlocks(c, -34, -20.5, C, W);
+  if (wOn[1]) sgWheel(c, 30, -11, 11, roll, C, W, false); else if (pF > 0.2) sgBlocks(c, 30, -20.5, C, W);
+  // the winch man at the back: winds the crank, or pushes when it rolls, cheers when it throws
+  if (done) {
+    const ca = cranking ? -G.t * 7 + ph : 2.6, kx = SGC.dx + Math.cos(ca) * SGC.crank, ky = SGC.dy + Math.sin(ca) * SGC.crank;
+    c.beginPath(); sgBar(c, SGC.dx, SGC.dy, kx, ky, 2); c.fillStyle = W || SG.iron; c.fill();
+    circle(c, SGC.dx, SGC.dy, 1.6, W || SG.ironL);
+    const wx = -63, s = 0.95, w = (z.walkT || 0) * 1.5;
+    if (moving) sgCrew(c, wx, 0, s, 1, 0.7, [-6 + Math.sin(w) * 5, -Math.max(0, Math.cos(w)) * 2.6, -6 - Math.sin(w) * 5, -Math.max(0, -Math.cos(w)) * 2.6], [(-54 - wx) / s, -26 / s, (-55 - wx) / s, -25 / s], 0, 0, 1, 0, 0.4, eye, C, W);
+    else if (throwing || (A > 0.6 && !cranking)) sgCrew(c, wx, 0, s, 1, -0.1, [3, 0, -3, 0], [5, -42 + Math.sin(G.t * 14) * 2, -4, -41 - Math.sin(G.t * 14) * 2], 0, 0, 1, 0, 1, eye, C, W);
+    else sgCrew(c, wx, 0, s, 1, cranking ? 0.35 + Math.sin(ca) * 0.08 : 0.25, [4, 0, -4, 0], [(kx - wx) / s, ky / s, (kx - 1.5 - wx) / s, ky / s + 1.5], 0, 0, 1, 0, cranking ? 0.6 : 0.2, eye, C, W);
+    circle(c, kx, ky, 1.8, W || SG.handle);
+  } else {
+    sgHammerer(c, -64, 0, 0.95, 1, b < 0.3 ? Math.min(bx0, -44) : -48, b < 0.3 ? -27.5 : b < 0.6 ? -27.5 : -36, 1.45, ph, 1, 0, eye, C, W);
+    // the plan of what's still to build
+    const segs = [], rings = [];
+    if (pU < 1) segs.push(18, -24 - 33 * pU, 18, -57);
+    if (pA < 1) { const L0 = SGC.arm * pA, ccs = Math.cos(SGC.cock), csn = Math.sin(SGC.cock); segs.push(SGC.px + ccs * L0, SGC.py + csn * L0, SGC.px + ccs * SGC.arm, SGC.py + csn * SGC.arm); }
+    if (!wOn[0]) rings.push(-34, -11, 11);
+    if (!wOn[1]) rings.push(30, -11, 11);
+    sgPlan(c, segs, rings, W);
+  }
+}
+// The smashed catapult: its front wheels gone so the frame has dropped onto its nose, the side beam snapped, the arm broken
+// with its bucket on the ground, an upright down, a wheel lying flat, planks flying in the first moment, smoke and flames.
+function sgCatapultWreck(c, z, C, W, ph) {
+  const t = z.deadT || 0, k = Math.min(1, t / 0.3), wood = W || C.wood, woodDD = W || C.woodDD;
+  sgWheel(c, -28, -15, 10, 0, C, W, true);
+  sgFlatWheel(c, 48 + Math.min(t, 0.5) * 30, -3, 11, C, W);
+  // the far beam and the frame on its nose: rear half still on its wheel, the front half tipped down onto the ground
+  const fa = 0.36 * k, fx = -4, fy = -24;
+  sgBeams(c, [-50, -28, -2, -26, 6, fx + 2, fy - 3, fx + 2 + Math.cos(fa) * 52, fy - 3 + Math.sin(fa) * 52, 6], W || C.woodF, woodDD, W, false);
+  // the arm snapped: a stump on the pivot, the rest on the ground at the back with its bucket
+  circle(c, SGC.px, SGC.py, 6.2, W || SG.ropeD); circle(c, SGC.px, SGC.py, 4.8, W || SG.rope);
+  sgBeams(c, [SGC.px, SGC.py, SGC.px - 12, SGC.py - 14, 6, -60, -4, -20, -12 + 4 * (1 - k), 5.5, 20, -26 + 18 * k, 18 + 34 * Math.cos(1.2 * k + 0.1), -26 + 18 * k - 34 * Math.cos(1.25 * k), 5], wood, woodDD, W, true);
+  c.fillStyle = W || woodDD; c.beginPath(); c.arc(-64, -6, 7.6, 0, Math.PI); c.closePath(); c.fill();   // the bucket, upside down
+  poly(c, [SGC.px - 12, SGC.py - 14, SGC.px - 15, SGC.py - 20, SGC.px - 10, SGC.py - 17, SGC.px - 8, SGC.py - 22, SGC.px - 7, SGC.py - 15], W || C.woodL);   // splinters
+  sgBeams(c, [-54, -24, -4, -22, 7, fx, fy, fx + Math.cos(fa) * 54, fy + Math.sin(fa) * 54, 7], wood, woodDD, W, true);
+  sgWheel(c, -34, -11, 11, 0, C, W, false);
+  sgSkull(c, fx + Math.cos(fa) * 56, fy + Math.sin(fa) * 56 - 1, 4, W);
+  // planks flying off, then lying about
+  for (let i = 0; i < 3; i++) {
+    const q = Math.min(t, 0.6), vx = [-70, 40, 95][i], vy = [-190, -230, -150][i], x0 = [-20, 6, 20][i], y0 = [-40, -50, -36][i];
+    const x = x0 + vx * q, y = Math.min(-2, y0 + vy * q + 520 * q * q), a = (i - 1) * 0.4 + q * [9, -7, 11][i] * (y < -2 ? 1 : 0.5);
+    c.save(); c.translate(x, y); c.rotate(a); fillRR(c, -11, -2, 22, 4, 1, W || (i === 1 ? C.woodL : C.wood)); c.restore();
+  }
+  if (!W) {
+    vehPuffs(c, -14, -30, 5, 0.6, -10, -70, 5, 18, '40,36,32', 0.55, ph);
+    vehPuffs(c, 24, -16, 4, 0.7, -6, -56, 4, 14, '60,56,50', 0.45, ph + 0.4);
+    vehFlames(c, -16, -26, 20, 12, 3, ph); vehFlames(c, 22, -18, 12, 9, 2, ph + 1.7);
+  }
+}
+
+// A building site (or a cart of parts) smashed before the machine was finished: its planks thrown about, then lying on
+// the ground, what's left of the pile, smoke and a little fire. The crew are gone.
+function sgSiteWreck(c, z, C, W, ph, big) {
+  const t = z.deadT || 0, q = Math.min(t, 0.6), S = big ? 1.35 : 1, b = clamp(z.build || 0, 0, 1);
+  sgPile(c, big ? 50 : 34, Math.ceil(3 * (1 - b)), C, W);
+  for (let i = 0; i < 6; i++) {
+    const x0 = (i - 2.5) * 17 * S, y0 = -18 - (i % 3) * 16 * S * b, vx = (hash(i * 3.3 + 1) - 0.5) * 240, vy = -110 - hash(i * 1.7 + 2) * 150;
+    const x = x0 + vx * q, y = Math.min(-2.5, y0 + vy * q + 540 * q * q), down = y >= -2.5;
+    const a = down ? (i & 1 ? Math.PI : 0) + (hash(i * 2.2) - 0.5) * 0.25 : hash(i * 5.1) * 3 + q * (hash(i + 4) - 0.5) * 24;
+    c.save(); c.translate(x, y); c.rotate(a); fillRR(c, -13 * S, -2, 26 * S, 4, 1, W || (i & 1 ? C.wood : C.woodL)); c.restore();
+  }
+  if (!W) {
+    vehPuffs(c, 0, -12, 5, 0.6, -10, -60, 4, 15, '50,46,40', 0.5, ph);
+    vehFlames(c, -6, -4, 18 * S, 10, 3, ph);
+  }
+}
+// ---- The trebuchet ----------------------------------------------------------------------------------------------------
+// A big tall trebuchet on a wheeled base: an A-frame (a near one and a darker far one), a long throwing beam on an iron
+// axle with a heavy box of rocks and junk hanging from its short end and a sling on its long end holding a burning ball
+// of junk; a winch with a hand wheel at the back. The beam turns about SGT.p: wound down (SGT.cock) its long end is down
+// at the back, the sling lying forward along the base; thrown (SGT.fire) it has swung up and over, the box down, the sling
+// flung out in front (the fireball leaves from SG_SHOT.trebuchet). Crew: the winch man and the trigger man.
+const SGT = { px: 0, py: -106, long: 78, short: 24, cock: 2.52, fire: 5.13, sling: 31.4, pouch: [-38, -42], dx: -62, dy: -40, wheel: 8 };
+function drawZombieTrebuchet(c, z, k, atk) {
+  const C = sgCols(z), W = k.fl ? '#ffffff' : '', ph = z.phase || 0, eye = z.eye || (z.T && z.T.eye) || '#ff3b2e';
+  c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
+  if (z.dead && z.build !== undefined && z.build < 1) sgSiteWreck(c, z, C, W, ph, true);
+  else sgTrebuchet(c, z, C, W, ph, eye, z.dead ? 1 : z.build === undefined ? 1 : clamp(z.build, 0, 1));
+  c.restore();
+}
+// The A-frame's beams (near: dx = dy = 0; far: moved back up a little), as far as it has been built.
+function sgTrebFrame(c, dx, dy, pBase, pLeg, pTie, col, edge, W, detail) {
+  const B = [];
+  if (pBase >= 1) B.push(-76 + dx, -30 + dy, 74 + dx, -30 + dy, detail ? 9 : 8);
+  else if (pBase > 0) B.push(-76 + dx, -30 + dy, -76 + dx + 75 * pBase, -30 + dy, detail ? 9 : 8, 74 + dx - 75 * pBase, -30 + dy, 74 + dx, -30 + dy, detail ? 9 : 8);
+  if (pLeg > 0) B.push(-36 + dx, -30 + dy, -36 + dx + 33 * pLeg, -30 + dy - 74 * pLeg, 7, 34 + dx, -30 + dy, 34 + dx - 31 * pLeg, -30 + dy - 74 * pLeg, 7);
+  if (pTie > 0) B.push(-23 + dx, -66 + dy, -23 + dx + 45 * pTie, -66 + dy, 5, -70 + dx, -32 + dy, -70 + dx + 43 * pTie, -32 + dy - 28 * pTie, 5, 68 + dx, -32 + dy, 68 + dx - 43 * pTie, -32 + dy - 28 * pTie, 5);
+  if (B.length) sgBeams(c, B, col, edge, W, detail);
+}
+function sgTrebuchet(c, z, C, W, ph, eye, b) {
+  if (!z.dead && b <= 0 && Math.abs(z.vx || 0) > 3) { sgCart(c, z, C, W, ph, eye, true); return; }   // still rolling its parts out to the spot
+  const dead = z.dead, done = b >= 1, P = (a, e) => clamp((b - a) / (e - a), 0, 1), roll = dead ? 0 : (z.walkT || 0) * 0.71;
+  const moving = done && !dead && Math.abs(z.vx || 0) > 3, throwing = done && !dead && z.pose === 1;
+  const A = done && !dead ? sgEase(z, throwing ? 1 : 0, 10, 0.8) : 0, hitT = z.sgHit !== undefined ? G.t - z.sgHit : 9;
+  const wind = done && !dead && !throwing && A === 0 && z.throwT > 0;   // winding up (siege.js z.throwT): the trigger man pulls
+  const cranking = done && !dead && !throwing && A > 0, loaded = done && !dead && !throwing && A === 0;
+  const dt = dead ? z.deadT || 0 : 0, kd = Math.min(1, dt / 0.45), kk = kd * kd * (3 - 2 * kd);
+  const wood = W || C.wood, woodD = W || C.woodD, woodDD = W || C.woodDD;
+  const pBase = P(0.02, 0.25), pLeg = P(0.25, 0.48), pTie = P(0.4, 0.55), pBeam = P(0.55, 0.7);
+  const wOn = [b >= 0.8, b >= 0.86, b >= 0.76, b >= 0.84];   // near back, near front, far back, far front
+  const th = dead ? SGT.cock : lerp(SGT.cock, SGT.fire, throwing ? A * A : A) + (wind ? Math.sin(G.t * 41) * 0.008 : 0), cs = Math.cos(th), sn = Math.sin(th);
+  if (!done) sgPile(c, 84, Math.ceil(5 * (1 - b)), C, W);
+  // ---- far wheels and far frame
+  if (wOn[2] && !dead) sgWheel(c, -44, -18, 13, roll, C, W, true); else if (pBase > 0.3 && !dead) sgBlocks(c, -44, -31, C, W);
+  if (wOn[3]) sgWheel(c, 54, -18, 13, roll, C, W, true); else if (pBase > 0.3) sgBlocks(c, 54, -31, C, W);
+  c.save();
+  if (dead) { c.translate(70, -16); c.rotate(-0.14 * kk); c.translate(-70, 16 + 4 * kk); }   // its back end drops (a wheel's broken off) and it leans back
+  sgTrebFrame(c, 5, -4, pBase, pLeg, pTie, W || C.woodF, W || C.woodDD, W, false);
+  // scaffolding and a ladder up to the top while it's built
+  if (!done && b > 0.12 && b < 0.97) {
+    c.beginPath(); sgBar(c, -18, 0, -18, -118, 2.4); sgBar(c, 18, 0, 18, -118, 2.4); sgBar(c, -21, -62, 21, -62, 3); sgBar(c, -21, -98, 21, -98, 3); sgBar(c, -18, -62, 18, -98, 1.6);
+    c.fillStyle = W || C.woodL; c.fill();
+    if (!W) { c.fillStyle = SG.rope; for (const [x, y] of [[-18, -62], [18, -62], [-18, -98], [18, -98]]) c.fillRect(x - 1.8, y - 2.4, 3.6, 4.8); }
+  }
+  // the winch: a drum with rope on it
+  if (b >= 0.6) {
+    sgBeams(c, [SGT.dx, -30, SGT.dx, SGT.dy, 4], woodD, woodDD, W, false);
+    circle(c, SGT.dx, SGT.dy, 6.5, woodD); circle(c, SGT.dx, SGT.dy, 5, W || SG.rope);
+    if (!W) { c.strokeStyle = SG.ropeD; c.lineWidth = 0.7; c.beginPath(); for (let i = -4; i <= 4; i += 1.6) { c.moveTo(SGT.dx + i, SGT.dy - 4.6); c.lineTo(SGT.dx + i + 0.9, SGT.dy + 4.6); } c.stroke(); }
+  }
+  if (b >= 0.92 && !dead) sgFlag(c, -73, -34, 6 + 50 * P(0.92, 1), ph, W);
+  // ---- the beam, its counterweight and the sling
+  const tx = SGT.px + cs * SGT.long, ty = SGT.py + sn * SGT.long, hx = SGT.px - cs * SGT.short, hy = SGT.py - sn * SGT.short;
+  if (done && !dead) {   // the winch rope, hooked to the long end while it's wound down
+    c.strokeStyle = W || SG.rope; c.lineWidth = 1.4; c.beginPath(); c.moveTo(SGT.dx, SGT.dy - 5);
+    if (A < 1) c.lineTo(tx, ty); else c.quadraticCurveTo(SGT.dx - 4, SGT.dy + 2, SGT.dx - 3, SGT.dy + 12);
+    c.stroke();
+  }
+  if (throwing && A < 1) sgSwoosh(c, SGT.px, SGT.py, SGT.long + 6, SGT.cock + 0.2, th, 5, W);
+  // the counterweight: a box of rocks and junk hanging from the short end (it swings after a throw)
+  if (b >= 0.66 && !dead) {
+    const sw = A >= 1 && hitT < 2 ? Math.sin(hitT * 9) * 0.3 * Math.exp(-hitT * 2.2) : cranking ? Math.sin(G.t * 3 + ph) * 0.04 : 0;
+    c.save(); c.translate(hx, hy); c.rotate(sw);
+    c.strokeStyle = W || SG.iron; c.lineWidth = 1.8; c.beginPath(); c.moveTo(-12, 9); c.lineTo(0, 0); c.lineTo(12, 9); c.stroke();
+    const nR = Math.floor(7 * P(0.7, 0.86));   // the rocks and junk heaped in it
+    if (nR > 0) {
+      c.fillStyle = W || '#7c7a80'; c.beginPath();
+      for (const [rx, ry, r] of [[-10, 8, 4.6], [9, 7.4, 5], [-2, 7, 5.4], [4, 4.6, 4], [-7, 4.8, 3.6], [11, 4, 3], [-12, 4.5, 2.8]].slice(0, nR)) { c.moveTo(rx + r, ry); c.arc(rx, ry, r, 0, 6.2832); }
+      c.fill();
+      if (!W && nR > 3) {
+        c.fillStyle = 'rgba(255,255,255,0.3)'; c.beginPath(); c.arc(-3.4, 5.2, 2, 0, 6.2832); c.arc(7.6, 5.4, 1.6, 0, 6.2832); c.fill();
+        c.strokeStyle = '#26262a'; c.lineWidth = 2.2; c.beginPath(); c.ellipse(1, 6, 6.2, 3.4, -0.25, Math.PI * 0.9, Math.PI * 2.05); c.stroke();   // an old tyre
+        sgSkull(c, 12.4, 4, 2.6, W);
+      }
+    }
+    fillRR(c, -15.5, 8, 31, 26, 2, woodDD); fillRR(c, -14, 9.5, 28, 23, 1.5, wood);
+    if (!W) {
+      c.fillStyle = 'rgba(40,22,8,0.35)'; c.fillRect(-14, 17, 28, 1); c.fillRect(-14, 25, 28, 1);
+      c.fillStyle = SG.iron; c.fillRect(-15.5, 8, 3, 26); c.fillRect(12.5, 8, 3, 26); c.fillRect(-15.5, 31, 31, 3);
+      c.fillStyle = SG.ironL; for (const [x, y] of [[-14, 11], [14, 11], [-14, 28], [14, 28]]) c.fillRect(x - 0.7, y - 0.7, 1.4, 1.4);
+      sgGoo(c, [-6, 5], 34, [4, 2.6]);
+    }
+    c.restore();
+  }
+  if (pBeam > 0 && !dead) {
+    const l1 = SGT.long * pBeam, l2 = SGT.short * pBeam;
+    sgBeams(c, [SGT.px - cs * l2, SGT.py - sn * l2, SGT.px + cs * l1, SGT.py + sn * l1, 7.5], wood, woodDD, W, true);
+    if (!W && pBeam >= 1) { c.beginPath(); for (const d of [-18, 22, 50]) sgBar(c, SGT.px + cs * d, SGT.py + sn * d, SGT.px + cs * (d + 2.4), SGT.py + sn * (d + 2.4), 9); c.fillStyle = SG.iron; c.fill(); }
+  }
+  if (dead) {   // the beam snapped: the short end still on the axle, the long half on the ground, the box crashed down
+    sgBeams(c, [SGT.px + 18, SGT.py - 12, SGT.px - 26, SGT.py + 16, 7.5], wood, woodDD, W, true);
+    poly(c, [SGT.px - 26, SGT.py + 12, SGT.px - 31, SGT.py + 22, SGT.px - 25, SGT.py + 18, SGT.px - 22, SGT.py + 24, SGT.px - 21, SGT.py + 17], W || C.woodL);
+  }
+  // ---- the near frame over it all, and the axle
+  sgTrebFrame(c, 0, 0, pBase, pLeg, pTie, wood, woodDD, W, true);
+  if (b >= 0.48) {
+    circle(c, SGT.px, SGT.py, 5.4, W || SG.iron); circle(c, SGT.px, SGT.py, 2.2, W || SG.ironL);
+    if (!W) { c.fillStyle = SG.iron; c.fillRect(-9, -103, 18, 3); }
+  }
+  // the sling: two cords from the long end to a leather pouch; the burning ball in it while it's loaded
+  // (drawn in front of the near frame, so you can see what's coming)
+  if (b >= 0.9 && !dead) {
+    let ux, uy, open = 0;
+    if (A <= 0) { ux = SGT.pouch[0]; uy = SGT.pouch[1]; }
+    else { const sa = lerp(0.55, -0.35, throwing ? A * A * A : A); ux = tx + Math.cos(sa) * SGT.sling; uy = ty + Math.sin(sa) * SGT.sling; open = throwing ? A : 0; }
+    c.strokeStyle = W || '#4a3420'; c.lineWidth = 1.1; c.beginPath(); c.moveTo(tx, ty); c.lineTo(ux - 5, uy - 1 - open * 3); c.moveTo(tx, ty); c.lineTo(ux + 5, uy - 1 + open * 6); c.stroke();
+    if (loaded) { c.save(); c.translate(ux, uy - 4); sgDrawFireballShot(c, 8.5, G.t + ph, undefined, W); c.restore(); }
+    c.fillStyle = W || '#5a3a22'; c.beginPath(); c.ellipse(ux, uy, 6.5, 3 + open * 0.5, open * 0.6, 0, Math.PI); c.fill();
+  }
+  if (b >= 0.3 && !W) {   // the base's beam ends, a patch, goo, a skull on its nose
+    fillRR(c, -10, -33.5, 12, 7, 0.8, C.woodL);
+    c.strokeStyle = '#2a2420'; c.lineWidth = 0.7; c.beginPath(); c.moveTo(-9, -32.5); c.lineTo(-7, -30.5); c.moveTo(-7, -32.5); c.lineTo(-9, -30.5); c.moveTo(-1, -32.5); c.lineTo(1, -30.5); c.moveTo(1, -32.5); c.lineTo(-1, -30.5); c.stroke();
+    sgGoo(c, [-48, 20, 42], -25.6, [3, 5.4, 2.4]);
+  }
+  if (b >= 0.6) sgSkull(c, 77, -30.5, 4.6, W);
+  if (dead) {   // the box of rocks smashed on the ground in front of it, rocks spilled
+    c.fillStyle = W || '#7c7a80'; c.beginPath(); for (const [rx, r] of [[2, 4.6], [12, 3.6], [-9, 4], [20, 3]]) { c.moveTo(rx + r, -r); c.arc(rx, -r, r, 0, 6.2832); } c.fill();
+    c.save(); c.translate(-2, -6); c.rotate(-0.25); fillRR(c, -14, -6, 28, 12, 1.5, woodDD); fillRR(c, -12, -4.5, 24, 9, 1, wood); c.restore();
+  }
+  c.restore();
+  // ---- the crew and the near wheels
+  if (done && !dead) {
+    const yank = throwing ? 1 : wind ? 0.55 + Math.sin(G.t * 16) * 0.15 : clamp(A * 1.4 - 0.2, 0, 1), bxp = -12, rx = A < 1 ? tx + 2 : -60, ry = A < 1 ? ty + 3 : -36;
+    const lean = moving ? 0.5 : lerp(0.12 + Math.sin(G.t * 2.2 + ph) * 0.04, -0.35, yank), hx2 = lerp(9, 4, yank), hy2 = -21 + yank;
+    if (!moving) {
+      const hwx = bxp - hx2, hwy = hy2;
+      c.strokeStyle = W || SG.rope; c.lineWidth = 1.2; c.beginPath(); c.moveTo(rx, ry); c.quadraticCurveTo((rx + hwx) / 2, Math.max(ry, hwy) + 8 * (1 - yank), hwx, hwy); c.stroke();
+      sgCrew(c, bxp, 0, 1, -1, lean, [3 - yank * 2, 0, -4 - yank * 3, 0], [hx2, hy2, hx2 - 2, hy2 + 1.5], 0, 0, 2, 1, throwing ? 1 : 0.3, eye, C, W);
+    } else {
+      const w = (z.walkT || 0) * 1.5 + 2;
+      sgCrew(c, -20, 0, 1, 1, 0.55, [-5 + Math.sin(w) * 5, -Math.max(0, Math.cos(w)) * 2.5, -5 - Math.sin(w) * 5, -Math.max(0, -Math.cos(w)) * 2.5], [16, -30, 14, -29], 0, 0, 2, 1, 0.4, eye, C, W);
+    }
+  } else if (!done) {
+    // building: one on the ladder up the front leg, one at the front of the base
+    const top = -30 - 74 * pLeg, lyF = clamp(-(top + 30) * 0.55, 0, 52);
+    if (b > 0.12) {
+      c.beginPath(); sgBar(c, 26, 0, 30, -108, 2); sgBar(c, 36, 0, 40, -108, 2);
+      for (let y = -8; y > -104; y -= 9) sgBar(c, 26 - y * 0.037, y, 36 - y * 0.037, y, 1.4);
+      c.fillStyle = W || C.woodL; c.fill();
+    }
+    const legX = y => 34 - ((-30 - y) / 74) * 31;   // the front leg's x at height y
+    const ty2 = clamp(top + 6, -100, -40);
+    if (b < 0.25) { const tip = 74 - 75 * pBase; sgHammerer(c, tip - 17, 0, 1, 1, tip + 1, -33, 1.6, ph + 0.3, 1, 1, eye, C, W); }   // along the base as it goes down
+    else sgHammerer(c, 32 + lyF * 0.037, -lyF, 1, -1, b < 0.55 ? legX(ty2) : 6, b < 0.55 ? ty2 : -100, 1.6, ph + 0.3, 1, 1, eye, C, W);   // then up the ladder
+  }
+  if (wOn[0] && !dead) sgWheel(c, -50, -14, 14, roll, C, W, false); else if (pBase > 0.3 && !dead) sgBlocks(c, -50, -25.5, C, W);
+  if (wOn[1] || dead) sgWheel(c, 48, -14, 14, roll, C, W, false); else if (pBase > 0.3) sgBlocks(c, 48, -25.5, C, W);
+  if (done && !dead) {   // the winch man: turns the hand wheel, pushes when it rolls, cheers when it throws
+    const wa = cranking ? -G.t * 4.5 + ph : 0.4, R = SGT.wheel, s = 1, wx = -82, w = (z.walkT || 0) * 1.5;
+    circle(c, SGT.dx, SGT.dy, R + 1.2, W || C.woodDD);
+    c.fillStyle = W || C.wood; c.beginPath(); c.moveTo(SGT.dx + R - 1, SGT.dy); c.arc(SGT.dx, SGT.dy, R - 1, 0, 6.2832); c.moveTo(SGT.dx + R - 3.4, SGT.dy); c.arc(SGT.dx, SGT.dy, R - 3.4, 0, 6.2832, true); c.fill();
+    c.beginPath(); for (let i = 0; i < 4; i++) { const a = wa + i * 1.5708; sgBar(c, SGT.dx, SGT.dy, SGT.dx + Math.cos(a) * (R + 3), SGT.dy + Math.sin(a) * (R + 3), 1.8); } c.fillStyle = W || C.woodD; c.fill();
+    circle(c, SGT.dx, SGT.dy, 2, W || SG.iron);
+    const g1 = wa + Math.PI, g2 = wa + Math.PI * 1.5, k1x = SGT.dx + Math.cos(g1) * (R + 2.4), k1y = SGT.dy + Math.sin(g1) * (R + 2.4), k2x = SGT.dx + Math.cos(g2) * (R + 2.4), k2y = SGT.dy + Math.sin(g2) * (R + 2.4);
+    if (moving) sgCrew(c, wx + 6, 0, s, 1, 0.7, [-6 + Math.sin(w) * 5, -Math.max(0, Math.cos(w)) * 2.6, -6 - Math.sin(w) * 5, -Math.max(0, -Math.cos(w)) * 2.6], [-76 - wx - 6, -30, -77 - wx - 6, -29], 0, 0, 1, 0, 0.4, eye, C, W);
+    else if (throwing || (A > 0.6 && !cranking)) sgCrew(c, wx, 0, s, 1, -0.1, [3, 0, -3, 0], [5, -42 + Math.sin(G.t * 14) * 2, -4, -41 - Math.sin(G.t * 14) * 2], 0, 0, 1, 2, 1, eye, C, W);
+    else sgCrew(c, wx + 4, 0, s, 1, 0.3, [4, 0, -4, 0], [k1x - wx - 4, k1y, k2x - wx - 4, k2y], 0, 0, 1, 2, cranking ? 0.6 : 0.2, eye, C, W);
+  } else if (!done) {
+    sgHammerer(c, -86, 0, 1, 1, b < 0.25 ? Math.min(-75 + 75 * pBase, -67) : b < 0.6 ? -70 : SGT.dx - 4, b < 0.6 ? -34 : SGT.dy + 2, 1.4, ph, 1, 0, eye, C, W);
+    sgHammerer(c, 96, 0, 1, -1, 74, -33, 1.55, ph + 0.6, 2, 2, eye, C, W);
+    const segs = [], rings = [];
+    if (pLeg < 1) segs.push(-36 + 33 * pLeg, -30 - 74 * pLeg, -3, -104, 34 - 31 * pLeg, -30 - 74 * pLeg, 3, -104);
+    if (pBeam < 1) { const c0 = Math.cos(SGT.cock), s0 = Math.sin(SGT.cock); segs.push(SGT.px + c0 * SGT.long * pBeam, SGT.py + s0 * SGT.long * pBeam, SGT.px + c0 * SGT.long, SGT.py + s0 * SGT.long, SGT.px - c0 * SGT.short * pBeam, SGT.py - s0 * SGT.short * pBeam, SGT.px - c0 * SGT.short, SGT.py - s0 * SGT.short); }
+    if (!wOn[0]) rings.push(-50, -14, 14);
+    if (!wOn[1]) rings.push(48, -14, 14);
+    sgPlan(c, segs, rings, W);
+  }
+  if (dead) {
+    sgFlatWheel(c, -64 - Math.min(dt, 0.5) * 30, -3, 14, C, W);
+    // the long half of the beam on the ground, the sling's ball spilled and burning
+    const q = Math.min(dt, 0.5);
+    sgBeams(c, [-80, -4, -24 + 10 * (1 - kk), -16 - 40 * (1 - kk), 7], wood, woodDD, W, true);
+    for (let i = 0; i < 3; i++) {
+      const x = [-30, 10, 40][i] + [-80, 30, 90][i] * q, y = Math.min(-2, [-90, -110, -70][i] + [-160, -200, -120][i] * q + 520 * q * q);
+      c.save(); c.translate(x, y); c.rotate((i - 1) * 0.5 + q * [8, -9, 10][i]); fillRR(c, -12, -2, 24, 4, 1, W || (i === 1 ? C.woodL : C.wood)); c.restore();
+    }
+    if (!W) {
+      vehPuffs(c, -10, -80, 6, 0.5, -14, -100, 6, 22, '38,34,30', 0.55, ph);
+      vehPuffs(c, -50, -20, 4, 0.7, -8, -60, 4, 15, '60,56,50', 0.45, ph + 0.4);
+      vehFlames(c, -46, -10, 22, 14, 3, ph); vehFlames(c, 4, -64, 16, 12, 3, ph + 1.3); vehFlames(c, 30, -30, 12, 9, 2, ph + 2.2);
+    }
+  }
+}
+
+// ---- The siege tower ---------------------------------------------------------------------------------------------------
+// A tall wooden siege tower on big wheels, taller than any wall: patched planks and stitched animal hides, arrow slits with
+// zombie eyes peering out, a window with a zombie waving out of it, a top floor full of zombies behind a plank parapet
+// with battlements, a skull flag, and a drawbridge ramp on its front: up while it rolls, z.pose 1 = DOWN, laid forward
+// onto the wall (its walking surface at y SG_RAMP.y = -150, from the doorway at x 30-42 to its tip at x 94), held by
+// chains. Three zombies push it from behind on a push bar. Dead: its back wheels break, it lurches over backwards, the top
+// floor comes apart, planks fall, smoke and flames.
+const SGS = { hx: 42, hy: -150, ramp: 52, pull: [40, -206] };
+function drawZombieSiegeTower(c, z, k, atk) {
+  const C = sgCols(z), W = k.fl ? '#ffffff' : '', ph = z.phase || 0, eye = z.eye || (z.T && z.T.eye) || '#ff3b2e';
+  c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
+  sgTower(c, z, C, W, ph, eye);
+  c.restore();
+}
+// Little zombie heads and bare arms, in a handful of fills (the siege tower's crowd): H = [x, y, r, open, ...] heads facing
+// +x, centred on (x, y), r = half their size, open = the mouth; A = [x0, y0, x1, y1, ...] arms with a hand at (x1, y1).
+function sgHeads(c, H, A, skin, eye, W) {
+  c.beginPath();
+  for (let i = 0; i < H.length; i += 4) { const r = H[i + 2]; sgRR(c, H[i] - r, H[i + 1] - r, r * 2, r * 2, r * 0.8); }
+  for (let i = 0; i < A.length; i += 4) { capsule(c, A[i], A[i + 1], A[i + 2], A[i + 3], 1.9); sgDot(c, A[i + 2], A[i + 3], 2.4); }
+  c.fillStyle = W || skin; c.fill();
+  const ga = c.globalAlpha;
+  for (let pass = 0; pass < 2; pass++) {
+    c.fillStyle = eye; c.globalAlpha = pass ? ga : ga * 0.35; c.beginPath();
+    for (let i = 0; i < H.length; i += 4) {
+      const x = H[i], y = H[i + 1] - H[i + 2] * 0.18, r = H[i + 2], r1 = r * (pass ? 0.25 : 0.55), r2 = r * (pass ? 0.21 : 0.45);
+      c.moveTo(x + r * 0.55 + r1, y); c.arc(x + r * 0.55, y, r1, 0, 6.2832); c.moveTo(x + r2, y - r * 0.05); c.arc(x, y - r * 0.05, r2, 0, 6.2832);
+    }
+    c.fill();
+  }
+  c.globalAlpha = ga;
+  c.fillStyle = W || SG.mouth; c.beginPath();
+  for (let i = 0; i < H.length; i += 4) { const r = H[i + 2]; c.rect(H[i], H[i + 1] + r * 0.4, r * 0.85, r * (0.22 + H[i + 3] * 0.4)); }
+  c.fill();
+}
+function sgTower(c, z, C, W, ph, eye) {
+  const dead = z.dead, dt = dead ? z.deadT || 0 : 0, kd = Math.min(1, dt / 0.8), fall = kd * kd * (3 - 2 * kd);
+  const moving = !dead && Math.abs(z.vx || 0) > 3, roll = (z.walkT || 0) * 0.56, w = (z.walkT || 0) * 1.4;
+  const a = dead ? 0 : sgEase(z, z.pose === 1 ? 1 : 0, 2.2, 1.3), hitT = z.sgHit !== undefined ? G.t - z.sgHit : 9;
+  const wood = W || C.wood, woodD = W || C.woodD, woodDD = W || C.woodDD, skin = W || C.skin;
+  c.save();
+  if (dead) { c.translate(28, 0); c.rotate(-0.34 * fall); c.translate(-28, 3 * fall); }   // it lurches back about its front wheel
+  if (!dead) sgWheel(c, -20, -21, 17, roll, C, W, true);
+  sgWheel(c, 34, -21, 17, dead ? 0 : roll, C, W, true);
+  // ---- the body: a wall of planks (patched), the frame over it, the chassis and the push bar
+  if (!dead) fillRR(c, -38, -192, 76, 44, 1, W || SG.inside);   // the top floor's dark inside, behind its posts
+  poly(c, [-45, -42, 45, -42, 39, -150, -39, -150], woodDD);
+  poly(c, [-43.6, -43, 43.6, -43, 37.8, -149, -37.8, -149], wood);
+  if (!W) {
+    c.strokeStyle = 'rgba(30,16,6,0.45)'; c.lineWidth = 1; c.beginPath();
+    for (let y = -51, i = 0; y > -150; y -= 9, i++) { const e = 43.6 - (5.8 * (-43 - y)) / 106; c.moveTo(-e, y); c.lineTo(e, y); const sx = -30 + ((i * 23) % 60); c.moveTo(sx, y); c.lineTo(sx, y + 9); }
+    c.stroke();
+    c.fillStyle = C.woodL; c.beginPath(); for (const [x, y, w2] of [[-30, -132, 16], [10, -78, 14], [-22, -60, 12]]) c.rect(x, y, w2, 8); c.fill();   // newer planks nailed over holes
+    c.fillStyle = '#2a2420'; c.beginPath(); for (const [x, y] of [[-29, -131], [-15.5, -131], [11, -77], [23, -77], [-21, -59], [-11, -59]]) { c.moveTo(x + 0.8, y); c.arc(x, y, 0.8, 0, 6.2832); c.moveTo(x + 0.8, y + 6); c.arc(x, y + 6, 0.8, 0, 6.2832); } c.fill();
+    poly(c, [-43.6, -43, -31, -43, -26, -149, -37.8, -149], 'rgba(0,0,0,0.16)');   // shade along the back
+  }
+  const FR = [-50, -38, 50, -38, 10, -46, -32, dead ? -66 : -94, dead ? -26 : -32, 5,   // the chassis, the push bar
+    -45, -38, -39, -150, 6, 45, -38, 39, -208, 6, -1, -42, -1, -150, 4, -44, -96, 42, -96, 5, -43, -46, -2, -92, 3.5, -2, -46, -43, -92, 3.5, -40, -150, 40, -150, 6];
+  if (!dead) FR.push(-39, -148, -39, -206, 6, -1, -150, -1, -194, 4, -39, -194, 39, -194, 6);   // the top floor's posts and roof beam
+  sgBeams(c, FR, woodD, woodDD, W, true);
+  // ---- hides stitched over the front half, a skull and crossbones nailed on them
+  poly(c, [2, -147, 37, -147, 39, -132, 42, -108, 41, -92, 44, -70, 41, -54, 30, -58, 22, -51, 14, -60, 6, -54, 3, -80, 5, -100, 1, -122], W || SG.hideD);
+  poly(c, [4.5, -145, 35.5, -145, 38, -120, 39.5, -98, 41.5, -72, 38.5, -57, 30, -61, 22, -54, 14, -63, 7.5, -57, 5.5, -80, 7.5, -100, 3.6, -122], W || SG.hide);
+  if (!W) {
+    c.fillStyle = SG.hideL; c.beginPath(); c.ellipse(20, -126, 8, 5, 0.3, 0, 6.2832); c.moveTo(34, -84); c.ellipse(28, -84, 6, 4, -0.2, 0, 6.2832); c.fill();
+    c.fillStyle = 'rgba(70,40,20,0.45)'; c.beginPath(); for (const [x, y, r] of [[13, -136, 2.4], [30, -112, 2], [16, -96, 2.8], [33, -70, 1.8], [12, -76, 1.6]]) { c.moveTo(x + r, y); c.arc(x, y, r, 0, 6.2832); } c.fill();
+    c.strokeStyle = '#3a2412'; c.lineWidth = 0.8; c.setLineDash([1.6, 1.6]); c.beginPath(); c.moveTo(6, -104); c.lineTo(38, -102); c.moveTo(22, -145); c.lineTo(24, -104); c.stroke(); c.setLineDash([]);
+    c.fillStyle = '#2a2420'; c.beginPath(); for (const x of [6, 16, 26, 34]) c.rect(x - 1, -147, 2, 2.5); c.fill();   // the pegs it hangs from
+    c.strokeStyle = SG.bone; c.lineWidth = 2; c.beginPath(); c.moveTo(14, -103); c.lineTo(30, -97); c.moveTo(30, -103); c.lineTo(14, -97); c.stroke();
+  }
+  sgSkull(c, 22, -116, 5.2, W);
+  // ---- arrow slits with eyes peering out (they blink), a window
+  c.fillStyle = W || SG.inside; c.beginPath(); sgRR(c, -26.4, -136, 4.8, 16, 2); sgRR(c, -26.4, -82, 4.8, 16, 2); c.fill();
+  if (!dead) {
+    const ga = c.globalAlpha, bl = Math.sin(G.t * 1.3 + ph) > 0.93 ? 0.2 : 1;
+    for (let pass = 0; pass < 2; pass++) {
+      const r = pass ? 1.1 : 2.4; c.fillStyle = eye; c.globalAlpha = ga * bl * (pass ? 1 : 0.4); c.beginPath();
+      for (const y of [-131.4, -127.4, -77.4, -73.4]) { c.moveTo(-24 + r, y); c.arc(-24, y, r, 0, 6.2832); }
+      c.fill();
+    }
+    c.globalAlpha = ga;
+  }
+  if (!W) sgGoo(c, [-24.6, -23], -66, [5, 2.8]);
+  fillRR(c, -20, -118, 15, 14, 1.5, woodDD); fillRR(c, -18.5, -116.5, 12, 11, 1, W || SG.inside);
+  // ---- the top floor: the zombies in it (and the one in the window), a plank parapet, battlements (it comes apart when wrecked)
+  c.save();
+  if (dead) {
+    c.translate(-40, -150); c.rotate(-0.3 * fall); c.translate(40 - 8 * fall, 150 + 6 * fall);
+    fillRR(c, -38, -192, 76, 44, 1, W || SG.inside);
+    sgBeams(c, [-39, -148, -39, -206, 6, -1, -150, -1, -194, 4, -39, -194, 39, -194, 6], woodD, woodDD, W, true);
+  } else {
+    const out = a, lean = a * 0.35, H = [], A = [];
+    c.fillStyle = W || C.cloth[1][1]; c.beginPath();
+    for (let i = 0; i < 3; i++) {
+      const x = -25 + i * 18 + out * (6 + i * 3), y = -171 + Math.sin(G.t * 4 + ph + i * 2) * 1.2 - (i === 1 ? 2 : 0);
+      capsule(c, x - 1, y + 4, x + lean * 6, y + 16, 5.4);
+      const ra = out > 0.3 ? -0.2 + Math.sin(G.t * 9 + i * 2) * 0.25 : -1.9 + Math.sin(G.t * 6 + ph + i * 1.7) * 0.4;
+      A.push(x + 2, y + 5, x + 2 + Math.cos(ra) * 10.5, y + 5 + Math.sin(ra) * 10.5);
+      H.push(x + lean * 4, y - 3, 6.2, 0.4 + Math.sin(G.t * 5 + i) * 0.3);
+    }
+    c.fill();
+    const wa = -1.2 + Math.sin(G.t * 7 + ph) * 0.5;   // the one in the window waves an arm out of it
+    H.push(-12.4, -110 + Math.sin(G.t * 3 + ph) * 0.8, 4.6, 0.6); A.push(-6, -106, -6 + Math.cos(wa) * 9.5, -106 + Math.sin(wa) * 9.5);
+    sgHeads(c, H, A, skin, eye, W);
+  }
+  c.beginPath(); sgBar(c, -20, -104, -5, -104, 2); sgBar(c, -12.5, -118, -12.5, -104, 1.6); c.fillStyle = woodD; c.fill();   // the window's bars
+  fillRR(c, -40, -168, 80, 18, 1, woodDD); fillRR(c, -39, -166.5, 78, 15.5, 1, wood);
+  if (!W) { c.strokeStyle = 'rgba(30,16,6,0.45)'; c.lineWidth = 0.9; c.beginPath(); for (let x = -30; x < 40; x += 10) { c.moveTo(x, -166); c.lineTo(x + 0.6, -151.5); } c.stroke(); }
+  c.beginPath(); for (let x = -40; x < 34; x += 14) c.rect(x, -204, 9, 11); c.fillStyle = woodDD; c.fill();
+  c.beginPath(); for (let x = -39; x < 34; x += 14) c.rect(x, -203, 7, 9); c.fillStyle = wood; c.fill();
+  if (!dead) sgFlag(c, -30, -204, 36, ph, W);
+  c.restore();
+  // ---- the drawbridge ramp on its hinge, with its chain up to the pulley on the front post
+  const bounce = a >= 1 && hitT < 0.6 ? -Math.abs(Math.sin(hitT * 18)) * 0.12 * Math.exp(-hitT * 7) : 0;
+  const phi = dead ? lerp(-1.5, 1.2, fall) : lerp(-Math.PI / 2 + 0.02, 0.055, a * a) + bounce, ux = Math.cos(phi), uy = Math.sin(phi), vx = -uy, vy = ux;
+  const H0 = SGS.hx, Hy = SGS.hy, L = SGS.ramp, tipX = H0 + ux * L, tipY = Hy + uy * L;
+  if (a > 0.05 && !dead) fillRR(c, 31, -192, 11, 42, 1, W || SG.inside);   // the doorway behind it
+  c.beginPath(); sgBar(c, H0 + vx * 3, Hy + vy * 3, tipX + vx * 3, tipY + vy * 3, 7.5); c.fillStyle = woodDD; c.fill();
+  c.beginPath(); sgBar(c, H0 + vx * 3 + ux, Hy + vy * 3 + uy, tipX + vx * 3 - ux, tipY + vy * 3 - uy, 5.6); c.fillStyle = wood; c.fill();
+  if (!W) {
+    c.fillStyle = C.woodDD; c.beginPath(); for (let d = 6; d < L - 2; d += 7) sgBar(c, H0 + ux * d - vx * 0.6, Hy + uy * d - vy * 0.6, H0 + ux * d + vx * 1.2, Hy + uy * d + vy * 1.2, 2.2); c.fill();   // cleats to climb on
+    c.fillStyle = SG.iron; c.beginPath(); for (const d of [10, L - 8]) sgBar(c, H0 + ux * d + vx * 0.4, Hy + uy * d + vy * 0.4, H0 + ux * d + vx * 6.4, Hy + uy * d + vy * 6.4, 3); c.fill();
+  }
+  circle(c, H0, Hy + 1, 2.6, W || SG.iron);
+  if (!dead) {   // the chain
+    c.save(); c.setLineDash([2.2, 1.4]); c.strokeStyle = W || '#2a292e'; c.lineWidth = 1.6; c.beginPath();
+    c.moveTo(SGS.pull[0], SGS.pull[1]); c.lineTo(tipX + vx * 1.5, tipY + vy * 1.5); c.stroke(); c.restore();
+    circle(c, SGS.pull[0], SGS.pull[1], 3, W || SG.iron);
+  }
+  if (a > 0.95 && !dead && !W && hitT < 0.6) {   // dust where it slammed down
+    const u = hitT / 0.6;
+    c.fillStyle = `rgba(200,180,140,${0.6 * (1 - u)})`; c.beginPath(); for (let i = 0; i < 3; i++) { const px = tipX - 6 + i * 6 + (i - 1) * u * 8, py = tipY + 4 - u * 6, r = 2 + u * 4; c.moveTo(px + r, py); c.arc(px, py, r, 0, 6.2832); } c.fill();
+  }
+  // ---- the near wheels
+  if (!dead) sgWheel(c, -26, -18, 18, roll, C, W, false);
+  sgWheel(c, 28, -18, 18, dead ? 0 : roll, C, W, false);
+  c.restore();
+  // ---- two zombies pushing on the push bar (they walk when it rolls, lean on it when it's stopped)
+  if (!dead) {
+    for (let i = 0; i < 2; i++) {
+      const x = i ? -82 : -62, wp = w + i * 2.4, lean = moving ? 0.74 : 0.42 + Math.sin(G.t * 1.8 + ph + i) * 0.04, s = 1.04;
+      const f = moving ? [-6 + Math.sin(wp) * 5.5, -Math.max(0, Math.cos(wp)) * 2.8, -6 - Math.sin(wp) * 5.5, -Math.max(0, -Math.cos(wp)) * 2.8] : [-3, 0, -9, 0];
+      sgCrew(c, x, 0, s, 1, lean, f, [13 / s, -32 / s, 11 / s, -31 / s], 0, 0, i ? 0 : 2, i ? 2 : 0, moving ? 0.5 : 0.2, eye, C, W);
+    }
+  } else {
+    sgFlatWheel(c, -64 - Math.min(dt, 0.5) * 24, -3, 18, C, W);
+    for (let i = 0; i < 5; i++) {   // planks falling off it
+      const q = Math.min(dt, 0.9), x0 = [-30, 10, -10, 30, -40][i], y0 = [-170, -190, -120, -150, -90][i], vx2 = [-60, 40, -20, 70, -90][i], vy2 = [-120, -80, -60, -140, -40][i];
+      const x = x0 + vx2 * q, y = Math.min(-2, y0 + vy2 * q + 420 * q * q);
+      c.save(); c.translate(x, y); c.rotate((i - 2) * 0.4 + q * [6, -8, 9, -5, 7][i] * (y < -2 ? 1 : 0.4)); fillRR(c, -11, -2, 22, 4, 1, W || (i & 1 ? C.woodL : C.wood)); c.restore();
+    }
+    if (!W) {
+      vehPuffs(c, -10, -140, 6, 0.5, -16, -100, 7, 26, '38,34,30', 0.55, ph);
+      vehPuffs(c, -40, -40, 5, 0.6, -10, -70, 5, 18, '60,56,50', 0.45, ph + 0.4);
+      const ca = Math.cos(-0.34 * fall), sa = Math.sin(-0.34 * fall), fx = (x, y) => 28 + ca * (x - 28) - sa * (y + 3 * fall), fy = (x, y) => sa * (x - 28) + ca * (y + 3 * fall);   // (on the tilted tower)
+      vehFlames(c, fx(-20, -150), fy(-20, -150), 26, 16, 4, ph); vehFlames(c, fx(-22, -44), fy(-22, -44), 20, 12, 3, ph + 1.3); vehFlames(c, fx(10, -96), fy(10, -96), 14, 10, 2, ph + 2.2);
+    }
+  }
+}
+
+// ---- The shots ---------------------------------------------------------------------------------------------------------
+// The catapult's boulder: a big rough grey rock centred on (0, 0), r big (about 16), its shape and cracks turning with rot,
+// the light always from the top left (so draw it unrotated: undo drawShots' c.rotate first, like the 'rock' kind does).
+const SG_ROCK = [1, 0.84, 1.04, 0.9, 1.08, 0.8, 0.98, 1.06, 0.86, 1.02, 0.92];
+function sgRockPath(c, r, rot, sc, ox, oy) {
+  const n = SG_ROCK.length; c.beginPath();
+  for (let i = 0; i < n; i++) { const a = (i / n) * 6.2832 + rot, q = r * SG_ROCK[i] * sc, x = Math.cos(a) * q + ox, y = Math.sin(a) * q + oy; if (i) c.lineTo(x, y); else c.moveTo(x, y); }
+  c.closePath();
+}
+function sgDrawBoulderShot(c, r, rot, W) {
+  r = r || 16; rot = rot || 0;
+  c.lineJoin = 'round';
+  sgRockPath(c, r, rot, 1, 0, 0); c.fillStyle = W || '#48464c'; c.fill();
+  if (W) { c.lineJoin = 'miter'; return; }
+  sgRockPath(c, r, rot, 0.86, -r * 0.07, -r * 0.08); c.fillStyle = '#85838a'; c.fill();
+  sgRockPath(c, r, rot, 0.48, -r * 0.26, -r * 0.3); c.fillStyle = '#a6a4a9'; c.fill();
+  c.fillStyle = 'rgba(255,255,255,0.5)'; c.beginPath(); c.ellipse(-r * 0.4, -r * 0.46, r * 0.18, r * 0.09, -0.6, 0, 6.2832); c.fill();
+  const cr = Math.cos(rot), sr = Math.sin(rot), X = (u, v) => (cr * u - sr * v) * r, Y = (u, v) => (sr * u + cr * v) * r;
+  c.strokeStyle = '#3a383e'; c.lineWidth = Math.max(0.9, r * 0.08); c.beginPath();
+  c.moveTo(X(0.1, -0.6), Y(0.1, -0.6)); c.lineTo(X(0.22, -0.22), Y(0.22, -0.22)); c.lineTo(X(0.05, 0.12), Y(0.05, 0.12)); c.lineTo(X(0.32, 0.52), Y(0.32, 0.52));
+  c.moveTo(X(0.22, -0.22), Y(0.22, -0.22)); c.lineTo(X(0.55, -0.3), Y(0.55, -0.3));
+  c.moveTo(X(-0.62, 0.18), Y(-0.62, 0.18)); c.lineTo(X(-0.3, 0.32), Y(-0.3, 0.32)); c.lineTo(X(-0.26, 0.62), Y(-0.26, 0.62));
+  c.stroke();
+  c.fillStyle = 'rgba(30,28,34,0.45)'; c.beginPath();   // chips knocked out of it
+  for (const [u, v, q] of [[0.5, 0.2, 0.11], [-0.2, -0.55, 0.09], [-0.5, -0.1, 0.07]]) { c.moveTo(X(u, v) + q * r, Y(u, v)); c.arc(X(u, v), Y(u, v), q * r, 0, 6.2832); }
+  c.fill();
+  c.fillStyle = SG.goo; c.beginPath(); c.ellipse(X(-0.3, 0.55), Y(-0.3, 0.55), r * 0.24, r * 0.12, rot, 0, 6.2832); c.fill();   // a splat of zombie goo
+  c.lineJoin = 'miter';
+}
+// The trebuchet's fireball: a ball of burning junk (tar, rags and broken planks) centred on (0, 0), r big (about 18), its
+// flames flickering with t (seconds). ang = the way it's flying (radians, optional): its flames stream out behind it;
+// without it they lick upwards. Draw it unrotated (undo drawShots' c.rotate).
+function sgDrawFireballShot(c, r, t, ang, W) {
+  r = r || 18; t = t || 0;
+  const back = ang === undefined ? -Math.PI / 2 : ang + Math.PI, bx = Math.cos(back), by = Math.sin(back);
+  if (W) { circle(c, 0, 0, r, W); return; }
+  c.save(); c.globalCompositeOperation = 'lighter';
+  c.fillStyle = 'rgba(255,110,30,0.2)'; c.beginPath(); c.arc(bx * r * 0.3, by * r * 0.3, r * 1.55, 0, 6.2832); c.fill();
+  c.restore();
+  // the flames: tongues streaming out behind it like a comet's tail, a red-orange layer then a yellow one
+  for (let layer = 0; layer < 2; layer++) {
+    const s = layer ? 0.62 : 1;
+    c.fillStyle = layer ? '#ffd24a' : '#ff5a14'; c.beginPath();
+    for (let i = 0; i < 5; i++) {
+      const j = i - 2, f = 0.72 + 0.28 * Math.sin(t * (15 + i * 3.1) + i * 2.1), a0 = back + j * 0.55, a1 = back + j * 0.16 + Math.sin(t * 8 + i * 1.7) * 0.14;
+      const L = r * (2.3 - Math.abs(j) * 0.5) * f * s, w = r * 0.52 * s, b0x = Math.cos(a0) * r * 0.55, b0y = Math.sin(a0) * r * 0.55;
+      const ex = b0x + Math.cos(a1) * L, ey = b0y + Math.sin(a1) * L, px = -Math.sin(a0) * w, py = Math.cos(a0) * w, mx = b0x + Math.cos(a1) * L * 0.45, my = b0y + Math.sin(a1) * L * 0.45;
+      c.moveTo(b0x - px, b0y - py);
+      c.quadraticCurveTo(mx - px * 0.9, my - py * 0.9, ex, ey);
+      c.quadraticCurveTo(mx + px * 0.9, my + py * 0.9, b0x + px, b0y + py);
+      c.closePath();
+    }
+    c.fill();
+  }
+  // the junk ball: dark tar with planks sticking out, glowing cracks, tumbling
+  const sp = t * 5;
+  c.fillStyle = '#ff7a24'; c.beginPath(); c.arc(0, 0, r * 0.86, 0, 6.2832); c.fill();
+  c.fillStyle = '#3a2414'; c.beginPath(); c.arc(-bx * r * 0.08, -by * r * 0.08, r * 0.74, 0, 6.2832); c.fill();
+  c.fillStyle = '#6a4424'; c.beginPath();
+  for (let i = 0; i < 3; i++) { const a = sp + i * 2.1; sgBar(c, Math.cos(a) * r * 0.3, Math.sin(a) * r * 0.3, Math.cos(a) * r * 1.02, Math.sin(a) * r * 1.02, r * 0.2); }
+  c.fill();
+  c.strokeStyle = '#ffb43a'; c.lineWidth = Math.max(0.8, r * 0.07); c.beginPath();
+  for (let i = 0; i < 3; i++) { const a = sp * 0.7 + i * 2.3 + 1; c.moveTo(Math.cos(a) * r * 0.1, Math.sin(a) * r * 0.1); c.lineTo(Math.cos(a + 0.3) * r * 0.45, Math.sin(a + 0.3) * r * 0.45); c.lineTo(Math.cos(a - 0.1) * r * 0.66, Math.sin(a - 0.1) * r * 0.66); }
+  c.stroke();
+  c.fillStyle = '#ffe680'; c.beginPath();   // sparks and embers flying off behind it
+  for (let i = 0; i < 4; i++) { const u = (t * 2.2 + i / 4) % 1, d = r * (1 + u * 1.8), a = back + (hash(i * 7.3 + Math.floor(t * 2.2 + i / 4)) - 0.5) * 1.2, q = r * 0.09 * (1 - u) + 0.4; c.moveTo(Math.cos(a) * d + q, Math.sin(a) * d); c.arc(Math.cos(a) * d, Math.sin(a) * d, q, 0, 6.2832); }
+  c.fill();
+}

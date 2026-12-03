@@ -517,6 +517,17 @@ const ZTYPES = {
   shieldgen: { name: 'Shield Generator Zombie', gear: true, bubble: { r: 115, regen: 9 }, pack: true, shield: 320, news: true, pop: 'SHIELD GENERATOR!', popLine: 'Its backpack throws a force bubble over the zombies round it. Pop it (lightning pops it fast), then get them!',
     w: 34, h: 64, hp: 90, speed: [44, 54], dmg: 10, coins: [8, 10], jump: 460, mass: 1.4, atk: 0.9, eye: '#7fd0ff', heart: 0.1,
     skins: ['#8fb573', '#9cbf7a'], shirts: ['#e8ecf2', '#d8dee8'] },
+  // ---- v0.44 ZOMBIE SIEGE WEAPONS (js/siege.js). vehicle = too big to freeze, pin or lift, x1 / x1.5 / x2 on the difficulties
+  // (howMany); burn = wooden (fire x2); siege = which one. skin = the wood, shirt = the crew.
+  catapult: { name: 'Zombie Catapult', body: 'catapult', siege: 'catapult', vehicle: true, burn: 2, news: true, pop: 'ZOMBIE CATAPULT!', popLine: 'They are BUILDING a catapult out on the field. Smash it before it is finished!',
+    w: 110, h: 80, hp: 420, speed: [34, 40], dmg: 0, coins: [16, 22], jump: 0, mass: 14, atk: 1, eye: '#ff3b2e', heart: 0.3,
+    skins: ['#8a6a44', '#7a5a3a'], shirts: ['#8fb573'] },
+  trebuchet: { name: 'Zombie Trebuchet', body: 'trebuchet', siege: 'trebuchet', vehicle: true, burn: 2, news: true, pop: 'ZOMBIE TREBUCHET!', popLine: 'Far out on the field: it throws fireballs right over your walls at the generator. Long guns!',
+    w: 150, h: 140, hp: 760, speed: [26, 30], dmg: 0, coins: [26, 34], jump: 0, mass: 20, atk: 1, eye: '#ff3b2e', heart: 0.5,
+    skins: ['#8a6a44', '#7a5a3a'], shirts: ['#8fb573'] },
+  siegetower: { name: 'Zombie Siege Tower', body: 'siegetower', siege: 'tower', vehicle: true, burn: 2, carry: 8, troop: ['walker', 'runner', 'leaper', 'walker'], news: true, pop: 'ZOMBIE SIEGE TOWER!', popLine: 'When it reaches your wall, zombies pour out over the top. Burn it or blow it up first!',
+    w: 110, h: 190, hp: 900, speed: [20, 24], dmg: 0, coins: [22, 30], jump: 0, mass: 24, atk: 1, eye: '#ff3b2e', heart: 0.5,
+    skins: ['#8a6a44', '#7a5a3a'], shirts: ['#8fb573'] },
 };
 // How hard each kind of animal knocks you back when it hits you.
 const KNOCK = { sheep: 1.4, roo: 1.9, bear: 1.5, mower: 1.8, rat: 1.4, yeti: 1.6, gator: 1.8, ztank: 2, mech: 2, longhorn: 1.6, rodeo: 2, wolf: 1.3, hamking: 1.8, gpking: 1.6 };
@@ -619,6 +630,7 @@ function updateZombies(dt) {
       if (z.pinned > 0) z.pinned = Math.max(0, z.pinned - dt);
       krakenAI(z, dt); zombieGroan(z, dt); continue;
     }
+    if (z.T.siege && siegeAI(z, dt)) { zombieGroan(z, dt); continue; }   // a Zombie Catapult, Trebuchet or Siege Tower (v0.44, js/siege.js)
     if (z.T.body === 'boat' && !(z.frozen > 0 || z.shocked > 0)) {   // a Zombie Boat: across the sea to the ladder (v0.19, js/bosses.js)
       boatAI(z, dt); z.x = clamp(z.x + (z.vx + z.kbx) * dt, 30, G.level.worldW - 30); z.kbx *= Math.exp(-3 * dt);
       z.prevY = z.y; z.y = groundAt(z.x); z.vy = 0; z.onGround = true; z.walkT += dt; continue;
@@ -744,11 +756,12 @@ function updateZombies(dt) {
   }
   // Push zombies apart a little so they look like a crowd instead of one blob. (Not the Oil Rig's boats and Kraken, T.sea:
   // the swimmers go round and under them; the Kraken used to hold the whole horde back like a wall, v0.19. Nor the Zombie Wolves,
-  // T.leapAll: they slip through the crowd to the wall and leap it; behind a boss at the wall they never reached it, v0.40.)
+  // T.leapAll: they slip through the crowd to the wall and leap it; behind a boss at the wall they never reached it, v0.40. Nor
+  // the siege weapons, v0.44: the siege tower shoved a finished catapult all the way to the wall as it rolled past.)
   for (let i = 0; i < zs.length; i++) {
-    const a = zs[i]; if (a.dead || a.T.fly || a.T.sea || a.T.leapAll) continue;
+    const a = zs[i]; if (a.dead || a.T.fly || a.T.sea || a.T.leapAll || a.T.siege) continue;
     for (let j = i + 1; j < zs.length; j++) {
-      const b = zs[j]; if (b.dead || b.T.fly || b.T.sea || b.T.leapAll || Math.abs(a.y - b.y) > 30) continue;
+      const b = zs[j]; if (b.dead || b.T.fly || b.T.sea || b.T.leapAll || b.T.siege || Math.abs(a.y - b.y) > 30) continue;
       const d = b.x - a.x, min = (a.w + b.w) * 0.35;
       if (Math.abs(d) < min) {
         const push = (min - Math.abs(d)) * 0.5 * (d >= 0 ? 1 : -1), tot = a.mass + b.mass;
@@ -1030,7 +1043,7 @@ function drawZombieBars(c) {
 // Each one is drawn facing right with its feet at (0, 0), at its normal size (BASE_H tall), then scaled.
 const BASE_H = { dog: 30, sheep: 42, roo: 78, crow: 22, bear: 66, mower: 100, rat: 70, yeti: 146, gator: 64, bat: 20, slime: 36,
   penguin: 34, snake: 14, spider: 26, crab: 22, gull: 22, mascot: 160, catfish: 66, scorpion: 24, ztank: 110, mole: 26, groundhog: 36, worm: 120, beetle: 58,
-  bull: 74, bigfoot: 120, mammoth: 110, gorilla: 96, heli: 80, truck: 100, goat: 40, bgiant: 160, golem: 120, dragon: 110, hippo: 80, boat: 60, shark: 34, kraken: 160, mech: 170, taxi: 56, blimp: 110, bunny: 30, crawler: 30, drone: 22, dropper: 40, batqueen: 110, parrot: 26, ostrich: 76, raccoon: 26, flamingo: 30, python: 24, manatee: 62, monkey: 40, possum: 24, moth: 24, mothmon: 130, longhorn: 60, armadillo: 22, pdog: 24, vulture: 30, rodeo: 150, wolf: 44, hamster: 18, gpig: 24, hamking: 120, gpking: 100 };
+  bull: 74, bigfoot: 120, mammoth: 110, gorilla: 96, heli: 80, truck: 100, goat: 40, bgiant: 160, golem: 120, dragon: 110, hippo: 80, boat: 60, shark: 34, kraken: 160, mech: 170, taxi: 56, blimp: 110, bunny: 30, crawler: 30, drone: 22, dropper: 40, batqueen: 110, parrot: 26, ostrich: 76, raccoon: 26, flamingo: 30, python: 24, manatee: 62, monkey: 40, possum: 24, moth: 24, mothmon: 130, longhorn: 60, armadillo: 22, pdog: 24, vulture: 30, rodeo: 150, wolf: 44, hamster: 18, gpig: 24, hamking: 120, gpking: 100, catapult: 80, trebuchet: 140, siegetower: 190 };
 function zEye(c, x, y, r, col, dead) {
   if (dead) {
     c.strokeStyle = '#1a1a1a'; c.lineWidth = 1.1;
@@ -1053,14 +1066,14 @@ function drawAnimal(c, z) {
   if (z.onGround && onSlopeGround(z) && !z.T.fly && b !== 'goat' && b !== 'bgiant') c.rotate(clamp(Math.atan(slopeAt(z.x)), -0.5, 0.5));   // Mountain Peak: standing along the slope (the goat and the Boulder Giant do it themselves: slopeTilt in js/creatures.js)
   if (z.dead) {   // (a tank, the worm and the truck don't fall over; a helicopter nose-dives)
     if (b === 'heli' || b === 'dragon' || b === 'blimp' || b === 'drone' || b === 'batqueen' || b === 'mothmon') c.rotate(z.facing * Math.min(0.7, z.deadT * 1.6));   // a nose-dive (v0.17: it used to tip nose-up)
-    else if (b !== 'ztank' && b !== 'worm' && b !== 'truck' && b !== 'boat' && b !== 'shark' && b !== 'kraken' && b !== 'mech' && b !== 'taxi' && b !== 'crawler' && b !== 'dropper' && b !== 'ostrich' && b !== 'raccoon' && b !== 'flamingo' && b !== 'python' && b !== 'manatee' && b !== 'possum' && b !== 'moth' && b !== 'longhorn' && b !== 'armadillo' && b !== 'pdog' && b !== 'vulture' && b !== 'rodeo' && b !== 'wolf' && b !== 'hamster' && b !== 'gpig' && b !== 'hamking' && b !== 'gpking') c.rotate(-z.facing * Math.min(1, z.deadT * 3) * 1.45);
+    else if (b !== 'ztank' && b !== 'worm' && b !== 'truck' && b !== 'boat' && b !== 'shark' && b !== 'kraken' && b !== 'mech' && b !== 'taxi' && b !== 'crawler' && b !== 'dropper' && b !== 'ostrich' && b !== 'raccoon' && b !== 'flamingo' && b !== 'python' && b !== 'manatee' && b !== 'possum' && b !== 'moth' && b !== 'longhorn' && b !== 'armadillo' && b !== 'pdog' && b !== 'vulture' && b !== 'rodeo' && b !== 'wolf' && b !== 'hamster' && b !== 'gpig' && b !== 'hamking' && b !== 'gpking' && b !== 'catapult' && b !== 'trebuchet' && b !== 'siegetower') c.rotate(-z.facing * Math.min(1, z.deadT * 3) * 1.45);
     c.globalAlpha = clamp((1.7 - z.deadT) / 0.6, 0, 1);
   }
   c.scale(z.facing * s, s);
   const atk = z.atkAnim > 0 ? Math.sin((1 - z.atkAnim / 0.35) * Math.PI) : 0;
   ({ dog: drawDog, sheep: drawSheep, roo: drawRoo, crow: drawCrow, bear: drawBear, mower: drawMower, rat: drawRat, yeti: drawYeti, gator: drawGator, bat: drawBat, slime: drawSlimeBlob,
     penguin: drawPenguin, snake: drawSnake, spider: drawSpider, crab: drawCrab, gull: drawGull, mascot: drawMascot, catfish: drawCatfish, scorpion: drawScorpion, ztank: drawZombieTank, mole: drawMole, groundhog: drawGroundhog, worm: drawWorm, beetle: drawBeetle,
-    bull: drawBull, bigfoot: drawBigfoot, mammoth: drawMammoth, gorilla: drawGorilla, heli: drawZombieHeli, truck: drawZombieTruck, goat: drawGoat, bgiant: drawBoulderGiant, golem: drawGolem, dragon: drawDragon, hippo: drawHippo, boat: drawZombieBoat, shark: drawShark, kraken: drawKraken, mech: drawZombieMech, taxi: drawZombieTaxi, blimp: drawZombieBlimp, bunny: drawZombieBunny, crawler: drawCrawler, drone: drawRogueDrone, dropper: drawDropper, batqueen: drawBatQueen, parrot: drawParrot, ostrich: drawOstrich, raccoon: drawRaccoon, flamingo: drawFlamingo, python: drawPython, manatee: drawManatee, monkey: drawMonkey, possum: drawPossum, moth: drawZombieMoth, mothmon: drawMothMonster, longhorn: drawLonghorn, armadillo: drawArmadillo, pdog: drawPrairieDog, vulture: drawVulture, rodeo: drawRodeoKing, wolf: drawZombieWolf, hamster: drawZombieHamster, gpig: drawZombieGuineaPig, hamking: drawHamsterKing, gpking: drawGuineaPigKing })[b](c, z, col, atk);
+    bull: drawBull, bigfoot: drawBigfoot, mammoth: drawMammoth, gorilla: drawGorilla, heli: drawZombieHeli, truck: drawZombieTruck, goat: drawGoat, bgiant: drawBoulderGiant, golem: drawGolem, dragon: drawDragon, hippo: drawHippo, boat: drawZombieBoat, shark: drawShark, kraken: drawKraken, mech: drawZombieMech, taxi: drawZombieTaxi, blimp: drawZombieBlimp, bunny: drawZombieBunny, crawler: drawCrawler, drone: drawRogueDrone, dropper: drawDropper, batqueen: drawBatQueen, parrot: drawParrot, ostrich: drawOstrich, raccoon: drawRaccoon, flamingo: drawFlamingo, python: drawPython, manatee: drawManatee, monkey: drawMonkey, possum: drawPossum, moth: drawZombieMoth, mothmon: drawMothMonster, longhorn: drawLonghorn, armadillo: drawArmadillo, pdog: drawPrairieDog, vulture: drawVulture, rodeo: drawRodeoKing, wolf: drawZombieWolf, hamster: drawZombieHamster, gpig: drawZombieGuineaPig, hamking: drawHamsterKing, gpking: drawGuineaPigKing, catapult: drawZombieCatapult, trebuchet: drawZombieTrebuchet, siegetower: drawZombieSiegeTower })[b](c, z, col, atk);
   c.restore();
 }
 function dogLeg(c, x, y, ang, color, len = 14) {

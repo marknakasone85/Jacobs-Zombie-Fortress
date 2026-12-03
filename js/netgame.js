@@ -169,7 +169,7 @@ const NetGame = {
       NADE_IDS.map(id => nadeCount(p.prof, id)), Math.max(0, NADE_IDS.indexOf(p.prof.nade)), r2(p.throwT || 0), p.manning ? 1 : 0, p.mech ? 1 : 0, r2(p.lassoCd || 0)]);   // (34: in the Guardian Mech, v0.20; 35: the lasso's cooldown, v0.38)
     s.zs = G.zombies.map(z => [z.uid, ZTYPE_NAMES.indexOf(z.type), r1(z.x), r1(z.y), z.facing, z.flash > 0 ? 1 : 0, z.dead ? 1 : 0, r2(z.deadT), r2(z.walkT), r2(z.atkAnim), r2(clamp(z.hp / z.maxHp, 0, 1)), z.ci[0], z.ci[1], z.ci[2], r1(z.phase), z.sz || 1, z.pose || 0, z.onGround ? 1 : 0, z.frozen > 0 ? 1 : 0, z.sticky > 0 ? 1 : 0, z.shocked > 0 ? 1 : 0,
       z.shield > 0 ? Math.max(0.01, r2(z.shield / z.maxShield)) : 0, z.rage > 0 ? 1 : 0, z.pinned > 0 ? (z.pinDir < 0 ? -1 : 1) : 0, z.buried > 0 ? r2(z.buried) : 0,   // (24: buried in snow, v0.16)
-      z.T.body === 'boat' ? [z.carried || 0, Math.abs(z.vx) > 3 ? 1 : 0] : 0,   // (25: a Zombie Boat's riders gone and whether it's moving, v0.19)
+      z.T.body === 'boat' ? [z.carried || 0, Math.abs(z.vx) > 3 ? 1 : 0] : z.T.siege ? r2(z.build === undefined ? 1 : z.build) : 0,   // (25: a Zombie Boat's riders gone and whether it's moving, v0.19; a siege weapon's building, v0.44)
       (z.loot > 0 ? 1 : 0) | (z.screamT > 0 ? 2 : 0) | (z.throwT > 0 ? 4 : 0)]);   // (26: a raccoon's sack of coins, a roar, a rock held up: v0.33)
     s.bu = G.bullets.filter(q => q.dist >= q.hide * 0.7).map(q => [BULLET_KINDS.indexOf(q.kind), Math.round(q.x), Math.round(q.y), Math.round(q.vx), Math.round(q.vy), r2(q.life / q.max)]);
     s.gr = G.nades.map(g => [NADE_IDS.indexOf(g.type), Math.round(g.x), Math.round(g.y), r1(g.rot), g.stuck ? 1 : 0, r2(g.fuse)]);
@@ -267,6 +267,7 @@ const NetGame = {
       z.pinned = a[23] ? 1 : 0; z.pinDir = a[23] === -1 ? -1 : 1;   // a harpoon through it, and which way it points (v0.14)
       z.buried = num(a[24], 0, 5);   // under the avalanche's snow (Mountain Peak, v0.16)
       { const f = int(a[26], 0, 7); z.loot = f & 1 ? 1 : 0; z.screamT = f & 2 ? 0.5 : 0; z.throwT = f & 4 ? 0.3 : 0; }   // (v0.33: a raccoon with stolen coins, a roar, a rock about to be thrown)
+      if (z.T.siege) z.build = num(a[25], 0, 1);   // how far its building has got (v0.44, js/siege.js)
       if (z.T.body === 'boat') { const b = Array.isArray(a[25]) ? a[25] : [0, 0]; z.carried = int(b[0], 0, 20); z.vx = b[1] === 1 ? z.facing * 100 : 0; }   // a Zombie Boat: riders gone, moving (v0.19)
       return z;
     });

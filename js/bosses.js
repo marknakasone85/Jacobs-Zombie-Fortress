@@ -22,6 +22,8 @@ const SHOT_KINDS = Object.assign(Object.create(null), {   // no prototype, like 
   bomb: { r: 9, dmg: 16, knock: 1.4, wall: 45, blast: 75 },     // v0.14: bombs from an empty Zombie Helicopter (they blow up like shells)
   fire: { r: 10, dmg: 6, knock: 0.5, wall: 10, blast: 38, pool: { w: 40, t: 2.5, dps: 25 } },   // v0.17: the Zombie Dragon's fire breath (sets wooden walls alight)
   jug: { r: 9, dmg: 10, knock: 0.8, wall: 12, blast: 40, pool: { w: 44, t: 3, dps: 20 } },   // v0.35: a Jug Thrower's flaming clay jug (like the dragon's fire: wood catches fire)
+  boulder: { r: 16, dmg: 26, knock: 1.8, wall: 130, blast: 70 },   // v0.44: a Zombie Catapult's boulder (js/siege.js): walls and tower guns
+  fireball: { r: 18, dmg: 24, knock: 1.6, wall: 140, blast: 100, pool: { w: 80, t: 4, dps: 35 } },   // v0.44: a Zombie Trebuchet's flaming shot at the generator
 });
 const JUNK = ['brick', 'can', 'boot'];
 const SHOT_IDS = Object.keys(SHOT_KINDS);
@@ -59,6 +61,7 @@ function updateShots(dt) {
       if (p.dead || Math.abs(p.x - q.x) > p.w / 2 + S.r || q.y < p.y - p.h - S.r || q.y > p.y + S.r) continue;
       hurtPlayer(p, S.dmg, Math.sign(q.vx) || 1, S.knock); hit = true; break;
     }
+    if (!hit && (q.kind === 'boulder' || q.kind === 'fireball') && siegeShotHit(q)) hit = true;   // (a siege weapon's shot on a wall or a tower gun, v0.44)
     if (!hit && (q.kind === 'fire' || q.kind === 'jug') && G.fort) for (const w of G.fort.pads) if (wallStanding(w) && Math.abs(q.x - w.x) < WALLS[w.kind].w / 2 + S.r && q.y > GROUND - WALLS[w.kind].h) { hit = true; break; }   // dragon fire splashes on a wall
     if (hit || q.y >= groundAt(q.x) - 4 || q.life <= 0 || q.x < -50 || q.x > G.level.worldW + 50) { shotSplat(q); G.shots.splice(i, 1); }
   }
@@ -89,6 +92,8 @@ function shotSplat(q) {
     for (const p of G.players) if (!p.dead && Math.hypot(p.x - q.x, (p.y - 30) - y) < S.blast) hurtPlayer(p, S.dmg, Math.sign(p.x - q.x) || 1, S.knock);
     if (y > groundAt(q.x) - 12) G.pools.push({ kind: 'fire', x: q.x, y: groundAt(q.x), w: P.w, t: P.t, max: P.t, dps: P.dps, tick: 0 });
     fireBurst(q.x, y, 5, 0.5);
+  } else if (q.kind === 'boulder' || q.kind === 'fireball') {   // a siege weapon's shot (v0.44, js/siege.js)
+    siegeSplat(q, y);
   } else if (JUNK.includes(q.kind)) {   // clonk
     dust(q.x, y, 4, q.kind === 'brick' ? '#b8705a' : '#a8a4b0'); Sound.play('clink', q.x);
   } else {
@@ -113,6 +118,11 @@ function drawShots(c) {
     } else if (q.kind === 'bomb') {   // a fat little bomb with fins and a blinking light
       fillRR(c, -9, -5, 17, 10, 5, '#4a4e3a'); poly(c, [-8, -2, -15, -6, -15, 6, -8, 2], '#3a3e2e'); c.fillStyle = '#c9a227'; c.fillRect(-2, -5, 2, 10);
       if (Math.floor(G.t * 10) % 2) circle(c, 6, 0, 2, '#ff4a3a');
+    } else if (q.kind === 'boulder') {   // a Zombie Catapult's boulder (v0.44: js/creatures.js)
+      c.rotate(-(q.rot || 0)); if (typeof sgDrawBoulderShot === 'function') sgDrawBoulderShot(c, 16, q.rot || 0); else drawBoulder(c, 16, false, q.rot || 0);   // (it turns itself: the light stays up top)
+    } else if (q.kind === 'fireball') {   // a Zombie Trebuchet's flaming shot
+      c.rotate(-(q.rot || 0));
+      if (typeof sgDrawFireballShot === 'function') sgDrawFireballShot(c, 18, G.t, Math.atan2(q.vy, q.vx)); else if (typeof drawFireball === 'function') drawFireball(c, 0, 0, 18, G.t); else circle(c, 0, 0, 16, '#ff9a2a');
     } else if (q.kind === 'rock') {   // a lumpy grey boulder (drawBoulder in js/creatures.js: it tumbles, lit from the top left)
       c.rotate(-(q.rot || 0)); drawBoulder(c, 12, false, q.rot || 0);
     } else if (q.kind === 'coconut') {
