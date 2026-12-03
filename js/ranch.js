@@ -355,7 +355,8 @@ function herdSpawn(z) {   // spawnZombie: a longhorn brings its herd (the others
     if (q) { q.x = clamp(z.x + rand(30, 150), 40, G.level.worldW - 40); q.y = q.prevY = groundAt(q.x); }
   }
   G.herding = false;
-  if (!G.ranch || !G.ranch.said.herd) { if (G.ranch) G.ranch.said.herd = true; banner('STAMPEDE!', 'A herd of zombie longhorns!', 1.8, '#ffb060'); }
+  if (z.T.leapAll) { wolfPackSpawn(z); return; }   // a wolf pack: the leader howls (v0.40, js/kings.js)
+  if (z.T.body === 'longhorn' && (!G.ranch || !G.ranch.said.herd)) { if (G.ranch) G.ranch.said.herd = true; banner('STAMPEDE!', 'A herd of zombie longhorns!', 1.8, '#ffb060'); }
 }
 
 // ---- The Rodeo King's bull falls: the King himself gets up and fights on -------------------------------------------------

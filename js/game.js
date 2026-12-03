@@ -791,7 +791,7 @@ function mixOf(k) {
 }
 const howMany = (type, n, more) => {
   const T = ZTYPES[type];
-  return T && (T.rare || T.boss) ? n : T && T.vehicle ? Math.round(n * (1 + 0.5 * clamp(Math.floor(+G.diff || 0), 0, 2))) : T && T.big ? Math.round(n * Math.sqrt(more)) : Math.round(n * more);
+  return T && (T.rare || T.boss) ? n : T && T.vehicle ? Math.round(n * (1 + 0.5 * clamp(Math.floor(+G.diff || 0), 0, 2))) : T && (T.big || T.pack) ? Math.round(n * Math.sqrt(more)) : Math.round(n * more);   // (T.pack: wolf packs, v0.40)
 };
 // L.horde (v0.13, the owner: "even on insane 3-4k zombies is ok... we can try 10k as the levels increase") = how many more
 // each fort sends: INSANE goes from about 3,000 zombies at the Farmhouse Fort to about 10,000 at the Military Base.
@@ -877,6 +877,7 @@ const BOSS_LINES = Object.assign(Object.create(null), {
   bgiant: 'The Boulder Giant came down the mountain after you!', breaker: 'He smashes walls with a giant wrecking ball!',
   ztank: 'It shells your walls from far away!', zmech: 'The Zombie Mech followed you from Washington!',
   capcrab: 'A giant pirate crab! Look out for flying coconuts!', silverback: 'The Silverback King broke out of the zoo after you!',
+  hamking: 'He rolls in a giant HAMSTER BALL! Crack it open!', gpking: 'WHEEK WHEEK! Here comes his guinea pig STAMPEDE!',   // (v0.40, js/kings.js)
 });
 // How many zombies night k sends with this many players (the same sum as startWave), plus the boss
 // and the little zombies that come out of them (King Bloat's bloaters, the slime blobs' little blobs).
@@ -903,7 +904,7 @@ function updateSpawning(dt) {
     G.bossPending = false; G.shake = 12;
     const boss = spawnZombie(type);
     const f = G.level.finale || G.level.endless || G.waveIndex >= G.level.waves.length - 1 ? 1 : BOSS_NIGHT_HP[Math.min(G.waveIndex, BOSS_NIGHT_HP.length - 1)];
-    if (f < 1) { boss.hp *= f; boss.maxHp *= f; }   // the bosses before the last night are a bit weaker (v0.29)
+    if (f < 1) { boss.hp *= f; boss.maxHp *= f; if (boss.shield) { boss.shield *= f; boss.maxShield *= f; } }   // the bosses before the last night are a bit weaker (v0.29; their shield too: the Hamster King's ball, the Boulder Giant's boulder, v0.40)
     banner(boss.T.name.toUpperCase(), (named && G.level.bossLine) || BOSS_LINES[type] || 'Hit it with everything you have!', 2.4, '#ff5a5a');
     Sound.zombie(boss, 'roar');
   }

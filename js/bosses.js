@@ -192,8 +192,8 @@ function mummyKingAI(z, dt) {
   if (z.raised === undefined) { z.raised = 0; z.raiseCd = rand(RAISE.first[0], RAISE.first[1]); }
   if (z.raiseT > 0) {
     z.vx = 0; z.pose = 1;
-    if (Math.random() < dt * 25) addPart({ type: 'spark', x: z.x + z.facing * 40 + rand(-10, 10), y: z.y - z.h - rand(0, 20), vx: rand(-40, 40), vy: rand(-120, -40), g: 0, life: 0.5, size: 3, col: z.T.raiseType === 'bunny' ? '#e8b8ff' : '#7affd8' });   // (The Great Zombini's magic is lilac)
-    if ((z.raiseT -= dt) <= 0) { z.raiseT = 0; z.pose = 0; raiseMummies(z, RAISE.n); z.raiseCd = rand(RAISE.every[0], RAISE.every[1]); }
+    if (Math.random() < dt * 25) addPart({ type: 'spark', x: z.x + z.facing * 40 + rand(-10, 10), y: z.y - z.h - rand(0, 20), vx: rand(-40, 40), vy: rand(-120, -40), g: 0, life: 0.5, size: 3, col: z.T.raiseType === 'bunny' ? '#e8b8ff' : z.T.raiseRun ? '#ffe08a' : '#7affd8' });   // (The Great Zombini's magic is lilac)
+    if ((z.raiseT -= dt) <= 0) { z.raiseT = 0; z.pose = 0; raiseMummies(z, z.T.raiseN || RAISE.n); z.raiseCd = rand(RAISE.every[0], RAISE.every[1]); }   // (raiseN: the Guinea Pig King's stampede, v0.40)
     return;
   }
   if (z.raised >= z.T.raise || !z.onGround || z.stomping) return;
@@ -211,6 +211,12 @@ function raiseMummies(z, n) {
     if (ZTYPES[z.T.raiseType] && ZTYPES[z.T.raiseType].fly) {   // The Bat Queen (v0.32): bats fly out from under her wings
       const b = spawnZombie(z.T.raiseType), x = clamp(z.x + rand(-z.w * 0.4, z.w * 0.4), 30, G.level.worldW - 30), y = z.y - z.h * rand(0.3, 0.7);
       Object.assign(b, { x, y, prevY: y, vy: 0, kbx: -rand(80, 200), facing: -1 }); smoke(x, y, 3, 8, '#6a4a7a'); continue;
+    }
+    if (z.T.raiseRun) {   // The Guinea Pig King (v0.40, js/kings.js): a STAMPEDE bursts out from under his cape and runs on ahead, wild for a few
+      // seconds (born behind him they piled up behind his big body and never got past it)
+      const r = spawnZombie(z.T.raiseType), x = clamp(z.x + z.facing * (z.w * 0.4 + 16 + i * 26) + rand(-8, 8), 30, G.level.worldW - 30), y = groundAt(x);
+      Object.assign(r, { x, y, prevY: y, vy: -rand(120, 240), onGround: false, kbx: z.facing * rand(120, 260), facing: z.facing, rage: rand(3, 5) });
+      dust(x, y, 6); continue;
     }
     const m = spawnZombie(z.T.raiseType || 'mummy'), x = clamp(hat ? z.x + rand(-10, 10) : z.x - z.facing * (60 + i * 55) + rand(-15, 15), 30, G.level.worldW - 30);
     const y = hat ? z.y - z.h * 1.2 : GROUND;

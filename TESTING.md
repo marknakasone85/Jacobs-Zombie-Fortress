@@ -1,8 +1,8 @@
-# Family test: version 0.39
+# Family test: version 0.40
 
 A checklist for testing everything that's new since 0.18: ten new forts, seven new things in every fort, and the changes from your tests (0.29 and 0.30). Tick what you've tried, and write down anything odd (see **Telling us about a problem** at the bottom).
 
-The title screen should say **PART 2 · VERSION 0.39**. If it shows an older number, reload the page (on a phone's home-screen game, open it once with internet).
+The title screen should say **PART 2 · VERSION 0.40**. If it shows an older number, reload the page (on a phone's home-screen game, open it once with internet).
 
 ## Getting to the new forts quickly (optional)
 
@@ -13,6 +13,13 @@ The new forts are far along the journey (forts 4, 9, 11, 13, 14, 15, 16, 17, 18 
 ```text
 ZF1-eyJwbGF5ZXJzIjpbeyJjb2lucyI6MjAwMCwib3duZWQiOlsicGlzdG9sIl0sImVxdWlwcGVkIjoicGlzdG9sIiwiYXJtb3JzIjpbXSwiYXJtb3IiOiIiLCJib29zdCI6MCwibmFkZXMiOnsiZnJhZyI6MywiaGUiOjAsImFjaWQiOjAsImNyeW8iOjB9LCJuYWRlIjoiZnJhZyJ9LHsiY29pbnMiOjIwMDAsIm93bmVkIjpbInBpc3RvbCJdLCJlcXVpcHBlZCI6InBpc3RvbCIsImFybW9ycyI6W10sImFybW9yIjoiIiwiYm9vc3QiOjAsIm5hZGVzIjp7ImZyYWciOjMsImhlIjowLCJhY2lkIjowLCJjcnlvIjowfSwibmFkZSI6ImZyYWcifV0sInVubG9ja2VkIjoyMCwiYmVhdGVuIjpbMF0sIm1lZGFscyI6WzFdLCJiZXN0IjpbXSwibnVtUGxheWVycyI6MSwiZm9ydCI6bnVsbCwiZ2lmdHMiOltdLCJ2IjoxN30
 ```
+
+## New in 0.40 (from your tests): wolves and two new kings
+
+- [ ] **Zombie Wolves** (Forest Fort, Arctic Outpost, Mountain Peak, Appalachian Hollow, Endless): do they come in packs, does the leader **howl** first, and do they **leap over every wall, steel too**? Can you shoot them before they get to your generator?
+- [ ] **The Hamster King** (night 1 at the Forest Fort, the Mountain Bunker and the City; night 2 at the Desert Fort): do bullets bounce off his **hamster ball** from every side? Does he ram your walls? Do explosions crack it? When it **cracks**, do baby hamsters pour out and does he waddle on, on foot?
+- [ ] **The Guinea Pig King** (night 1 at Las Vegas and New York, night 2 at the Dam, night 3 at the Farmhouse Fort): does he squeak **WHEEK WHEEK!** and send a **stampede** of guinea pigs at your walls? Does the kill counter come out right at the end of the night?
+- [ ] **The Rat King** is still there (the Farmhouse Fort, the Desert, the Dam, the Volcano, Crystal Caverns, the Oil Rig).
 
 ## New in 0.39 (from your tests)
 

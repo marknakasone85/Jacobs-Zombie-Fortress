@@ -50,9 +50,11 @@ function shieldHit(z, dmg, kx) {
   z.kbx += (kx / z.mass) * 0.6;
   const sx = z.x + z.facing * z.w * 0.5, sy = z.y - z.h * rand(0.35, 0.75);
   sparks(sx, sy, 4, z.facing > 0 ? 0 : Math.PI, 0.9, '#e8f0ff', 260);
-  Sound.play('clang', sx);
+  if (!z.T.ball || Math.random() < 0.3) Sound.play(z.T.ball ? 'clink' : 'clang', sx);   // (a plastic hamster ball goes clink, v0.40)
   if (z.shield > 0) return;
-  z.shield = 0; z.speed *= 1.35;   // no shield: now it's angry, and faster
+  z.shield = 0;
+  if (z.T.ball) { ballCrack(z); return; }   // the Hamster King's ball cracks open (v0.40, js/kings.js)
+  z.speed *= 1.35;   // no shield: now it's angry, and faster
   const shell = z.T.body === 'beetle', armor = z.type === 'juggernaut', rock = z.T.body === 'bgiant', helmet = z.type === 'deepdiver';   // a Giant Beetle's shell (v0.8), the Juggernaut's armor (v0.13), the Boulder Giant's boulder (v0.16) and the Deep-Sea Diver's brass helmet (v0.19) break the same way
   for (let i = 0; i < 12; i++) addPart({ type: 'goo', x: sx, y: z.y - z.h * rand(helmet ? 0.7 : 0.15, 0.85), vx: z.facing * rand(60, 260), vy: rand(-320, -80), g: 1400, life: rand(0.5, 0.9), size: rand(2, 4), col: pick(shell ? [z.skin, z.dark, '#7CFC4A'] : armor ? ['#5a6a3a', '#3e4a30', '#e8c838'] : rock ? ['#8e8b88', '#58565c', '#aba8a4'] : helmet ? ['#c8962e', '#f2d27a', '#8a6418', '#bfe8ff'] : ['#a8c4dc', '#d8e8f4', '#6a8aa8']), floor: true });
   if (!rock) addText(z.x, z.y - z.h - 18, shell ? 'SHELL CRACKED!' : armor ? 'ARMOR BROKEN!' : helmet ? 'HELMET CRACKED!' : 'SHIELD BROKEN!', shell ? '#7CFC4A' : armor ? '#ffd23f' : helmet ? '#ffc84a' : '#bfe0ff', 13);   // (the boulder's CRUNCH! is smashBoulder in js/fort.js)

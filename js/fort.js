@@ -568,7 +568,7 @@ function ramRange(z, adx) {
   const w = wallFacing(z);
   return w ? Math.min(adx, Math.abs(z.x - wallGap(z, w))) : adx;
 }
-const wallJumper = z => !z.T.boss && (z.type === 'leaper' || z.T.body === 'dog' || z.T.body === 'roo');
+const wallJumper = z => !z.T.boss && (z.type === 'leaper' || z.T.body === 'dog' || z.T.body === 'roo' || !!z.T.leapAll);   // (v0.40 Zombie Wolves: T.leapAll = any wall, steel too)
 const weakWall = w => w.kind === 'wood' || w.hp < w.maxHp * WEAK_WALL;
 function wallJump(z, w) {
   z.vy = -Math.sqrt(2 * GRAV * (WALLS[w.kind].h + 40)); z.onGround = false; z.jumpCd = rand(1.6, 2.6);
@@ -582,7 +582,7 @@ function fortContact(z, target, dt) {
   if (w && (z.x - wallGap(z, w)) * w.side < 4) {
     if (z.T.climb && z.onGround && !(z.sticky > 0) && !(z.sand > 0) && (CLIMBABLE[w.kind] || z.T.climbAll)) { startClimb(z, w); return true; }   // (a Zombie Monkey climbs steel too, v0.25)   // a Zombie Climber goes up it (v0.16)
     if (z.T.heave && z.shield > 0) { heave(z, w, dt); return true; }   // the Boulder Giant heaves his boulder at it (v0.16)
-    if (z.onGround && z.jumpCd <= 0 && !(z.sticky > 0) && !(z.sand > 0) && ((wallJumper(z) && weakWall(w)) || (z.T.vault && (z.T.vault[w.kind] || weakWall(w))))) { wallJump(z, w); return false; }   // the gorilla vaults stone too (T.vault)
+    if (z.onGround && z.jumpCd <= 0 && !(z.sticky > 0) && !(z.sand > 0) && ((wallJumper(z) && (weakWall(w) || z.T.leapAll)) || (z.T.vault && (z.T.vault[w.kind] || weakWall(w))))) { wallJump(z, w); return false; }   // the gorilla vaults stone too (T.vault)
     if (z.T.ram && z.chargeT > 0) {   // the Zombie Bull (and the Troop Truck, js/bosses.js) rams it at full speed
       hitWall(w, z.T.ram, z); G.shake = Math.max(G.shake, 7); z.kbx += w.side * 240; z.rams = (z.rams || 0) + 1; z.ramT = 0.5;
       if (z.T.vehicle) { z.pose = 2; G.shake = Math.max(G.shake, 11); smoke(z.x - w.side * z.w * 0.45, z.y - z.h * 0.6, 6, 12, '#e8e8f0'); }

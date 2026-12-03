@@ -7,10 +7,10 @@
   setTimeout(() => {
     try {
       save.unlocked = LEVELS.length; save.numPlayers = 1; save.help = true; save.fort = null; save.gifts = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19];
-      save.view = sc === 'super' || sc === 'mountain' || sc === 'dam' || sc === 'rig' || sc === 'nyc' ? 2 : sc === 'dc' || sc === 'vegas' || sc === 'bunker' || sc === 'cave' || sc === 'zoo' || sc === 'swamp' || sc === 'hollow' || sc === 'texas' ? 1 : 0; applyView();   // (the pictures were set up for the CLOSE view; the Super Fortress, Mountain Peak, the Dam and the Oil Rig are HUGE, Washington DC WIDE)
+      save.view = sc === 'super' || sc === 'mountain' || sc === 'dam' || sc === 'rig' || sc === 'nyc' ? 2 : sc === 'dc' || sc === 'vegas' || sc === 'bunker' || sc === 'cave' || sc === 'zoo' || sc === 'swamp' || sc === 'hollow' || sc === 'texas' || sc === 'kings' ? 1 : 0; applyView();   // (the pictures were set up for the CLOSE view; the Super Fortress, Mountain Peak, the Dam and the Oil Rig are HUGE, Washington DC WIDE)
       const suits = ['military', 'space'];
       save.players.forEach((pr, i) => { pr.owned = ['pistol', 'rifle', 'harpoon', 'saw', 'cryo', 'tesla', 'minigun', 'rocket', 'quad']; pr.coins = 9000; pr.armors = ARMORS.map(a => a.id); pr.armor = suits[i % 2]; });
-      const lvl = { night: 0, build: 0, wifi: 0, forest: 1, desert: 2, vegas: 3, dam: 4, arctic: 5, volcano: 6, mountain: 7, bunker: 8, city: 9, cave: 10, base: 11, zoo: 12, texas: 13, rig: 14, swamp: 15, hollow: 16, dc: 17, nyc: 18, big: 5, vehicles: 11, guns: 2, super: 19, journey: 4 }[sc];
+      const lvl = { night: 0, build: 0, wifi: 0, kings: 1, forest: 1, desert: 2, vegas: 3, dam: 4, arctic: 5, volcano: 6, mountain: 7, bunker: 8, city: 9, cave: 10, base: 11, zoo: 12, texas: 13, rig: 14, swamp: 15, hollow: 16, dc: 17, nyc: 18, big: 5, vehicles: 11, guns: 2, super: 19, journey: 4 }[sc];
       startLevel(lvl, true);
       const p = G.players[0];
       const pad = (type, x) => G.fort.pads.findIndex(q => q.type === type && q.x === x);
@@ -352,6 +352,25 @@
         run(0.05, hold); calm();
         for (const z of G.zombies) if (!z.dead) z.hp = z.maxHp;   // (no health bars)
         cam = 760;
+      } else if (sc === 'kings') {   // v0.40: the Forest Fort (WIDE view): a Zombie Wolf leaping over the outer steel wall while its pack runs in and the
+        // leader howls, The Hamster King charging in his cracked hamster ball, The Guinea Pig King's WHEEK WHEEK! with his stampede
+        build('tower', 660, 'nest', 1); build('tower', 550, 'mg', 1); build('wall', 750, 'stone'); build('wall', 750, 'steel'); build('wall', 1080, 'stone'); build('wall', 1080, 'steel');
+        night();
+        onTower(p, 660); p.weapon = 'minigun';
+        const tough = { hp: 1e5, maxHp: 1e5 }, top = GROUND - WALLS.steel.h;
+        const leap = place('wolf', 1084, Object.assign({ facing: -1, y: top - 26, prevY: top - 26, vy: 160, onGround: false }, tough));
+        const w2 = place('wolf', 1160, Object.assign({ facing: -1, y: GROUND - 70, prevY: GROUND - 70, vy: -200, onGround: false }, tough)), w3 = place('wolf', 1225, Object.assign({ facing: -1 }, tough));
+        const howl = place('wolf', 1290, Object.assign({ facing: -1, howlT: 99, pose: 1 }, tough));
+        const hk = place('hamking', 1430, Object.assign({ facing: -1, pose: 2, chargeT: 99 }, tough)); hk.shield = hk.maxShield * 0.45;
+        const gk = place('gpking', 1720, Object.assign({ facing: -1, raiseT: 99, pose: 1, raised: 99 }, tough));
+        for (let i = 0; i < 4; i++) place('gpig', 1545 + i * 32, Object.assign({ facing: -1, rage: 99 }, tough));
+        for (let i = 0; i < 3; i++) place(pick(['walker', 'runner']), 1120 + i * 26, Object.assign({ facing: -1, atkCd: rand(0, 0.9) }, tough));   // at the outer wall
+        const hold = () => { Object.assign(leap, { x: 1084, y: top - 26, vy: 160, onGround: false, kbx: 0, howlT: 0, pose: 0 }); Object.assign(w2, { x: 1160, y: GROUND - 70, vy: -200, onGround: false, kbx: 0, howlT: 0, pose: 0 }); w3.howlT = 0;   // (each placed wolf leads its own pack, so it would howl)
+          howl.howlT = 99; howl.pose = 1; hk.pose = 2; hk.chargeT = 99; hk.x = Math.max(hk.x, 1380); gk.x = Math.max(gk.x, 1700); gk.raiseT = 99; gk.pose = 1; };
+        run(+extra || 0.5, hold);
+        calm();
+        for (const z of G.zombies) if (!z.dead) z.hp = z.maxHp;   // (no health bars)
+        cam = 640;
       } else if (sc === 'texas') {   // v0.38: Texas Ranch (WIDE view, the boss night's dry storm): the BBQ smoker with zombies eating round it, the prairie on fire, a twister out on the field, a Zombie Cowboy twirling his lasso, your lasso flinging a zombie, longhorns charging, an armadillo rolled up, vultures
         build('tower', 770, 'nest', 1); build('tower', 660, 'mg', 1); build('tower', 550, 'mg'); build('wall', 1120, 'wood'); build('wall', 1120, 'stone'); build('trap', 1270, 'bbq');
         night(3);

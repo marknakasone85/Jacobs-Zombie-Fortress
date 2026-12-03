@@ -483,9 +483,26 @@ const ZTYPES = {
     skins: ['#5a3a2a', '#4e3424'], shirts: ['#e8e0d0'] },
   kingrider: { name: 'The Rodeo King', gear: true, boss: true, lasso: true, w: 44, h: 96, hp: 1200, speed: [58, 66], dmg: 24, coins: [40, 50], jump: 520, mass: 6, atk: 1, eye: '#ff2a1a', heart: 0.6,
     skins: ['#7a9a68'], shirts: ['#2a6ab8'], pants: ['#2e2a36'] },
+  // ---- v0.40 (js/kings.js): ZOMBIE WOLVES that leap over every wall, and two new rodent kings with their little ones.
+  // leapAll = jumps any wall (fortContact), pack = howMany takes the square root of the horde (like big ones), herd = packs.
+  wolf: { name: 'Zombie Wolf', body: 'wolf', leapAll: true, pack: true, herd: [2, 4], news: true, pop: 'ZOMBIE WOLVES!', popLine: 'They run in packs and LEAP OVER ANY WALL. Even steel!',
+    w: 60, h: 42, hp: 60, speed: [205, 240], dmg: 10, coins: [3, 4], jump: 820, mass: 1.4, atk: 0.6, eye: '#ffe14a', heart: 0.04,
+    skins: ['#7a7f86', '#6a6e74', '#8a8478'], shirts: ['#c8c4bc'] },
+  hamster: { name: 'Zombie Hamster', body: 'hamster', knock: 0.5, w: 24, h: 18, hp: 10, speed: [170, 210], dmg: 4, coins: [1, 1], jump: 420, mass: 0.3, atk: 0.5, eye: '#ff3a2e', heart: 0.02,
+    skins: ['#d8a060', '#c89050', '#e8c890'], shirts: ['#f4e8d0'] },
+  gpig: { name: 'Zombie Guinea Pig', body: 'gpig', knock: 0.6, w: 34, h: 24, hp: 22, speed: [130, 160], dmg: 6, coins: [1, 2], jump: 420, mass: 0.5, atk: 0.6, eye: '#ff3a2e', heart: 0.02,
+    skins: ['#c8783a', '#3a3030', '#d8b890'], shirts: ['#f0ece4'] },
+  // The Hamster King rolls in a giant hamster ball (ball = his shield all round; it charges at walls like the bull), then on foot.
+  hamking: { name: 'The Hamster King', body: 'hamking', boss: true, ball: true, shield: 700, spill: 8, spillType: 'hamster', lunge: [0.6, 1.4, 420, 420], ram: 220, wallDmg: 2,
+    w: 116, h: 116, hp: 1400, speed: [118, 132], dmg: 22, coins: [40, 50], jump: 0, mass: 9, atk: 0.9, eye: '#ff2e2e', heart: 1,
+    skins: ['#d89a50'], shirts: ['#c8283a'] },
+  // The Guinea Pig King: "WHEEK WHEEK!" and a stampede of guinea pigs comes running (raiseRun, raiseN at a time).
+  gpking: { name: 'The Guinea Pig King', body: 'gpking', boss: true, raise: 24, raiseType: 'gpig', raiseN: 4, raiseRun: true, raiseText: 'WHEEK WHEEK!',
+    w: 116, h: 96, hp: 1700, speed: [64, 76], dmg: 24, coins: [40, 50], jump: 0, mass: 10, atk: 1, eye: '#ff2e2e', heart: 1,
+    skins: ['#c8783a'], shirts: ['#6a2a9a'] },
 };
 // How hard each kind of animal knocks you back when it hits you.
-const KNOCK = { sheep: 1.4, roo: 1.9, bear: 1.5, mower: 1.8, rat: 1.4, yeti: 1.6, gator: 1.8, ztank: 2, mech: 2, longhorn: 1.6, rodeo: 2 };
+const KNOCK = { sheep: 1.4, roo: 1.9, bear: 1.5, mower: 1.8, rat: 1.4, yeti: 1.6, gator: 1.8, ztank: 2, mech: 2, longhorn: 1.6, rodeo: 2, wolf: 1.3, hamking: 1.8, gpking: 1.6 };
 const PANTS = ['#3a3f5a', '#4a4038', '#2f3a2f', '#50463a', '#3a2f3f'];
 // Part 2: zombies drop more coins than in Part 1 (v0.2, the owner: "not enough coins to spend on the fort and guns": 2x).
 // v0.3 sends 2.5x the zombies (HORDE in js/game.js), so 1.5x each still pays more per fort than v0.2 did.
@@ -496,7 +513,7 @@ const ZTYPE_NAMES = Object.keys(ZTYPES);
 const CLIMB_SLOW = 1.1;
 // How many kills one zombie of this kind is worth in the end: itself, plus whatever pops out of it
 // (a slime blob = 3: itself and two little blobs). The kill counter uses it (waveSize in js/game.js).
-const brood = type => { const T = ZTYPES[type]; return T ? 1 + (T.minis || 0) * (T.mini ? brood(T.mini) : 1) + (T.raise || 0) + (T.carry || 0) : 1; };   // (troops in a vehicle: v0.14)
+const brood = type => { const T = ZTYPES[type]; return T ? 1 + (T.minis || 0) * (T.mini ? brood(T.mini) : 1) + (T.raise || 0) + (T.carry || 0) + (T.spill || 0) : 1; };   // (spill: the Hamster King's babies, v0.40)   // (troops in a vehicle: v0.14)
 
 // The look of a zombie (also used by Wi-Fi guests to rebuild zombies from the host's updates).
 // ci = which skin, shirt and pants colors. sz = how big this one is (they come in different sizes).
@@ -608,6 +625,7 @@ function updateZombies(dt) {
       land(z); fortClamp(z);
       continue;
     }
+    if (z.howlT > 0 && wolfHowl(z, dt)) continue;   // a wolf pack's leader howling before it runs in (v0.40, js/kings.js)
     if (z.eatT > 0 && bbqEat(z, dt)) continue;   // stopped to eat at a Texas BBQ smoker (v0.38, js/ranch.js)
     if (z.T.lasso && cowboyAI(z, dt)) { zombieGroan(z, dt); continue; }   // a Zombie Cowboy twirling his lasso (v0.38)
     if (z.fleeing && thiefFlee(z, dt)) { zombieGroan(z, dt); continue; }   // a Zombie Raccoon running off with your coins (v0.33, js/pens.js)
@@ -666,7 +684,7 @@ function updateZombies(dt) {
       if (z.wet > 0) { z.wet -= dt; z.vx *= z.T.floor ? 1 : z.T.swim ? FLOOD.swim : FLOOD.slow; }   // the Dam's flood or the sea: a slow wade (swimmers go faster; T.floor walks the sea floor at his own pace, js/fort.js)
       if (z.T.raise) mummyKingAI(z, dt);   // stops and raises mummies from the sand (js/bosses.js; The Great Zombini pulls bunnies out of his hat)
       if (z.T.shell) tankAI(z, dt);        // parks out of reach and shells your walls (js/bosses.js)
-      if ((body === 'sheep' || body === 'mower' || body === 'gator' || z.T.lunge) && !stuck) sheepCharge(z, target, z.T.ram ? ramRange(z, adx) : adx, dir, dt);   // Mr. Mower, gators, penguins, snakes and Captain Crab charge like a sheep (the Zombie Bull charges at walls: js/fort.js)
+      if ((body === 'sheep' || body === 'mower' || body === 'gator' || canCharge(z)) && !stuck) sheepCharge(z, target, z.T.ram ? ramRange(z, adx) : adx, dir, dt);   // Mr. Mower, gators, penguins, snakes and Captain Crab charge like a sheep (the Zombie Bull charges at walls: js/fort.js)
       if (body === 'rodeo' && z.twirlT > 0) z.pose = 3;   // the Rodeo King twirling his lasso while his bull walks (v0.38, js/ranch.js)
       if (z.T.throws && !stuck) {   // snowballs, goo, junk and rocks (js/bosses.js); in a fort only at a player in reach, not at the generator
         const tp = G.fort ? nearestPlayer(z.x, z.y) : target;
@@ -682,7 +700,7 @@ function updateZombies(dt) {
         } else if ((z.type === 'leaper' || body === 'gorilla') && adx < 260 && adx > 60 && z.jumpCd <= 0 && Math.abs(target.y - z.y) < 40) {
           z.vy = -480; z.kbx += dir * 360; z.onGround = false; z.jumpCd = rand(2, 3.2);
           Sound.zombie(z, 'screech');
-        } else if ((body === 'dog' || body === 'rat' || body === 'spider') && adx < (body === 'rat' && z.T.boss ? 330 : 230) && adx > 70 && z.jumpCd <= 0 && Math.abs(target.y - z.y) < 40) {
+        } else if ((body === 'dog' || body === 'wolf' || body === 'rat' || body === 'spider') && adx < (body === 'rat' && z.T.boss ? 330 : 230) && adx > 70 && z.jumpCd <= 0 && Math.abs(target.y - z.y) < 40) {
           const big = body === 'rat' && z.T.boss ? 1 : 0;   // the Rat King's pounce is HUGE (little sewer rats pounce like dogs)
           z.vy = -360 - big * 160; z.kbx += dir * (430 + big * 520); z.onGround = false; z.jumpCd = rand(1.6, 2.6) + big;   // POUNCE
           Sound.zombie(z, 'screech');
@@ -708,11 +726,12 @@ function updateZombies(dt) {
     if (z.T.boss) bossExtras(z, dt);   // js/bosses.js
   }
   // Push zombies apart a little so they look like a crowd instead of one blob. (Not the Oil Rig's boats and Kraken, T.sea:
-  // the swimmers go round and under them; the Kraken used to hold the whole horde back like a wall, v0.19.)
+  // the swimmers go round and under them; the Kraken used to hold the whole horde back like a wall, v0.19. Nor the Zombie Wolves,
+  // T.leapAll: they slip through the crowd to the wall and leap it; behind a boss at the wall they never reached it, v0.40.)
   for (let i = 0; i < zs.length; i++) {
-    const a = zs[i]; if (a.dead || a.T.fly || a.T.sea) continue;
+    const a = zs[i]; if (a.dead || a.T.fly || a.T.sea || a.T.leapAll) continue;
     for (let j = i + 1; j < zs.length; j++) {
-      const b = zs[j]; if (b.dead || b.T.fly || b.T.sea || Math.abs(a.y - b.y) > 30) continue;
+      const b = zs[j]; if (b.dead || b.T.fly || b.T.sea || b.T.leapAll || Math.abs(a.y - b.y) > 30) continue;
       const d = b.x - a.x, min = (a.w + b.w) * 0.35;
       if (Math.abs(d) < min) {
         const push = (min - Math.abs(d)) * 0.5 * (d >= 0 ? 1 : -1), tot = a.mass + b.mass;
@@ -821,7 +840,7 @@ function bossStomp(z) {
 // Returns true when a Riot Zombie's shield stopped the hit (then a bullet stops there too).
 function hurtZombie(z, dmg, kx, ky, showNum = true, flash = true) {
   if (z.dead) return false;
-  if (z.shield > 0 && !G.noShield && kx && Math.sign(kx) === -z.facing && !(z.frozen > 0)) { shieldHit(z, dmg, kx); return true; }   // js/specials.js
+  if (z.shield > 0 && (inBall(z) || (!z.T.ball && !G.noShield && kx && Math.sign(kx) === -z.facing && !(z.frozen > 0)))) { shieldHit(z, dmg, kx); return true; }   // js/specials.js (the Hamster King's ball: every hit, all the way round: inBall, v0.40)
   if (z.frozen > 0) dmg *= FROZEN_HURT;   // frozen zombies take extra damage (js/grenades.js)
   if (z.T.stone) dmg *= G.blasting ? STONE.blast : STONE.hit;   // a Marble Statue: bullets chip it, explosions crack it (js/mech.js)
   if (z.T.roll && z.pose === 4 && !G.blasting) dmg *= ROLLUP.armor;   // a rolled-up Zombie Armadillo: bullets ping off (v0.38)
@@ -852,6 +871,7 @@ function killZombie(z, kx) {
   if (z.type === 'kingbloat') kingBloatPop(z);   // js/bosses.js
   if (z.T.raise) raiseMummies(z, z.T.raise - (z.raised || 0));   // the Mummy King's last mummies climb out (js/bosses.js)
   if (z.T.carry) bailOut(z);                     // the troops still in a wrecked vehicle jump out (js/bosses.js)
+  if (z.T.spill) hamSpill(z);                    // the Hamster King's babies, if his ball never cracked (v0.40, js/kings.js)
   if (z.T.fly && (z.T.body === 'heli' || z.T.body === 'dragon')) z.kbx += z.facing * 170;   // it keeps going forward as it falls
   if (z.type === 'rodeo') rodeoFall(z);          // the Rodeo King's bull falls: he jumps off and fights on (v0.38, js/ranch.js)
   else if (z.T.mini) splitZombie(z);             // slime blobs split in two (js/specials.js)
@@ -990,7 +1010,7 @@ function drawZombieBars(c) {
 // Each one is drawn facing right with its feet at (0, 0), at its normal size (BASE_H tall), then scaled.
 const BASE_H = { dog: 30, sheep: 42, roo: 78, crow: 22, bear: 66, mower: 100, rat: 70, yeti: 146, gator: 64, bat: 20, slime: 36,
   penguin: 34, snake: 14, spider: 26, crab: 22, gull: 22, mascot: 160, catfish: 66, scorpion: 24, ztank: 110, mole: 26, groundhog: 36, worm: 120, beetle: 58,
-  bull: 74, bigfoot: 120, mammoth: 110, gorilla: 96, heli: 80, truck: 100, goat: 40, bgiant: 160, golem: 120, dragon: 110, hippo: 80, boat: 60, shark: 34, kraken: 160, mech: 170, taxi: 56, blimp: 110, bunny: 30, crawler: 30, drone: 22, dropper: 40, batqueen: 110, parrot: 26, ostrich: 76, raccoon: 26, flamingo: 30, python: 24, manatee: 62, monkey: 40, possum: 24, moth: 24, mothmon: 130, longhorn: 60, armadillo: 22, pdog: 24, vulture: 30, rodeo: 150 };
+  bull: 74, bigfoot: 120, mammoth: 110, gorilla: 96, heli: 80, truck: 100, goat: 40, bgiant: 160, golem: 120, dragon: 110, hippo: 80, boat: 60, shark: 34, kraken: 160, mech: 170, taxi: 56, blimp: 110, bunny: 30, crawler: 30, drone: 22, dropper: 40, batqueen: 110, parrot: 26, ostrich: 76, raccoon: 26, flamingo: 30, python: 24, manatee: 62, monkey: 40, possum: 24, moth: 24, mothmon: 130, longhorn: 60, armadillo: 22, pdog: 24, vulture: 30, rodeo: 150, wolf: 44, hamster: 18, gpig: 24, hamking: 120, gpking: 100 };
 function zEye(c, x, y, r, col, dead) {
   if (dead) {
     c.strokeStyle = '#1a1a1a'; c.lineWidth = 1.1;
@@ -1013,14 +1033,14 @@ function drawAnimal(c, z) {
   if (z.onGround && onSlopeGround(z) && !z.T.fly && b !== 'goat' && b !== 'bgiant') c.rotate(clamp(Math.atan(slopeAt(z.x)), -0.5, 0.5));   // Mountain Peak: standing along the slope (the goat and the Boulder Giant do it themselves: slopeTilt in js/creatures.js)
   if (z.dead) {   // (a tank, the worm and the truck don't fall over; a helicopter nose-dives)
     if (b === 'heli' || b === 'dragon' || b === 'blimp' || b === 'drone' || b === 'batqueen' || b === 'mothmon') c.rotate(z.facing * Math.min(0.7, z.deadT * 1.6));   // a nose-dive (v0.17: it used to tip nose-up)
-    else if (b !== 'ztank' && b !== 'worm' && b !== 'truck' && b !== 'boat' && b !== 'shark' && b !== 'kraken' && b !== 'mech' && b !== 'taxi' && b !== 'crawler' && b !== 'dropper' && b !== 'ostrich' && b !== 'raccoon' && b !== 'flamingo' && b !== 'python' && b !== 'manatee' && b !== 'possum' && b !== 'moth' && b !== 'longhorn' && b !== 'armadillo' && b !== 'pdog' && b !== 'vulture' && b !== 'rodeo') c.rotate(-z.facing * Math.min(1, z.deadT * 3) * 1.45);
+    else if (b !== 'ztank' && b !== 'worm' && b !== 'truck' && b !== 'boat' && b !== 'shark' && b !== 'kraken' && b !== 'mech' && b !== 'taxi' && b !== 'crawler' && b !== 'dropper' && b !== 'ostrich' && b !== 'raccoon' && b !== 'flamingo' && b !== 'python' && b !== 'manatee' && b !== 'possum' && b !== 'moth' && b !== 'longhorn' && b !== 'armadillo' && b !== 'pdog' && b !== 'vulture' && b !== 'rodeo' && b !== 'wolf' && b !== 'hamster' && b !== 'gpig' && b !== 'hamking' && b !== 'gpking') c.rotate(-z.facing * Math.min(1, z.deadT * 3) * 1.45);
     c.globalAlpha = clamp((1.7 - z.deadT) / 0.6, 0, 1);
   }
   c.scale(z.facing * s, s);
   const atk = z.atkAnim > 0 ? Math.sin((1 - z.atkAnim / 0.35) * Math.PI) : 0;
   ({ dog: drawDog, sheep: drawSheep, roo: drawRoo, crow: drawCrow, bear: drawBear, mower: drawMower, rat: drawRat, yeti: drawYeti, gator: drawGator, bat: drawBat, slime: drawSlimeBlob,
     penguin: drawPenguin, snake: drawSnake, spider: drawSpider, crab: drawCrab, gull: drawGull, mascot: drawMascot, catfish: drawCatfish, scorpion: drawScorpion, ztank: drawZombieTank, mole: drawMole, groundhog: drawGroundhog, worm: drawWorm, beetle: drawBeetle,
-    bull: drawBull, bigfoot: drawBigfoot, mammoth: drawMammoth, gorilla: drawGorilla, heli: drawZombieHeli, truck: drawZombieTruck, goat: drawGoat, bgiant: drawBoulderGiant, golem: drawGolem, dragon: drawDragon, hippo: drawHippo, boat: drawZombieBoat, shark: drawShark, kraken: drawKraken, mech: drawZombieMech, taxi: drawZombieTaxi, blimp: drawZombieBlimp, bunny: drawZombieBunny, crawler: drawCrawler, drone: drawRogueDrone, dropper: drawDropper, batqueen: drawBatQueen, parrot: drawParrot, ostrich: drawOstrich, raccoon: drawRaccoon, flamingo: drawFlamingo, python: drawPython, manatee: drawManatee, monkey: drawMonkey, possum: drawPossum, moth: drawZombieMoth, mothmon: drawMothMonster, longhorn: drawLonghorn, armadillo: drawArmadillo, pdog: drawPrairieDog, vulture: drawVulture, rodeo: drawRodeoKing })[b](c, z, col, atk);
+    bull: drawBull, bigfoot: drawBigfoot, mammoth: drawMammoth, gorilla: drawGorilla, heli: drawZombieHeli, truck: drawZombieTruck, goat: drawGoat, bgiant: drawBoulderGiant, golem: drawGolem, dragon: drawDragon, hippo: drawHippo, boat: drawZombieBoat, shark: drawShark, kraken: drawKraken, mech: drawZombieMech, taxi: drawZombieTaxi, blimp: drawZombieBlimp, bunny: drawZombieBunny, crawler: drawCrawler, drone: drawRogueDrone, dropper: drawDropper, batqueen: drawBatQueen, parrot: drawParrot, ostrich: drawOstrich, raccoon: drawRaccoon, flamingo: drawFlamingo, python: drawPython, manatee: drawManatee, monkey: drawMonkey, possum: drawPossum, moth: drawZombieMoth, mothmon: drawMothMonster, longhorn: drawLonghorn, armadillo: drawArmadillo, pdog: drawPrairieDog, vulture: drawVulture, rodeo: drawRodeoKing, wolf: drawZombieWolf, hamster: drawZombieHamster, gpig: drawZombieGuineaPig, hamking: drawHamsterKing, gpking: drawGuineaPigKing })[b](c, z, col, atk);
   c.restore();
 }
 function dogLeg(c, x, y, ang, color, len = 14) {

@@ -49,6 +49,7 @@ SCENES = {
     'swamp': ('florida-swamp', 4000),
     'hollow': ('appalachian-hollow', 4000),
     'texas': ('texas-ranch', 4000),
+    'kings': ('kings-and-wolves', 4000),
 }
 
 

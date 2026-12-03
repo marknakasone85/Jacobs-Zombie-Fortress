@@ -39,12 +39,13 @@
 // and never "held". Its nights are made here: every night a bit bigger, new kinds of zombies join as the nights go on
 // (ENDLESS_JOIN), and a boss every 5th night (ENDLESS_BOSSES in turn; from night 15 the one before comes back with it, from
 // night 30 two of them). The game makes them tougher and the horde bigger every night too (endlessNight in js/game.js).
-const ENDLESS_NIGHTS = 999, ENDLESS_BOSSES = ['breaker', 'mummyking', 'ztank', 'zombini', 'zmech', 'blimp', 'dragon'];
+const ENDLESS_NIGHTS = 999, ENDLESS_BOSSES = ['breaker', 'hamking', 'mummyking', 'ztank', 'gpking', 'zombini', 'zmech', 'blimp', 'dragon'];   // (the Hamster and Guinea Pig Kings: v0.40)
 const ENDLESS_JOIN = [   // [the night it joins (0 = the first), kind, how many that night, more every night after, at most]
   [0, 'walker', 14, 2, 44], [0, 'runner', 5, 1, 22], [0, 'dog', 3, 0.5, 12],
   [1, 'leaper', 3, 0.5, 12], [1, 'crow', 3, 0.3, 10], [1, 'rat', 6, 0.5, 14],
   [2, 'brute', 1, 0.25, 6], [2, 'riot', 2, 0.3, 8], [2, 'bombie', 2, 0.3, 8], [2, 'truck', 1, 0.1, 3],
   [3, 'monkey', 2, 0.25, 6], [3, 'digger', 2, 0.25, 6], [3, 'mole', 2, 0.2, 5], [3, 'para', 3, 0.4, 12], [3, 'heli', 1, 0.08, 3],
+  [6, 'wolf', 2, 0.2, 6],   // (v0.40: wolf packs leap every wall)
   [5, 'giant', 1, 0.15, 4], [5, 'screamer', 2, 0.2, 5], [5, 'thrower', 3, 0.25, 7], [5, 'bat', 6, 0.4, 14], [5, 'juggernaut', 1, 0.15, 4], [5, 'gorilla', 1, 0.1, 3],
   [7, 'bloater', 3, 0.2, 6], [7, 'groundhog', 3, 0.2, 6], [7, 'mummy', 4, 0.3, 10], [7, 'climber', 2, 0.2, 6], [7, 'drummer', 1, 0.15, 4],
   [9, 'strongman', 1, 0.1, 3], [9, 'magician', 2, 0.15, 5], [9, 'statue', 2, 0.15, 5], [9, 'bull', 1, 0.1, 3], [9, 'cgiant', 1, 0.1, 3], [9, 'taxi', 1, 0.08, 2],
@@ -71,7 +72,7 @@ const LEVELS = [
     waves: [
       { mix: { walker: 10, dog: 2, bull: 1 }, boss: 'mower', every: 1.5, max: 10 },
       { mix: { walker: 14, runner: 3, dog: 4, crow: 3, groundhog: 2, bull: 1 }, boss: 'ratking', every: 1.2, max: 12 },
-      { mix: { walker: 16, runner: 6, sheep: 4, crow: 6, bloater: 3, bombie: 2, digger: 2, mole: 3, groundhog: 2, bull: 2, brute: 1, heli: 1 }, boss: 'roadhulk', every: 1.0, max: 16 },
+      { mix: { walker: 16, runner: 6, sheep: 4, crow: 6, bloater: 3, bombie: 2, digger: 2, mole: 3, groundhog: 2, bull: 2, brute: 1, heli: 1 }, boss: 'gpking', every: 1.0, max: 16 },
       { mix: { walker: 16, runner: 6, dog: 6, sheep: 5, crow: 6, bear: 1, bombie: 2, mole: 3, groundhog: 3, bull: 2, brute: 2, giant: 1, heli: 1, truck: 1 }, boss: true, every: 0.95, max: 18 },
     ],
   },
@@ -83,10 +84,10 @@ const LEVELS = [
     fort: { gen: 300, walls: [[750, 'wood'], [1080, 'wood']], towers: [550, 660],
       traps: [915, 1180, 1330, 1480, 1630], barrels: [800, 1030] },
     waves: [
-      { mix: { walker: 12, dog: 4, crow: 2, bigfoot: 1 }, boss: 'ratking', every: 1.3, max: 12 },
-      { mix: { monkey: 2, walker: 14, runner: 4, dog: 6, lumberjack: 2, crow: 4, mole: 2, bigfoot: 1 }, boss: 'kingbloat', every: 1.15, max: 14 },
-      { mix: { monkey: 3, walker: 16, runner: 6, dog: 8, bear: 1, spider: 6, lumberjack: 4, bombie: 2, crow: 6, mole: 3, groundhog: 3, bigfoot: 2, truck: 1 }, boss: 'ram', every: 0.95, max: 18 },
-      { mix: { monkey: 4, walker: 18, runner: 8, dog: 8, bear: 2, spider: 6, lumberjack: 5, digger: 3, mole: 4, groundhog: 3, beetle: 1, bigfoot: 2, giant: 1, heli: 1, truck: 1 }, boss: true, every: 0.9, max: 20 },
+      { mix: { wolf: 2, walker: 12, dog: 4, crow: 2, bigfoot: 1 }, boss: 'hamking', every: 1.3, max: 12 },
+      { mix: { wolf: 3, monkey: 2, walker: 14, runner: 4, dog: 6, lumberjack: 2, crow: 4, mole: 2, bigfoot: 1 }, boss: 'kingbloat', every: 1.15, max: 14 },
+      { mix: { wolf: 4, monkey: 3, walker: 16, runner: 6, dog: 8, bear: 1, spider: 6, lumberjack: 4, bombie: 2, crow: 6, mole: 3, groundhog: 3, bigfoot: 2, truck: 1 }, boss: 'ram', every: 0.95, max: 18 },
+      { mix: { wolf: 5, monkey: 4, walker: 18, runner: 8, dog: 8, bear: 2, spider: 6, lumberjack: 5, digger: 3, mole: 4, groundhog: 3, beetle: 1, bigfoot: 2, giant: 1, heli: 1, truck: 1 }, boss: true, every: 0.9, max: 20 },
     ],
   },
   {
@@ -99,7 +100,7 @@ const LEVELS = [
       traps: [895, 1240, 1390, 1540], barrels: [795, 1000, 1145] },
     waves: [
       { mix: { walker: 12, scorpion: 4, snake: 2, bull: 1 }, boss: 'ratking', every: 1.3, max: 12 },
-      { mix: { walker: 14, runner: 4, scorpion: 6, mummy: 2, crow: 3, brute: 1, worm: 1 }, boss: 'kingbloat', every: 1.15, max: 14 },
+      { mix: { walker: 14, runner: 4, scorpion: 6, mummy: 2, crow: 3, brute: 1, worm: 1 }, boss: 'hamking', every: 1.15, max: 14 },
       { mix: { walker: 16, runner: 6, scorpion: 8, mummy: 5, bombie: 2, thrower: 3, leaper: 3, mole: 3, giant: 1, brute: 1, worm: 1, heli: 1 }, storm: true, boss: 'grizz', every: 1.0, max: 18 },
       { mix: { walker: 18, runner: 8, scorpion: 10, mummy: 8, snake: 4, giant: 2, bombie: 3, lumberjack: 2, worm: 2, mole: 3, brute: 2, heli: 1, truck: 1 }, storm: true, boss: true, every: 0.9, max: 22 },
     ],
@@ -117,7 +118,7 @@ const LEVELS = [
     platforms: [], coins: [],
     fort: { gen: 300, walls: [[860, 'wood'], [1120]], towers: [550, 660, 770], traps: [1000, 1210], barrels: [920, 1170] },
     waves: [
-      { mix: { walker: 16, runner: 6, magician: 2, dog: 4, crow: 3, strongman: 1 }, boss: 'ratking', every: 1.0, max: 16 },
+      { mix: { walker: 16, runner: 6, magician: 2, dog: 4, crow: 3, strongman: 1 }, boss: 'gpking', every: 1.0, max: 16 },
       { mix: { walker: 16, runner: 8, magician: 3, scorpion: 4, snake: 3, strongman: 1, crow: 3 }, boss: 'roadhulk', every: 0.95, max: 18 },
       { mix: { walker: 18, runner: 10, magician: 4, mummy: 6, scorpion: 6, strongman: 2, brute: 1, truck: 1 }, boss: 'mummyking', every: 0.85, max: 22 },
       { mix: { walker: 22, runner: 12, magician: 5, screamer: 2, bombie: 4, strongman: 2, brute: 2, giant: 1, heli: 1, truck: 1 }, boss: true, every: 0.75, max: 26 },
@@ -136,7 +137,7 @@ const LEVELS = [
     fort: { gen: 300, walls: [[860, 'wood'], [1140]], towers: [550, 660, 770], traps: [1000, 1240, 1450, 1590], barrels: [915, 1190] },
     waves: [
       { mix: { walker: 14, runner: 4, diver: 4, croc: 2, hippo: 1 }, boss: 'ratking', every: 1.05, max: 14 },
-      { mix: { walker: 14, tiny: 8, diver: 5, croc: 3, dog: 4, crow: 3, hippo: 1 }, boss: 'kingbloat', every: 1.0, max: 16 },
+      { mix: { walker: 14, tiny: 8, diver: 5, croc: 3, dog: 4, crow: 3, hippo: 1 }, boss: 'gpking', every: 1.0, max: 16 },
       { mix: { walker: 18, runner: 6, diver: 6, croc: 4, brute: 2, bat: 6, riot: 2, hippo: 1, truck: 1 }, boss: 'zombini', every: 0.9, max: 20 },
       { mix: { walker: 20, runner: 10, diver: 8, croc: 6, brute: 3, giant: 2, bombie: 4, crow: 6, hippo: 2, heli: 2, truck: 1 }, boss: true, every: 0.8, max: 24 },
     ],
@@ -147,10 +148,10 @@ const LEVELS = [
     platforms: [], coins: [],
     fort: { gen: 300, walls: [[860, 'stone'], [1160]], towers: [550, 660, 770], traps: [1015, 1260, 1410], barrels: [915, 1112] },
     waves: [
-      { mix: { walker: 14, tiny: 8, penguin: 4, mammoth: 1 }, boss: 'kingbloat', every: 1.1, max: 14 },
-      { mix: { walker: 14, tiny: 10, dog: 6, penguin: 6, crow: 4, mammoth: 1 }, boss: 'roadhulk', every: 1.0, max: 16 },
-      { mix: { walker: 18, tiny: 12, dog: 8, giant: 1, crow: 6, bombie: 3, riot: 2, lumberjack: 2, mammoth: 1, bear: 1, truck: 1 }, boss: 'kingcroc', every: 0.9, max: 20 },
-      { mix: { walker: 20, tiny: 12, dog: 8, bear: 2, giant: 2, crow: 8, bombie: 3, beetle: 1, mammoth: 2, heli: 2, truck: 1 }, boss: true, every: 0.8, max: 24 },
+      { mix: { wolf: 2, walker: 14, tiny: 8, penguin: 4, mammoth: 1 }, boss: 'kingbloat', every: 1.1, max: 14 },
+      { mix: { wolf: 3, walker: 14, tiny: 10, dog: 6, penguin: 6, crow: 4, mammoth: 1 }, boss: 'roadhulk', every: 1.0, max: 16 },
+      { mix: { wolf: 4, walker: 18, tiny: 12, dog: 8, giant: 1, crow: 6, bombie: 3, riot: 2, lumberjack: 2, mammoth: 1, bear: 1, truck: 1 }, boss: 'kingcroc', every: 0.9, max: 20 },
+      { mix: { wolf: 5, walker: 20, tiny: 12, dog: 8, bear: 2, giant: 2, crow: 8, bombie: 3, beetle: 1, mammoth: 2, heli: 2, truck: 1 }, boss: true, every: 0.8, max: 24 },
     ],
   },
   {
@@ -183,10 +184,10 @@ const LEVELS = [
     platforms: [], coins: [],
     fort: { gen: 300, walls: [[860, 'wood'], [1080]], towers: [550, 660, 770], traps: [990, 1170, 1260], barrels: [915] },   // (a small mountain top: the slope starts close)
     waves: [
-      { mix: { walker: 14, runner: 4, goat: 4, climber: 3, bigfoot: 1 }, boss: 'roadhulk', every: 1.05, max: 14 },
-      { mix: { walker: 14, tiny: 8, goat: 5, climber: 4, dog: 4, crow: 3, bigfoot: 1 }, boss: 'grizz', every: 1.0, max: 16 },
-      { mix: { walker: 18, runner: 6, climber: 6, goat: 6, brute: 2, crow: 6, bigfoot: 1, truck: 1 }, boss: 'yeti', every: 0.9, max: 20 },
-      { mix: { walker: 20, runner: 10, climber: 8, goat: 8, brute: 3, giant: 2, bombie: 4, crow: 6, bigfoot: 2, mammoth: 2, heli: 2, truck: 1 }, boss: true, every: 0.8, max: 24 },
+      { mix: { wolf: 2, walker: 14, runner: 4, goat: 4, climber: 3, bigfoot: 1 }, boss: 'roadhulk', every: 1.05, max: 14 },
+      { mix: { wolf: 3, walker: 14, tiny: 8, goat: 5, climber: 4, dog: 4, crow: 3, bigfoot: 1 }, boss: 'grizz', every: 1.0, max: 16 },
+      { mix: { wolf: 4, walker: 18, runner: 6, climber: 6, goat: 6, brute: 2, crow: 6, bigfoot: 1, truck: 1 }, boss: 'yeti', every: 0.9, max: 20 },
+      { mix: { wolf: 5, walker: 20, runner: 10, climber: 8, goat: 8, brute: 3, giant: 2, bombie: 4, crow: 6, bigfoot: 2, mammoth: 2, heli: 2, truck: 1 }, boss: true, every: 0.8, max: 24 },
     ],
   },
   {
@@ -202,7 +203,7 @@ const LEVELS = [
     platforms: [], coins: [],
     fort: { gen: 300, walls: [[860, 'steel'], [1100]], towers: [550, 660, 770], traps: [980, 1180, 1300], barrels: [920, 1140] },
     waves: [
-      { mix: { walker: 14, runner: 4, dog: 4, hazmat: 3, crawler: 2, drone: 2, mutant: 1 }, boss: 'mower', every: 1.0, max: 16 },
+      { mix: { walker: 14, runner: 4, dog: 4, hazmat: 3, crawler: 2, drone: 2, mutant: 1 }, boss: 'hamking', every: 1.0, max: 16 },
       { mix: { walker: 16, runner: 6, dog: 6, hazmat: 4, crawler: 3, drone: 3, para: 3, mutant: 1, heli: 1 }, boss: 'yeti', every: 0.95, max: 18 },
       { mix: { walker: 18, runner: 8, hazmat: 5, crawler: 4, drone: 5, riot: 3, bombie: 3, para: 4, mutant: 2, juggernaut: 1, truck: 1, heli: 1 }, boss: 'bgiant', every: 0.85, max: 22 },
       { mix: { walker: 22, runner: 10, hazmat: 6, crawler: 5, drone: 6, riot: 4, bombie: 4, para: 6, brute: 3, giant: 1, mutant: 2, juggernaut: 1, heli: 2, truck: 1 }, boss: true, every: 0.75, max: 26 },
@@ -215,7 +216,7 @@ const LEVELS = [
     fort: { gen: 300, walls: [[860, 'wood'], [1140], [1420]], towers: [550, 660, 770],
       traps: [1015, 1295, 1560, 1710], barrels: [915, 1195] },
     waves: [
-      { mix: { walker: 16, runner: 6, rat: 8, dog: 4, gorilla: 1 }, boss: 'ratking', every: 1.0, max: 16 },
+      { mix: { walker: 16, runner: 6, rat: 8, dog: 4, gorilla: 1 }, boss: 'hamking', every: 1.0, max: 16 },
       { mix: { monkey: 2, walker: 16, runner: 8, leaper: 4, rat: 10, thrower: 3, crow: 4, gorilla: 1, truck: 1 }, boss: 'kingbloat', every: 0.95, max: 18 },
       { mix: { monkey: 3, walker: 18, runner: 8, dog: 8, rat: 12, screamer: 2, thrower: 4, gorilla: 2, brute: 1, truck: 1 }, boss: 'bgiant', every: 0.85, max: 22 },
       { mix: { monkey: 5, walker: 24, runner: 12, leaper: 8, brute: 4, giant: 2, riot: 4, bombie: 5, digger: 5, rat: 12, mole: 4, groundhog: 4, gorilla: 3, heli: 2, truck: 2, beetle: 1 }, boss: true, every: 0.7, max: 28 },
@@ -347,10 +348,10 @@ const LEVELS = [
     platforms: [], coins: [],
     fort: { gen: 300, walls: [[860, 'wood'], [1120]], towers: [550, 660, 770], traps: [995, 1240, 1330, 1900], barrels: [915, 1180] },
     waves: [
-      { mix: { walker: 14, runner: 4, possum: 4, moth: 5, miner: 3, jugger: 2, bigfoot: 1 }, boss: 'grizz', every: 1.0, max: 16 },
-      { mix: { walker: 16, runner: 6, possum: 5, moth: 6, miner: 4, jugger: 3, goat: 3, bigfoot: 1, bear: 1 }, boss: 'bgiant', every: 0.95, max: 18 },
-      { mix: { walker: 18, runner: 8, possum: 6, moth: 8, miner: 5, jugger: 4, bombie: 3, riot: 3, bear: 2, heli: 1 }, boss: 'silverback', every: 0.85, max: 22 },
-      { mix: { walker: 22, runner: 10, possum: 7, moth: 10, miner: 6, jugger: 5, bombie: 4, riot: 4, brute: 3, bigfoot: 2, giant: 1, heli: 1 }, boss: true, every: 0.75, max: 26 },
+      { mix: { wolf: 2, walker: 14, runner: 4, possum: 4, moth: 5, miner: 3, jugger: 2, bigfoot: 1 }, boss: 'grizz', every: 1.0, max: 16 },
+      { mix: { wolf: 3, walker: 16, runner: 6, possum: 5, moth: 6, miner: 4, jugger: 3, goat: 3, bigfoot: 1, bear: 1 }, boss: 'bgiant', every: 0.95, max: 18 },
+      { mix: { wolf: 4, walker: 18, runner: 8, possum: 6, moth: 8, miner: 5, jugger: 4, bombie: 3, riot: 3, bear: 2, heli: 1 }, boss: 'silverback', every: 0.85, max: 22 },
+      { mix: { wolf: 5, walker: 22, runner: 10, possum: 7, moth: 10, miner: 6, jugger: 5, bombie: 4, riot: 4, brute: 3, bigfoot: 2, giant: 1, heli: 1 }, boss: true, every: 0.75, max: 26 },
     ],
   },
   {
@@ -383,7 +384,7 @@ const LEVELS = [
     platforms: [], coins: [],
     fort: { gen: 300, walls: [[860, 'stone'], [1100]], towers: [[550, 'mg'], 660, 770], traps: [980, 1180], barrels: [920, 1140] },
     waves: [
-      { mix: { walker: 16, runner: 6, rat: 8, crow: 3, taxi: 1, cgiant: 1 }, boss: 'ratking', every: 1.0, max: 16 },
+      { mix: { walker: 16, runner: 6, rat: 8, crow: 3, taxi: 1, cgiant: 1 }, boss: 'gpking', every: 1.0, max: 16 },
       { mix: { monkey: 2, walker: 16, runner: 8, rat: 8, riot: 3, crow: 4, taxi: 1, heli: 1 }, boss: 'gator', every: 0.95, max: 18 },
       { mix: { monkey: 3, walker: 18, runner: 10, rat: 10, thrower: 4, cgiant: 2, gorilla: 1, taxi: 2, truck: 1 }, boss: 'zmech', every: 0.85, max: 22 },
       { mix: { monkey: 4, walker: 22, runner: 12, rat: 10, para: 8, riot: 5, cgiant: 2, brute: 3, giant: 1, juggernaut: 1, taxi: 2, heli: 1 }, boss: true, every: 0.75, max: 26 },
