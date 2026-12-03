@@ -58,6 +58,7 @@ function clearWorld() {
   G.silo = null; G.ventX = null;   // (the Mountain Bunker's missile silo and vents, js/silo.js)
   G.crystals = null; G.glows = []; G.caveFlash = []; G.lightsOut = 0;   // (Crystal Caverns, js/caverns.js)
   G.pens = null;   // (Uncle Bo's Roadside Zoo, js/pens.js)
+  G.hurri = null;   // (the Florida Swamp's hurricane, js/storm.js)
   G.boss = null; G.banner = null; G.shake = 0; G.hurtFlash = 0; G.hitStop = 0; G.hitStopCd = 0; G.buildFocus = null; G.hoverPad = -1;
   G.waves = []; G.subWave = 0; G.subWaves = 1; G.waveBreak = 0;   // the waves of tonight (startWave)
   G.air = null; G.airCd = null;   // (js/air.js)
@@ -614,6 +615,7 @@ function startLevel(i, fresh = false) {
   siloSetup();   // the Mountain Bunker: a missile in the silo (js/silo.js)
   caveSetup();   // Crystal Caverns: the crystals ready (js/caverns.js)
   penSetup();   // Uncle Bo's Roadside Zoo: the animals in their pens (js/pens.js)
+  stormSetup();   // the Florida Swamp: the hurricane (js/storm.js)
   G.numPlayers = Net.isHost ? 1 : save.numPlayers;
   G.run = { kills: 0, coins: [0, 0, 0, 0] };
   const sx = G.fort.gen.x - 40;
@@ -708,7 +710,7 @@ const wavesIn = (k, wv) => Math.min(4, (k === 0 ? 2 : 3) + (wv.boss ? 1 : 0));
 //    host at the start of every night (G.fp; the HUD shows it), the day shows what it would be now.
 //  * DIFFICULTY: NORMAL / HARD / INSANE on the title screen (save.diff; the host's counts in a Wi-Fi game, G.diff).
 // HORDE_MAX = the most the night's ramp, firepower and difficulty may multiply a night by together.
-const FP_GUN = [50, 120, 300, 340, 380, 450, 480, 520, 560, 600, 650, 700, 725, 750, 800, 850], FP_TOWER = [90, 150, 250, 285, 320, 400, 450, 500, 550, 600, 650, 700, 725, 750, 800, 850], FP_MAX = 2.2, HORDE_MAX = 34;   // v0.13: 34 (the forts' own horde, L.horde, and INSANE go further)
+const FP_GUN = [50, 120, 300, 340, 380, 450, 480, 520, 560, 600, 650, 700, 725, 750, 775, 800, 850], FP_TOWER = [90, 150, 250, 285, 320, 400, 450, 500, 550, 600, 650, 700, 725, 750, 775, 800, 850], FP_MAX = 2.2, HORDE_MAX = 34;   // v0.13: 34 (the forts' own horde, L.horde, and INSANE go further)
 const DIFFS = [
   { name: 'NORMAL', horde: 1, hp: 1, speed: 1, alive: 100, every: 1, desc: 'The game as it was made. Hold a fort for a BRONZE medal.' },
   { name: 'HARD', horde: 1.6, hp: 1.2, speed: 1.05, alive: 130, every: 0.9, desc: 'About 1.6x the zombies, tougher and a bit faster. Hold a fort for a SILVER medal.' },
@@ -806,6 +808,7 @@ function startWave(k) {
   mechNight();   // Washington DC: the Guardian Mech repaired and charged (js/mech.js)
   G.genShield = 0; G.genShieldUsed = false; G.genZapT = 2;   // the generator's shield bubble is ready again (v0.24, js/fort.js)
   if (L.signs) neonSetup();   // Las Vegas: the neon signs back up, good as new (js/neon.js)
+  if (L.hurricane) { stormSetup(); if (!G.stormTip) { G.stormTip = true; setTimeout(() => toast('LIGHTNING strikes the tallest thing round: build LIGHTNING RODS out in the swamp!'), 3200); } }   // the Florida Swamp (js/storm.js)
   if (L.pens) { penSetup(); if (!G.penTip) { G.penTip = true; setTimeout(() => toast('Shoot the PADLOCK on an animal pen: Rosie the rhino and Big Bertha will trample the horde!'), 3200); } }   // Uncle Bo's Roadside Zoo (js/pens.js)
   if (L.cave) { caveSetup(); if (!G.caveTip) { G.caveTip = true; setTimeout(() => toast('It is DARK out there! Shoot the glowing CRYSTALS to light up the field.'), 3200); } }   // Crystal Caverns (js/caverns.js)
   if (L.silo) { siloSetup(); if (!G.siloTip) { G.siloTip = true; setTimeout(() => toast('Stand at the LAUNCH CONSOLE and press DOWN: the BIG RED BUTTON fires a missile at the horde!'), 3200); } }   // the Mountain Bunker: one missile a wave (js/silo.js)
@@ -974,7 +977,7 @@ function update(dt) {
   updateDiggers(dt);   // js/fort.js
   updateFort(dt);      // fixed weapons and traps (js/fort.js)
   updateAir(dt);       // the Super Fortress's jets, bombers and gunships (js/air.js)
-  if (!Net.isGuest) { updateMountain(dt); updateMoat(dt); updateEruption(dt); updateFlood(dt); updateSea(dt); updateMech(dt); updateSubway(dt); updateNeon(dt); updateSilo(dt); updateCave(dt); updatePens(dt); updateSoldiers(dt); }   // Mountain Peak's boulders and avalanches, the Volcano's lava moat and eruptions, the Dam's floodgates, the Oil Rig's sea (js/fort.js)
+  if (!Net.isGuest) { updateMountain(dt); updateMoat(dt); updateEruption(dt); updateFlood(dt); updateSea(dt); updateMech(dt); updateSubway(dt); updateNeon(dt); updateSilo(dt); updateCave(dt); updatePens(dt); updateStorm(dt); updateSoldiers(dt); }   // Mountain Peak's boulders and avalanches, the Volcano's lava moat and eruptions, the Dam's floodgates, the Oil Rig's sea (js/fort.js)
   updateBullets(dt);
   updateShots(dt);   // snowballs and goo thrown by bosses (js/bosses.js)
   updateNades(dt);
@@ -1338,7 +1341,7 @@ function toTitle(mode) {
   G.levelIndex = show; G.level = LEVELS[show];
   clearWorld();
   G.players = [];
-  G.fort = loadFort(G.level, fortSaved(show)); mechSetup(G.level); neonSetup(); siloSetup(); caveSetup(); penSetup(); refreshFort(true); G.night = 0.75;
+  G.fort = loadFort(G.level, fortSaved(show)); mechSetup(G.level); neonSetup(); siloSetup(); caveSetup(); penSetup(); stormSetup(); refreshFort(true); G.night = 0.75;
   writeSave();
   $('netErr').textContent = '';
   renderTitle(); showOverlay('title');

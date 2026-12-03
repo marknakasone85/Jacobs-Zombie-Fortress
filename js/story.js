@@ -64,7 +64,8 @@ const JOURNEY_STOPS = Object.assign(Object.create(null), {
   // Coming in later versions (drawn once they are in LEVELS; their places on the map are kept free):
   'Las Vegas': { x: 210, y: 230, icon: 'neon', go: 'truck', story: 'The neon lights fizzle out. You borrow a monster truck and roar off towards the big dam. It even jumps the river!' },
   'The Dam': { x: 258, y: 208, icon: 'dam', go: 'boat', story: 'One last flood: SWOOSH! The zombies wash away and you ride the wave in a rubber boat, all the way up the river into the snow.' },
-  'Oil Rig at Sea': { x: 520, y: 372, icon: 'oilrig', go: 'boat', story: 'The fuel tanker is full! You sail with it round the coast and up the river to the capital. The army left something BIG there for you...' },
+  'Oil Rig at Sea': { x: 520, y: 372, icon: 'oilrig', go: 'boat', story: 'The fuel tanker is full! You sail with it round the coast... straight into a HURRICANE. The tanker ducks into a swamp to wait it out.' },
+  'Florida Swamp': { x: 724, y: 356, icon: 'swamp', go: 'boat', story: 'The hurricane blows over at dawn. The tanker sails on up the coast and up the river to the capital. The army left something BIG there for you...' },
   'Washington DC': { x: 762, y: 216, icon: 'capitol', go: 'train', story: 'The capital is safe! A super-fast train zooms you up the coast to the biggest city of all.' },
   'New York City': { x: 808, y: 186, icon: 'skyline', go: 'boat', story: 'A ferry takes you out of the harbor. Look: the lights of THE SUPER FORTRESS, far up the coast!' },
 });
@@ -224,6 +225,7 @@ function journeyIcon(c, kind) {
     case 'bunker': if (typeof drawBunkerMapIcon === 'function') drawBunkerMapIcon(c); break;
     case 'cave': if (typeof drawCaveMapIcon === 'function') drawCaveMapIcon(c); break;
     case 'roadzoo': if (typeof drawZooMapIcon === 'function') drawZooMapIcon(c); break;
+    case 'swamp': if (typeof drawSwampMapIcon === 'function') drawSwampMapIcon(c); break;
     case 'peak': poly(c, [-13, 9, 0, -12, 13, 9], '#a89474'); poly(c, [-5, -4, 0, -12, 5, -4, 2, -6, -2, -3], '#f6f2e6'); line(1.2); c.beginPath(); c.moveTo(-13, 9); c.lineTo(0, -12); c.lineTo(13, 9); c.stroke(); c.fillStyle = STORY_INK; c.fillRect(-0.5, -19, 1, 8); poly(c, [0.5, -19, 6, -17, 0.5, -15], '#c0392b'); break;
     case 'volcano': poly(c, [-13, 9, -4, -6, 4, -6, 13, 9], '#8a6a50'); poly(c, [-4, -6, -2, -2, 0, -5, 2, -1, 4, -6], '#e8502a'); line(1.2); c.beginPath(); c.moveTo(-13, 9); c.lineTo(-4, -6); c.lineTo(4, -6); c.lineTo(13, 9); c.stroke(); c.fillStyle = 'rgba(90,80,80,0.6)'; c.beginPath(); c.arc(0, -11, 3.5, 0, Math.PI * 2); c.arc(3, -16, 2.5, 0, Math.PI * 2); c.fill(); break;
     case 'oilrig': c.fillStyle = '#7a9aa4'; c.fillRect(-13, 7, 26, 3); line(1.2); c.beginPath(); for (const x of [-8, 8]) { c.moveTo(x, 9); c.lineTo(x, 0); } c.stroke(); c.fillStyle = '#9a8a7a'; c.fillRect(-11, -1, 22, 3); c.beginPath(); c.moveTo(-3, -1); c.lineTo(0, -14); c.lineTo(3, -1); c.moveTo(-2, -6); c.lineTo(2, -6); c.stroke(); poly(c, [5, -4, 12, -4, 12, -1, 5, -1], '#c8372b'); break;
@@ -485,8 +487,19 @@ const TALKS = Object.assign(Object.create(null), {
       ['you', 'Zombie sharks. Zombie boats. Please tell me there is no giant zombie squid.'],
       ['pilot', '...I am not going to tell you that.']],
     held: [['cmd', 'The tanker is full and the Kraken is CALAMARI! The jets can fly again.'],
-      ['pilot', 'Hop on the tanker. We sail up to the capital: the army left something there for you. Something BIG.'],
+      ['pilot', 'Hop on the tanker. We sail up the coast to the capital: the army left something there for you. Something BIG.'],
       ['you', 'I am never eating squid again.']],
+  },
+  'Florida Swamp': {
+    start: [['pilot', 'HURRICANE! We have to wait it out here in the swamp. Hold on to your hats!'],
+      ['scout', 'Zombie gators, zombie flamingos... and the swamp water is full of them!'],
+      ['cmd', 'Listen: lightning strikes the tallest thing round. Build LIGHTNING RODS out in the swamp.'],
+      ['cmd', 'When it hits a rod, the water carries it to every zombie wading round it. ZZZAP!'],
+      ['you', 'And if we have no rods?'],
+      ['scout', 'Then it hits whatever is tallest... like your tower guns. Build the rods!']],
+    held: [['cmd', 'Momma Gator is down and the hurricane is over. The tanker is ready to go.'],
+      ['scout', 'I am never complaining about rain again.'],
+      ['pilot', 'Everybody aboard! Next stop: the capital.']],
   },
   'Washington DC': {
     start: [['cmd', 'Welcome to the capital! The big parade was going on when the zombies showed up... and they ALL came to watch.'],

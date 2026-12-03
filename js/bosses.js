@@ -203,7 +203,7 @@ function raiseMummies(z, n) {
   n = Math.min(n, z.T.raise - (z.raised || 0));
   for (let i = 0; i < n; i++) {
     z.raised = (z.raised || 0) + 1;
-    const hat = z.T.raiseType === 'bunny';   // The Great Zombini (v0.22): bunnies jump out of his hat, not out of the sand
+    const hat = z.T.raiseType === 'bunny' || z.T.raiseType === 'croc';   // The Great Zombini (v0.22): bunnies jump out of his hat, not out of the sand; Momma Gator's babies jump off her back (v0.34)
     if (ZTYPES[z.T.raiseType] && ZTYPES[z.T.raiseType].fly) {   // The Bat Queen (v0.32): bats fly out from under her wings
       const b = spawnZombie(z.T.raiseType), x = clamp(z.x + rand(-z.w * 0.4, z.w * 0.4), 30, G.level.worldW - 30), y = z.y - z.h * rand(0.3, 0.7);
       Object.assign(b, { x, y, prevY: y, vy: 0, kbx: -rand(80, 200), facing: -1 }); smoke(x, y, 3, 8, '#6a4a7a'); continue;
@@ -211,7 +211,7 @@ function raiseMummies(z, n) {
     const m = spawnZombie(z.T.raiseType || 'mummy'), x = clamp(hat ? z.x + rand(-10, 10) : z.x - z.facing * (60 + i * 55) + rand(-15, 15), 30, G.level.worldW - 30);
     const y = hat ? z.y - z.h * 1.2 : GROUND;
     Object.assign(m, { x, y, prevY: y, vy: hat ? -rand(300, 420) : -360, onGround: false, kbx: hat ? z.facing * rand(60, 200) : 0, facing: z.facing });
-    if (hat) { smoke(x, y, 6, 10, '#d8c8f0'); sparks(x, y, 8, -Math.PI / 2, 1.2, '#e8b8ff', 260); }
+    if (hat) { smoke(x, y, 6, 10, z.T.raiseType === 'croc' ? '#9ab8a0' : '#d8c8f0'); if (z.T.raiseType !== 'croc') sparks(x, y, 8, -Math.PI / 2, 1.2, '#e8b8ff', 260); }
     else { dust(x, GROUND, 14); smoke(x, GROUND - 10, 5, 10, '#c8a070'); ring(x, GROUND - 8, 44, '#e8c080', 0.35); }
   }
   if (n > 0) Sound.play('thud', z.x);
@@ -569,6 +569,7 @@ function drawGator(c, z, k, atk) {
     ribs(c, -30, -34, 5, 9, 'rgba(230,220,190,0.6)');
   }
   if (z.type === 'kingcroc') kingCrocBody(c, z, fl, sway);   // King Croc (js/creatures.js): battle scars and river weed
+  else if (z.type === 'mommagator') mommaGatorBack(c, z, fl, sway);   // Momma Gator (js/creatures.js): a mossy back, her babies riding on it
   leg(-30, -walk * 0.5, skin); leg(42, walk * 0.5, skin);
   c.save(); c.translate(56, -32);
   c.fillStyle = '#3a0a10'; poly(c, [0, -2, 64, -2 - open * 34, 62, 4 + open * 22], '#3a0a10');   // inside the mouth
@@ -581,6 +582,7 @@ function drawGator(c, z, k, atk) {
   c.fillStyle = fl ? '#ffffff' : '#f0ead8'; for (let x = 8; x < 66; x += 8) poly(c, [x, 1, x + 3, 7, x + 6, 1]);
   if (z.type === 'kingcroc') kingCrocHead(c, z, fl);   // King Croc (js/creatures.js): his gold crown, a gold tooth and a scar
   circle(c, 14, -14, 7, dark); zEye(c, 15, -15, 3, z.eye, z.dead);
+  if (z.type === 'mommagator') mommaGatorHead(c, z, fl);   // Momma Gator (js/creatures.js): a big toothy grin, eyelashes and a pink bow
   circle(c, 68, -6, 1.6, '#1a1a1a');
   c.restore();
   c.restore();

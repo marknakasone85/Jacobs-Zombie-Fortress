@@ -46,6 +46,7 @@ SCENES = {
     'bunker': ('mountain-bunker', 4000),
     'cave': ('crystal-caverns', 4000),
     'zoo': ('roadside-zoo', 4000),
+    'swamp': ('florida-swamp', 4000),
 }
 
 

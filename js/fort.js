@@ -56,6 +56,10 @@ const TRAPS = Object.assign(Object.create(null), {
   // `every` seconds while zombies are climbing it (BOULDER, updateBoulders). It runs out of boulders (TRAP_WEAR).
   rocks: { name: 'Boulder Pile', price: 50, up: 85, w: [80, 100], every: [6.5, 5], dmg: [130, 180], r: [17, 22], only: 'mountain', edge: true,
     desc: 'Only on the mountain! Rolls big boulders down the slope, right through the climbing zombies. CRUNCH!' },
+  // v0.34 Only in the Florida Swamp: in the hurricane, lightning strikes the tallest thing round: a Lightning Rod. Then the
+  // swamp water carries it to every zombie wading within zap px of it (js/storm.js). It never wears out.
+  rod: { name: 'Lightning Rod', price: 60, up: 100, w: [40, 50], zap: [250, 320], dmg: [180, 280], only: 'swamp',
+    desc: 'Only in the swamp! Lightning strikes it in the storm and zaps every zombie in the water round it. ZZZAP!' },
 });
 // Can this trap be built in this fort? (Quicksand only in the desert.)
 const hereOK = (T, L) => !!T && (!T.only || (!!L && L.theme === T.only));   // things with only: '<theme>' are built in that fort only
@@ -141,7 +145,7 @@ function nestWeapon(wp, nb) {   // a copy of the gun with the nest's bonus (kept
 // How far the muzzle is from the gun's pivot (the barrels in js/fortart.js; level 3 guns are 15% bigger).
 const MUZZLE = { mg: 62, cannon: 38, flame: 45, missile: 40, minigun: 58, gl40: 40, xbow: 50 };
 // Every kind of thing, by number, for Wi-Fi (index 0 = empty).
-const NEW_KINDS = ['titan', 'rocks', 'gen'];   // (new kinds go at the end, so the older ones keep their numbers)
+const NEW_KINDS = ['titan', 'rocks', 'gen', 'rod'];   // (new kinds go at the end, so the older ones keep their numbers)
 const FORT_KINDS = ['', ...WALL_ORDER, ...Object.keys(TURRETS), ...Object.keys(TRAPS).filter(k => !NEW_KINDS.includes(k)), ...Object.keys(BARREL_PRICE), ...NEW_KINDS];
 const KIND_OK = { wall: k => !!WALLS[k], tower: k => !!TURRETS[k], trap: k => !!TRAPS[k], barrel: k => !!BARREL_PRICE[k], gen: k => k === 'gen' };
 
@@ -572,6 +576,7 @@ function fortContact(z, target, dt) {
       dust(z.x - w.side * z.w * 0.4, GROUND, 10); addText(z.x, z.y - z.h - 14, 'RAM!', '#ff9a4a', 15); Sound.play('thud', z.x);
     }
     if (z.T.bomb && !(z.fuse > 0)) { z.fuse = BOMB.fuse; z.pose = 1; Sound.play('fuse', z.x); }   // Bomb Carriers blow a hole in it
+    if (z.T.wrap) { z.pose = 4; z.wrapT = 0.35; }   // a Zombie Python coils round the wall and squeezes (v0.34)
     if (z.atkCd <= 0 && !(z.fuse > 0)) {
       z.atkCd = z.atkRate; z.atkAnim = 0.35; Sound.zombie(z, 'attack');
       hitWall(w, z.dmg * (z.T.chop ? z.T.chop[w.kind] || 1 : z.T.wallDmg || (z.T.boss ? 3 : z.mass >= 3 ? 2 : 1)), z);   // Lumberjacks chop wood fast (T.chop)
@@ -947,7 +952,7 @@ function floodLevel() {   // 0..1: how deep the water stands on the riverbed now
   return t < FLOOD.rise ? t / FLOOD.rise : t < FLOOD.wet ? 1 : clamp(1 - (t - FLOOD.wet) / FLOOD.drain, 0, 1);
 }
 // In the water: on the riverbed (from a little behind the spillway), behind the wave's front, on the ground, not flying.
-const isWet = z => (G.level.sea ? inSea(z) : !!G.level.flood && floodLevel() > 0.15 && !z.T.fly && z.x > G.level.flood.at - FLOOD.back && z.x < floodFront(G.flood.t) && z.y >= GROUND - 3);   // (or in the Oil Rig's sea, v0.19)
+const isWet = z => (G.level.swamp ? !z.T.fly && !z.ceil && z.x > G.level.swamp && z.y >= GROUND - 3 : G.level.sea ? inSea(z) : !!G.level.flood && floodLevel() > 0.15 && !z.T.fly && z.x > G.level.flood.at - FLOOD.back && z.x < floodFront(G.flood.t) && z.y >= GROUND - 3);   // (or in the Oil Rig's sea, v0.19)
 function updateFlood(dt) {   // host
   const L = G.level;
   if (!L || !L.flood || !G.fort) { G.flood = null; return; }
@@ -1234,7 +1239,7 @@ function updateFort(dt) {
 function updateTurret(pad, i, dt) {
   const T = turretStats(pad.kind, pad.lv), px = pad.x, py = turretBase(pad) - TURRET_PIVOT;
   // Someone standing on the tower fires it (their own gun rests).
-  if (pad.jamN > 0) { pad.manned = null; if (pad.kind === 'flame') Sound.hold('tflame' + i, 'flame', false, px); return; }   // a Zombie Monkey is sitting on it: JAMMED (you fire your own gun up there, v0.25)
+  if (pad.jamN > 0 || pad.stormT > 0) { pad.manned = null; if (pad.kind === 'flame') Sound.hold('tflame' + i, 'flame', false, px); return; }   // a Zombie Monkey is sitting on it: JAMMED (you fire your own gun up there, v0.25)
   const man = G.players.find(p => !p.dead && p.onPlat === pad.plat && Math.abs(p.x - pad.x) < 34 && !p.manning) || null;
   pad.manned = man;
   if (man) man.manning = pad;
@@ -1376,6 +1381,7 @@ function drawFortBack(c) {
     if (p.x < G.camX - 200 || p.x > G.camX + VW + 200) continue;
     if (p.type === 'tower' && p.mount === undefined) drawTower(c, p.x, GROUND - TOWER_H, TOWER_W);
     else if (p.type === 'trap' && p.kind === 'rocks') { if (typeof drawBoulderPile === 'function') drawBoulderPile(c, p.x, p.lv, trapWear(p), G.t); }   // (js/fortart.js)
+    else if (p.type === 'trap' && p.kind === 'rod') { if (typeof drawLightningRod === 'function') drawLightningRod(c, p.x, p.lv, p.rodGlow || 0, G.t); }   // the Florida Swamp (v0.34)
     else if (p.type === 'trap' && p.kind) {
       const worn = p.kind === 'fence' && trapWorn(p);   // a fence with no power: faded, until the next wave
       if (worn) { c.save(); c.globalAlpha = 0.35; }
@@ -1412,7 +1418,8 @@ function drawFortFront(c) {
   if (G.level.subway) drawSubwayFront(c);   // New York's express train, in front of the zombies it hits (v0.21, js/subway.js)
   if (G.signs) drawNeonSigns(c, true);   // Las Vegas: a sign falling onto the horde, or lying there (v0.22, js/neon.js)
   if (G.level.silo) drawSiloFront(c);
-  if (G.pens) drawPensFront(c);   // the Roadside Zoo: Rosie and Bertha trampling the horde (v0.33, js/pens.js)   // the Mountain Bunker's missile and its target (v0.31, js/silo.js)
+  if (G.pens) drawPensFront(c);
+  if (G.hurri) drawStormFront(c);   // the Florida Swamp: rain, lightning (v0.34, js/storm.js)   // the Roadside Zoo: Rosie and Bertha trampling the horde (v0.33, js/pens.js)   // the Mountain Bunker's missile and its target (v0.31, js/silo.js)
   if (typeof drawWallFire === 'function') for (const p of F.pads) if (p.fire > 0 && wallStanding(p) && p.x > G.camX - 100 && p.x < G.camX + VW + 100) drawWallFire(c, p.x, WALLS[p.kind].w, WALLS[p.kind].h, G.t);   // burning wooden walls
   F.pads.forEach((p, i) => {
     if (p.x < G.camX - 200 || p.x > G.camX + VW + 200) return;
@@ -1461,6 +1468,7 @@ function drawFortHints(c) {
   for (const p of F.pads) if (p.type === 'tower' && p.kind && p.x > G.camX - 200 && p.x < G.camX + VW + 200) drawTurret(c, p.x, turretBase(p), p.kind, p.lv, p.aim, p.recoil, !!p.manned, G.t);
   if (F.pads.some(p => p.jamN > 0)) for (const z of G.zombies) if (!z.dead && z.pose === 5 && (z.T.towerJam || z.T.droneJam)) drawZombie(c, z);   // a Zombie Monkey sitting on a gun goes over it, so you see it yank the wires (v0.26)
   if (G.pens) drawPensLight(c);   // the Roadside Zoo: the padlocks shine in the dark (v0.33, js/pens.js)
+  if (G.hurri) drawStormBolt(c);   // the Florida Swamp: lightning, bright in the dark (v0.34, js/storm.js)
   for (const p of F.pads) {
     if (p.type !== 'tower' || !p.kind || p.fixed || p.x < G.camX - 100 || p.x > G.camX + VW + 100) continue;
     const nest = TURRETS[p.kind].nest, [tag, col] = (nest ? NEST_TAG : TOWER_TAG)[clamp(p.lv, 1, 3)], night = G.state === 'playing';
@@ -1532,7 +1540,7 @@ function fortSnap() {
   if (!F) return null;
   const r2 = v => Math.round(v * 100) / 100;
   return {
-    p: F.pads.map(p => [FORT_KINDS.indexOf(p.kind), p.lv, r2(p.maxHp ? clamp(p.hp / p.maxHp, 0, 1) : 1), (p.broken ? 1 : 0) | (p.manned ? 2 : 0) | (p.fire > 0 ? 4 : 0) | (p.jamN > 0 ? 8 : 0), r2(p.aim), r2(p.recoil), r2(p.flash),
+    p: F.pads.map(p => [FORT_KINDS.indexOf(p.kind), p.lv, r2(p.maxHp ? clamp(p.hp / p.maxHp, 0, 1) : 1), (p.broken ? 1 : 0) | (p.manned ? 2 : 0) | (p.fire > 0 ? 4 : 0) | (p.jamN > 0 || p.stormT > 0 ? 8 : 0), r2(p.aim), r2(p.recoil), r2(p.flash),
       p.mines.reduce((m, on, k) => m | (on ? 1 << k : 0), 0), Object.values(p.paid).reduce((a, b) => a + b, 0), paidMask(p), r2(p.battery === undefined ? 1 : p.battery), r2(trapWear(p)), p.fixes || 0, r2(Math.max(0, p.fixT || 0)), troopSnap(p)]),   // (14: soldiers, v0.26)   // (12, 13: night repairs used, and how long the one going on still takes, v0.23)
     g: [r2(clamp(F.gen.hp / F.gen.maxHp, 0, 1)), r2(F.gen.hurt)], d: G.diggers.filter(z => !z.T.vent).map(z => Math.round(z.x)), n: r2(G.night || 0), st: r2(G.storm || 0),
     er: G.erupt ? r2(G.erupt.t) : -1,   // the Volcano erupting (v0.17)
@@ -1541,6 +1549,7 @@ function fortSnap() {
     gs: r2(G.genShield || 0),   // the generator's shield bubble (v0.24)
     tr: trainSnap(),   // New York's subway train (v0.21, js/subway.js)
     sg: signSnap(),    // Las Vegas's neon signs (v0.22, js/neon.js)
+    hu: stormSnap(),   // the Florida Swamp's lightning (v0.34, js/storm.js)
     pn: penSnap(),    // the Roadside Zoo's pens (v0.33, js/pens.js)
     ca: caveSnap(),   // Crystal Caverns' crystals, spores and lights (v0.32, js/caverns.js)
     si: siloSnap(), vc: G.level && G.level.vents ? G.diggers.filter(z => z.T.vent).map(z => Math.round(z.x)) : 0,   // the Mountain Bunker's missile and the Vent Crawlers in the ducts (v0.31, js/silo.js)
@@ -1581,6 +1590,7 @@ function applyFortSnap(s) {
   applySiloSnap(s.si);    // the Mountain Bunker (v0.31)
   applyCaveSnap(s.ca);    // Crystal Caverns (v0.32)
   applyPenSnap(s.pn);     // the Roadside Zoo (v0.33)
+  applyStormSnap(s.hu);   // the Florida Swamp (v0.34)
   G.ventX = Array.isArray(s.vc) ? s.vc.slice(0, 60).filter(Number.isFinite).map(x => clamp(x, -500, 9000)) : null;
   G.krak = Array.isArray(s.kr) && Number.isFinite(+s.kr[0]) && Number.isFinite(+s.kr[1]) ? { x: clamp(+s.kr[0], 0, G.level.worldW), t: clamp(+s.kr[1], 0, 5) } : null;
   G.erupt = G.level.volcano && Number.isFinite(+s.er) && +s.er >= 0 ? { t: clamp(+s.er, 0, eruptLen), next: 0, bombs: [] } : null;   // the Volcano (v0.17)

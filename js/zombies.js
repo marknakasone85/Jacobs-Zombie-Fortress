@@ -413,6 +413,27 @@ const ZTYPES = {
   silverback: { name: 'The Silverback King', body: 'gorilla', boss: true, vault: { wood: 1 }, scream: true, throws: 'rock',
     w: 120, h: 170, hp: 3600, speed: [44, 52], dmg: 38, coins: [100, 110], jump: 600, mass: 16, atk: 1.3, eye: '#ff3a2e', heart: 1,
     skins: ['#3a3a40', '#34343a'], shirts: ['#9a9aa2'] },
+  // ---- v0.34 FLORIDA SWAMP (the owner: "something with florida with crabs gators, etc"). Zombie Flamingos come in pink flocks.
+  flamingo: { name: 'Zombie Flamingo', body: 'flamingo', fly: true, news: true, pop: 'ZOMBIE FLAMINGOS!', popLine: 'A whole pink flock of them! Shoot them out of the sky!',
+    w: 34, h: 30, hp: 34, speed: [160, 185], dmg: 7, coins: [2, 4], jump: 0, mass: 0.5, atk: 0.7, eye: '#ffd23f', heart: 0.02,
+    skins: ['#ff8ab0', '#f878a4', '#ff9ac0'], shirts: ['#2a2a2a'] },
+  // Sand Crabs: they burrow into the sand and pop up INSIDE your fort (T.dig, like the Diggers), then scuttle at you.
+  sandcrab: { name: 'Sand Crab', body: 'crab', dig: true, scuttle: true, pop: 'SAND CRAB!', digSpeed: 1.6,
+    w: 34, h: 22, hp: 50, speed: [80, 96], dmg: 9, coins: [3, 5], jump: 0, mass: 0.7, atk: 0.7, eye: '#1a1a1a', heart: 0.03,
+    skins: ['#e8a05a', '#d8904a'], shirts: ['#c87a3a'] },
+  // The Zombie Python: a huge snake that WRAPS round your wall and squeezes it (T.wrap: pose 4 while it squeezes a wall).
+  python: { name: 'Zombie Python', body: 'python', wrap: true, wallDmg: 2.5, news: true, pop: 'ZOMBIE PYTHONS!', popLine: 'They wrap round your walls and SQUEEZE. Shoot them off!',
+    w: 70, h: 24, hp: 160, speed: [44, 54], dmg: 14, coins: [6, 8], jump: 0, mass: 2, atk: 1, eye: '#ffd23f', heart: 0.08,
+    skins: ['#8a7a3a', '#7a6a32'], shirts: ['#4a3a1a'] },
+  // The Zombie Manatee (the swamp's big one): a huge, slow sea cow that shoves right through your walls. It swims.
+  manatee: { name: 'Zombie Manatee', body: 'manatee', big: true, swim: true, pop: 'ZOMBIE MANATEE!', popLine: 'A big, slow, hungry sea cow. It shoves right through walls!', wallDmg: 3, knock: 1.8,
+    w: 120, h: 62, hp: 820, speed: [24, 30], dmg: 26, coins: [16, 20], jump: 0, mass: 9, atk: 1.3, eye: '#ff3a2e', heart: 0.5,
+    skins: ['#8a9a9a', '#7a8a8c'], shirts: ['#6a7a7a'] },
+  // MOMMA GATOR (the swamp's boss): a giant zombie gator with her babies riding on her back. Now and then she shakes and the
+  // babies jump off at you (T.raise with raiseType 'croc'); the rest come off when she falls. Drawn by drawGator.
+  mommagator: { name: 'Momma Gator', body: 'gator', boss: true, swim: true, raise: 12, raiseType: 'croc', raiseText: 'GET EM, BABIES!', lunge: [0.8, 1.3, 400, 360], ram: 340, wallDmg: 3, knock: 2,
+    w: 250, h: 80, hp: 3400, speed: [56, 66], dmg: 34, coins: [100, 110], jump: 0, mass: 15, atk: 1, eye: '#ffcc2e', heart: 1,
+    skins: ['#4a6a3a', '#42603a'], shirts: ['#8a9a5a'] },
 };
 // How hard each kind of animal knocks you back when it hits you.
 const KNOCK = { sheep: 1.4, roo: 1.9, bear: 1.5, mower: 1.8, rat: 1.4, yeti: 1.6, gator: 1.8, ztank: 2, mech: 2 };
@@ -495,6 +516,7 @@ function updateZombies(dt) {
     if (z.fuse > 0 && burnFuse(z, dt)) continue;   // the Bomb Carrier's fuse ran out: BOOM
     if (z.T.drum) drumBeat(z, dt);   // Washington DC's Zombie Drummer (js/mech.js)
     if (z.T.squawk) squawk(z, dt);   // the Roadside Zoo's parrots (js/pens.js)
+    if (z.T.wrap && z.pose === 4 && (z.wrapT = (z.wrapT || 0) - dt) <= 0) z.pose = 0;   // a python that let go of the wall (v0.34)
     if (z.T.regen && z.hp < z.maxHp && !(G.t - (z.hitT || -99) <= z.T.regen[1])) {   // a Lab Mutant (and Subject Zero) heals when nobody hits it for a while (v0.31)
       z.hp = Math.min(z.maxHp, z.hp + z.maxHp * z.T.regen[0] * dt);
       if (Math.random() < dt * 6) addPart({ type: 'spark', x: z.x + rand(-z.w / 2, z.w / 2), y: z.y - rand(10, z.h), vx: rand(-10, 10), vy: -70, g: 0, life: 0.5, size: 2.6, col: '#9aff4a' });
@@ -892,7 +914,7 @@ function drawZombie(c, z) {
 function drawZombieBars(c) {
   for (const z of G.zombies) {
     if (z.dead || z.T.boss || z.hp >= z.maxHp || (G.level.cave && !caveSees(z))) continue;   // (not in the dark of a cave)
-    const w = z.w + 10, x = z.x - w / 2, y = z.y - z.h - 16;
+    const w = z.w + 10, x = z.x - w / 2, y = z.T.wrap && z.pose === 4 ? z.y - 104 : z.y - z.h - 16;   // (a python coiled round a wall is drawn taller, v0.34)
     fillRR(c, x - 1, y - 1, w + 2, 6, 3, 'rgba(0,0,0,.55)');
     fillRR(c, x, y, w * clamp(z.hp / z.maxHp, 0, 1), 4, 2, '#ff5a5a');
   }
@@ -902,7 +924,7 @@ function drawZombieBars(c) {
 // Each one is drawn facing right with its feet at (0, 0), at its normal size (BASE_H tall), then scaled.
 const BASE_H = { dog: 30, sheep: 42, roo: 78, crow: 22, bear: 66, mower: 100, rat: 70, yeti: 146, gator: 64, bat: 20, slime: 36,
   penguin: 34, snake: 14, spider: 26, crab: 22, gull: 22, mascot: 160, catfish: 66, scorpion: 24, ztank: 110, mole: 26, groundhog: 36, worm: 120, beetle: 58,
-  bull: 74, bigfoot: 120, mammoth: 110, gorilla: 96, heli: 80, truck: 100, goat: 40, bgiant: 160, golem: 120, dragon: 110, hippo: 80, boat: 60, shark: 34, kraken: 160, mech: 170, taxi: 56, blimp: 110, bunny: 30, crawler: 30, drone: 22, dropper: 40, batqueen: 110, parrot: 26, ostrich: 76, raccoon: 26, monkey: 40 };
+  bull: 74, bigfoot: 120, mammoth: 110, gorilla: 96, heli: 80, truck: 100, goat: 40, bgiant: 160, golem: 120, dragon: 110, hippo: 80, boat: 60, shark: 34, kraken: 160, mech: 170, taxi: 56, blimp: 110, bunny: 30, crawler: 30, drone: 22, dropper: 40, batqueen: 110, parrot: 26, ostrich: 76, raccoon: 26, flamingo: 30, python: 24, manatee: 62, monkey: 40 };
 function zEye(c, x, y, r, col, dead) {
   if (dead) {
     c.strokeStyle = '#1a1a1a'; c.lineWidth = 1.1;
@@ -925,14 +947,14 @@ function drawAnimal(c, z) {
   if (z.onGround && onSlope(z.x) && !z.T.fly && b !== 'goat' && b !== 'bgiant') c.rotate(Math.atan(slopeAt(z.x)));   // Mountain Peak: standing along the slope (the goat and the Boulder Giant do it themselves: slopeTilt in js/creatures.js)
   if (z.dead) {   // (a tank, the worm and the truck don't fall over; a helicopter nose-dives)
     if (b === 'heli' || b === 'dragon' || b === 'blimp' || b === 'drone' || b === 'batqueen') c.rotate(z.facing * Math.min(0.7, z.deadT * 1.6));   // a nose-dive (v0.17: it used to tip nose-up)
-    else if (b !== 'ztank' && b !== 'worm' && b !== 'truck' && b !== 'boat' && b !== 'shark' && b !== 'kraken' && b !== 'mech' && b !== 'taxi' && b !== 'crawler' && b !== 'dropper' && b !== 'ostrich' && b !== 'raccoon') c.rotate(-z.facing * Math.min(1, z.deadT * 3) * 1.45);
+    else if (b !== 'ztank' && b !== 'worm' && b !== 'truck' && b !== 'boat' && b !== 'shark' && b !== 'kraken' && b !== 'mech' && b !== 'taxi' && b !== 'crawler' && b !== 'dropper' && b !== 'ostrich' && b !== 'raccoon' && b !== 'flamingo' && b !== 'python' && b !== 'manatee') c.rotate(-z.facing * Math.min(1, z.deadT * 3) * 1.45);
     c.globalAlpha = clamp((1.7 - z.deadT) / 0.6, 0, 1);
   }
   c.scale(z.facing * s, s);
   const atk = z.atkAnim > 0 ? Math.sin((1 - z.atkAnim / 0.35) * Math.PI) : 0;
   ({ dog: drawDog, sheep: drawSheep, roo: drawRoo, crow: drawCrow, bear: drawBear, mower: drawMower, rat: drawRat, yeti: drawYeti, gator: drawGator, bat: drawBat, slime: drawSlimeBlob,
     penguin: drawPenguin, snake: drawSnake, spider: drawSpider, crab: drawCrab, gull: drawGull, mascot: drawMascot, catfish: drawCatfish, scorpion: drawScorpion, ztank: drawZombieTank, mole: drawMole, groundhog: drawGroundhog, worm: drawWorm, beetle: drawBeetle,
-    bull: drawBull, bigfoot: drawBigfoot, mammoth: drawMammoth, gorilla: drawGorilla, heli: drawZombieHeli, truck: drawZombieTruck, goat: drawGoat, bgiant: drawBoulderGiant, golem: drawGolem, dragon: drawDragon, hippo: drawHippo, boat: drawZombieBoat, shark: drawShark, kraken: drawKraken, mech: drawZombieMech, taxi: drawZombieTaxi, blimp: drawZombieBlimp, bunny: drawZombieBunny, crawler: drawCrawler, drone: drawRogueDrone, dropper: drawDropper, batqueen: drawBatQueen, parrot: drawParrot, ostrich: drawOstrich, raccoon: drawRaccoon, monkey: drawMonkey })[b](c, z, col, atk);
+    bull: drawBull, bigfoot: drawBigfoot, mammoth: drawMammoth, gorilla: drawGorilla, heli: drawZombieHeli, truck: drawZombieTruck, goat: drawGoat, bgiant: drawBoulderGiant, golem: drawGolem, dragon: drawDragon, hippo: drawHippo, boat: drawZombieBoat, shark: drawShark, kraken: drawKraken, mech: drawZombieMech, taxi: drawZombieTaxi, blimp: drawZombieBlimp, bunny: drawZombieBunny, crawler: drawCrawler, drone: drawRogueDrone, dropper: drawDropper, batqueen: drawBatQueen, parrot: drawParrot, ostrich: drawOstrich, raccoon: drawRaccoon, flamingo: drawFlamingo, python: drawPython, manatee: drawManatee, monkey: drawMonkey })[b](c, z, col, atk);
   c.restore();
 }
 function dogLeg(c, x, y, ang, color, len = 14) {

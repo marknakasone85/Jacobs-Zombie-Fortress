@@ -295,6 +295,25 @@ const LEVELS = [
     ],
   },
   {
+    // Fort 15 (v0.34, the owner: "something with florida with crabs gators, etc"; built in auto): FLORIDA SWAMP, a fort on the
+    // edge of the Everglades, between the Oil Rig and Washington DC, the night a hurricane comes in. Its trick (js/storm.js): the
+    // field past swamp (x) is shallow SWAMP WATER (it carries lightning), and in the storm LIGHTNING strikes every few seconds:
+    // the tallest thing round, so build LIGHTNING RODS (a trap only here) and each strike zaps every zombie wading near the rod.
+    // No rods? Then it strikes the field anywhere... or one of your tower guns. Zombie Flamingos, Sand Crabs that burrow in,
+    // Zombie Pythons that wrap round your walls, baby gators, Zombie Manatees... and MOMMA GATOR.
+    name: 'Florida Swamp', blurb: 'A fort at the edge of the swamp, the night a HURRICANE hits. Lightning strikes the tallest thing round: build LIGHTNING RODS and every strike zaps the zombies wading in the swamp water! Flamingos, sand crabs, pythons, gators, manatees... and MOMMA GATOR. 4 nights.', theme: 'swamp',
+    horde: 2.2, worldW: 2700, hp: 2.6, speed: 1.15, dark: 0.3, boss: 'Momma Gator', bossType: 'mommagator', bossLine: 'The biggest gator in Florida... with her babies on her back!',
+    swamp: 1240, hurricane: true,
+    platforms: [], coins: [],
+    fort: { gen: 300, walls: [[860, 'wood'], [1140]], towers: [550, 660, 770], traps: [1015, 1300, 1520, 1740], barrels: [915, 1195] },
+    waves: [
+      { mix: { walker: 14, runner: 4, flamingo: 5, sandcrab: 3, croc: 3, python: 2, manatee: 1 }, boss: 'capcrab', every: 1.0, max: 16 },
+      { mix: { walker: 16, runner: 6, flamingo: 6, sandcrab: 4, croc: 4, python: 3, manatee: 1 }, boss: 'silverback', every: 0.95, max: 18 },
+      { mix: { walker: 18, runner: 8, flamingo: 8, sandcrab: 5, croc: 5, python: 4, bombie: 3, riot: 3, manatee: 2, heli: 1 }, boss: 'kingcroc', every: 0.85, max: 22 },
+      { mix: { walker: 22, runner: 10, flamingo: 10, sandcrab: 6, croc: 6, python: 5, bombie: 4, riot: 4, brute: 3, giant: 1, manatee: 2, heli: 1 }, boss: true, every: 0.75, max: 26 },
+    ],
+  },
+  {
     // Fort 11 (v0.20, the owner's list, built in auto): WASHINGTON DC. The zombies crashed the big parade in the capital, and
     // the army's secret weapon was left behind: THE GUARDIAN MECH, a giant robot suit (mech = { bay: x }, js/mech.js). At night
     // stand next to it and press DOWN to climb in: its cannon fires over your walls, missiles fly from its shoulders, and it

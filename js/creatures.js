@@ -5044,3 +5044,534 @@ function sbkRings(c, x, y) {
   }
   c.globalAlpha = ga;
 }
+
+// ---- v0.34 FLORIDA SWAMP (stats in ZTYPES, js/zombies.js) ----------------------------------------------------------------
+//   Zombie Flamingo  a pink flamingo gone zombie, flapping in from the swamp in flocks
+//   Zombie Python    a huge patterned python: pose 4 = WRAPPED round your wall, squeezing it
+//   Zombie Manatee   the swamp's big one: a huge, slow, rotten sea cow, half swimming along the ground
+//   Momma Gator      the swamp's boss: the gator body (drawGator in js/bosses.js) + mommaGatorBack / mommaGatorHead below
+//   (the Sand Crab is drawn by drawCrab)
+
+// The Zombie Flamingo: about 34 wide and 30 tall, flying (BASE_H 30: its body at about y -15, its long legs trailing out
+// behind it to x -26). A pink flamingo gone zombie: ragged pink feathers (k.fur), big wings with black flight feathers (one
+// of them gone, the bone showing at the near wing's bend), a long neck in an S, torn open in the middle down to its neck
+// bones, a bent pale beak with a black tip, a grey bare face with ONE glowing yellow eye under a stitched scar, a bald
+// patch with the ribs showing and a green rot spot. Big slow flaps (z.walkT x 0.62; its legs swing a little behind the beat).
+// pose 2 = swooping at you: nose down, neck stretched out, wings swept back. atk = a peck: the head jabs forward and down,
+// beak open (it honks now and then too). Dead: falling, it hangs limp (wings up, neck and legs dangling); on the ground
+// (z.onGround) it lies on its back, legs in the air, X eye, tongue out (drawAnimal must not tip it over as well).
+const ZFM_COLS = {};
+const zfmCols = skin => ZFM_COLS[skin] || (ZFM_COLS[skin] = { deep: shade(skin, -0.3), lite: shade(skin, 0.2), leg: shade(skin, -0.08), knee: shade(skin, -0.42) });
+const ZFM_BLACK = '#1c181e', ZFM_BLACK_FAR = '#100c12', ZFM_BEAK = '#e6d8c6', ZFM_FACE = '#c4b8b2', ZFM_BONE = '#ece2c6', ZFM_BARE = '#c6a6a4',
+  ZFM_ROT = 'rgba(120,170,70,0.95)', ZFM_STITCH = '#2a1418', ZFM_MOUTH = '#3a1418', ZFM_GORE = '#5a1a24';
+const ZFM_FOOT = [0, -0.6, 3.6, -2.2, 3.1, 0, 3.8, 2, 0, 0.8];   // a webbed foot, along the leg
+const ZFM_UP = [1.5, -2.2, 4.6, -2.3, 6.4, -1.5, 7.5, 0.6, 7.3, 3.4, 6.7, 2.3, 6.1, 0.8, 5, 0.3, 1.6, 0.3], ZFM_UP_TIP = [5.5, -2.15, 6.4, -1.5, 7.5, 0.6, 7.3, 3.4, 6.7, 2.3, 6.1, 0.8, 5.4, 0.35];   // the beak's upper half (and its black tip)
+const ZFM_LOW = [0, 0, 3.3, 0.1, 4.5, 0.6, 5.2, 2.3, 4.8, 3.3, 4.3, 1.5, 3.1, 1.1, 0.1, 1.7], ZFM_LOW_TIP = [3.9, 0.35, 4.5, 0.6, 5.2, 2.3, 4.8, 3.3, 4.3, 1.5, 3.6, 1.15];   // its lower half, from the hinge
+// A wing at its shoulder, drawn raised (pointing up and back) and squashed by sy (1 = up, 0 = edge on, below 0 = hanging
+// down): the black flight feathers (long ragged tips, one missing), the pink coverts over them, and (the near wing) a bone
+// showing at its bend.
+function zfmWing(c, x, y, rot, sy, cov, flight, edge, bone) {
+  c.save(); c.translate(x, y); c.rotate(rot); c.scale(1, sy);
+  c.fillStyle = flight; c.beginPath();
+  c.moveTo(2.4, 1); c.lineTo(1.6, -7); c.lineTo(-2.6, -15); c.lineTo(-8.6, -22.4); c.lineTo(-10, -18.2); c.lineTo(-13.2, -20.4);
+  c.lineTo(-13.4, -15.6); c.lineTo(-17.8, -15.8); c.lineTo(-15.4, -11.6); c.lineTo(-19, -10.4); c.lineTo(-16.2, -7.4); c.lineTo(-18.6, -5);
+  c.lineTo(-14.4, -3.6); c.lineTo(-15.4, -0.6); c.lineTo(-11, -0.4); c.lineTo(-9.6, 1.8); c.lineTo(-5.4, 0.9); c.lineTo(-3.4, 3); c.closePath(); c.fill();
+  c.fillStyle = cov; c.beginPath();
+  c.moveTo(2.4, 1); c.lineTo(1.6, -7); c.lineTo(-2.6, -15); c.lineTo(-5.4, -15.4); c.lineTo(-5.4, -12); c.lineTo(-8.4, -11.2); c.lineTo(-7.6, -7.8);
+  c.lineTo(-10.8, -6.6); c.lineTo(-9.4, -3.6); c.lineTo(-12, -1.8); c.lineTo(-7.4, -0.4); c.lineTo(-4.8, 1.8); c.lineTo(-2.4, 2.6); c.closePath(); c.fill();
+  if (edge) { c.strokeStyle = edge; c.lineWidth = 0.7; c.stroke(); }
+  if (bone) { c.strokeStyle = bone; c.lineWidth = 1.1; c.beginPath(); c.moveTo(1.2, -6.4); c.lineTo(-2.2, -13.8); c.stroke(); circle(c, -2.3, -14.2, 1, bone); }
+  c.restore();
+}
+function drawFlamingo(c, z, k, atk) {
+  const dead = z.dead, fl = k.fl, dive = z.pose === 2 && !dead, P = zfmCols(z.skin), W = fl ? '#ffffff' : '', ph = z.phase || 0;
+  const fur = k.fur, beat = z.walkT * 0.62 + ph, f = dead ? 0 : Math.sin(beat), lag = dead ? 0 : Math.sin(beat - 1.3);
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  const lie = dead && z.onGround;   // dead on the ground: on its back, legs in the air (falling, it hangs limp)
+  c.save();
+  if (lie) { c.translate(0, -6); c.scale(1, -1); } else { c.translate(0, -15 - f * 1.3); c.rotate(dive ? 0.42 : dead ? 0.15 : -0.05 + f * 0.04); }
+  const sy = lie ? -0.32 : dead ? -0.72 : dive ? 0.34 + f * 0.1 : 0.14 + f * 0.92, wr = lie ? -0.3 : dead ? 0.75 : dive ? -0.9 : -0.1 + f * 0.12;
+  // the long legs trailing out behind (dangling down when it's dead): knobbly backward knees, webbed feet
+  for (let j = 0; j < 2; j++) {
+    const d = j ? 0 : 1.6;   // (the far leg a little lower)
+    let kx, ky, fx, fy;
+    if (dead) { kx = -5 - d; ky = 10; fx = -8 - d * 1.6; fy = 18.5; }
+    else if (dive) { kx = -15; ky = 2.4 + d; fx = -26; fy = 1.6 + d * 1.4; }
+    else { kx = -14.5; ky = 4.4 + d + lag * 1.4; fx = -24.6; fy = 6 + d * 1.6 + lag * 2.6; }
+    c.strokeStyle = W || (j ? P.leg : P.deep); c.lineWidth = 1.5; c.beginPath(); c.moveTo(-4, 2.4); c.lineTo(kx, ky); c.lineTo(fx, fy); c.stroke();
+    c.save(); c.translate(fx, fy); c.rotate(Math.atan2(fy - ky, fx - kx));
+    poly(c, ZFM_FOOT, W || P.knee);
+    c.restore();
+    circle(c, kx, ky, 1.25, W || P.knee);
+  }
+  c.fillStyle = W || P.deep; c.beginPath();   // the tail feathers
+  c.moveTo(-6.5, -2); c.lineTo(-13.6, -1.8 + lag * 0.5); c.lineTo(-11.8, -0.2); c.lineTo(-14.2, 1.2 + lag * 0.5); c.lineTo(-11, 1.4); c.lineTo(-12.6, 3 + lag * 0.4); c.lineTo(-6.5, 2.8); c.closePath(); c.fill();
+  zfmWing(c, 2.4, -2.8, wr - 0.14, sy * 0.9, W || P.deep, W || ZFM_BLACK_FAR, null, null);   // the far wing
+  // the body: ragged pink feathers, light along its back, a bald patch with the ribs showing, a green rot spot stitched up
+  c.beginPath(); shagPath(c, 0, 0, 9.4, 5.6, 9, -0.06, 0.14); c.fillStyle = fur; c.fill();
+  c.fillStyle = W || P.lite; c.beginPath(); c.ellipse(0.4, -2.8, 6.8, 1.8, -0.06, 0, Math.PI * 2); c.fill();
+  if (!fl) {
+    c.fillStyle = ZFM_BARE; c.beginPath(); c.ellipse(-3.4, 1, 3, 2.2, 0.1, 0, Math.PI * 2); c.fill();
+    ribs(c, -4.8, -0.4, 2, 3.2);
+    c.fillStyle = ZFM_ROT; c.beginPath(); c.ellipse(4.4, 2, 1.7, 1.2, 0.3, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = ZFM_STITCH; c.lineWidth = 0.5; c.beginPath(); c.moveTo(3, 1.8); c.lineTo(5.8, 2.2); c.moveTo(3.8, 1); c.lineTo(3.7, 2.9); c.moveTo(5, 1.1); c.lineTo(4.9, 3); c.stroke();
+  }
+  // the long neck in an S (stretched out in a swoop, flopped down when it's dead), torn open in the middle to the bones
+  let x1, y1, x2, y2, hx, hy, ha;
+  if (lie) { x1 = 11; y1 = -3.6; x2 = 15; y2 = -5.6; hx = 19.4; hy = -4.6; ha = 0.1; }
+  else if (dead) { x1 = 10.5; y1 = 2; x2 = 11; y2 = 8.4; hx = 8.8; hy = 11.6; ha = 1.3; }
+  else if (dive) { x1 = 11; y1 = 0.6; x2 = 14; y2 = 1; hx = 18.6; hy = 3.4; ha = 0.5; }
+  else { x1 = 11.6 + atk; y1 = 2.4; x2 = 9.6 + atk * 2.6; y2 = -7.4 + atk * 2.2; hx = 15.2 + atk * 4.4; hy = -7.6 + atk * 3; ha = -0.06 + atk * 0.45 + Math.sin(G.t * 3 + ph) * 0.05; }
+  c.strokeStyle = fur; c.lineWidth = 2.8; c.beginPath(); c.moveTo(6.2, -1.6); c.bezierCurveTo(x1, y1, x2, y2, hx, hy); c.stroke();
+  if (!fl) {   // a gash down its neck, stitched up
+    const mx = (6.2 + 3 * x1 + 3 * x2 + hx) / 8, my = (-1.6 + 3 * y1 + 3 * y2 + hy) / 8;
+    let tx = hx + x2 - x1 - 6.2, ty = hy + y2 - y1 + 1.6; const tl = Math.hypot(tx, ty) || 1; tx /= tl; ty /= tl;
+    c.strokeStyle = ZFM_GORE; c.lineWidth = 0.9; c.beginPath(); c.moveTo(mx - tx * 1.8, my - ty * 1.8); c.lineTo(mx + tx * 1.8, my + ty * 1.8); c.stroke();
+    c.strokeStyle = ZFM_STITCH; c.lineWidth = 0.45; c.beginPath();
+    for (let u = -0.9; u < 1; u += 1.8) { const sx = mx + tx * u, sy2 = my + ty * u; c.moveTo(sx + ty * 1.3, sy2 - tx * 1.3); c.lineTo(sx - ty * 1.3, sy2 + tx * 1.3); }
+    c.stroke();
+  }
+  // the head: a scruffy tuft at the back, a grey bare face, one glowing eye under a stitched scar
+  const open = dead ? 0.55 : Math.max(atk, Math.sin(G.t * 1.9 + ph * 3) > 0.8 ? Math.abs(Math.sin(G.t * 18 + ph)) * 0.6 : 0);
+  c.save(); c.translate(hx + 0.8, hy - 0.2); c.rotate(ha);
+  c.fillStyle = fur; c.beginPath();
+  c.moveTo(-2.4, -0.8); c.lineTo(-5.2, -2.2); c.lineTo(-2.8, -2.1); c.lineTo(-4.2, -3.8); c.lineTo(-1.2, -2.7); c.closePath();
+  uboEll(c, 0, 0, 3.1, 2.9, 0); c.fill();
+  c.fillStyle = W || ZFM_FACE; c.beginPath(); c.ellipse(1.3, 0.2, 2, 2.1, 0.1, 0, Math.PI * 2); c.fill();
+  if (!fl) circle(c, 1.2, -0.5, 1.45, 'rgba(40,10,16,0.6)');
+  zEye(c, 1.2, -0.5, 0.95, z.eye, dead);
+  if (!fl) { c.strokeStyle = ZFM_STITCH; c.lineWidth = 0.45; c.beginPath(); c.moveTo(-1.4, -2.4); c.lineTo(2.6, -1.9); c.moveTo(-0.3, -2.9); c.lineTo(-0.5, -1.7); c.moveTo(1.3, -2.7); c.lineTo(1.1, -1.5); c.stroke(); }
+  // the bent beak: thick and pale, then bent down and black past the bend; the lower half drops open (a honk, a peck, dead)
+  if (open > 0.05) poly(c, [1.7, 0.3, 5.4, 0.4, 4.4 + open, 0.6 + open * 3.4], W || ZFM_MOUTH);
+  c.save(); c.translate(1.7, 0.3); c.rotate(open * 0.6);
+  poly(c, ZFM_LOW, W || ZFM_BEAK); poly(c, ZFM_LOW_TIP, W || ZFM_BLACK);
+  if (dead && !fl) { c.fillStyle = '#c86a7a'; c.beginPath(); c.ellipse(2.4, 1.8, 1.2, 0.7, 0.4, 0, Math.PI * 2); c.fill(); }   // its tongue hanging out
+  c.restore();
+  poly(c, ZFM_UP, W || ZFM_BEAK); poly(c, ZFM_UP_TIP, W || ZFM_BLACK);
+  c.restore();
+  zfmWing(c, 0.6, -2.6, wr, sy, fur, W || ZFM_BLACK, fl ? null : P.deep, fl ? null : ZFM_BONE);   // the near wing
+  c.restore();
+  c.lineCap = 'butt'; c.lineJoin = 'miter';
+}
+
+// The Zombie Python: about 70 long (the tip of its tail at x -35, its snout at x +36) and 24 tall (BASE_H 24), on the
+// ground facing right. A huge python gone zombie: a tan body (k.fur) with dark brown blotches (k.two) edged darker, a pale
+// belly, a torn gash in its side with the ribs showing, a stitched green rot spot, the tip of its tail rotted down to the
+// bones, a broad head with a dark arrow on top, an angry brow over ONE glowing yellow eye, fangs hanging out over its lip,
+// and a forked tongue that flicks. It slithers (z.walkT: humps roll back along its body) with its head raised.
+// atk = it strikes: the head jabs forward, jaws wide, fangs out.
+// pose 4 = WRAPPED round the wall in front of it (fortContact stops it with the wall's face 0.38 x z.w in front of its
+// middle: wallGap in js/fort.js; zpyWall finds the wall to fit the coils to it): its body comes along the ground and coils
+// three times round the wall's front, the coils squeezing (G.t, and tighter on each hit: atk), the wall cracking between
+// them, its head up on top hissing at your fort.
+// Dead: it rolls over belly up (z.deadT), flat on the ground, jaws open, tongue out (drawAnimal must not tip it over).
+const ZPY_COLS = {};
+const zpyCols = (skin, two) => ZPY_COLS[skin + two] || (ZPY_COLS[skin + two] = { deep: shade(skin, -0.4), blot: two, edge: shade(two, -0.55) });
+const ZPY_BELLY = '#d8cc98', ZPY_BONE = '#e8dcc0', ZPY_BONE_DK = '#9a8c70', ZPY_GORE = '#3a1418', ZPY_MEAT = '#7a2a2e', ZPY_ROT = 'rgba(120,170,70,0.9)',
+  ZPY_MOUTH = '#3a0a10', ZPY_TONGUE = '#e2344a', ZPY_FANG = '#f4eedc', ZPY_STITCH = '#2a1418';
+const ZPY_S = new Float64Array(3 * 24), ZPY_N = new Float64Array(2 * 24);   // spine points (x, y, half width) and their normals
+const ZPY_NECK = [-0.6, 0, 1.6, -5, 6.2, -9, 11.4, -11, 15.8, -11.4];   // its neck coming up over the coils (from the wall's face, the top coil)
+let ZPY_FACE = 27.6, ZPY_WW = 36;   // zpyWall: the wall it's wrapped round (its face, and how thick it is) in its picture's units
+function zpyNormals(i0, i1) {   // the normals of spine points i0..i1 (pointing to its belly side: down, when it goes right)
+  const S = ZPY_S, N = ZPY_N;
+  for (let i = i0; i <= i1; i++) {
+    const a = Math.max(i0, i - 1), b = Math.min(i1, i + 1), dx = S[b * 3] - S[a * 3], dy = S[b * 3 + 1] - S[a * 3 + 1], l = Math.hypot(dx, dy) || 1;
+    N[i * 2] = -dy / l; N[i * 2 + 1] = dx / l;
+  }
+}
+function zpyTube(c, i0, i1) {   // the outline of its body along spine points i0..i1, as a path
+  const S = ZPY_S, N = ZPY_N;
+  c.beginPath();
+  for (let i = i0; i <= i1; i++) { const h = S[i * 3 + 2]; c.lineTo(S[i * 3] - N[i * 2] * h, S[i * 3 + 1] - N[i * 2 + 1] * h); }
+  for (let i = i1; i >= i0; i--) { const h = S[i * 3 + 2]; c.lineTo(S[i * 3] + N[i * 2] * h, S[i * 3 + 1] + N[i * 2 + 1] * h); }
+  c.closePath();
+}
+// Along spine points i0..i1: the blotches, the pale belly (bel = how far down it is: below 0 = on top, it's belly up; wide =
+// how wide), and light along its back.
+function zpyPattern(c, i0, i1, P, fl, bel, wide) {
+  const S = ZPY_S, N = ZPY_N;
+  if (!fl) {
+    const b = bel < 0 ? -0.2 : 0.16;
+    c.beginPath();
+    for (let i = i0 + 1; i < i1; i += 2) {
+      const h = S[i * 3 + 2], a = Math.atan2(N[i * 2 + 1], N[i * 2]) - Math.PI / 2;
+      uboEll(c, S[i * 3] - N[i * 2] * h * b, S[i * 3 + 1] - N[i * 2 + 1] * h * b, 1.6 + h * 0.3, h * 0.62, a + (i % 4 ? 0.25 : -0.2));
+    }
+    c.fillStyle = P.blot; c.fill(); c.strokeStyle = P.edge; c.lineWidth = 0.7; c.stroke();
+  }
+  c.strokeStyle = fl ? '#ffffff' : ZPY_BELLY; c.lineWidth = wide; c.beginPath();
+  for (let i = i0 + 1; i <= i1; i++) { const h = S[i * 3 + 2] * bel; c.lineTo(S[i * 3] + N[i * 2] * h, S[i * 3 + 1] + N[i * 2 + 1] * h); }
+  c.stroke();
+  if (fl) return;
+  c.strokeStyle = 'rgba(255,255,255,0.2)'; c.lineWidth = 1; c.beginPath();
+  for (let i = i0 + 1; i <= i1; i++) { const h = S[i * 3 + 2] * 0.72; c.lineTo(S[i * 3] - N[i * 2] * h, S[i * 3 + 1] - N[i * 2 + 1] * h); }
+  c.stroke();
+}
+function zpyBones(c, fl) {   // the tip of its tail rotted down to the bones (spine points 0..2), and the rot where they come out
+  const S = ZPY_S, N = ZPY_N;
+  c.strokeStyle = fl ? '#ffffff' : ZPY_BONE_DK; c.lineWidth = 0.8; c.beginPath();
+  for (let i = 0; i <= 2; i++) { const x = S[i * 3], y = S[i * 3 + 1], r = 1.6 + i * 0.5; c.moveTo(x - N[i * 2] * r - 0.6, y - N[i * 2 + 1] * r); c.lineTo(x + N[i * 2] * r - 0.6, y + N[i * 2 + 1] * r); }
+  c.moveTo(S[0], S[1]); c.lineTo(S[6], S[7]); c.stroke();
+  c.fillStyle = fl ? '#ffffff' : ZPY_BONE; c.beginPath();
+  for (let i = 0; i <= 2; i++) uboEll(c, S[i * 3], S[i * 3 + 1], 0.95 + i * 0.2, 0.95 + i * 0.2, 0);
+  c.fill();
+  if (!fl) { c.fillStyle = ZPY_ROT; c.beginPath(); c.ellipse(S[6] + 0.3, S[7], 1.3, S[8] + 0.9, 0, 0, Math.PI * 2); c.fill(); }
+}
+function zpyGash(c, x, y, a, h) {   // a torn gash in its side, the ribs showing
+  c.save(); c.translate(x, y); c.rotate(a);
+  c.fillStyle = ZPY_ROT; c.beginPath(); c.ellipse(0, 0, 5.4, h * 0.64 + 0.5, 0, 0, Math.PI * 2); c.fill();
+  c.fillStyle = ZPY_GORE; c.beginPath(); c.ellipse(0, 0, 4.5, h * 0.56, 0, 0, Math.PI * 2); c.fill();
+  c.fillStyle = ZPY_MEAT; c.beginPath(); c.ellipse(-0.6, -h * 0.14, 3, h * 0.28, 0, 0, Math.PI * 2); c.fill();
+  c.strokeStyle = ZPY_BONE; c.lineWidth = 0.9; c.beginPath();
+  for (let i = -1.5; i <= 1.5; i++) { c.moveTo(i * 2.2 - 0.4, -h * 0.46); c.quadraticCurveTo(i * 2.2 + 0.8, 0, i * 2.2 - 0.3, h * 0.46); }
+  c.stroke();
+  c.restore();
+}
+// Its head, in the head's frame: the back of its head at (0, 0), the snout along +x to x 13.4, the top at y -4.6, the chin at
+// y 3.4. open 0..1 = jaws apart; hiss = the tongue out and quivering.
+function zpyHead(c, z, k, P, open, dead, hiss) {
+  const fl = k.fl, W = fl ? '#ffffff' : '', ua = -open * 0.32, la = open * 0.55, ph = z.phase || 0;
+  const cu = Math.cos(ua), su = Math.sin(ua), cl = Math.cos(la), sl = Math.sin(la);
+  if (open > 0.05) { c.fillStyle = W || ZPY_MOUTH; c.beginPath(); c.moveTo(-0.5, 0.8); c.lineTo(12 * cu - 0.6 * su, 12 * su + 0.6 * cu); c.lineTo(11 * cl - 1.4 * sl, 11 * sl + 1.4 * cl); c.closePath(); c.fill(); }
+  // the forked tongue: it flicks out now and then, quivers out of its open mouth when it hisses, hangs out when it's dead
+  let tx = 12.2, ty = 0.7, L = 0;
+  if (dead) { tx = 8; ty = 1.6; }
+  else if (hiss || open > 0.3) { tx = 6; ty = 1; L = 9 + Math.sin(G.t * 34) * 1.2; }
+  else { const tt = (G.t * 1.3 + ph * 0.37) % 1; if (tt < 0.3) L = Math.sin(tt / 0.3 * Math.PI) * 6.5; }
+  if ((L > 0.5 || dead) && !fl) {
+    c.strokeStyle = ZPY_TONGUE; c.lineWidth = 0.8; c.beginPath();
+    if (dead) { c.moveTo(tx, ty); c.quadraticCurveTo(12, 2.4, 13, 6); c.lineTo(12.2, 7.6); c.moveTo(13, 6); c.lineTo(14.4, 7); }
+    else { const ex = tx + L, e = Math.min(1, L / 4); c.moveTo(tx, ty); c.lineTo(ex, ty + 0.2); c.lineTo(ex + 2 * e, ty - 1.3 * e); c.moveTo(ex, ty + 0.2); c.lineTo(ex + 2 * e, ty + 1.7 * e); }
+    c.stroke();
+  }
+  c.save(); c.rotate(la);   // the lower jaw, pale underneath
+  c.fillStyle = W || ZPY_BELLY; c.beginPath(); c.moveTo(-1.5, 0.4); c.lineTo(11.6, 0.6); c.quadraticCurveTo(11.4, 2.6, 8, 3.1); c.lineTo(-1.5, 3.6); c.closePath(); c.fill();
+  c.restore();
+  c.save(); c.rotate(ua);   // the upper head
+  c.fillStyle = k.fur; c.beginPath();
+  c.moveTo(-2, -3.4); c.quadraticCurveTo(4, -5.4, 9, -4.2); c.quadraticCurveTo(13.2, -3, 13.4, -0.6); c.lineTo(12.4, 0.8); c.lineTo(-1.6, 1.2); c.closePath(); c.fill();
+  c.fillStyle = W || ZPY_FANG; c.beginPath();   // fangs hanging out over its lip (longer when it opens up)
+  for (let fx = 7.4; fx < 11; fx += 3) { const l = 1.5 + open * 2.6; c.moveTo(fx - 0.75, 0.5); c.lineTo(fx + 0.55, 0.5); c.quadraticCurveTo(fx + 0.4, 0.5 + l * 0.6, fx - 0.4, 0.5 + l); c.closePath(); }
+  c.fill();
+  if (!fl) {
+    poly(c, [-2, -3.4, 5, -4.9, 9.4, -4.1, 4, -2.4, -1.6, -1.2], P.blot);   // the dark arrow on top of its head
+    c.strokeStyle = ZPY_BELLY; c.lineWidth = 0.9; c.beginPath(); c.moveTo(-1, 0.5); c.lineTo(12.2, 0.4); c.stroke();   // a pale lip
+    c.fillStyle = '#2a1e14'; c.beginPath(); uboEll(c, 9.6, -0.3, 0.4, 0.4, 0); uboEll(c, 10.8, -0.4, 0.4, 0.4, 0); uboEll(c, 12.2, -1.6, 0.55, 0.45, 0); c.fill();   // heat pits, nostril
+    c.strokeStyle = ZPY_STITCH; c.lineWidth = 0.55; c.beginPath(); c.moveTo(0.6, -3.6); c.lineTo(3.4, -1.6);   // a stitched scar
+    c.moveTo(1, -2.4); c.lineTo(2, -3.4); c.moveTo(2.2, -1.6); c.lineTo(3.1, -2.6); c.stroke();
+  }
+  poly(c, [4.4, -4.7, 10.6, -3.7, 9.8, -2.6, 5, -3.1], W || P.deep);   // the angry brow
+  if (!fl) circle(c, 7.6, -2.3, 1.9, 'rgba(40,10,16,0.6)');
+  zEye(c, 7.6, -2.3, 1.25, z.eye, dead);
+  c.restore();
+}
+function drawPython(c, z, k, atk) {
+  const P = zpyCols(z.skin, z.shirt);
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  if (z.pose === 4 && !z.dead) zpyWrap(c, z, k, P, atk); else zpyCrawl(c, z, k, P, atk);
+  c.lineCap = 'butt'; c.lineJoin = 'miter';
+}
+function zpyCrawl(c, z, k, P, atk) {
+  const S = ZPY_S, n = 20, dead = z.dead, fl = k.fl, ph = z.phase || 0, w = z.walkT * 1.6 + ph;
+  for (let i = 0; i < n; i++) {
+    const u = i / (n - 1), hw = u < 0.55 ? 0.9 + u / 0.55 * 4.4 : 5.3 - (u - 0.55) / 0.45 * 1.5;
+    const t = u > 0.66 && !dead ? (u - 0.66) / 0.34 : 0, lift = t * t * (3 - 2 * t) * (13 - atk * 5);
+    const hump = dead ? 0 : Math.max(0, Math.sin(u * 10.5 + w)) * 2.3 * (1 - t);
+    S[i * 3] = -35 + u * 56 - Math.sin(t * Math.PI) * 2.2 + atk * t * 7; S[i * 3 + 1] = -hw - hump - lift; S[i * 3 + 2] = hw;
+  }
+  const roll = dead ? Math.cos(Math.PI * Math.min(1, z.deadT * 3.4)) : 1;   // dead: it rolls over, belly up (1 .. -1)
+  zpyNormals(0, n - 1);
+  zpyTube(c, 2, n - 1); c.fillStyle = k.fur; c.fill();
+  zpyPattern(c, 2, n - 1, P, fl, 0.6 * roll, 2 + (1 - roll) * 0.9);
+  zpyBones(c, fl);
+  if (!fl) {
+    const g = 8 * 3; zpyGash(c, S[g], S[g + 1], Math.atan2(ZPY_N[17], ZPY_N[16]) - Math.PI / 2, S[g + 2]);
+    const r = 14 * 3; rotPatch(c, S[r] + 0.5, S[r + 1] - S[r + 2] * 0.2, 2.6, 1.8, Math.atan2(ZPY_N[29], ZPY_N[28]) - Math.PI / 2, ZPY_ROT, fl);
+  }
+  const e = (n - 1) * 3, open = dead ? 0.5 : atk;
+  c.save(); c.translate(S[e] - 1, S[e + 1]); c.rotate(dead ? 0.04 : -0.12 + Math.sin(G.t * 2.4 + ph) * 0.05 + atk * 0.08);
+  if (dead) c.scale(1, roll);   // (its head rolls over with it)
+  zpyHead(c, z, k, P, open, dead, false);
+  c.restore();
+}
+function zpyWall(z) {   // where the wall it's squeezing is (ZPY_FACE, ZPY_WW), so the coils fit round it
+  const s = z.h / BASE_H.python;
+  let face = 0.38 * z.w + 1, ww = 36;
+  const w = G.fort && typeof wallFacing === 'function' ? wallFacing(z) : null;
+  if (w && WALLS[w.kind]) { ww = WALLS[w.kind].w; const d = (w.x + w.side * ww / 2 - z.x) * -w.side; if (d > 0 && d < z.w) face = d; }
+  ZPY_FACE = face / s; ZPY_WW = ww / s;
+}
+function zpyWrap(c, z, k, P, atk) {
+  zpyWall(z);
+  const S = ZPY_S, fl = k.fl, ph = z.phase || 0, sq = 0.5 + 0.5 * Math.sin(G.t * 5 + ph);
+  const T = 9.8 - sq * 1.1 - atk * 0.9, pitch = 16.4 - sq * 1.2 - atk * 0.6, xl = ZPY_FACE - 1.2, xr = ZPY_FACE + ZPY_WW + 1.2, xm = (xl + xr) / 2, y0 = -T / 2 - 0.4;
+  // where each coil goes round the back of the wall: in shadow
+  c.fillStyle = fl ? '#eeeeee' : P.deep; c.beginPath();
+  for (let i = 0; i < 3; i++) { const yl = y0 - i * pitch; uboEll(c, xr + 0.6, yl - pitch / 2, T * 0.52, T * 0.5, 0); uboEll(c, xl - 0.6, yl - pitch, T * 0.52, T * 0.5, 0); }
+  c.fill();
+  // its body along the ground from the tip of its tail to the wall
+  const n = 12;
+  for (let i = 0; i < n; i++) {
+    const u = i / (n - 1), hw = 0.9 + Math.min(1, u / 0.6) * (T / 2 - 0.9);
+    S[i * 3] = -34 + u * (xl + 34); S[i * 3 + 1] = -hw - Math.max(0, Math.sin(u * 8 + G.t * 1.5 + ph)) * 1.4 * (1 - u); S[i * 3 + 2] = hw;
+  }
+  zpyNormals(0, n - 1); zpyTube(c, 2, n - 1); c.fillStyle = k.fur; c.fill();
+  zpyPattern(c, 2, n - 1, P, fl, 0.6, 2);
+  zpyBones(c, fl);
+  // three coils across the front of the wall, squeezing
+  const coils = dy => { c.beginPath(); for (let i = 0; i < 3; i++) { const yl = y0 - i * pitch + dy, yr = yl - pitch / 2; c.moveTo(xl, yl); c.quadraticCurveTo(xm, (yl + yr) / 2 + 2.6, xr, yr); } };
+  c.lineCap = 'butt'; c.strokeStyle = k.fur; c.lineWidth = T; coils(0); c.stroke();
+  if (!fl) {
+    c.strokeStyle = 'rgba(0,0,0,0.2)'; c.lineWidth = T * 0.34; coils(T * 0.32); c.stroke();   // shadow under each coil
+    c.strokeStyle = 'rgba(255,255,255,0.22)'; c.lineWidth = 1.2; coils(-T * 0.3); c.stroke();   // light along the top
+    const ba = Math.atan2(-pitch / 2, xr - xl);
+    c.beginPath();
+    for (let i = 0; i < 3; i++) {
+      const yl = y0 - i * pitch, yr = yl - pitch / 2, ym = (yl + yr) / 2 + 2.6;
+      for (let u = 0.16; u < 0.9; u += 0.34) { const v = 1 - u, bx = v * v * xl + 2 * u * v * xm + u * u * xr, by = v * v * yl + 2 * u * v * ym + u * u * yr; uboEll(c, bx, by - 0.6, 3.6, T * 0.3, ba + (u - 0.5) * 0.5 + (i === 1 ? 0.3 : -0.1)); }
+    }
+    c.fillStyle = P.blot; c.fill(); c.strokeStyle = P.edge; c.lineWidth = 0.7; c.stroke();
+    c.strokeStyle = 'rgba(20,10,10,0.5)'; c.lineWidth = 0.8; c.beginPath();   // the wall cracking between the coils
+    for (let i = 0; i < 2; i++) { const gy = y0 - i * pitch - pitch * 0.75 + 1.3 + sq * 0.4; c.moveTo(xm - 7, gy + 0.6); c.lineTo(xm - 4, gy - 1.2); c.lineTo(xm - 1.6, gy + 1); c.lineTo(xm + 1.2, gy - 0.8); c.moveTo(xm + 5, gy - 1); c.lineTo(xm + 7.4, gy + 0.8); }
+    c.stroke();
+    if (sq > 0.55) {   // squeeze lines
+      c.strokeStyle = 'rgba(255,255,255,0.55)'; c.lineWidth = 0.9; c.beginPath();
+      for (let i = 0; i < 3; i++) { const yr = y0 - i * pitch - pitch / 2, x = xr + T * 0.62 + 1.6; c.moveTo(x, yr - 2.6); c.quadraticCurveTo(x + 1.6, yr, x, yr + 2.6); }
+      c.stroke();
+    }
+    zpyGash(c, xm - 2, y0 - pitch - pitch / 4 + 2.2, ba, T / 2);
+    rotPatch(c, xl + (xr - xl) * 0.72, y0 - 2 * pitch - pitch * 0.36 + 1.6, 2.6, 1.8, ba, ZPY_ROT, fl);
+  }
+  // the neck comes round the top of the wall and up, its head hissing at your fort over the top of the coils
+  const yt = y0 - 3 * pitch, hw0 = T / 2;
+  for (let i = 0; i < 5; i++) { S[i * 3] = xl + ZPY_NECK[i * 2]; S[i * 3 + 1] = yt + ZPY_NECK[i * 2 + 1]; S[i * 3 + 2] = hw0 - i * 0.3; }
+  zpyNormals(0, 4); zpyTube(c, 0, 4); c.fillStyle = k.fur; c.fill();
+  zpyPattern(c, 0, 4, P, fl, 0.6, 1.8);
+  c.save(); c.translate(S[12] - 0.6, S[13]); c.rotate(0.2 + Math.sin(G.t * 9 + ph) * 0.03 + atk * 0.12);
+  zpyHead(c, z, k, P, 0.5 + Math.sin(G.t * 11 + ph) * 0.12 + atk * 0.35, false, true);
+  c.restore();
+}
+
+// The Zombie Manatee: about 130 long (its tail paddle at x -75, its snout at x +58) and 62 tall (BASE_H 62), facing right,
+// its belly on the ground. A huge, chunky sea cow gone zombie: a wrinkly grey-blue hide (k.fur, k.dark) with green algae on
+// its back, a cluster of barnacles, old boat-propeller scars stitched up, rotten patches, a hole in its flank with the ribs
+// showing, seaweed draped over it, a big round paddle tail with a bite out of it, little flippers with fingernails (the near
+// one rotted down to its finger bones), and a sad-angry zombie face: a heavy droopy lid and an angry brow over ONE small
+// glowing red eye, a big frowning whiskery snout, drool. It drags itself along half swimming (z.walkT: the flippers row,
+// the body rocks, the tail paddles up and down). atk = a headbutt bite: the head lunges up and forward, the mouth gapes.
+// Dead: it rolls over belly up (z.deadT), flippers in the air, X eye, tongue out (drawAnimal must not tip it over).
+const ZMT_COLS = {};
+const zmtCols = skin => ZMT_COLS[skin] || (ZMT_COLS[skin] = { deep: shade(skin, -0.42), lite: shade(skin, 0.34), muz: shade(skin, 0.1), chin: shade(skin, -0.2) });
+const ZMT_BARN = '#e4dac2', ZMT_BARN_DK = '#5a5046', ZMT_SCAR = '#d6b2aa', ZMT_STITCH = 'rgba(30,14,20,0.85)', ZMT_NAIL = '#e8dcc4', ZMT_BONE = '#ece2c6',
+  ZMT_MOUTH = '#3a1420', ZMT_TOOTH = '#e8e0c8', ZMT_TONGUE = '#d06a7a', ZMT_ALGAE = 'rgba(96,136,58,0.42)', ZMT_ROT = 'rgba(120,170,70,0.85)', ZMT_INK = '#1e1418';
+const ZMT_PADDLE = (() => {   // the round paddle tail's outline (a unit circle), with a bite taken out of its back edge
+  const a = [];
+  for (let i = 0; i < 18; i++) { const t = (i / 18) * Math.PI * 2, r = i === 9 ? 0.58 : i === 8 || i === 10 ? 0.84 : 1; a.push(Math.cos(t) * r, Math.sin(t) * r); }
+  return a;
+})();
+const ZMT_BARNS = [[-3, -51.6, 2.6], [2.4, -52.6, 1.9], [7, -51.6, 2.3], [-7.4, -50.4, 1.7], [4.4, -48.6, 1.5], [-0.4, -48.4, 1.3], [-40, -36.4, 1.9], [-36.2, -38.2, 1.4]];   // [x, y, size]
+const ZMT_WEED = [[-30, -48, 15], [-19, -51, 22], [14, -48, 12]];   // seaweed draped over its back: [x, top, length]
+const ZMT_WHISK = [[24.6, 4.2], [27.4, 6.4], [29.6, 9.2], [26.4, 9.6], [23.6, 11.4], [27.8, 12.4], [30.6, 5.8], [25.4, 14.2], [21.4, 7.6]];   // whisker spots on its snout
+function zmtFlipper(c, sx, sy, a, col, bones, fl) {   // a flipper from its shoulder, rowing (a: + = swung back); bones = rotted to its finger bones
+  c.save(); c.translate(sx, sy); c.rotate(a); c.scale(0.84, 0.84);
+  c.fillStyle = col; c.beginPath(); c.moveTo(-4.4, -1); c.quadraticCurveTo(-6.4, 9, -3.6, bones ? 13 : 17.4);
+  c.quadraticCurveTo(0.6, bones ? 15.6 : 21, 4.8, bones ? 13.4 : 17); c.quadraticCurveTo(6.2, 8, 4.4, -1); c.closePath(); c.fill();
+  if (!fl) {
+    c.strokeStyle = 'rgba(0,0,0,0.22)'; c.lineWidth = 0.9; c.beginPath(); c.moveTo(-3, 5); c.quadraticCurveTo(0, 6.4, 3.4, 5); c.moveTo(-3.4, 9); c.quadraticCurveTo(0, 10.4, 3.8, 9); c.stroke();
+    if (bones) {
+      c.fillStyle = ZMT_ROT; c.beginPath(); c.ellipse(0.6, 13.4, 4.8, 1.8, 0.08, 0, Math.PI * 2); c.fill();
+      c.strokeStyle = ZMT_BONE; c.lineWidth = 1.3; c.beginPath(); c.moveTo(-2.4, 13); c.lineTo(-3, 19); c.moveTo(0.6, 14); c.lineTo(0.9, 20.6); c.moveTo(3.4, 13.4); c.lineTo(4.6, 18.8); c.stroke();
+      c.fillStyle = ZMT_BONE; c.beginPath(); uboEll(c, -3, 19.2, 1, 1, 0); uboEll(c, 0.9, 20.8, 1, 1, 0); uboEll(c, 4.6, 19, 1, 1, 0); c.fill();
+    } else {
+      c.fillStyle = ZMT_NAIL; c.beginPath(); uboEll(c, 3.8, 14.8, 1.3, 1, 0.4); uboEll(c, 4.8, 11.6, 1.2, 0.95, 0.2); uboEll(c, 5.2, 8.4, 1.1, 0.9, 0); c.fill();
+    }
+  }
+  c.restore();
+}
+function drawManatee(c, z, k, atk) {
+  const dead = z.dead, fl = k.fl, F = col => (fl ? '#ffffff' : col), P = zmtCols(z.skin), ga = c.globalAlpha, ph = z.phase || 0;
+  const hide = k.fur, far = k.dark, deep = F(P.deep);
+  const w = dead ? 0 : z.walkT * 1.1 + ph, und = Math.sin(w);
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  c.save();
+  if (dead) { const r = Math.cos(Math.PI * Math.min(1, z.deadT * 3.2)); c.translate(0, -27); c.scale(1, r); c.translate(0, 27); }   // it rolls over, belly up
+  c.translate(0, -Math.max(0, und) * 1.6); c.rotate(-und * 0.03 - atk * 0.05);
+  zmtFlipper(c, 18, -15, dead ? 1.4 : 0.2 + Math.sin(w + 0.3) * 0.6, far, false, fl);   // the far flipper
+  // the tail: a thick stock and a big round paddle with a bite out of it, waving up and down as it swims
+  const ta = dead ? -0.1 : Math.sin(w - 1.2) * 0.2 - 0.04, pa = dead ? 0.2 : Math.sin(w - 2.1) * 0.3;
+  c.save(); c.translate(-44, -24); c.rotate(ta);
+  c.fillStyle = hide; c.beginPath(); c.moveTo(8, -13); c.quadraticCurveTo(-5, -8.4, -13, -5); c.lineTo(-13, 5); c.quadraticCurveTo(-5, 9, 8, 12); c.closePath(); c.fill();
+  c.save(); c.translate(-11, 0); c.rotate(pa);
+  c.fillStyle = hide; c.beginPath(); for (let i = 0; i < ZMT_PADDLE.length; i += 2) c.lineTo(-10 + ZMT_PADDLE[i] * 11.5, ZMT_PADDLE[i + 1] * 13); c.closePath(); c.fill();
+  if (!fl) {
+    c.strokeStyle = deep; c.lineWidth = 1.2; c.stroke();
+    c.strokeStyle = 'rgba(0,0,0,0.2)'; c.lineWidth = 1; c.beginPath(); c.moveTo(-1, -6); c.quadraticCurveTo(-9, -4, -15, -9); c.moveTo(-1, 1); c.lineTo(-17, 1); c.moveTo(-1, 7); c.quadraticCurveTo(-9, 5, -15, 10); c.stroke();
+  }
+  c.restore(); c.restore();
+  // the body: a huge round barrel, a rump tapering to the tail, a fat neck
+  const body = () => { c.beginPath(); uboEll(c, -4, -27, 40, 26.5, 0); uboEll(c, -32, -24, 16, 14.5, 0); uboEll(c, 20, -26, 18, 18, 0); };
+  body(); c.fillStyle = hide; c.fill();
+  if (!fl) {
+    c.save(); body(); c.clip();
+    c.fillStyle = 'rgba(0,0,0,0.22)'; c.beginPath(); c.ellipse(-6, -3, 56, 10, 0, 0, Math.PI * 2); c.fill();   // darker underneath
+    c.fillStyle = ZMT_ALGAE; c.beginPath(); uboEll(c, -16, -51, 26, 8, -0.06); uboEll(c, 12, -48, 12, 6, 0.15); uboEll(c, -38, -36, 9, 5, -0.5); c.fill();   // green algae on its back
+    c.strokeStyle = P.lite; c.globalAlpha = ga * 0.45; c.lineWidth = 2.6;   // a light rim along the top, so it shows at night
+    c.beginPath(); c.ellipse(-4, -27, 39, 25.5, 0, Math.PI * 1.12, Math.PI * 1.75); c.stroke(); c.globalAlpha = ga;
+    c.strokeStyle = 'rgba(0,0,0,0.2)'; c.lineWidth = 1.4; c.beginPath();   // wrinkly folds behind its head and along its side
+    c.moveTo(16, -48); c.quadraticCurveTo(10, -32, 15, -12); c.moveTo(21, -46); c.quadraticCurveTo(16, -32, 20, -16); c.moveTo(-40, -14); c.quadraticCurveTo(-20, -8, 4, -10);
+    c.stroke();
+    c.strokeStyle = ZMT_SCAR; c.lineWidth = 2.2; c.beginPath();   // three old boat-propeller scars across its back...
+    for (let i = 0; i < 3; i++) { c.moveTo(-28 + i * 6.5, -50.5 + i * 0.6); c.lineTo(-17 + i * 6.5, -35 + i * 0.6); }
+    c.stroke();
+    c.strokeStyle = ZMT_STITCH; c.lineWidth = 0.8; c.beginPath();   // ...stitched up
+    for (let i = 0; i < 3; i++) for (let j = 1; j < 4; j++) { const x = -28 + i * 6.5 + j * 2.75, y = -50.5 + i * 0.6 + j * 3.9; c.moveTo(x - 1.6, y + 0.9); c.lineTo(x + 1.6, y - 0.9); }
+    c.stroke();
+    c.restore();
+    ribHole(c, -12, -22, 9.5, 7, 0.05, fl);
+    rotPatch(c, -32, -31, 5.6, 4.2, -0.3, ZMT_ROT, fl);
+    c.fillStyle = ZMT_BARN; c.beginPath();   // barnacles
+    for (const [x, y, r] of ZMT_BARNS) { c.moveTo(x - r, y + r * 0.6); c.lineTo(x - r * 0.55, y - r * 0.8); c.lineTo(x + r * 0.55, y - r * 0.8); c.lineTo(x + r, y + r * 0.6); c.closePath(); }
+    c.fill();
+    c.fillStyle = ZMT_BARN_DK; c.beginPath(); for (const [x, y, r] of ZMT_BARNS) uboEll(c, x, y - r * 0.72, r * 0.4, r * 0.2, 0); c.fill();
+    const sw = dead ? 0 : Math.sin(G.t * 1.6 + ph);   // seaweed draped over its back, swaying
+    c.lineWidth = 1.9;
+    for (let j = 0; j < 2; j++) {
+      c.strokeStyle = j ? '#6a9a3a' : '#3e6e2a'; c.beginPath();
+      for (let i = j; i < ZMT_WEED.length; i += 2) {
+        const [x, y, len] = ZMT_WEED[i];
+        c.moveTo(x + 4, y - 1); c.quadraticCurveTo(x - 2 + sw, y + len * 0.5, x - 1 + sw * 2, y + len);
+        c.moveTo(x + 4, y - 1); c.quadraticCurveTo(x + 6 + sw, y + len * 0.4, x + 3 + sw * 1.6, y + len * 0.7);
+      }
+      c.stroke();
+    }
+  }
+  // The head: pivots at its neck (x 26, y -27): it nods as it rows, and lunges up and forward to bite (atk).
+  const gape = dead ? 0.6 : atk;
+  c.save(); c.translate(26 + atk * 4, -27 - atk * 2); c.rotate((dead ? 0.1 : Math.sin(w + 0.8) * 0.04) - atk * 0.2);
+  c.fillStyle = F(P.chin); c.beginPath(); c.ellipse(16.5, 16 + gape * 3, 8.5, 4.2, 0.05, 0, Math.PI * 2); c.fill();   // the chin
+  if (gape > 0.05) {   // inside the mouth: stubby teeth and a tongue
+    c.fillStyle = F(ZMT_MOUTH); c.beginPath(); c.ellipse(17.5, 14.2 + gape * 1.6, 7.4, 0.8 + gape * 3.6, 0.05, 0, Math.PI * 2); c.fill();
+    if (!fl) {
+      c.fillStyle = ZMT_TOOTH; c.beginPath(); for (let i = 0; i < 4; i++) { const x = 13 + i * 2.8; c.rect(x, 12.4, 1.9, 1.6 + (i % 2) * 0.6); } c.fill();
+      c.fillStyle = ZMT_TONGUE; c.beginPath(); c.ellipse(dead ? 20 : 17, dead ? 18.6 : 15.4 + gape * 2.6, dead ? 4.4 : 4, dead ? 2.4 : 1.6, 0.2, 0, Math.PI * 2); c.fill();
+    }
+  }
+  c.fillStyle = hide; c.beginPath(); uboEll(c, 9, -1, 16, 15, 0); uboEll(c, 22, 7, 10.5, 11, 0.1); c.fill();   // the skull and the big droopy snout
+  c.fillStyle = F(P.muz); c.beginPath(); c.ellipse(22.6, 7.4, 9.2, 9.6, 0.1, 0, Math.PI * 2); c.fill();
+  if (!fl) {
+    c.strokeStyle = 'rgba(0,0,0,0.24)'; c.lineWidth = 1.2; c.beginPath();
+    c.moveTo(23, 1.6); c.quadraticCurveTo(25.6, 8.4, 22.6, 15.6);   // its split lip
+    c.moveTo(-1, -12); c.quadraticCurveTo(-4.6, 0, -1, 12); c.moveTo(3.4, -14); c.quadraticCurveTo(-0.6, 0, 3.6, 13);   // neck folds
+    c.moveTo(6.6, -0.4); c.quadraticCurveTo(10.6, 1.8, 15, -0.4);   // a baggy fold under its eye
+    c.moveTo(14, -10.4); c.quadraticCurveTo(18.6, -9.6, 21, -5.6); c.stroke();   // wrinkles on its snout
+    c.fillStyle = deep; c.beginPath(); for (const [x, y] of ZMT_WHISK) uboEll(c, x, y, 0.7, 0.7, 0); c.fill();
+    c.strokeStyle = deep; c.lineWidth = 0.8; c.beginPath(); c.moveTo(31.2, 7.6); c.lineTo(34.6, 6.6); c.moveTo(31, 10.8); c.lineTo(34.4, 11.8); c.moveTo(30, 13.6); c.lineTo(32.6, 15.8); c.moveTo(31, 4.6); c.lineTo(33.8, 3); c.stroke();   // bristles
+    rotPatch(c, 3, -9, 3.6, 2.6, 0.3, ZMT_ROT, fl);
+  }
+  c.fillStyle = F(ZMT_INK); c.beginPath(); c.ellipse(26.6, -1.8, 1.8, 0.8, -0.5, 0, Math.PI * 2); c.moveTo(31, 0.2); c.ellipse(29.6, 0.2, 1.4, 0.7, -0.7, 0, Math.PI * 2); c.fill();   // nostrils on top of its snout
+  if (!fl) { c.strokeStyle = ZMT_INK; c.lineWidth = 1.3; c.beginPath(); c.moveTo(25, 15.2); c.quadraticCurveTo(16, 13.2, 10, 15.6); c.quadraticCurveTo(8.4, 16.4, 8.6, 18.2); c.stroke(); }   // the frowning mouth
+  // its eye: small, glowing red, a heavy droopy lid (sad) and a brow pulled down (angry)
+  if (!fl) circle(c, 11, -5, 2.6, 'rgba(40,10,16,0.6)');
+  zEye(c, 11, -5, 1.6, z.eye, dead);
+  if (!dead) { c.fillStyle = hide; c.beginPath(); c.ellipse(10.6, -6.9, 3.6, 2.1, -0.28, Math.PI, Math.PI * 2); c.fill(); }
+  poly(c, [5, -10.6, 16.6, -7.4, 16, -5.8, 5.6, -8.6], deep);
+  if (!dead && !fl) {   // drool from the corner of its mouth
+    const d = (G.t * 0.7 + ph) % 1, dy = 18.6 + d * d * 22;
+    c.strokeStyle = 'rgba(210,230,200,0.7)'; c.lineWidth = 0.9; c.beginPath(); c.moveTo(9, 17.4); c.lineTo(9, Math.min(dy, 24)); c.stroke();
+    c.globalAlpha = ga * (1 - d) * 0.8; circle(c, 9, dy, 1.3, '#c8e0b8'); c.globalAlpha = ga;
+  }
+  c.restore();
+  zmtFlipper(c, 24, -12, dead ? 1.1 : 0.25 + Math.sin(w) * 0.6, hide, true, fl);   // the near flipper (down to the bones)
+  c.restore();
+  c.lineCap = 'butt'; c.lineJoin = 'miter';
+}
+
+// Momma Gator (ZTYPES.mommagator, the Florida Swamp's boss) is drawn by drawGator (js/bosses.js), which calls these two for
+// her extra bits. In the gator's body frame (facing right, feet at (0, 0), BASE_H 64: the top of her back is at about y -55),
+// after the body: a dark mossy back with Spanish moss hanging off it, and up to 5 BABY GATORS riding on it, wiggling and
+// snapping. They jump off at you when she shakes (T.raise: raiseMummies in js/bosses.js), so one goes for every
+// T.raise / 5 raised and none are left once she's down; they go wild while she shakes (z.raiseT).
+const MGT_COLS = {}, MGT_BAND = '#e2cf4a', MGT_DOTS = [-9, -2.6, -5.6, -5.6, -6.6, 0.6, 9, -2.6, 5.6, -5.6, 6.6, 0.6];   // (polka dots on her bow)
+const mgtCols = skin => MGT_COLS[skin] || (MGT_COLS[skin] = { baby: shade(skin, 0.32), babyDk: shade(skin, -0.1), moss: shade(skin, -0.45) });
+const mgtTop = x => -30 - 25 * Math.sqrt(Math.max(0, 1 - ((x + 6) / 72) ** 2));   // the top of her back (drawGator's body)
+const MGT_BABIES = [[-50, 0.4, 1], [-29, 2.1, -1], [-7, 4.2, 1], [15, 1.3, 1], [36, 3.3, 1]];   // [x, phase, facing]: the last ones jump off first
+const MGT_MOSS = (() => {   // the moss on her back: along the top (bumpy), then back along its ragged lower edge
+  const a = [];
+  for (let x = -68; x <= 54; x += 4) a.push(x, mgtTop(x) - 1.6 - ((x / 4) & 1) * 1.6);
+  const drip = [0, 2.6, 0.8, 4.2, 1.2, 0.2, 3];
+  for (let x = 54, i = 0; x >= -68; x -= 4, i++) a.push(x, mgtTop(x) + 7 + drip[i % 7]);
+  return a;
+})();
+const MGT_TUFTS = (() => { const a = []; for (let x = -60; x <= 48; x += 9) a.push(x, mgtTop(x) - 2.6); return a; })();   // light green tufts on the moss
+const MGT_SPANISH = [[-44, 15, 0.3], [-20, 20, 1.7], [4, 13, 2.9], [26, 17, 0.9]];   // Spanish moss hanging off her side: [x, length, phase]
+function mommaGatorBack(c, z, fl, sway) {
+  const K = mgtCols(z.skin);
+  c.fillStyle = fl ? '#ffffff' : K.moss; c.beginPath(); for (let i = 0; i < MGT_MOSS.length; i += 2) c.lineTo(MGT_MOSS[i], MGT_MOSS[i + 1]); c.closePath(); c.fill();
+  if (!fl) {
+    c.fillStyle = '#5e7e34'; c.beginPath(); for (let i = 0; i < MGT_TUFTS.length; i += 2) uboEll(c, MGT_TUFTS[i], MGT_TUFTS[i + 1], 3.4, 1.7, 0); c.fill();
+    c.lineCap = 'round'; c.strokeStyle = '#a4b092'; c.lineWidth = 1.3; c.beginPath();   // Spanish moss in wisps, swaying
+    for (const [x, len, p] of MGT_SPANISH) {
+      const y = mgtTop(x) + 6, s = Math.sin(G.t * 1.4 + p) * 2 + sway * 0.6;
+      for (let j = 0; j < 3; j++) { const ox = x - 2.4 + j * 2.4, l = len * (1 - j * 0.24); c.moveTo(ox, y); c.quadraticCurveTo(ox - 1.5 + s * 0.6, y + l * 0.5, ox + s * (1.2 + j * 0.3), y + l); }
+    }
+    c.stroke();
+    c.lineCap = 'butt';
+  }
+  const n = z.T.raise ? clamp(Math.ceil(5 * (1 - (z.raised || 0) / z.T.raise) - 1e-9), 0, 5) : 5, mad = z.raiseT > 0 && !z.dead;
+  for (let i = 0; i < n; i++) { const b = MGT_BABIES[i]; mgtBaby(c, b[0], mgtTop(b[0]) - 0.6, b[2], b[1], K, fl, mad, z); }
+}
+// A baby gator riding on her back (feet at (x, y)): a curly tail, little feet holding on, yellow bands, a big bulging glowing
+// eye, tiny teeth, jaws that snap now and then (and like mad while Momma shakes). Its jaws are turned by mgtPoly (no
+// save/restore: there are five of them).
+const MGT_UPPER = [-0.6, -3.2, 5, -2.6, 8.2, -1.3, 8.2, 0.4, 0, 0.5], MGT_LOWER = [0, 0, 7.4, 0.4, 6.8, 2, 0, 2];
+function mgtPoly(c, pts, ox, oy, a) {   // adds a polygon (x, y, x, y, ...) turned by a about (ox, oy) to the current path
+  const ca = Math.cos(a), sa = Math.sin(a);
+  for (let i = 0; i < pts.length; i += 2) { const x = ox + pts[i] * ca - pts[i + 1] * sa, y = oy + pts[i] * sa + pts[i + 1] * ca; if (i) c.lineTo(x, y); else c.moveTo(x, y); }
+  c.closePath();
+}
+function mgtBaby(c, x, y, face, p, K, fl, mad, z) {
+  const t = G.t * (mad ? 15 : 5.5) + p, bob = -Math.abs(Math.sin(t)) * (mad ? 3 : 1.2), sw = Math.sin(t * 1.3) * (mad ? 3 : 1.8);
+  const snap = mad ? Math.abs(Math.sin(G.t * 20 + p)) : Math.sin(G.t * 1.6 + p * 2.3) > 0.8 ? Math.abs(Math.sin(G.t * 16 + p)) : 0;
+  const skin = fl ? '#ffffff' : K.baby, dk = fl ? '#eeeeee' : K.babyDk, ua = -snap * 0.25, cu = Math.cos(ua), su = Math.sin(ua);
+  c.save(); c.translate(x, y + bob); c.scale(face * 1.45, 1.45); c.rotate(Math.sin(t * 0.6) * 0.07 - 0.04);
+  c.fillStyle = dk; c.beginPath(); c.moveTo(-5, -4.6); c.quadraticCurveTo(-10, -4 + sw * 0.4, -14.5, -6.4 + sw); c.quadraticCurveTo(-10, -1, -5, -0.8); c.closePath();   // tail
+  uboEll(c, -4.2, -0.4, 2.2, 1.3, 0); uboEll(c, 3.4, -0.4, 2.2, 1.3, 0); mgtPoly(c, MGT_LOWER, 8, -3.4, snap * 0.5); c.fill();   // feet, lower jaw
+  c.fillStyle = skin; c.beginPath(); uboEll(c, -0.6, -3.4, 7, 3.4, -0.04); uboEll(c, 6.4, -4.4, 3.4, 2.9, 0); uboEll(c, 6, -6.6, 2.3, 2.3, 0); mgtPoly(c, MGT_UPPER, 8, -3.4, ua); c.fill();   // body, head, eye bulge, upper jaw
+  if (!fl) {
+    c.strokeStyle = K.moss; c.lineWidth = 0.7; c.stroke();
+    c.fillStyle = MGT_BAND; c.beginPath(); for (let bx = -4.4; bx < 3; bx += 3.4) uboEll(c, bx, -3.4, 0.85, 2.5, 0.12); uboEll(c, -8.2, -2.8, 0.7, 1.4, 0.3); c.fill();   // a baby gator's yellow bands
+    c.fillStyle = dk; c.beginPath(); for (let i = 0; i < 4; i++) uboEll(c, -4.6 + i * 2.8, -6.4 + Math.abs(i - 1.5) * 0.3, 1, 0.8, 0); c.fill();   // bumps on its back
+    c.fillStyle = '#f4eedc'; c.beginPath();   // teeth
+    for (let tx = 1.6; tx < 6.5; tx += 2.2) { c.moveTo(8 + tx * cu - 0.4 * su, -3.4 + tx * su + 0.4 * cu); c.lineTo(8 + (tx + 0.7) * cu - 2.1 * su, -3.4 + (tx + 0.7) * su + 2.1 * cu); c.lineTo(8 + (tx + 1.4) * cu - 0.4 * su, -3.4 + (tx + 1.4) * su + 0.4 * cu); }
+    c.fill();
+    zEye(c, 6.2, -6.8, 1.45, z.eye, false);
+    c.fillStyle = '#1a1a1a'; c.beginPath(); c.rect(5.95, -8, 0.5, 2.4); uboEll(c, 8 + 7.5 * cu + 1.5 * su, -3.4 + 7.5 * su - 1.5 * cu, 0.45, 0.45, 0); c.fill();   // its slit pupil, a nostril
+  }
+  c.restore();
+}
+// In the upper jaw's frame (drawGator; the snout along +x, the top of her head at y -14, her eye at (15, -15)), after her eye:
+// a big toothy grin (her mouth curls up at the back, big teeth over her lip), long eyelashes, and a big pink bow on her head.
+function mommaGatorHead(c, z, fl) {
+  const W = fl ? '#ffffff' : '';
+  c.lineCap = 'round';
+  if (!fl) { c.strokeStyle = '#2a0a10'; c.lineWidth = 2.8; c.beginPath(); c.moveTo(9, 1.8); c.quadraticCurveTo(-1, 2.6, -5.6, -5.4); c.moveTo(-7.6, -3.2); c.lineTo(-3.6, -7.6); c.stroke(); }
+  c.fillStyle = W || '#f6f0de'; c.beginPath(); for (let x = 17; x < 60; x += 12.6) { c.moveTo(x, 1); c.lineTo(x + 5, 1); c.lineTo(x + 2.2, 9.4); c.closePath(); } c.fill();
+  c.strokeStyle = W || '#1a1012'; c.lineWidth = 1.6; c.beginPath();
+  c.lineWidth = 1.9;
+  for (let a = -2.75; a < -1.5; a += 0.565) { const ca = Math.cos(a), sa = Math.sin(a); c.moveTo(14 + ca * 7, -14 + sa * 7); c.quadraticCurveTo(14 + Math.cos(a + 0.12) * 10.5, -14 + Math.sin(a + 0.12) * 10.5, 14 + Math.cos(a - 0.22) * 12.6, -14 + Math.sin(a - 0.22) * 12.6); }
+  c.stroke();
+  c.lineCap = 'butt';
+  c.save(); c.translate(-10, -15); c.rotate(-0.3 + (z.dead ? 0.4 : Math.sin(z.walkT * 1.2) * 0.05)); c.scale(1.1, 1.1);
+  c.fillStyle = W || '#ff4f9e'; c.beginPath();
+  c.moveTo(0, 0); c.quadraticCurveTo(-6, -11, -13, -6); c.quadraticCurveTo(-14, 2, -6, 3); c.closePath();
+  c.moveTo(0, 0); c.quadraticCurveTo(6, -11, 13, -6); c.quadraticCurveTo(14, 2, 6, 3); c.closePath();
+  c.moveTo(-1.6, 1); c.lineTo(-6.4, 9.4); c.lineTo(-3.2, 8.2); c.lineTo(-1.6, 10.8); c.lineTo(0.6, 2); c.closePath();
+  c.fill();
+  if (!fl) {
+    c.strokeStyle = '#b8286a'; c.lineWidth = 1.2; c.beginPath(); c.moveTo(-2, -0.6); c.quadraticCurveTo(-6, -5, -10, -4.6); c.moveTo(2, -0.6); c.quadraticCurveTo(6, -5, 10, -4.6); c.stroke();
+    c.fillStyle = '#ffd2e6'; c.beginPath(); for (let i = 0; i < 12; i += 2) uboEll(c, MGT_DOTS[i], MGT_DOTS[i + 1], 1.1, 1.1, 0); c.fill();
+  }
+  circle(c, 0, 0, 3.4, W || '#e8357e');
+  if (!fl) circle(c, -0.9, -1, 1, 'rgba(255,255,255,0.6)');
+  c.restore();
+}

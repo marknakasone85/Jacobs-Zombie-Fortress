@@ -6,11 +6,11 @@
   window.onerror = (m, src, l) => { document.title = 'ERR ' + m + ' @' + l; };
   setTimeout(() => {
     try {
-      save.unlocked = LEVELS.length; save.numPlayers = 1; save.help = true; save.fort = null; save.gifts = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
-      save.view = sc === 'super' || sc === 'mountain' || sc === 'dam' || sc === 'rig' || sc === 'nyc' ? 2 : sc === 'dc' || sc === 'vegas' || sc === 'bunker' || sc === 'cave' || sc === 'zoo' ? 1 : 0; applyView();   // (the pictures were set up for the CLOSE view; the Super Fortress, Mountain Peak, the Dam and the Oil Rig are HUGE, Washington DC WIDE)
+      save.unlocked = LEVELS.length; save.numPlayers = 1; save.help = true; save.fort = null; save.gifts = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17];
+      save.view = sc === 'super' || sc === 'mountain' || sc === 'dam' || sc === 'rig' || sc === 'nyc' ? 2 : sc === 'dc' || sc === 'vegas' || sc === 'bunker' || sc === 'cave' || sc === 'zoo' || sc === 'swamp' ? 1 : 0; applyView();   // (the pictures were set up for the CLOSE view; the Super Fortress, Mountain Peak, the Dam and the Oil Rig are HUGE, Washington DC WIDE)
       const suits = ['military', 'space'];
       save.players.forEach((pr, i) => { pr.owned = ['pistol', 'rifle', 'harpoon', 'saw', 'cryo', 'tesla', 'minigun', 'rocket', 'quad']; pr.coins = 9000; pr.armors = ARMORS.map(a => a.id); pr.armor = suits[i % 2]; });
-      const lvl = { night: 0, build: 0, wifi: 0, forest: 1, desert: 2, vegas: 3, dam: 4, arctic: 5, volcano: 6, mountain: 7, bunker: 8, city: 9, cave: 10, base: 11, zoo: 12, rig: 13, dc: 14, nyc: 15, big: 5, vehicles: 11, guns: 2, super: 16, journey: 4 }[sc];
+      const lvl = { night: 0, build: 0, wifi: 0, forest: 1, desert: 2, vegas: 3, dam: 4, arctic: 5, volcano: 6, mountain: 7, bunker: 8, city: 9, cave: 10, base: 11, zoo: 12, rig: 13, swamp: 14, dc: 15, nyc: 16, big: 5, vehicles: 11, guns: 2, super: 17, journey: 4 }[sc];
       startLevel(lvl, true);
       const p = G.players[0];
       const pad = (type, x) => G.fort.pads.findIndex(q => q.type === type && q.x === x);
@@ -333,6 +333,25 @@
         run(+extra || 0.3, hold); hold(); calm();
         for (const z of G.zombies) if (!z.dead) z.hp = z.maxHp;   // (no health bars)
         cam = 740;
+      } else if (sc === 'swamp') {   // v0.34: the Florida Swamp (WIDE view): lightning striking a Lightning Rod and zapping the zombies wading round it, a python coiled round the outer wall, flamingos, a manatee and Momma Gator with her babies, in the rain
+        build('tower', 660, 'nest', 1); build('tower', 770, 'mg', 1); build('wall', 1140, 'wood'); build('wall', 1140, 'stone'); build('trap', 1520, 'rod', 1);
+        night();
+        onTower(p, 660); p.weapon = 'tesla';
+        const tough = { hp: 1e5, maxHp: 1e5 };
+        const py = place('python', 1185, Object.assign({ facing: -1 }, tough));
+        for (let i = 0; i < 3; i++) place(pick(['walker', 'runner']), 1220 + i * 22, Object.assign({ facing: -1, atkCd: rand(0, 0.9) }, tough));
+        for (let i = 0; i < 9; i++) place(pick(['walker', 'runner', 'croc', 'walker']), 1400 + i * 28 + Math.random() * 10, Object.assign({ facing: -1 }, tough));   // wading round the rod
+        place('manatee', 1760, Object.assign({ facing: -1 }, tough));
+        place('mommagator', 1960, Object.assign({ facing: -1, raiseCd: 99, raised: 0 }, tough));
+        for (let i = 0; i < 4; i++) place('flamingo', 900 + i * 120, Object.assign({ y: GROUND - 230 - (i % 2) * 40 }, tough));
+        const rod = G.fort.pads[pad('trap', 1520)];
+        const hold = () => { Object.assign(py, { x: 1185, pose: 4, wrapT: 1 }); };
+        run(+extra || 0.3, hold); hold();
+        stormStrike(Object.assign({ kind: 'rod', pad: rod }, (() => { const [x, y] = rodTip(rod); return { x, y }; })()));
+        for (const z of G.zombies) if (!z.dead) { z.hp = z.maxHp; }
+        run(0.05, hold); calm();
+        for (const z of G.zombies) if (!z.dead) z.hp = z.maxHp;   // (no health bars)
+        cam = 760;
       } else if (sc === 'rig') {   // v0.19: the Oil Rig (HUGE view): the sea on fire, zombies swimming and climbing the ladder, a shark leaping onto the deck, a Zombie Boat, the Deep-Sea Diver, The Kraken slamming the outer wall
         build('tower', 660, 'nest', 1); build('tower', 770, 'flame'); build('wall', 1100, 'wood'); build('wall', 1100, 'stone'); build('trap', 1180, 'spike');
         night();

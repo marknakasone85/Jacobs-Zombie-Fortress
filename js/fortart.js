@@ -943,6 +943,7 @@ function makeFortIcons() {
   for (const k of ['mg', 'xbow', 'gl40', 'minigun', 'cannon', 'missile', 'nest', 'flame']) make(k, c => { onGround(c, 1.55); fillRR(c, -32, GROUND - 6, 64, 8, 3, '#a8784a'); drawTurret(c, 0, GROUND - 6, k, 1, -0.12, 0, false, 0.3); });
   for (const k of ['spike', 'slime', 'mines', 'quick', 'fence']) make(k, c => { onGround(c, k === 'mines' || k === 'fence' ? 1.35 : 1.6); c.translate(0, k === 'slime' || k === 'quick' ? -8 : k === 'fence' ? -2 : 0); drawTrap(c, 0, k, 1, null, 0.4); });
   make('rocks', c => { onGround(c, 1.02); drawBoulderPile(c, 0, 1, 1, 0.4); });   // the Boulder Pile (Mountain Peak)
+  make('rod', c => { onGround(c, 0.5); if (typeof drawLightningRod === 'function') drawLightningRod(c, 0, 1, 0.6, 0); });   // the Lightning Rod (Florida Swamp, v0.34)
   make('auto', c => {
     c.translate(120, 48); c.scale(2.6, 2.6);
     fillRR(c, -14, -9, 28, 18, 4, '#22262c'); c.fillStyle = '#22262c'; c.fillRect(-9, -17, 2.5, 8);
@@ -4424,5 +4425,246 @@ function drawZooElephant(c, x, y, dir, t, charging) {
     c.stroke(); c.lineCap = 'butt';
     c.strokeStyle = 'rgba(255,255,255,0.5)'; c.lineWidth = 2.2; c.lineCap = 'round'; c.beginPath(); for (const [sy, l] of [[-100, 26], [-76, 34], [-52, 22]]) { const o = rzaFrac(t * 3 + sy * 0.1) * 10; c.moveTo(-92 - o, sy); c.lineTo(-92 - o - l, sy); } c.stroke(); c.lineCap = 'butt';   // speed lines
   }
+  c.restore();
+}
+
+// ---- FLORIDA SWAMP (v0.34): the lightning rod, the lightning bolt and the hurricane's rain (for js/storm.js) ------------
+//   drawLightningRod(c, x, lv, glow, t)   a lightning rod standing on the ground at x (a trap spot, 40 wide; 50 at level 2):
+//        a steel lattice mast on a concrete block with sandbags round it, guy cables, a copper down-cable, a little yellow
+//        warning sign, and the COPPER TIP at (x, GROUND - FLA_ROD_TIP[lv - 1]): 150 at level 1, 175 at level 2 (level 2:
+//        a copper coil, a crown of copper spikes and a red light blinking on top). A faint blue glow flickers on the tip
+//        all the time (it's charged). glow 0..1 = it was just struck: blue-white sparks crackle up and down it and out
+//        into the water round its foot, and the tip blazes (fading with glow).
+//   drawLightningBolt(c, x0, y0, x1, y1, t, seed, k)   a jagged lightning bolt from (x0, y0) up in the sky down to (x1, y1),
+//        with two to four branches, a white core and a blue glow, and a flash where it lands. The same seed (and the same
+//        ends) = the same shape. k (optional, 0..1, default 1) = how much of it is left (pass bolt.t / bolt.max to fade).
+//   drawStormRain(c, camX, t, power)   heavy rain slanting in on the wind (blowing to the right, like the keep's flag) over the whole view (world coordinates: G.camX to
+//        G.camX + VW, VY0 to VY1), sheets of rain sweeping across, and splashes on the ground (rings out on the swamp water,
+//        L.swamp, and in the water under the fort's bulkhead). power 0..1 = how hard it rains.
+// The rod is drawn once per level into a little picture (flaStamp); the rest is lines and a few soft lights.
+const FLA_ROD_TIP = [150, 175];   // how high the copper tip is above the ground (level 1, level 2): js/storm.js STORM.tip
+const FLA_ROD_MAST = [112, 127];  // how high the steel mast goes (the insulators and the copper parts are on top of it)
+const FLA_FACE = [6, 40];         // (the Florida Swamp's wooden bulkhead under the fort, js/swamp.js: no splashes on it)
+const FLA_SPR = {}, FLA_GL = {}, FLA_BOLTS = new Map();
+let FLA_GLC = null;
+const flaWrap = (v, span) => ((v % span) + span) % span;
+function flaStamp(c, key, x, y, w, h, ox, oy, draw, a) {   // drawn once at twice the size, then stamped (like bsStamp)
+  let cv = FLA_SPR[key];
+  if (!cv) {
+    cv = FLA_SPR[key] = document.createElement('canvas'); cv.width = Math.ceil(w * 2); cv.height = Math.ceil(h * 2);
+    const g = cv.getContext('2d'); g.scale(2, 2); g.translate(ox - x, oy - y); draw(g, x, y, a);
+  }
+  c.drawImage(cv, x - ox, y - oy, w, h);
+}
+function flaGlow(c, x, y, rx, ry, a, rgb) {   // a soft light in any colour (one cached radial gradient per colour, scaled)
+  if (FLA_GLC !== c) { FLA_GLC = c; for (const k in FLA_GL) delete FLA_GL[k]; }
+  let gr = FLA_GL[rgb];
+  if (!gr) { gr = FLA_GL[rgb] = c.createRadialGradient(0, 0, 0, 0, 0, 1); gr.addColorStop(0, `rgba(${rgb},1)`); gr.addColorStop(0.35, `rgba(${rgb},0.4)`); gr.addColorStop(1, `rgba(${rgb},0)`); }
+  c.save(); c.translate(x, y); c.scale(rx, ry); c.globalAlpha = clamp(a, 0, 1); c.fillStyle = gr; c.fillRect(-1, -1, 2, 2); c.restore();
+}
+// A jagged line from (x0, y0) to (x1, y1): the middle of every piece pushed sideways, depth times over (rough = how far).
+function flaJag(r, x0, y0, x1, y1, depth, rough) {
+  let pts = [x0, y0, x1, y1], amp = Math.hypot(x1 - x0, y1 - y0) * rough;
+  for (let d = 0; d < depth; d++) {
+    const q = [pts[0], pts[1]];
+    for (let i = 0; i < pts.length - 2; i += 2) {
+      const ax = pts[i], ay = pts[i + 1], bx = pts[i + 2], by = pts[i + 3], dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy) || 1, o = (r() - 0.5) * amp;
+      q.push((ax + bx) / 2 - dy / L * o, (ay + by) / 2 + dx / L * o, bx, by);
+    }
+    pts = q; amp *= 0.52;
+  }
+  return pts;
+}
+const flaLine = (c, p) => { c.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]); };
+
+// ---- The lightning rod ----
+function flaSandbag(c, x, y, w, h, tilt) {   // one sandbag lying on its side, its middle at (x, y)
+  c.save(); c.translate(x, y); c.rotate(tilt || 0);
+  fillRR(c, -w / 2, -h / 2, w, h, h * 0.45, '#8e8058'); fillRR(c, -w / 2 + 0.8, -h / 2 + 0.6, w - 1.6, h - 2, h * 0.4, '#b8a87a');
+  c.fillStyle = 'rgba(255,250,220,0.25)'; c.fillRect(-w / 2 + 3, -h / 2 + 1.4, w - 8, 1.4);   // (the light on top)
+  c.strokeStyle = '#7a6c48'; c.lineWidth = 0.8; c.beginPath(); c.moveTo(w / 2 - 4, -h / 2 + 1); c.lineTo(w / 2 - 4, h / 2 - 1); c.moveTo(-w / 4, -h / 2 + 2); c.lineTo(-w / 4 + 1, h / 2 - 2); c.stroke();   // the tied end, a seam
+  c.restore();
+}
+function flaRodArt(c, x, y, lv) {   // (origin = the rod's foot on the ground; everything up from there)
+  const g = GROUND, big = lv >= 2, tip = FLA_ROD_TIP[big ? 1 : 0], mt = g - FLA_ROD_MAST[big ? 1 : 0], bw = big ? 19 : 16, bh = big ? 20 : 17;
+  const steel = '#9aa2aa', steelDk = '#5e666e', cu = '#d4813e', cuLt = '#f6b77a', cuDk = '#8e4e22';
+  c.strokeStyle = '#3a3e44'; c.lineWidth = 0.8; c.beginPath();   // the guy cables, out to anchors in the ground
+  for (const s of [-1, 1]) { c.moveTo(x + s * 2, g - (big ? 98 : 86)); c.lineTo(x + s * (big ? 34 : 30), g - 3); c.moveTo(x + s * 3, g - 50); c.lineTo(x + s * (big ? 34 : 30), g - 3); }
+  c.stroke();
+  for (const s of [-1, 1]) { fillRR(c, x + s * (big ? 34 : 30) - 3, g - 5, 6, 5, 1, '#6e7076'); c.fillStyle = '#c8cad0'; c.fillRect(x + s * (big ? 21 : 19) - 1, g - 26 - (big ? 1 : 0), 2, 5); }   // anchors, turnbuckles
+  // the mast: a steel lattice, narrower at the top
+  const lx0 = x - 6.5, lx1 = x - 2.4, rx0 = x + 6.5, rx1 = x + 2.4, y0 = g - bh, at = u => g - bh + (mt - g + bh) * u;
+  c.strokeStyle = steelDk; c.lineWidth = 2.6; c.beginPath(); c.moveTo(lx0, y0); c.lineTo(lx1, mt); c.moveTo(rx0, y0); c.lineTo(rx1, mt); c.stroke();
+  c.strokeStyle = steel; c.lineWidth = 1.6; c.stroke();
+  c.strokeStyle = steelDk; c.lineWidth = 0.9; c.beginPath();   // the zig-zag braces
+  const n = big ? 11 : 9;
+  for (let i = 0; i < n; i++) {
+    const u0 = i / n, u1 = (i + 1) / n, ya = at(u0), yb = at(u1), la = lerp(lx0, lx1, u0), ra = lerp(rx0, rx1, u0), lb = lerp(lx0, lx1, u1), rb = lerp(rx0, rx1, u1);
+    if (i % 2) { c.moveTo(la, ya); c.lineTo(rb, yb); } else { c.moveTo(ra, ya); c.lineTo(lb, yb); }
+    c.moveTo(lb, yb); c.lineTo(rb, yb);
+  }
+  c.stroke();
+  // the concrete block, and sandbags piled round it
+  fillRR(c, x - bw, g - bh, bw * 2, bh + 2, 2, '#8c8c86'); c.fillStyle = '#a8a8a0'; c.fillRect(x - bw, g - bh, bw * 2, 3); c.fillStyle = '#74746e'; c.fillRect(x + bw - 4, g - bh + 3, 4, bh - 1);
+  c.fillStyle = '#5a5a56'; circle(c, x - bw + 4, g - bh + 7, 1.2); circle(c, x + bw - 7, g - bh + 7, 1.2);   // bolts
+  for (const [dx, dy, w, h, a] of [[-bw - 5, -4.5, 17, 9, 0], [bw + 5, -4.5, 17, 9, 0], [-bw - 3, -12.5, 15, 8, -0.12], [bw + 3, -12.5, 15, 8, 0.12]]) flaSandbag(c, x + dx, g + dy, w, h, a);
+  // the warning sign on the mast: a yellow triangle with a lightning flash on it
+  const sy = g - 50;
+  poly(c, [x, sy - 12, x + 11, sy + 7, x - 11, sy + 7], '#2a2a2a'); poly(c, [x, sy - 9.4, x + 8.6, sy + 5.4, x - 8.6, sy + 5.4], '#ffd23f');
+  poly(c, [x + 1.4, sy - 5.6, x - 2.8, sy + 0.8, x - 0.2, sy + 0.8, x - 1.6, sy + 4.6, x + 3, sy - 1.6, x + 0.4, sy - 1.6], '#1a1a1a');
+  // insulators at the top of the mast (white ribbed discs), then the copper parts
+  const iy = mt;
+  c.fillStyle = '#d8dce0'; for (let k = 0; k < 3; k++) { c.beginPath(); c.ellipse(x, iy - 2 - k * 3.4, 4.2, 1.6, 0, 0, Math.PI * 2); c.fill(); }
+  c.fillStyle = '#9aa0a8'; c.fillRect(x - 1.2, iy - 11, 2.4, 11);
+  c.fillStyle = '#d8dce0'; for (let k = 0; k < 3; k++) { c.beginPath(); c.ellipse(x, iy - 2 - k * 3.4, 4.2, 1.4, 0, 0, Math.PI); c.fill(); }
+  if (!big) {   // level 1: a copper rod with a ball and a sharp point
+    const ty = g - tip;
+    c.fillStyle = cu; c.fillRect(x - 1.4, ty + 8, 2.8, iy - 10 - ty - 8); c.fillStyle = cuLt; c.fillRect(x - 1.4, ty + 8, 1, iy - 10 - ty - 8);
+    circle(c, x, ty + 10, 3.6, cuDk); circle(c, x, ty + 10, 3, cu); circle(c, x - 1, ty + 9, 1.1, cuLt);
+    poly(c, [x - 1.6, ty + 8, x, ty, x + 1.6, ty + 8], cu); poly(c, [x - 1.6, ty + 8, x, ty, x - 0.2, ty + 8], cuLt);
+  } else {   // level 2: a copper coil, then a crown of copper spikes round a tall middle one
+    const ty = g - tip, cy = iy - 18;
+    c.fillStyle = cu; c.fillRect(x - 1.6, cy - 8, 3.2, 10);
+    for (let k = 0; k < 4; k++) {   // the coil: copper rings
+      const ry = cy + 2 - k * 3.2, rw = 13 - k * 1.2;
+      c.fillStyle = cuDk; c.beginPath(); c.ellipse(x, ry + 0.8, rw, 2.6, 0, 0, Math.PI * 2); c.fill();
+      c.fillStyle = cu; c.beginPath(); c.ellipse(x, ry, rw, 2.4, 0, 0, Math.PI * 2); c.fill();
+      c.fillStyle = cuLt; c.beginPath(); c.ellipse(x - rw * 0.35, ry - 0.8, rw * 0.4, 0.8, 0, 0, Math.PI * 2); c.fill();
+    }
+    const by = cy - 12;   // the crown's ring and its spikes
+    fillRR(c, x - 9, by - 2, 18, 4, 2, cuDk); fillRR(c, x - 9, by - 2.4, 18, 3, 1.5, cu);
+    for (const [dx, h, lean] of [[-8, 9, -0.35], [-4, 12, -0.15], [4, 12, 0.15], [8, 9, 0.35]]) {
+      const ex = x + dx + Math.sin(lean) * h, ey = by - Math.cos(lean) * h;
+      poly(c, [x + dx - 1.2, by, ex, ey, x + dx + 1.2, by], cu); poly(c, [x + dx - 1.2, by, ex, ey, x + dx - 0.2, by], cuLt);
+    }
+    c.fillStyle = cu; c.fillRect(x - 1.5, ty + 7, 3, by - ty - 7); c.fillStyle = cuLt; c.fillRect(x - 1.5, ty + 7, 1, by - ty - 7);
+    poly(c, [x - 1.8, ty + 8, x, ty, x + 1.8, ty + 8], cu); poly(c, [x - 1.8, ty + 8, x, ty, x - 0.2, ty + 8], cuLt);
+    fillRR(c, x + 9, by - 1, 5, 5, 1.5, '#3a3a3a');   // the red light's housing
+  }
+  c.strokeStyle = cuDk; c.lineWidth = 2; c.lineCap = 'round'; c.beginPath();   // the copper down-cable to the ground, clipped to the mast
+  c.moveTo(x + 2, iy - 2); c.quadraticCurveTo(x + 6, iy + 6, rx1 + 1.6, iy + 12); c.lineTo(rx0 + 1.6, y0 - 2); c.quadraticCurveTo(rx0 + 3, g - 6, x + bw + 1, g - 2);
+  c.stroke(); c.strokeStyle = cu; c.lineWidth = 1; c.stroke(); c.lineCap = 'butt';
+  c.fillStyle = '#4a4a4a'; for (let k = 1; k < 6; k++) { const u = k / 6, yy = lerp(iy + 12, y0 - 2, u); c.fillRect(lerp(rx1, rx0, u) - 0.5, yy - 1, 3.6, 2); }
+}
+function drawLightningRod(c, x, lv, glow, t) {
+  const big = lv >= 2, tip = FLA_ROD_TIP[big ? 1 : 0], g = GROUND, ty = g - tip;
+  flaStamp(c, big ? 'rod2' : 'rod1', x, g, 80, tip + 14, 40, tip + 8, flaRodArt, big ? 2 : 1);
+  if (big) {   // the red light on top blinks
+    const on = faFrac(t * 0.8 + x * 0.001) < 0.25;
+    const ly = g - FLA_ROD_MAST[1] - 30 + 1.5;
+    circle(c, x + 11.5, ly, 1.8, on ? '#ff4a3a' : '#7a2a24');
+    if (on) { c.save(); c.globalCompositeOperation = 'lighter'; flaGlow(c, x + 11.5, ly, 10, 10, 0.55, '255,70,50'); c.restore(); }
+  }
+  c.save(); c.globalCompositeOperation = 'lighter';
+  const idle = 0.18 + 0.12 * Math.sin(t * 9 + x) + 0.1 * hash(Math.floor(t * 14) + x);   // St. Elmo's fire: it's charged
+  flaGlow(c, x, ty + 2, 9, 9, idle, '140,190,255');
+  const k = clamp(+glow || 0, 0, 1);
+  if (k > 0.01) {
+    const mt = g - FLA_ROD_MAST[big ? 1 : 0];
+    flaGlow(c, x, ty + 2, 30 + 40 * k, 30 + 40 * k, 0.9 * k, '170,210,255');   // the tip blazes
+    flaGlow(c, x, (ty + g) / 2, 26 + 14 * k, tip * 0.6, 0.35 * k, '120,170,255');   // the whole mast glows
+    flaGlow(c, x, g - 2, 70 + 50 * k, 12, 0.55 * k, '150,200,255');   // the strike spreading into the water round its foot
+    c.lineJoin = 'round'; c.lineCap = 'round';
+    c.strokeStyle = `rgba(150,200,255,${0.5 * k})`; c.lineWidth = 6; c.beginPath(); c.moveTo(x, ty); c.lineTo(x, mt); c.lineTo(x + 6.5, g - 18); c.stroke();
+    c.strokeStyle = `rgba(235,245,255,${k})`; c.lineWidth = 1.6; c.stroke();
+    // sparks crackling: new ones 30 times a second, more when it's freshly struck
+    const fr = Math.floor(t * 30), na = Math.ceil(k * 7), r = seeded(fr * 131 + Math.round(x));
+    c.beginPath();
+    for (let i = 0; i < na; i++) {   // up and down the mast
+      const sy = lerp(ty + 6, g - 18, r()), s = r() < 0.5 ? -1 : 1, len = 10 + r() * 24 * k;
+      flaLine(c, flaJag(r, x + s * 3, sy, x + s * (3 + len), sy + (r() - 0.3) * 22, 3, 0.35));
+    }
+    for (let i = 0; i < na + 2; i++) {   // out into the water round its foot
+      const s = r() < 0.5 ? -1 : 1, len = 24 + r() * 90 * k;
+      flaLine(c, flaJag(r, x + s * 14, g - 2, x + s * (14 + len), g - 4 + r() * 9, 3, 0.25));
+    }
+    c.strokeStyle = `rgba(140,190,255,${0.55 * k})`; c.lineWidth = 3.4; c.stroke();
+    c.strokeStyle = `rgba(240,248,255,${0.95 * k})`; c.lineWidth = 1.1; c.stroke();
+    c.fillStyle = `rgba(255,255,255,${k})`; c.beginPath(); c.arc(x, ty + 1, 2.4 + 3 * k, 0, Math.PI * 2); c.fill();
+  }
+  c.restore();
+}
+
+// ---- The lightning bolt ----
+function flaBolt(x0, y0, x1, y1, seed) {   // its shape (kept for as long as the same bolt shows)
+  const key = `${seed | 0}|${Math.round(x0)}|${Math.round(y0)}|${Math.round(x1)}|${Math.round(y1)}`;
+  let B = FLA_BOLTS.get(key);
+  if (B) return B;
+  if (FLA_BOLTS.size > 12) FLA_BOLTS.clear();
+  const r = seeded((seed | 0) * 7919 + 1013), len = Math.hypot(x1 - x0, y1 - y0), main = flaJag(r, x0, y0, x1, y1, 7, 0.16), branches = [], twigs = [];
+  const nb = 2 + Math.floor(r() * 3), np = main.length / 2;
+  for (let i = 0; i < nb; i++) {
+    const j = Math.floor((0.12 + r() * 0.55) * (np - 1)) * 2, bx = main[j], by = main[j + 1], side = (i % 2 ? 1 : -1) * (r() < 0.8 ? 1 : -1);
+    const ang = Math.atan2(y1 - y0, x1 - x0) + side * (0.4 + r() * 0.55), bl = len * (0.12 + r() * 0.2);
+    const b = flaJag(r, bx, by, bx + Math.cos(ang) * bl, by + Math.sin(ang) * bl, 5, 0.26);
+    branches.push(b);
+    const m = Math.floor((0.3 + r() * 0.4) * (b.length / 2 - 1)) * 2, a2 = ang + (r() < 0.5 ? -1 : 1) * (0.4 + r() * 0.4), tl = bl * (0.3 + r() * 0.3);   // a twig off it
+    twigs.push(flaJag(r, b[m], b[m + 1], b[m] + Math.cos(a2) * tl, b[m + 1] + Math.sin(a2) * tl, 3, 0.3));
+  }
+  B = { main, branches, twigs }; FLA_BOLTS.set(key, B);
+  return B;
+}
+function drawLightningBolt(c, x0, y0, x1, y1, t, seed, k = 1) {
+  const B = flaBolt(x0, y0, x1, y1, seed), fl = hash(Math.floor(t * 30) + (seed | 0) * 0.37);
+  const a = clamp(k, 0, 1) * (fl < 0.16 ? 0.5 : 0.86 + 0.14 * fl);   // it flickers
+  if (a <= 0.01) return;
+  c.save(); c.globalCompositeOperation = 'lighter'; c.lineJoin = 'round'; c.lineCap = 'round';
+  c.beginPath(); flaLine(c, B.main);   // the glow round the main bolt
+  c.strokeStyle = '#5a8cff'; c.globalAlpha = 0.14 * a; c.lineWidth = 22; c.stroke();
+  c.strokeStyle = '#8ab4ff'; c.globalAlpha = 0.3 * a; c.lineWidth = 9; c.stroke();
+  c.beginPath(); for (const b of B.branches) flaLine(c, b); for (const b of B.twigs) flaLine(c, b);   // the branches
+  c.strokeStyle = '#8ab4ff'; c.globalAlpha = 0.28 * a; c.lineWidth = 6; c.stroke();
+  c.strokeStyle = '#d8eaff'; c.globalAlpha = 0.85 * a; c.lineWidth = 1.4; c.stroke();
+  c.beginPath(); flaLine(c, B.main);   // the white-hot core
+  c.strokeStyle = '#e4f0ff'; c.globalAlpha = a; c.lineWidth = 3.6; c.stroke();
+  c.strokeStyle = '#ffffff'; c.lineWidth = 1.6; c.stroke();
+  c.globalAlpha = 1;
+  flaGlow(c, x1, y1, 60, 40, 0.85 * a, '180,214,255'); flaGlow(c, x1, y1, 16, 16, a, '255,255,255');   // where it lands
+  flaGlow(c, x0, y0 + 40, 140, 60, 0.4 * a, '150,180,255');   // the cloud it came out of
+  c.restore();
+}
+
+// ---- The rain ----
+const FLA_RAIN = [[0.2, '170,188,214', 0.26, 0.9], [0.55, '192,208,230', 0.34, 1.2], [1, '214,228,248', 0.46, 1.6]];   // far to near: depth, colour, how bright, how thick
+function drawStormRain(c, camX, t, power) {
+  const p = clamp(+power || 0, 0, 1);
+  if (p <= 0.01) return;
+  const few = typeof IS_TOUCH !== 'undefined' && IS_TOUCH, top = VY0 - 40, hgt = VY1 - VY0 + 80, spanX = VW + 260;
+  const gust = 0.5 + 0.5 * Math.sin(t * 0.7) * Math.sin(t * 1.9 + 1), slant = 0.36;
+  c.save();
+  c.fillStyle = '#c4d2e6';   // sheets of rain sweeping across in the gusts
+  for (let i = 0; i < 3; i++) {
+    const sw = 150 + 150 * hash(i * 3.1), sx = camX - 120 - hgt * slant + flaWrap(hash(i * 7.3) * spanX + t * (300 + 70 * i) - camX * 0.3, spanX + sw) - sw * 0.5;
+    c.globalAlpha = (0.03 + 0.05 * gust) * p;
+    poly(c, [sx, top, sx + sw, top, sx + sw + hgt * slant, top + hgt, sx + hgt * slant, top + hgt]);
+  }
+  c.globalAlpha = 1; c.lineCap = 'round';
+  const N = Math.round((few ? 180 : 330) * p);
+  for (let L = 0; L < 3; L++) {   // the streaks: far, middle and near drops, one batch each
+    const [d, rgb, a, lw] = FLA_RAIN[L], sp = 880 + 620 * d, len = (12 + 28 * d) * (0.85 + 0.35 * gust), par = 0.4 + 0.6 * d;
+    c.beginPath();
+    for (let i = L; i < N; i += 3) {
+      const h1 = hash(i * 1.37 + 3), h2 = hash(i * 2.71 + 9), v = sp * (0.85 + 0.3 * h1), fall = h2 * hgt + t * v;
+      const y = top + flaWrap(fall, hgt), x = camX - 130 + flaWrap(h1 * 9.7 * spanX + fall * slant - camX * par, spanX);
+      c.moveTo(x, y); c.lineTo(x - len * slant, y - len);
+    }
+    c.strokeStyle = `rgba(${rgb},${a * (0.6 + 0.4 * p)})`; c.lineWidth = lw; c.stroke();
+  }
+  c.lineCap = 'butt';
+  // splashes on the ground: rings on the water, little crowns on the sand
+  const L = typeof G !== 'undefined' && G.level, sw = L && L.swamp, M = Math.round((few ? 30 : 60) * p), y0 = GROUND - 13, yb = Math.min(VY1, GROUND + 74);
+  const rings = [new Path2D(), new Path2D()], crowns = new Path2D();
+  for (let j = 0; j < M; j++) {
+    const ph = t * 3.4 + hash(j * 1.9), s = Math.floor(ph), k = ph - s;
+    const x = camX + hash(j * 13.1 + s * 7.31) * VW, y = y0 + hash(j * 5.3 + s * 3.7) ** 1.6 * (yb - y0);
+    const wet = sw ? x > sw || y > GROUND + FLA_FACE[1] + 2 : false;
+    if (!wet && y > GROUND + FLA_FACE[0] - 1) continue;   // (not on the bulkhead's face, nor below the ground in other forts)
+    if (wet) { const rx = 1.5 + 9 * k * (0.6 + 0.4 * (y - y0) / 80), P = rings[k < 0.45 ? 0 : 1]; P.moveTo(x + rx, y); P.ellipse(x, y, rx, rx * 0.28, 0, 0, Math.PI * 2); }
+    else if (k < 0.35) { const u = k / 0.35, hh = 2 + 4 * Math.sin(u * Math.PI); crowns.moveTo(x - 1 - 3 * u, y - hh); crowns.lineTo(x, y); crowns.lineTo(x + 1 + 3 * u, y - hh); }
+  }
+  c.lineWidth = 1;
+  c.strokeStyle = `rgba(205,222,240,${0.5 * (0.5 + 0.5 * p)})`; c.stroke(rings[0]);
+  c.strokeStyle = `rgba(205,222,240,${0.22 * (0.5 + 0.5 * p)})`; c.stroke(rings[1]);
+  c.strokeStyle = `rgba(225,235,250,${0.55 * (0.5 + 0.5 * p)})`; c.stroke(crowns);
   c.restore();
 }
