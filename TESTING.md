@@ -1,8 +1,8 @@
-# Family test: version 0.44
+# Family test: version 0.45
 
 A checklist for testing everything that's new since 0.18: ten new forts, seven new things in every fort, and the changes from your tests (0.29 and 0.30). Tick what you've tried, and write down anything odd (see **Telling us about a problem** at the bottom).
 
-The title screen should say **PART 2 · VERSION 0.44**. If it shows an older number, reload the page (on a phone's home-screen game, open it once with internet).
+The title screen should say **PART 2 · VERSION 0.45**. If it shows an older number, reload the page (on a phone's home-screen game, open it once with internet).
 
 ## Getting to the new forts quickly (optional)
 
@@ -16,7 +16,7 @@ ZF1-eyJwbGF5ZXJzIjpbeyJjb2lucyI6MjAwMCwib3duZWQiOlsicGlzdG9sIl0sImVxdWlwcGVkIjoi
 
 ## New in 0.44 (from your tests): zombie siege weapons
 
-- [ ] From night 2: does a **Zombie Catapult** roll out and get **built** on the field (can you see it going up)? Can you smash it before it's finished? Built, does it lob boulders at your outer wall, and sometimes knock out a tower gun (GUN HIT!)?
+- [ ] From night 2: does a **Zombie Catapult** roll out and get **built** on the field (can you see it going up)? Can you smash it before it's finished? Built, does it lob boulders at your outer wall, and sometimes knock out a tower gun (GUN HIT!)? New in 0.45: does the gun come back on its own after about 4 seconds (KNOCKED OUT! goes away)?
 - [ ] On the last night: is the **Zombie Trebuchet** far out, throwing fireballs over your walls at the generator? Can your long guns (Sniper Cannon, Railgun, missiles, cannon) reach it?
 - [ ] From night 3: does a **Zombie Siege Tower** roll up to your outer wall, drop its ramp and let zombies climb out over the top? Does fire burn it fast?
 - [ ] Does the night still end with the right count (the zombies inside a wrecked siege tower jump out)?

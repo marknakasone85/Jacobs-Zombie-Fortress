@@ -34,7 +34,7 @@ function updateStorm(dt) {   // host
   const H = G.hurri;
   if (!H) return;
   if (H.bolt && (H.bolt.t -= dt) <= 0) H.bolt = null;
-  for (const p of G.fort ? G.fort.pads : []) { if (p.rodGlow > 0) p.rodGlow = Math.max(0, p.rodGlow - dt * 1.2); if (p.stormT > 0) p.stormT = Math.max(0, p.stormT - dt); }
+  for (const p of G.fort ? G.fort.pads : []) { if (p.rodGlow > 0) p.rodGlow = Math.max(0, p.rodGlow - dt * 1.2); }   // (pad.stormT runs down in updateFort)
   if (G.state !== 'playing') { H.warn = null; return; }
   if (H.warn) {
     if (H.warn.pad && !(H.warn.pad.kind)) H.warn = null;   // (the rod's gone)

@@ -261,6 +261,7 @@ function readyPad(p) {
   p.fire = 0;   // (a burning wall is put out and rebuilt in the day)
   p.fixes = 0; p.fixT = 0;   // night repairs used, and one going on now (REPAIR)
   p.jamN = 0;   // Zombie Monkeys sitting on its gun (v0.25)
+  p.stormT = 0;   // a gun knocked out by lightning or a catapult boulder works again in the morning (v0.45)
   if (p.type === 'gen' && G.fort && G.fort.gen.baseHp) { const g = G.fort.gen; g.maxHp = g.baseHp * (p.lv >= 2 ? GEN.armor : 1); if (G.state === 'day' || g.hp > g.maxHp) g.hp = g.maxHp; }   // the generator's armor plates (v0.24)
 }
 function fortBarrels() { return G.fort ? G.fort.pads.filter(p => p.type === 'barrel' && p.kind).map(p => makeBarrel(p.kind, p.x)) : []; }
@@ -1270,6 +1271,7 @@ function updateFort(dt) {
   if (!Net.isGuest) updateGenUpgrades(dt);   // the generator's shield bubble and zapper (v0.24)
   F.pads.forEach((pad, i) => {
     pad.flash = Math.max(0, pad.flash - dt); pad.recoil = Math.max(0, pad.recoil - dt * 6); pad.cd -= dt;
+    if (pad.stormT > 0 && !Net.isGuest) pad.stormT = Math.max(0, pad.stormT - dt);   // KNOCKED OUT! runs down at every fort (v0.45: it only ran down in the Florida Swamp's storm code, so a catapult's hit lasted for good)
     if (pad.type === 'tower' && pad.kind && !TURRETS[pad.kind].nest) updateTurret(pad, i, dt);
     else if (pad.type === 'trap' && pad.kind) updateTrap(pad, dt);
   });
