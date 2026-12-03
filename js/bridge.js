@@ -121,7 +121,7 @@ function mothVictim(m) {   // the nearest one out on the field it can lift (not 
   const F = G.fort;
   let best = null, bd = 1e9;
   for (const z of G.zombies) {
-    if (z.dead || z.T.fly || z.T.boss || z.T.big || z.T.vehicle || z.T.sea || z.mass > 2 || z.heldBy || z.climbW || z.towerP || z.chute || z.bfall !== undefined || playingDead(z) || z.x < F.outer + 80) continue;   // (a possum playing dead fools it too)
+    if (z.dead || z.T.fly || z.T.boss || z.T.big || z.T.vehicle || z.T.sea || z.mass > 2 || z.heldBy || z.climbW || z.towerP || z.chute || z.bfall !== undefined || z.pinned > 0 || z.frozen > 0 || z.shocked > 0 || z.buried > 0 || playingDead(z) || z.x < F.outer + 80) continue;   // (a possum playing dead fools it too)
     const d = Math.abs(z.x - m.x) + Math.abs(z.y - m.y) * 0.3;
     if (d < bd) { bd = d; best = z; }
   }
@@ -185,7 +185,7 @@ function carriedAI(z, dt) {   // hanging from the Moth Monster's claws, legs kic
   const m = z.heldBy;
   if (!m || m.dead || m.cargo !== z || m.frozen > 0 || m.shocked > 0 || z.frozen > 0 || z.shocked > 0) {   // it let go (or got frozen or zapped: it falls)
     if (m && m.cargo === z) m.cargo = null;
-    z.heldBy = null; z.vy = 0; z.onGround = false; if (m && !m.dead) z.bfall = z.y;
+    z.heldBy = null; z.vy = 0; z.onGround = false; if (m) z.bfall = z.y;   // (v0.36: when it dies too)
     return false;
   }
   z.x = m.x + m.facing * 6; z.y = m.y - m.h * MOTHMON.claw + z.h * 0.85; z.prevY = z.y; z.vy = 0; z.vx = 0;

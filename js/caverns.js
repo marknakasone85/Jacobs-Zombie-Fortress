@@ -76,7 +76,7 @@ function caveBlast(x, y) {
 }
 // A player's bullet at a ready crystal (updateBullets in js/game.js): it blazes.
 function crystalHit(b) {
-  if (b.owner === null || b.owner === undefined) return false;   // (not the tower guns' or soldiers' stray bullets)
+  if ((b.owner === null || b.owner === undefined) && !b.hand) return false;   // (not auto-fire's or soldiers' stray bullets; a player firing a tower gun can, v0.36)
   for (const cr of G.crystals) {
     if (cr.cd > 0 || Math.abs(b.x - cr.x) > CAVE.hitR || b.y < GROUND - CAVE.h || b.y > GROUND) continue;
     crystalBlaze(cr); return true;
@@ -121,13 +121,13 @@ function crystalTarget(cr) { const t = cr.tgt || (cr.tgt = { x: cr.x, y: GROUND 
 // zombies.js hands one over every frame: true = handled (crawling along the roof), false = it's down (falling or walking).
 function ceilingCrawl(z, dt) {
   const F = G.fort;
-  if (z.ceil === undefined) { z.ceil = !!F; z.dropX = F ? rand(F.lo + 90, F.hi - 40) : 0; if (z.ceil) { z.y = z.prevY = CAVE_CEIL; z.pose = 4; } }
+  if (z.ceil === undefined) { z.ceil = !!F; z.dropX = F ? rand(F.lo + 90, F.hi - 40) : 0; if (z.ceil) { z.y = z.prevY = CAVE_CEIL + z.h; z.pose = 4; } }
   if (!z.ceil) {
     if (z.falling && z.onGround) { z.falling = false; z.pose = 0; dust(z.x, z.y, 8); Sound.play('land', z.x); }
     return false;
   }
   if (z.frozen > 0 || z.shocked > 0 || z.pinned > 0 || Math.abs(z.kbx) > 140) { ceilingFall(z); return false; }   // knocked off the roof
-  z.prevY = z.y; z.y = CAVE_CEIL; z.vy = 0; z.onGround = false; z.pose = 4; z.facing = -1;
+  z.prevY = z.y; z.y = CAVE_CEIL + z.h; z.vy = 0; z.onGround = false; z.pose = 4; z.facing = -1;   // (v0.36: its feet are what's lowest... upside down, that's its head: the box it's hit in is where it hangs)
   z.x = Math.max(z.dropX, z.x - z.speed * dt); z.walkT += dt * 5; z.kbx *= Math.exp(-7 * dt);
   if (z.x <= z.dropX + 1) { ceilingFall(z); if (!(G.t < G.dropSaidT)) { G.dropSaidT = G.t + 10; addText(z.x, CAVE_CEIL + 60, 'FROM THE CEILING!', '#ffe14a', 14); } }
   return true;
@@ -231,9 +231,9 @@ function drawCaveEyes(c) {
   const x0 = G.camX - 40, x1 = G.camX + VW + 40;
   for (const z of G.zombies) {
     if (z.dead || z.x < x0 || z.x > x1 || caveSees(z) || Math.sin(G.t * 1.7 + z.phase * 5) > 0.93) continue;   // (now and then they blink)
-    const b = z.T.body, k = z.h / (BASE_H[b] || z.h), up = z.ceil;
+    const b = z.T.body, k = z.h / (BASE_H[b] || z.h), up = b === 'dropper' && z.pose === 4;   // (by pose, so guests have it too)
     let hx, hy, s = Math.max(1.3, Math.min(3, z.h / 30)), gap = 1.6;
-    if (b === 'dropper') { hx = z.x + z.facing * z.w * 0.55; hy = up ? z.y + 25 * k : z.y - 23 * k; }   // (where drawDropper has them)
+    if (b === 'dropper') { hx = z.x + z.facing * z.w * 0.55; hy = up ? z.y - z.h + 25 * k : z.y - 23 * k; }   // (where drawDropper has them)
     else if (b === 'batqueen') { hx = z.x + z.facing * 9 * k; hy = z.y - 90 * k; s = 2.6; gap = 2; }
     else { hx = z.x + z.facing * z.w * (b ? 0.3 : 0.12); hy = z.y - z.h * (b ? 0.62 : 0.86); }
     c.fillStyle = z.T.eye || '#ff3a2e';

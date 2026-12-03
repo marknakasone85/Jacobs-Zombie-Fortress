@@ -11,6 +11,7 @@ hidden files). The version comes from VERSION in js/util.js.
 """
 import pathlib
 import re
+import subprocess
 import sys
 import zipfile
 
@@ -27,8 +28,9 @@ def main():
     version = m.group(1)
     top = f'Jacobs-Zombie-Fortress-{version}'
     paths = [ROOT / f for f in FILES]
-    for folder in FOLDERS:
-        paths += sorted(p for p in (ROOT / folder).rglob('*') if p.is_file())
+    # only files git knows about: a scratch file left in js/ or css/ never ends up in the download (v0.36)
+    tracked = subprocess.run(['git', 'ls-files', '-z', *FOLDERS], cwd=ROOT, capture_output=True, check=True).stdout.decode().split('\0')
+    paths += sorted(ROOT / t for t in tracked if t and (ROOT / t).is_file())
     paths = [p for p in paths if not any(part.startswith('.') for part in p.relative_to(ROOT).parts)]
     out = ROOT / 'dist' / f'{top}.zip'
     out.parent.mkdir(exist_ok=True)

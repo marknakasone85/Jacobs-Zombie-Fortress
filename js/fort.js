@@ -252,7 +252,7 @@ function loadFort(L, s) {
     const [kind, lv, paid] = Array.isArray(s.pads[i]) ? s.pads[i] : [];
     if (p.fixed) return;   // the Super Fortress's own guns and wall stay as they are
     if (kind === '' && !p.start) { p.kind = ''; p.lv = 0; }
-    else if (typeof kind === 'string' && KIND_OK[p.type](kind) && hereOK((p.type === 'trap' ? TRAPS : p.type === 'tower' ? TURRETS : {})[kind] || {}, L) && (p.type !== 'trap' || trapHere(kind, L, p))) { p.kind = kind; p.lv = clamp(Math.floor(+lv || 1), 1, p.type === 'tower' ? 3 : p.type === 'gen' ? 4 : p.type === 'trap' ? 2 : 1); }
+    else if (typeof kind === 'string' && KIND_OK[p.type](kind) && (p.type !== 'wall' || WALL_ORDER.includes(kind)) && hereOK((p.type === 'trap' ? TRAPS : p.type === 'tower' ? TURRETS : {})[kind] || {}, L) && (p.type !== 'trap' || trapHere(kind, L, p))) { p.kind = kind; p.lv = clamp(Math.floor(+lv || 1), 1, p.type === 'tower' ? 3 : p.type === 'gen' ? 4 : p.type === 'trap' ? 2 : 1); }
     p.paid = p.kind ? cleanPaid(p, paid) : {};
   });
   return F;
@@ -396,7 +396,7 @@ function fortAct(id, i, act, kind) {
   if ((act === 'repair' ? G.state !== 'playing' : G.state !== 'day') || !p || !prof || !owner) return nope();   // (repairs at night, building in the day)
   const opt = buildOptions(p).find(o => o.act === act && o.kind === (typeof kind === 'string' ? kind : ''));
   if (!opt || (act === 'sell' && !canTakeDown(p, id))) return nope();
-  if (act === 'repair') { startRepair(p, opt, prof, id); renderBuild(); return; }
+  if (act === 'repair') { if (prof.coins < opt.price) return nope(); startRepair(p, opt, prof, id); renderBuild(); return; }   // (v0.36: a repair used to go ahead with too few coins)
   if (act === 'hire') { if (prof.coins < opt.price) return nope(); hireSoldier(p, prof, owner); renderBuild(); if (Net.isHost) renderShop(true); return; }   // (v0.26, js/soldiers.js)
   const giveBack = () => { for (const [k, n] of Object.entries(p.paid)) refund(k, n); p.paid = {}; };
   if (act === 'sell') {
@@ -1275,14 +1275,14 @@ function updateTurret(pad, i, dt) {
   if (!firing || pad.cd > 0) return;
   pad.cd = T.cd * (man ? 1 : auto.slow);
   if (!man && !pad.fixed) pad.battery = Math.max(0, pad.battery - pad.cd / BATTERY.secs[pad.lv]);   // firing on its own runs the battery down
-  fireTurret(pad, man ? T : Object.assign({}, T, { dmg: T.dmg * auto.dmg, blast: T.blast && T.blast * auto.dmg }), px, py);   // weaker on its own
+  fireTurret(pad, man ? T : Object.assign({}, T, { dmg: T.dmg * auto.dmg, blast: T.blast && T.blast * auto.dmg }), px, py, !!man);   // weaker on its own
 }
-function fireTurret(pad, T, px, py) {
+function fireTurret(pad, T, px, py, hand) {   // hand: a player is firing it (their shots open padlocks and set off crystals, v0.36)
   const a = pad.aim, L = MUZZLE[pad.kind] * (pad.lv >= 3 ? 1.15 : 1), mx = px + Math.cos(a) * L, my = py + Math.sin(a) * L;
   for (let k = 0; k < (T.salvo || 1); k++) {   // the Missile Launcher fires a salvo of rockets, fanned out a little
     const fan = T.salvo ? (k - (T.salvo - 1) / 2) * 0.05 : 0;
     const aa = a + fan + rand(-T.spread, T.spread), sp = T.speed * (T.kind === 'flame' ? rand(0.85, 1.1) : T.salvo ? rand(0.85, 1.1) : 1), life = T.life * (T.kind === 'flame' ? rand(0.8, 1.15) : 1);
-    G.bullets.push({ x: mx, y: my, vx: Math.cos(aa) * sp, vy: Math.sin(aa) * sp, life, max: life, dist: 0, hide: 0, dmg: T.dmg, pierce: T.pierce, hit: new Set(), kind: T.kind, knock: T.knock, wp: T, owner: null });
+    G.bullets.push({ x: mx, y: my, vx: Math.cos(aa) * sp, vy: Math.sin(aa) * sp, life, max: life, dist: 0, hide: 0, dmg: T.dmg, pierce: T.pierce, hit: new Set(), kind: T.kind, knock: T.knock, wp: T, owner: null, hand: !!hand });
   }
   pad.recoil = 1;
   if (T.kind === 'flame') return;
@@ -1417,6 +1417,7 @@ function drawFortFront(c) {
   if (floodOn() && typeof drawFlood === 'function') drawFlood(c, G.level.flood.at, G.level.worldW, floodFront(G.flood.t), floodLevel(), G.t, 'front');   // the Dam's wave and water (v0.18)
   if (G.genShield > 0 && !F.plant) drawGenShield(c, F.gen.x, G.genShield, G.t);   // the generator's SHIELD BUBBLE (v0.24)
   drawSoldiers(c);   // hired soldiers on the walls (v0.26, js/soldiers.js)
+  for (const p of F.pads) if (p.type === 'tower' && p.stormT > 0 && !(p.jamN > 0) && p.x > G.camX - 80 && p.x < G.camX + VW + 80) text(c, 'KNOCKED OUT!', p.x, turretBase(p) - 62 + Math.sin(G.t * 8) * 2, { size: 10, color: Math.sin(G.t * 12) > 0 ? '#bfe8ff' : '#ffd23f', stroke: 'rgba(0,0,0,.75)', lw: 3 });   // struck by lightning (v0.36: guests saw JAMMED!, the host nothing)
   for (const p of F.pads) if (p.type === 'tower' && p.jamN > 0 && p.x > G.camX - 80 && p.x < G.camX + VW + 80) text(c, 'JAMMED!', p.x, turretBase(p) - 62 + Math.sin(G.t * 8) * 2, { size: 10, color: Math.sin(G.t * 10) > 0 ? '#ff7a59' : '#ffd23f', stroke: 'rgba(0,0,0,.75)', lw: 3 });   // a Zombie Monkey on the gun (v0.25)
   if (G.level.subway) drawSubwayFront(c);   // New York's express train, in front of the zombies it hits (v0.21, js/subway.js)
   if (G.signs) drawNeonSigns(c, true);   // Las Vegas: a sign falling onto the horde, or lying there (v0.22, js/neon.js)
@@ -1545,7 +1546,7 @@ function fortSnap() {
   if (!F) return null;
   const r2 = v => Math.round(v * 100) / 100;
   return {
-    p: F.pads.map(p => [FORT_KINDS.indexOf(p.kind), p.lv, r2(p.maxHp ? clamp(p.hp / p.maxHp, 0, 1) : 1), (p.broken ? 1 : 0) | (p.manned ? 2 : 0) | (p.fire > 0 ? 4 : 0) | (p.jamN > 0 || p.stormT > 0 ? 8 : 0), r2(p.aim), r2(p.recoil), r2(p.flash),
+    p: F.pads.map(p => [FORT_KINDS.indexOf(p.kind), p.lv, r2(p.maxHp ? clamp(p.hp / p.maxHp, 0, 1) : 1), (p.broken ? 1 : 0) | (p.manned ? 2 : 0) | (p.fire > 0 ? 4 : 0) | (p.jamN > 0 ? 8 : 0) | (p.stormT > 0 ? 16 : 0), r2(p.aim), r2(p.recoil), r2(p.flash),
       p.mines.reduce((m, on, k) => m | (on ? 1 << k : 0), 0), Object.values(p.paid).reduce((a, b) => a + b, 0), paidMask(p), r2(p.battery === undefined ? 1 : p.battery), r2(trapWear(p)), p.fixes || 0, r2(Math.max(0, p.fixT || 0)), troopSnap(p)]),   // (14: soldiers, v0.26)   // (12, 13: night repairs used, and how long the one going on still takes, v0.23)
     g: [r2(clamp(F.gen.hp / F.gen.maxHp, 0, 1)), r2(F.gen.hurt)], d: G.diggers.filter(z => !z.T.vent).map(z => Math.round(z.x)), n: r2(G.night || 0), st: r2(G.storm || 0),
     er: G.erupt ? r2(G.erupt.t) : -1,   // the Volcano erupting (v0.17)
@@ -1571,8 +1572,8 @@ function applyFortSnap(s) {
     const a = Array.isArray(s.p[i]) ? s.p[i] : [];
     const kind = FORT_KINDS[a[0]];
     p.kind = typeof kind === 'string' && (kind === '' || KIND_OK[p.type](kind)) ? kind : '';
-    p.lv = clamp(Math.floor(+a[1]) || 0, 0, 4); p.maxHp = 1; p.hp = clamp(+a[2] || 0, 0, 1);   // (4: the generator's levels, v0.24)
-    p.broken = !!(a[3] & 1); p.manned = a[3] & 2 ? true : null; p.fire = a[3] & 4 ? 1 : 0; p.jamN = a[3] & 8 ? 1 : 0;   // (4: a wall on fire, v0.17; 8: jammed by a Zombie Monkey, v0.25)
+    p.lv = p.kind ? clamp(Math.floor(+a[1]) || 1, 1, p.type === 'gen' ? 4 : p.type === 'tower' ? 3 : p.type === 'trap' ? 2 : 1) : 0; p.maxHp = 1; p.hp = clamp(+a[2] || 0, 0, 1);   // (4: the generator's levels, v0.24)
+    p.broken = !!(a[3] & 1); p.manned = a[3] & 2 ? true : null; p.fire = a[3] & 4 ? 1 : 0; p.jamN = a[3] & 8 ? 1 : 0; p.stormT = a[3] & 16 ? 1 : 0;   // (4: a wall on fire, v0.17; 8: jammed by a Zombie Monkey, v0.25)
     p.aim = clamp(+a[4] || 0, -3.2, 3.2); p.recoil = clamp(+a[5] || 0, 0, 1); p.flash = clamp(+a[6] || 0, 0, 0.2);   // the guns' aim, kick and muzzle flash (a comment swallowed this line from v0.17 to v0.25)
     p.mines = [0, 1, 2].map(k => !!(a[7] & (1 << k)));
     const total = Math.floor(+a[8]) || 0;
@@ -1583,7 +1584,7 @@ function applyFortSnap(s) {
     p.fixes = clamp(Math.floor(+a[12]) || 0, 0, REPAIR.per); p.fixT = clamp(+a[13] || 0, 0, REPAIR.time);   // night repairs (v0.23)
     applyTroopSnap(p, a[14]);   // soldiers (v0.26)
   });
-  if (Array.isArray(s.g)) { F.gen.maxHp = 1; F.gen.hp = clamp(+s.g[0] || 0, 0, 1); F.gen.hurt = +s.g[1] || 0; }
+  if (Array.isArray(s.g)) { F.gen.maxHp = 1; F.gen.hp = clamp(+s.g[0] || 0, 0, 1); F.gen.hurt = clamp(+s.g[1] || 0, 0, 1); }
   // Mountain Peak (v0.16): the boulders rolling down, and the snow and the avalanche (numbers only, every one checked)
   G.boulders = (Array.isArray(s.bo) ? s.bo.slice(0, ROLL.cap) : []).filter(b => Array.isArray(b) && b.length >= 4 && b.slice(0, 4).every(v => Number.isFinite(+v)))
     .map(b => ({ x: clamp(+b[0], -100, G.level.worldW + 100), y: clamp(+b[1], 0, GROUND + 600), r: clamp(+b[2], 4, 40), rot: +b[3] % 1000 }));

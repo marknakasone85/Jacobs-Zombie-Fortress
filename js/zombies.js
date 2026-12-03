@@ -540,7 +540,7 @@ function updateZombies(dt) {
     if (z.T.drum) drumBeat(z, dt);   // Washington DC's Zombie Drummer (js/mech.js)
     if (z.T.squawk) squawk(z, dt);   // the Roadside Zoo's parrots (js/pens.js)
     if (z.T.wrap && z.pose === 4 && (z.wrapT = (z.wrapT || 0) - dt) <= 0) z.pose = 0;   // a python that let go of the wall (v0.34)
-    if (z.T.regen && z.hp < z.maxHp && !(G.t - (z.hitT || -99) <= z.T.regen[1])) {   // a Lab Mutant (and Subject Zero) heals when nobody hits it for a while (v0.31)
+    if (z.T.regen && z.hp < z.maxHp && !(G.t - (z.hitT || -99) <= z.T.regen[1]) && !(z.frozen > 0 || z.shocked > 0 || z.pinned > 0)) {   // (v0.36: not while frozen, zapped or pinned)   // a Lab Mutant (and Subject Zero) heals when nobody hits it for a while (v0.31)
       z.hp = Math.min(z.maxHp, z.hp + z.maxHp * z.T.regen[0] * dt);
       if (Math.random() < dt * 6) addPart({ type: 'spark', x: z.x + rand(-z.w / 2, z.w / 2), y: z.y - rand(10, z.h), vx: rand(-10, 10), vy: -70, g: 0, life: 0.5, size: 2.6, col: '#9aff4a' });
     }
@@ -568,6 +568,7 @@ function updateZombies(dt) {
     if (z.frozen > 0 || z.shocked > 0 || z.pinned > 0 || z.buried > 0) {
       if (z.climbW) { z.climbW = null; z.pose = 0; }
       if (z.towerP) releaseJam(z);   // (a Zombie Monkey falls off the tower)
+      if (z.ceil) ceilingFall(z);   // (and a Ceiling Crawler off the cave roof: v0.36, it used to jump back up when it thawed)
       if (z.frozen > 0) {
         z.frozen -= dt;
         if (z.frozen <= 0) { z.frozen = 0; sparks(z.x, z.y - z.h * 0.5, 12, -Math.PI / 2, Math.PI, '#dff8ff', 260); Sound.play('crack', z.x); }

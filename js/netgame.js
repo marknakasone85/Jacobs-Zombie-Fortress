@@ -59,7 +59,7 @@ const NetGame = {
     for (const s of Object.values(this.slots)) s.ready = false;
     const E = LEVELS[this.lobbyLevel];
     G.levelIndex = E && E.endless && save.beaten.length ? this.lobbyLevel : Math.min(this.lobbyLevel, save.unlocked - 1); G.level = LEVELS[G.levelIndex];   // (Endless Survival opens once you've held a fort, v0.28)
-    G.fort = loadFort(G.level, fortSaved(G.levelIndex)); refreshFort(true); G.night = 0.75;   // the fort behind the lobby
+    G.fort = loadFort(G.level, fortSaved(G.levelIndex)); mechSetup(G.level); neonSetup(); siloSetup(); caveSetup(); penSetup(); stormSetup(); bridgeSetup(); refreshFort(true); G.night = 0.75;   // the fort behind the lobby (v0.36: with its own things, like the menu's)
     setState('lobby');
     renderLobby(); showOverlay('lobby');
   },
@@ -115,7 +115,7 @@ const NetGame = {
         break;
       case 'in': {
         const r = s.remote;
-        Object.assign(r, { left: !!m.l, right: !!m.r, down: !!m.d, jump: !!m.j, fire: !!m.f, md: !!m.md, mx: +m.mx || 0, my: +m.my || 0 });
+        Object.assign(r, { left: !!m.l, right: !!m.r, down: !!m.d, jump: !!m.j, fire: !!m.f, md: !!m.md, mx: num(m.mx, -1e5, 1e5), my: num(m.my, -1e5, 1e5) });
         if (!p) break;
         p.aimMode = m.mm ? 'mouse' : 'keys';
         for (const k of Array.isArray(m.p) ? m.p.slice(0, 8) : []) {

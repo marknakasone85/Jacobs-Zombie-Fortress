@@ -6,7 +6,7 @@
 // elephant: zoo animals on YOUR side, they never turned) charges out at the horde: right to pen.x + PENS.reach, back to just
 // in front of your walls (never past G.fort.outer + PENS.wall), and again, until PENS.time is up; then it trots home and rests
 // (PENS.rest s) before you can let it out again. Every zombie it runs into is trampled once a pass (hurt, thrown); a boss or a
-// big one makes it turn round. It can't be hurt. Auto-aim shoots a ready padlock for you when a crowd is in its path
+// big one stops it: BONK, one hit, and it trots home (v0.36). It can't be hurt. Auto-aim shoots a ready padlock for you when a crowd is in its path
 // (ripePen, like Las Vegas's signs). G.pens = [{ x, kind, s, ax, dir, t, cd, hit }].
 //
 // ZOMBIE RACCOONS (T.thief): they climb in over the walls and bite your WALLET, not you (thiefSteal: THIEF.steal coins from
@@ -34,7 +34,7 @@ function penOpen(pen) {
 }
 // A player's bullet at a ready padlock (updateBullets in js/game.js).
 function penHit(b) {
-  if (b.owner === null || b.owner === undefined) return false;   // (not the tower guns' or soldiers' bullets)
+  if ((b.owner === null || b.owner === undefined) && !b.hand) return false;   // (not auto-fire's or soldiers' bullets; a player firing a tower gun can, v0.36)
   for (const pen of G.pens) {
     if (!penReady(pen)) continue;
     const [lx, ly] = penLock(pen);
@@ -83,7 +83,7 @@ function updatePens(dt) {   // host
         pen.hit.add(z);
         hurtZombie(z, A.dmg * (G.level.hp || 1), pen.dir * A.knock, A.toss, true);
         if (Math.random() < 0.5) Sound.play('thud', z.x);
-        if (!z.dead && (z.T.boss || z.mass >= 8 || z.T.vehicle)) { pen.dir = -pen.dir; pen.hit.clear(); G.shake = Math.max(G.shake, 6); addText(pen.ax, GROUND - 130, 'BONK!', '#ffd23f', 16); break; }   // a big one: it turns round
+        if (!z.dead && (z.T.boss || z.mass >= 8 || z.T.vehicle)) { pen.s = PEN_HOME; pen.dir = pen.ax > pen.x ? -1 : 1; G.shake = Math.max(G.shake, 6); addText(pen.ax, GROUND - 130, 'BONK!', '#ffd23f', 16); break; }   // a big one: BONK, and it trots home (v0.36: it used to turn round and ram it again and again, and killed a boss in a few seconds)
       }
       if (pen.t >= PENS.time) { pen.s = PEN_HOME; pen.dir = pen.ax > pen.x ? -1 : 1; }
     } else if (pen.s === PEN_HOME) {   // trotting home

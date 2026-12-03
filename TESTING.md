@@ -1,8 +1,8 @@
-# Family test: version 0.35
+# Family test: version 0.36
 
 A checklist for testing everything that's new since 0.18: nine new forts, seven new things in every fort, and the changes from your tests (0.29 and 0.30). Tick what you've tried, and write down anything odd (see **Telling us about a problem** at the bottom).
 
-The title screen should say **PART 2 · VERSION 0.35**. If it shows an older number, reload the page (on a phone's home-screen game, open it once with internet).
+The title screen should say **PART 2 · VERSION 0.36**. If it shows an older number, reload the page (on a phone's home-screen game, open it once with internet).
 
 ## Getting to the new forts quickly (optional)
 
@@ -11,8 +11,17 @@ The new forts are far along the journey (forts 4, 9, 11, 13, 14, 15, 16, 17 and 
 **It replaces your own progress.** So first press **Move my progress** on the title screen, **COPY MY SAVE CODE** and keep it somewhere (a note or an email to yourself). Then paste the test code below into **Paste a save code** and press **LOAD THIS SAVE**. To get your own game back afterwards, paste your own code the same way.
 
 ```text
-ZF1-eyJwbGF5ZXJzIjpbeyJjb2lucyI6MjAwMCwib3duZWQiOlsicGlzdG9sIl0sImVxdWlwcGVkIjoicGlzdG9sIiwiYXJtb3JzIjpbXSwiYXJtb3IiOiIiLCJib29zdCI6MCwibmFkZXMiOnsiZnJhZyI6MywiaGUiOjAsImFjaWQiOjAsImNyeW8iOjB9LCJuYWRlIjoiZnJhZyJ9LHsiY29pbnMiOjIwMDAsIm93bmVkIjpbInBpc3RvbCJdLCJlcXVpcHBlZCI6InBpc3RvbCIsImFybW9ycyI6W10sImFybW9yIjoiIiwiYm9vc3QiOjAsIm5hZGVzIjp7ImZyYWciOjMsImhlIjowLCJhY2lkIjowLCJjcnlvIjowfSwibmFkZSI6ImZyYWcifV0sInVubG9ja2VkIjoxNCwiYmVhdGVuIjpbMF0sIm1lZGFscyI6WzFdLCJiZXN0IjpbXSwibnVtUGxheWVycyI6MSwiZm9ydCI6bnVsbCwiZ2lmdHMiOltdLCJ2IjoxMX0
+ZF1-eyJwbGF5ZXJzIjpbeyJjb2lucyI6MjAwMCwib3duZWQiOlsicGlzdG9sIl0sImVxdWlwcGVkIjoicGlzdG9sIiwiYXJtb3JzIjpbXSwiYXJtb3IiOiIiLCJib29zdCI6MCwibmFkZXMiOnsiZnJhZyI6MywiaGUiOjAsImFjaWQiOjAsImNyeW8iOjB9LCJuYWRlIjoiZnJhZyJ9LHsiY29pbnMiOjIwMDAsIm93bmVkIjpbInBpc3RvbCJdLCJlcXVpcHBlZCI6InBpc3RvbCIsImFybW9ycyI6W10sImFybW9yIjoiIiwiYm9vc3QiOjAsIm5hZGVzIjp7ImZyYWciOjMsImhlIjowLCJhY2lkIjowLCJjcnlvIjowfSwibmFkZSI6ImZyYWcifV0sInVubG9ja2VkIjoxOSwiYmVhdGVuIjpbMF0sIm1lZGFscyI6WzFdLCJiZXN0IjpbXSwibnVtUGxheWVycyI6MSwiZm9ydCI6bnVsbCwiZ2lmdHMiOltdLCJ2IjoxNn0
 ```
+
+## Fixed in 0.36 (a careful check of the five new forts)
+
+- [ ] **Uncle Bo's Roadside Zoo:** let Rosie or Bertha out when a boss or a truck is close: do they **BONK** it once and trot home? (Before, they could ram a boss to death in seconds.)
+- [ ] **Florida Swamp:** the **Tesla Gun**'s lightning now jumps through the swamp water to the zombies wading round the one you hit.
+- [ ] **Crystal Caverns:** freeze, zap or harpoon a **Ceiling Crawler** on the roof: does it fall and stay down? Can you shoot one up on the roof where you see it?
+- [ ] Standing on a tower gun and firing it at a **padlock** (the zoo) or a **crystal** (the caverns) opens it / lights it up. (Guns firing on their own still don't.)
+- [ ] **Florida Swamp:** a tower gun hit by lightning says **KNOCKED OUT!** (not JAMMED!) for a few seconds, on every screen.
+- [ ] A **night repair** with too few coins says no (before, it went ahead and your coins went below zero).
 
 ## New in 0.35: Appalachian Hollow (fort 16)
 

@@ -4396,7 +4396,7 @@ function drawDropper(c, z, k, atk) {
   const skin = k.fur, skinDk = k.dark, deep = W || C.deep, lite = W || C.lite, mid = W || C.mid, rag = k.two, ragDk = W || C.ragDk;
   const up = !dead && z.pose === 4, fall = !dead && z.pose === 3, air = !dead && !up && !fall && !z.onGround, dAir = dead && !z.onGround;
   c.lineCap = 'round'; c.lineJoin = 'round';
-  if (up) c.scale(1, -1);   // on the cave roof: drawn upside down, hanging from its grip at y 0
+  if (up) { c.translate(0, -40); c.scale(1, -1); }   // on the cave roof: drawn upside down, hanging from its grip at y -40 (v0.36: z.y is the bottom of its box, 40 = BASE_H)
   const t = z.walkT * 1.7, fv = G.t * 17 + z.phase;
   let hx, hy, sx, sy, headX, headY, rot, open = atk, wide = 1;
   if (dead) {
