@@ -66,6 +66,8 @@ def browsers():
         found['chrome'] = chromium(chrome)
     if edge:
         found['edge'] = chromium(edge)
+        if not win and not mac and os.environ.get('GITHUB_ACTIONS'):   # GitHub's Linux machine installs Edge with a broken sandbox helper (it refuses to start)
+            found['edge'] = lambda url, prof, f=found['edge']: f(url, prof)[:1] + ['--no-sandbox'] + f(url, prof)[1:]
     if firefox:
         found['firefox'] = lambda url, prof: [firefox, '-headless', '-no-remote', '-new-instance', '-profile', prof, '-width', '1280', '-height', '800', url]
     if mac and os.path.isdir('/Applications/Safari.app'):
@@ -183,9 +185,14 @@ TEST = r"""'use strict';
     const dead = zs.filter(z => z.dead).length;
     check(dead > 0, 'the player shot ' + dead + ' of 4 zombies');
     at = 'reading the canvas';
-    const cv = document.getElementById('game'), d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data, cols = new Set();
-    for (let i = 0; i < d.length; i += 4 * 503) cols.add(d[i] << 16 | d[i + 1] << 8 | d[i + 2]);
-    check(cols.size > 30, 'the game is drawn on the screen (' + cols.size + ' colours)');
+    const cv = document.getElementById('game');
+    let d = null;
+    try { d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data; } catch (e) { /* Safari won't let a page read its own canvas from file:// (InvalidStateError) */ }
+    if (d) {
+      const cols = new Set();
+      for (let i = 0; i < d.length; i += 4 * 503) cols.add(d[i] << 16 | d[i + 1] << 8 | d[i + 2]);
+      check(cols.size > 30, 'the game is drawn on the screen (' + cols.size + ' colours)');
+    } else check(cv.width > 0 && cv.height > 0, 'the game is drawn on the screen (' + cv.width + 'x' + cv.height + '; this browser does not let a page read its pixels back)');
     // progress: save, reload, see it come back
     at = 'saving';
     save.players[0].coins = 4321; writeSave();
