@@ -144,10 +144,12 @@ TEST = r"""'use strict';
   if (phase2) { try { R = JSON.parse(decodeURIComponent(location.hash.slice(1))); } catch (e) { R = { browser: CONF.browser, ok: [], bad: ['the first page\'s results were lost on the reload'], errors: [] }; } }
   else R = { browser: CONF.browser, ua: navigator.userAgent, ok: [], bad: [], errors: [] };
   const check = (c, msg) => (c ? R.ok : R.bad).push(msg);
+  let at = 'start';   // where the test is (for an error report)
   const wait = ms => new Promise(r => setTimeout(r, ms));
   const errs = () => (window.__zc ? window.__zc.errors : ['the error catcher did not run']).map(e => (phase2 ? 'after the reload: ' : '') + e);
   const send = () => { R.errors = R.errors.concat(errs()); location.href = 'http://127.0.0.1:' + CONF.port + '/r?d=' + encodeURIComponent(JSON.stringify(R)); };
   async function first() {
+    at = 'the scripts';
     const miss = CONF.funcs.filter(f => typeof window[f[1]] !== 'function').map(f => f[0]);
     check(!miss.length, miss.length ? 'scripts that did not load: ' + miss.join(', ') : 'all ' + CONF.funcs.length + ' game scripts loaded');
     const ver = typeof VERSION === 'string' ? VERSION : '?';
@@ -157,6 +159,7 @@ TEST = r"""'use strict';
     check(text.indexOf('VERSION ' + ver) >= 0 && text.indexOf('1 PLAYER') >= 0, 'the title screen shows VERSION ' + ver + ' and 1 PLAYER');
     const uz = document.getElementById('unzipFirst');
     check(!uz || getComputedStyle(uz).display === 'none', 'the "unzip it first" note is hidden');
+    at = 'the fonts';
     for (const f of ['Bungee', 'Creepster', 'Rubik']) {
       let n = 0;
       try { const r = await Promise.race([document.fonts.load('20px ' + f), wait(8000)]); n = r && r.length || 0; } catch (e) { /* counted as not loaded */ }
@@ -164,23 +167,27 @@ TEST = r"""'use strict';
     }
     check(typeof (window.AudioContext || window.webkitAudioContext) === 'function', 'sound (Web Audio) is there');
     // play: the Farmhouse Fort, a night, four zombies in front of the player, hold FIRE
+    at = 'starting the fort';
     const run = step; step = () => {};
     startLevel(0, true); G.talk = null;
+    at = 'starting the night';
     startNight();
-    for (let i = 0; i < 60; i++) { G.uiLock = false; run(1 / 30); }
+    for (let i = 0; i < 60; i++) { at = 'the night, frame ' + i; G.uiLock = false; run(1 / 30); }
     const p = G.players[0], zs = [];
     for (let i = 0; i < 4; i++) { const z = spawnZombie('walker'); z.x = p.x + 240 + i * 45; zs.push(z); }
     const t0 = performance.now();
-    for (let i = 0; i < 450; i++) { G.uiLock = false; keys[' '] = true; run(1 / 30); if (i % 2 === 0) render(); }
+    for (let i = 0; i < 450; i++) { at = 'shooting, frame ' + i; G.uiLock = false; keys[' '] = true; run(1 / 30); if (i % 2 === 0) { at = 'drawing, frame ' + i; render(); } }
     keys[' '] = false;
     R.msFrame = Math.round((performance.now() - t0) / 450 * 100) / 100;
     check(G.state === 'playing', 'a night at the Farmhouse Fort runs (state: ' + G.state + ')');
     const dead = zs.filter(z => z.dead).length;
     check(dead > 0, 'the player shot ' + dead + ' of 4 zombies');
+    at = 'reading the canvas';
     const cv = document.getElementById('game'), d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data, cols = new Set();
     for (let i = 0; i < d.length; i += 4 * 503) cols.add(d[i] << 16 | d[i + 1] << 8 | d[i + 2]);
     check(cols.size > 30, 'the game is drawn on the screen (' + cols.size + ' colours)');
     // progress: save, reload, see it come back
+    at = 'saving';
     save.players[0].coins = 4321; writeSave();
     let stored = null; try { stored = localStorage.getItem(SAVE_KEY); } catch (e) { /* counted below */ }
     check(!!stored, 'the game saved in the browser');
@@ -191,7 +198,7 @@ TEST = r"""'use strict';
     try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* nothing to clean */ }
   }
   addEventListener('load', () => setTimeout(async () => {
-    try { await (phase2 ? second() : first()); } catch (e) { check(false, 'error while testing: ' + e); }
+    try { await (phase2 ? second() : first()); } catch (e) { check(false, 'error while testing (' + at + '): ' + e + ' | ' + String(e && e.stack || '').split('\n').slice(0, 6).join(' <- ')); }
     if (phase2) return send();
     R.errors = R.errors.concat(errs());
     location.replace(location.pathname.split('/').pop() + '?phase=2#' + encodeURIComponent(JSON.stringify(R)));
@@ -242,7 +249,8 @@ def stop(proc, name):
 def check_browser(folder, name, cmd, res, port, version, funcs):
     url = make_test_page(folder, name, port, version, funcs)
     prof = tempfile.mkdtemp(prefix='zf-' + name + '-')
-    kw = {'stdout': subprocess.DEVNULL, 'stderr': subprocess.DEVNULL}
+    log = open(os.path.join(prof, 'zip-check-browser.log'), 'w+b')
+    kw = {'stdout': log, 'stderr': subprocess.STDOUT}
     if not sys.platform.startswith('win'):
         kw['start_new_session'] = True
     t0 = time.time()
@@ -252,9 +260,12 @@ def check_browser(folder, name, cmd, res, port, version, funcs):
     finally:
         stop(proc, name)
         clean_test_page(folder)
+        log.seek(0)
+        tail = log.read().decode('utf-8', 'replace').strip().splitlines()[-12:]
+        log.close()
         shutil.rmtree(prof, ignore_errors=True)
     if not d:
-        return {'browser': name, 'ok': [], 'bad': [f'no answer in {TIMEOUT} s (the page never finished)'], 'errors': []}
+        return {'browser': name, 'ok': [], 'bad': [f'no answer in {TIMEOUT} s (the page never finished)'] + [f'browser said: {t[:300]}' for t in tail], 'errors': []}
     d['secs'] = round(time.time() - t0, 1)
     return d
 
