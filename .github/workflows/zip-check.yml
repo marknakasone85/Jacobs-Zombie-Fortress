@@ -1,0 +1,71 @@
+# Checks the game's download ZIP on Windows, Linux and a Mac, the way a family plays it: unzipped with the computer's
+# own tool, index.html opened straight from the folder (no server), in every browser GitHub's machines have
+# (Windows: Edge, Chrome, Firefox; Linux: Firefox, Chrome, Edge; Mac: Safari, Chrome, Firefox, Edge). It plays a night,
+# checks the fonts, the saving and the Wi-Fi share (tools/zip_check.py). Runs when a Release is published (on that
+# Release's ZIP), or by hand (Actions -> ZIP check -> Run workflow; give a release tag, or leave it empty to check a ZIP
+# made from this commit). The results are on the run's summary page.
+name: ZIP check
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag whose ZIP to check (empty = make one from this commit)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: ZIP on ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            name: Windows
+          - os: ubuntu-latest
+            name: Linux
+          - os: macos-15
+            name: Mac
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Get the ZIP
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          mkdir -p zipcheck
+          if [ -n "$TAG" ]; then
+            gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern 'Jacobs-Zombie-Fortress-*.zip' --dir zipcheck
+          else
+            python tools/make_release.py && cp dist/Jacobs-Zombie-Fortress-*.zip zipcheck/
+          fi
+          ls -la zipcheck
+      - name: Unzip (Windows, like Extract All)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Expand-Archive -Path (Get-ChildItem zipcheck\*.zip).FullName -DestinationPath unzipped
+      - name: Unzip (Mac, like double-clicking it)
+        if: runner.os == 'macOS'
+        run: ditto -x -k zipcheck/*.zip unzipped
+      - name: Unzip (Linux)
+        if: runner.os == 'Linux'
+        run: unzip -q zipcheck/*.zip -d unzipped
+      - name: Play it in every browser
+        shell: bash
+        env:
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: python tools/zip_check.py unzipped/Jacobs-Zombie-Fortress-* --version "${TAG#v}"

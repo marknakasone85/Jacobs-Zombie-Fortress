@@ -2,6 +2,7 @@
 @font-face { font-family: 'Bungee'; font-style: normal; font-weight: 400; font-display: swap; src: url('fonts/bungee.woff2') format('woff2'); }
 @font-face { font-family: 'Creepster'; font-style: normal; font-weight: 400; font-display: swap; src: url('fonts/creepster.woff2') format('woff2'); }
 @font-face { font-family: 'Rubik'; font-style: normal; font-weight: 300 900; font-display: swap; src: url('fonts/rubik.woff2') format('woff2'); }
+#unzipFirst { display: none !important; }   /* index.html's "unzip it first" note: only seen when this file didn't load (v0.46) */
 
 :root {
   --panel: rgba(20, 13, 38, .95); --line: rgba(255, 255, 255, .12);

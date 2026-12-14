@@ -11,6 +11,14 @@
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
+<!-- Only seen when the game's files are missing (index.html opened from inside the ZIP without unzipping it): css/style.css hides it (v0.46) -->
+<div id="unzipFirst" style="margin:16px;padding:16px 20px;border:3px solid #c0392b;border-radius:10px;background:#fff4f2;color:#222;font:18px/1.45 Arial,sans-serif;max-width:720px">
+  <b style="font-size:24px">Unzip the game first!</b><br>
+  The game's files are missing: this page was opened from inside the ZIP.<br>
+  <b>Windows:</b> right-click the ZIP file and choose <b>Extract All</b>, then open <b>index.html</b> in the new folder.<br>
+  <b>Mac:</b> double-click the ZIP file, then open <b>index.html</b> in the new folder.<br>
+  <b>Linux:</b> right-click the ZIP file and choose <b>Extract Here</b>, then open <b>index.html</b> in the new folder.
+</div>
 <canvas id="game"></canvas>
 
 <!-- Phones held upright: the game needs the phone turned sideways -->

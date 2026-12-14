@@ -38,7 +38,7 @@ def main():
         for p in paths:
             rel = p.relative_to(ROOT).as_posix()
             info = zipfile.ZipInfo(f'{top}/{rel}', date_time=(2026, 1, 1, 0, 0, 0))
-            info.external_attr = (0o755 if rel in RUNNABLE else 0o644) << 16
+            info.external_attr = (0o100755 if rel in RUNNABLE else 0o100644) << 16   # (a regular file + its permissions: without the file type, the Mac's ditto dropped the .command's run permission, v0.46)
             info.compress_type = zipfile.ZIP_DEFLATED
             z.writestr(info, p.read_bytes())
     print(f'{out.relative_to(ROOT)}  {len(paths)} files, {out.stat().st_size // 1024} KB')
