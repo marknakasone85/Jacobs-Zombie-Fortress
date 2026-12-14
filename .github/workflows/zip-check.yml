@@ -1,7 +1,8 @@
 # Checks the game's download ZIP on Windows, Linux and a Mac, the way a family plays it: unzipped with the computer's
 # own tool, index.html opened straight from the folder (no server), in every browser GitHub's machines have
 # (Windows: Edge, Chrome, Firefox; Linux: Firefox, Chrome, Edge; Mac: Safari, Chrome, Firefox, Edge). It plays a night,
-# checks the fonts, the saving and the Wi-Fi share (tools/zip_check.py). Runs when a Release is published (on that
+# checks the fonts, the menus' pictures, the saving and the Wi-Fi share (tools/zip_check.py; --fake-safari also runs the first
+# browser without canvas read-back, like Safari on a file; Safari's screen is kept as screenshots on the run's page). Runs when a Release is published (on that
 # Release's ZIP), or by hand (Actions -> ZIP check -> Run workflow; give a release tag, or leave it empty to check a ZIP
 # made from this commit). The results are on the run's summary page.
 name: ZIP check
@@ -68,4 +69,12 @@ jobs:
         shell: bash
         env:
           TAG: ${{ github.event.release.tag_name || inputs.tag }}
-        run: python tools/zip_check.py unzipped/Jacobs-Zombie-Fortress-* --version "${TAG#v}"
+        run: python tools/zip_check.py unzipped/Jacobs-Zombie-Fortress-* --version "${TAG#v}" --fake-safari --shots zip-check-shots
+      - name: Keep Safari's screenshots (the Mac)
+        if: always() && runner.os == 'macOS'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: safari-screenshots
+          path: zip-check-shots
+          if-no-files-found: ignore
+          retention-days: 7

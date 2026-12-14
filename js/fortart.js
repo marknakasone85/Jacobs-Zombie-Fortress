@@ -1062,7 +1062,7 @@ function drawBuried(c, z) {
 function makeFortIcons() {
   const make = (id, draw) => {
     const cv = document.createElement('canvas'); cv.width = 240; cv.height = 96;
-    const c = cv.getContext('2d'); draw(c); FORT_ICON[id] = cv; FORT_ICON_URL[id] = cv.toDataURL();
+    const c = cv.getContext('2d'); draw(c); FORT_ICON[id] = cv; FORT_ICON_URL[id] = picURL(cv);
   };
   const onGround = (c, s) => { c.translate(120, 90); c.scale(s, s); c.translate(0, -GROUND); };
   for (const k of ['wood', 'stone', 'steel']) make(k, c => { onGround(c, 0.72); drawWall(c, 0, k, 56, 104, 1, -1, 0, 0); });

@@ -136,6 +136,11 @@ addEventListener('error', e => {
 }, true);
 addEventListener('unhandledrejection', e => window.__zc.errors.push('promise: ' + String(e.reason)));
 """
+FAKE_SAFARI = r"""
+// --fake-safari: act like Safari on a page opened from a file (no canvas read-back), to test the game's fallback
+HTMLCanvasElement.prototype.toDataURL = function () { return 'data:,'; };
+CanvasRenderingContext2D.prototype.getImageData = function () { throw new DOMException('The object is in an invalid state.', 'InvalidStateError'); };
+"""
 
 TEST = r"""'use strict';
 // zip-check: the test (tools/zip_check.py; this file is deleted afterwards)
@@ -171,13 +176,40 @@ TEST = r"""'use strict';
     at = 'the pictures in the shop and build menu';
     // the game draws its shop and build-menu pictures on little canvases and turns them into images (toDataURL)
     const urls = [].concat(Object.values(typeof ICON_URL === 'object' ? ICON_URL : {}), Object.values(typeof FORT_ICON_URL === 'object' ? FORT_ICON_URL : {}));
-    const short = urls.filter(u => typeof u !== 'string' || u.length < 400).length;
-    check(urls.length > 20 && !short, 'the shop and build-menu pictures were made (' + urls.length + ' pictures, ' + short + ' empty)');
+    const copies = urls.filter(u => typeof u === 'string' && /#pic\d+$/.test(u)).length;
+    const empty = urls.filter(u => typeof u !== 'string' || (u.length < 400 && !(typeof picCopy === 'function' && picCopy(u)))).length;
+    check(urls.length > 20 && !empty, 'the shop and build-menu pictures were made (' + urls.length + ' pictures, ' + empty + ' empty' + (copies ? ', ' + copies + ' shown as canvas copies: this browser won\'t turn a canvas into a picture here' : '') + ')');
     try { const t = document.createElement('canvas'); t.width = t.height = 8; const tc = t.getContext('2d'); tc.fillStyle = '#f00'; tc.fillRect(0, 0, 8, 8); R.readback = tc.getImageData(0, 0, 1, 1).data[0] === 255 ? 'small canvas readable' : 'small canvas reads wrong'; } catch (e) { R.readback = 'small canvas: ' + e.name; }
     // play: the Farmhouse Fort, a night, four zombies in front of the player, hold FIRE
     at = 'starting the fort';
     const run = step; step = () => {};
     startLevel(0, true); G.talk = null;
+    at = 'the menus';
+    const pics = sel => {
+      const cards = [...document.querySelectorAll(sel)];
+      let good = 0;
+      for (const el of cards) {
+        const im = el.querySelector('img, canvas.pic'), src = im && im.tagName === 'IMG' ? im.getAttribute('src') || '' : '';
+        if (im && (im.tagName === 'CANVAS' ? im.width > 0 && im.clientHeight > 0 : src.length > 400 && !/#pic\d+$/.test(src))) good++;
+      }
+      const cv = document.querySelector(sel + ' canvas.pic');
+      if (cv && !R.picBox) R.picBox = cv.clientWidth + 'x' + cv.clientHeight + ' px, object-fit ' + getComputedStyle(cv).objectFit;
+      return [good, cards.length];
+    };
+    const hold = ms => CONF.pause ? wait(ms) : null;
+    const ti = G.fort.pads.findIndex(q => q.type === 'tower');
+    openBuild(ti); await hold(2500);
+    const [bg, bn] = pics('#build .card');
+    check(bn > 3 && bg === bn, 'the build menu shows its pictures (' + bg + ' of ' + bn + ')');
+    closeBuild();
+    openDayShop(); await hold(2500);
+    const [sg, sn] = pics('#shopGrid .card');
+    check(sn > 10 && sg === sn, 'the Gun Shop shows its pictures (' + sg + ' of ' + sn + ')');
+    hideOverlays();
+    openHowto(); await hold(1500);
+    const [hg, hn] = pics('.howto .step');
+    check(hn > 3 && hg === hn, 'the HOW TO page shows its pictures (' + hg + ' of ' + hn + ')');
+    hideOverlays();
     at = 'starting the night';
     startNight();
     for (let i = 0; i < 60; i++) { at = 'the night, frame ' + i; G.uiLock = false; run(1 / 30); }
@@ -220,15 +252,15 @@ TEST = r"""'use strict';
 """
 
 
-def make_test_page(folder, name, port, version, funcs):
+def make_test_page(folder, name, port, version, funcs, fake=False, pause=False):
     html = (folder / 'index.html').read_text(encoding='utf-8')
     early = '<script src="zip-check-early.js"></script>'
     html = html.replace('<meta charset="utf-8">', '<meta charset="utf-8">\n' + early, 1)
     html = html.replace('</body>', '<script src="zip-check.js"></script>\n</body>', 1)
     if early not in html or 'zip-check.js' not in html:
         sys.exit('index.html has no <meta charset="utf-8"> or </body>')
-    (folder / 'zip-check-early.js').write_text(EARLY, encoding='utf-8')
-    conf = json.dumps({'browser': name, 'port': port, 'version': version, 'funcs': funcs})
+    (folder / 'zip-check-early.js').write_text(EARLY + (FAKE_SAFARI if fake else ''), encoding='utf-8')
+    conf = json.dumps({'browser': name, 'port': port, 'version': version, 'funcs': funcs, 'pause': pause})
     (folder / 'zip-check.js').write_text(TEST.replace('__CONF__', conf), encoding='utf-8')
     (folder / 'zip-check.html').write_text(html, encoding='utf-8')
     return (folder / 'zip-check.html').resolve().as_uri() + '?phase=1'
@@ -259,8 +291,8 @@ def stop(proc, name):
             proc.kill()
 
 
-def check_browser(folder, name, cmd, res, port, version, funcs):
-    url = make_test_page(folder, name, port, version, funcs)
+def check_browser(folder, name, cmd, res, port, version, funcs, fake=False, shots=None):
+    url = make_test_page(folder, name, port, version, funcs, fake, pause=bool(shots))
     prof = tempfile.mkdtemp(prefix='zf-' + name + '-')
     log = open(os.path.join(prof, 'zip-check-browser.log'), 'w+b')
     kw = {'stdout': log, 'stderr': subprocess.STDOUT}
@@ -268,8 +300,18 @@ def check_browser(folder, name, cmd, res, port, version, funcs):
         kw['start_new_session'] = True
     t0 = time.time()
     proc = subprocess.Popen(cmd(url, prof), **kw)
+    stop_shots = threading.Event()
+    if shots:   # the screen every 1.5 s (a Mac): to look at the menus' pictures afterwards
+        shots.mkdir(parents=True, exist_ok=True)
+        def shoot():
+            n = 0
+            while not stop_shots.wait(1.5) and n < 40:
+                n += 1
+                subprocess.run(['screencapture', '-x', '-t', 'jpg', str(shots / f'{name}-{n:02d}.jpg')], capture_output=True)
+        threading.Thread(target=shoot, daemon=True).start()
     try:
         d = res.wait(name, TIMEOUT)
+        stop_shots.set()
     finally:
         stop(proc, name)
         clean_test_page(folder)
@@ -280,6 +322,8 @@ def check_browser(folder, name, cmd, res, port, version, funcs):
     if not d:
         return {'browser': name, 'ok': [], 'bad': [f'no answer in {TIMEOUT} s (the page never finished)'] + [f'browser said: {t[:300]}' for t in tail], 'errors': []}
     d['secs'] = round(time.time() - t0, 1)
+    if fake:
+        d['browser'] = name + ' (acting like Safari: no canvas read-back)'
     return d
 
 
@@ -325,6 +369,8 @@ def main():
     ap.add_argument('folder')
     ap.add_argument('--version', default='')
     ap.add_argument('names', nargs='*', help='chrome, edge, firefox, safari (default: all found; Safari only on GitHub)')
+    ap.add_argument('--fake-safari', action='store_true', help="also run the first browser acting like Safari on a file (no canvas read-back), to test the game's fallback")
+    ap.add_argument('--shots', default='', help='a folder for screenshots of Safari while it runs (a Mac only)')
     a = ap.parse_args()
     folder = pathlib.Path(a.folder).resolve()
     if not (folder / 'index.html').is_file():
@@ -343,7 +389,12 @@ def main():
             report.append({'browser': n, 'ok': [], 'bad': ['not on this computer'], 'errors': []})
             continue
         print(f'{plat}: {n}...', flush=True)
-        report.append(check_browser(folder, n, have[n], res, srv.server_address[1], a.version, funcs))
+        report.append(check_browser(folder, n, have[n], res, srv.server_address[1], a.version, funcs, shots=pathlib.Path(a.shots) if a.shots and n == 'safari' else None))
+    if a.fake_safari and names and names[0] in have:
+        n = names[0]
+        res.got.pop(n, None)
+        print(f'{plat}: {n}, acting like Safari...', flush=True)
+        report.append(check_browser(folder, n, have[n], res, srv.server_address[1], a.version, funcs, fake=True))
     srv.shutdown()
     report.append(check_share(folder))
     failed = False
@@ -354,6 +405,8 @@ def main():
         extra = f" ({r['msFrame']} ms a frame, {r.get('secs')} s)" if 'msFrame' in r else ''
         lines.append(f"**{'PASS' if not bad else 'FAIL'}: {r['browser']}**{extra}")
         lines += [f'- ok: {m}' for m in r.get('ok', [])] + [f'- **FAILED: {m}**' for m in r.get('bad', [])] + [f'- **ERROR: {m}**' for m in r.get('errors', [])]
+        if r.get('picBox'):
+            lines.append(f"- a menu picture copy: {r['picBox']}")
         if r.get('readback'):
             lines.append(f"- canvas read-back: {r['readback']}")
         if r.get('ua'):

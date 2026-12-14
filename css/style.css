@@ -160,7 +160,7 @@ h1.small { font-size: 34px; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); gap: 12px; }
 .card { background: rgba(255, 255, 255, .04); border: 1px solid var(--line); border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 6px; text-align: left; }
 .card.equipped { border-color: rgba(255, 210, 63, .6); }
-.card img { width: 100%; height: 70px; object-fit: contain; background: radial-gradient(ellipse at center, rgba(255, 255, 255, .08), transparent 70%); border-radius: 10px; }
+.card img, .card canvas.pic { width: 100%; height: 70px; object-fit: contain; background: radial-gradient(ellipse at center, rgba(255, 255, 255, .08), transparent 70%); border-radius: 10px; }
 .cname { font-family: 'Bungee'; font-size: 14px; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
 .price { font-size: 13px; color: var(--gold); white-space: nowrap; }
 .price.free { color: var(--green); font-size: 10px; }
@@ -198,6 +198,7 @@ h1.small { font-size: 34px; }
 /* the grenade button shows the kind you'll throw and how many you have; the small one next to it switches kind */
 .t-nade { right: calc(31px + env(safe-area-inset-right)); bottom: calc(166px + env(safe-area-inset-bottom)); width: 64px; height: 64px; background: rgba(255, 210, 63, .2); }
 .t-nade .nimg { position: absolute; inset: 7px 12px 15px; background: center / contain no-repeat; pointer-events: none; }
+.t-nade .nimg canvas.pic { width: 100%; height: 100%; object-fit: contain; display: block; }   /* (Safari from a file: a copy of the picture, v0.46) */
 .t-nade .ncount { position: absolute; right: 9px; bottom: 5px; font-size: 13px; pointer-events: none; }
 .t-nade.empty { opacity: .45; }
 .t-ntype { right: calc(104px + env(safe-area-inset-right)); bottom: calc(178px + env(safe-area-inset-bottom)); width: 46px; height: 46px; font-size: 10px; }
@@ -230,7 +231,7 @@ body.lasso .t-lasso { display: block; }
   .lp { padding: 7px 10px; }
   .grid { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
   .card { padding: 8px; gap: 4px; }
-  .card img { height: 46px; }
+  .card img, .card canvas.pic { height: 46px; }
   .cdesc { min-height: 0; font-size: 11.5px; }
   .shophead { margin-bottom: 8px; }
 }
@@ -243,7 +244,7 @@ body.lasso .t-lasso { display: block; }
 #build .panel { pointer-events: auto; max-height: 40vh; max-height: 40dvh; padding: 10px 16px 8px; }
 #build .shophead { margin-bottom: 8px; }
 #build .card { padding: 8px; gap: 4px; }
-#build .card img { height: 44px; }
+#build .card img, #build .card canvas.pic { height: 44px; }
 #build .cdesc { font-size: 12px; }
 #build .row { margin-top: 8px; }
 #build .row .btn { padding: 8px 22px; font-size: 14px; }
@@ -251,7 +252,7 @@ body.lasso .t-lasso { display: block; }
 .bhead .btn.small { flex: 0 0 auto; font-size: 16px; padding: 8px 14px; }
 .bhead h2 { font-size: 22px; }
 .bnow { display: flex; align-items: center; gap: 8px; }
-.bnow img { height: 26px; }
+.bnow img, .bnow canvas.pic { height: 26px; }
 .buildpanel .grid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
 .card.sellcard { opacity: .85; }
 .card .kc { font-size: 10px; padding: 1px 5px; }
@@ -270,7 +271,7 @@ body.lasso .t-lasso { display: block; }
 .howpanel { max-width: 860px; max-height: 92vh; max-height: 92dvh; overflow-y: auto; }
 .howto { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px 18px; text-align: left; margin-top: 10px; }
 .howto .step { display: flex; gap: 10px; align-items: center; background: rgba(255,255,255,.05); border-radius: 12px; padding: 8px 10px; }
-.howto .step img { width: 130px; height: 52px; object-fit: contain; flex: none; }
+.howto .step img, .howto .step canvas.pic { width: 130px; height: 52px; object-fit: contain; flex: none; }
 .howto .step .t { display: block; color: #ffd23f; font-size: 15px; margin-bottom: 2px; }
 .howto .step span b { color: #7CFC4A; }
 .howto .step span { font-size: 13px; line-height: 1.35; }
@@ -278,7 +279,7 @@ body.lasso .t-lasso { display: block; }
 .howfort:empty { display: none; }
 @media (max-width: 640px), (max-height: 520px) {
   .howto { grid-template-columns: 1fr; gap: 6px; }
-  .howto .step img { width: 90px; height: 36px; }
+  .howto .step img, .howto .step canvas.pic { width: 90px; height: 36px; }
   .howto .step span { font-size: 12px; }
   #dbTip { font-size: 11px; }
 }
@@ -287,6 +288,6 @@ body.lasso .t-lasso { display: block; }
 @media (pointer: coarse) { #daybar { bottom: auto; top: calc(min(100dvh, 100vw * 9 / 16) * 0.19 + (100dvh - min(100dvh, 100vw * 9 / 16)) / 2); } }
 @media (max-height: 520px) {
   #build .panel { max-height: 50vh; max-height: 50dvh; }
-  #build .card img { height: 30px; }
+  #build .card img, #build .card canvas.pic { height: 30px; }
   #daybar .btn { font-size: 12px; padding: 8px 12px; }
 }
