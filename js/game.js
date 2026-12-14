@@ -686,7 +686,7 @@ function makeGenIcon() {
   const cv = document.createElement('canvas'); cv.width = 240; cv.height = 96;
   const c = cv.getContext('2d'); c.translate(120, 94); c.scale(0.95, 0.95); c.translate(0, -GROUND);
   drawGenerator(c, 0, 1, 0.3, 0, 0);
-  FORT_ICON.gen = cv; FORT_ICON_URL.gen = picURL(cv);
+  FORT_ICON.gen = cv; FORT_ICON_URL.gen = cv.toDataURL();
 }
 function openHowto() {
   if (!FORT_ICON_URL.gen) makeGenIcon();
@@ -1872,7 +1872,7 @@ function updateTouchNade() {
   const id = NADE_MAP[p.prof.nade] ? p.prof.nade : 'frag', n = nadeCount(p.prof, id), key = id + n;
   if (key === updateTouchNade.key) return;
   updateTouchNade.key = key;
-  picBackground($('tNadeImg'), NADE_SQ[id]);   // (a canvas copy in Safari from a file, v0.46)
+  $('tNadeImg').style.backgroundImage = `url(${NADE_SQ[id]})`;
   $('tNadeN').textContent = n;
   $('tNadeType').textContent = NADE_MAP[id].short;
   $('tNade').classList.toggle('empty', !n);

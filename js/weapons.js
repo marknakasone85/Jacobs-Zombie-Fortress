@@ -459,14 +459,14 @@ function makeIcons() {
     const s = Math.min(216 / (x1 - x0), 80 / (y1 - y0), 5.2);
     c.translate(120 - ((x0 + x1) / 2) * s, 48 - ((y0 + y1) / 2) * s); c.scale(s, s);
     drawGun(c, w.id, 0.3, true);
-    ICON[w.id] = cv; ICON_URL[w.id] = picURL(cv);
+    ICON[w.id] = cv; ICON_URL[w.id] = cv.toDataURL();
   }
   const cv = document.createElement('canvas'); cv.width = 240; cv.height = 96;
   const c = cv.getContext('2d');
   fillRR(c, 86, 18, 68, 60, 10, '#f2f2f2'); fillRR(c, 86, 18, 68, 12, 6, '#d8d8d8');
   fillRR(c, 106, 10, 28, 12, 4, '#9a9aa6');
   c.fillStyle = '#e8413a'; c.fillRect(113, 36, 14, 34); c.fillRect(103, 46, 34, 14);
-  MEDKIT_URL = picURL(cv);
+  MEDKIT_URL = cv.toDataURL();
 }
 
 // ---- The new guns' shots (v0.14), drawn from js/game.js -------------------

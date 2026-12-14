@@ -310,7 +310,7 @@ function makeNadeIcons() {
       const c = cv.getContext('2d');
       c.translate(cw / 2, ch / 2 + s * 0.6); c.scale(s, s); c.rotate(-0.18);
       drawNade(c, T.id);
-      store[T.id] = picURL(cv);
+      store[T.id] = cv.toDataURL();
     }
   }
 }

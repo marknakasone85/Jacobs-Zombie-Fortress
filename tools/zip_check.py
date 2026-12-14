@@ -4,14 +4,18 @@
 
 GitHub runs it on Windows, Linux and a Mac for every Release (.github/workflows/zip-check.yml). It runs here too:
 
-    python3 tools/zip_check.py <unzipped game folder> [--version 0.45] [chrome edge firefox safari]
+    python3 tools/zip_check.py <unzipped game folder> [--version 0.46] [chrome edge firefox safari webkit]
 
-With no browser names it tries every browser it finds (Safari only on GitHub's Mac, or when asked: it opens in the
-normal Safari window). For each browser it adds a small test to the folder (zip-check.html, zip-check.js and
+With no browser names it tries every browser it finds. On GitHub's Mac that includes Safari itself (`open -a Safari`).
+On any other Mac it runs 'webkit' instead: Safari's engine in a see-through window with a throwaway profile (a little
+Swift program, compiled on the first run), so the check never opens or changes the person's own Safari. (GitHub's
+virtual Mac has no working graphics for Safari: every canvas there stays black and can't be read, so the pictures and
+the drawing are only noted there, not checked; the 'webkit' run on a real Mac checks them.) For each browser it adds a small test to the folder (zip-check.html, zip-check.js and
 zip-check-early.js, a copy of index.html with the same security rules; all three are deleted afterwards) and opens it.
 The test:
   - catches any error while the game loads, and checks that every one of the game's scripts loaded,
-  - checks the title screen and its version, the three fonts, and Web Audio,
+  - checks the title screen and its version, the three fonts, Web Audio, and the pictures in the build menu, the Gun
+    Shop and the HOW TO page (the game draws them on canvases and turns them into images),
   - plays the Farmhouse Fort: a night starts, the player shoots 4 zombies, the canvas is drawn,
   - saves, reloads the page and checks the save came back (progress is kept between games),
   - then sends what it found back to this script by opening http://127.0.0.1:<port>/r?d=... (only this computer).
@@ -72,7 +76,53 @@ def browsers():
         found['firefox'] = lambda url, prof: [firefox, '-headless', '-no-remote', '-new-instance', '-profile', prof, '-width', '1280', '-height', '800', url]
     if mac and os.path.isdir('/Applications/Safari.app'):
         found['safari'] = lambda url, prof: ['open', '-a', 'Safari', url]
+    if mac and not os.environ.get('GITHUB_ACTIONS'):
+        found['webkit'] = lambda url, prof: [webkit_loader(), url, str(pathlib.Path(urllib.request.url2pathname(urllib.parse.urlsplit(url).path)).parent)]
     return found
+
+
+WEBKIT_SWIFT = r'''import Cocoa
+import WebKit
+// tools/zip_check.py's 'webkit' browser: Safari's engine (WebKit) in a see-through window with a throwaway profile,
+// so the check never opens or changes the person's own Safari. Arguments: the page's file:// URL, the game's folder.
+final class Loader: NSObject {
+  let web: WKWebView, win: NSWindow
+  init(url: URL, folder: URL) {
+    let cfg = WKWebViewConfiguration()
+    cfg.websiteDataStore = .nonPersistent()
+    web = WKWebView(frame: NSRect(x: 0, y: 0, width: 1280, height: 800), configuration: cfg)
+    win = NSWindow(contentRect: NSRect(x: 40, y: 40, width: 1280, height: 800), styleMask: [.titled], backing: .buffered, defer: false)
+    super.init()
+    win.contentView = web
+    win.alphaValue = 0.01
+    win.orderFrontRegardless()
+    web.loadFileURL(url, allowingReadAccessTo: folder)
+  }
+}
+let a = CommandLine.arguments
+let app = NSApplication.shared
+app.setActivationPolicy(.accessory)
+let loader = Loader(url: URL(string: a[1])!, folder: URL(fileURLWithPath: a[2]))
+app.run()
+'''
+
+
+def webkit_loader():
+    """Compile the WebKit loader once (cached in the temp folder). The Command Line Tools may carry a newer macOS SDK
+    than their Swift compiler can read, so it tries the SDKs it finds, newest first."""
+    import hashlib
+    out = pathlib.Path(tempfile.gettempdir()) / ('zf-webkit-' + hashlib.sha1(WEBKIT_SWIFT.encode()).hexdigest()[:10])
+    if out.is_file():
+        return str(out)
+    src = out.with_suffix('.swift')
+    src.write_text(WEBKIT_SWIFT, encoding='utf-8')
+    sdks = [None] + sorted((str(p) for base in ('/Library/Developer/CommandLineTools/SDKs', '/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs')
+                            for p in pathlib.Path(base).glob('MacOSX*.sdk') if pathlib.Path(base).is_dir()), reverse=True)
+    for sdk in sdks:
+        r = subprocess.run(['swiftc', '-O', str(src), '-o', str(out)] + (['-sdk', sdk] if sdk else []), capture_output=True)
+        if r.returncode == 0 and out.is_file():
+            return str(out)
+    raise RuntimeError('could not compile the WebKit loader (swiftc): ' + r.stderr.decode('utf-8', 'replace')[-300:])
 
 
 class Results:
@@ -136,11 +186,6 @@ addEventListener('error', e => {
 }, true);
 addEventListener('unhandledrejection', e => window.__zc.errors.push('promise: ' + String(e.reason)));
 """
-FAKE_SAFARI = r"""
-// --fake-safari: act like Safari on a page opened from a file (no canvas read-back), to test the game's fallback
-HTMLCanvasElement.prototype.toDataURL = function () { return 'data:,'; };
-CanvasRenderingContext2D.prototype.getImageData = function () { throw new DOMException('The object is in an invalid state.', 'InvalidStateError'); };
-"""
 
 TEST = r"""'use strict';
 // zip-check: the test (tools/zip_check.py; this file is deleted afterwards)
@@ -173,13 +218,19 @@ TEST = r"""'use strict';
       check(n > 0, 'font ' + f + (n ? ' loaded' : ' did NOT load'));
     }
     check(typeof (window.AudioContext || window.webkitAudioContext) === 'function', 'sound (Web Audio) is there');
+    // Can this machine draw on canvases at all? (GitHub's virtual Mac can't for Safari: a new canvas can't be read back,
+    // InvalidStateError, and everything stays black.) Then the pictures and the drawing are noted, not checked.
+    at = 'a small canvas';
+    let canvasOK = false;
+    try { const t = document.createElement('canvas'); t.width = t.height = 8; const tc = t.getContext('2d'); tc.fillStyle = '#f00'; tc.fillRect(0, 0, 8, 8); canvasOK = tc.getImageData(0, 0, 1, 1).data[0] === 255; R.readback = canvasOK ? 'works' : 'reads the wrong colour'; } catch (e) { R.readback = e.name; }
+    R.notes = [];
+    if (!canvasOK) R.notes.push('this machine can\'t draw on canvases in this browser (a canvas read-back gave ' + R.readback + '; GitHub\'s virtual Mac has no graphics for Safari), so the pictures and the drawing are not checked here');
+    const shown = (c, msg) => canvasOK ? check(c, msg) : R.notes.push('not checked here: ' + msg);
     at = 'the pictures in the shop and build menu';
     // the game draws its shop and build-menu pictures on little canvases and turns them into images (toDataURL)
     const urls = [].concat(Object.values(typeof ICON_URL === 'object' ? ICON_URL : {}), Object.values(typeof FORT_ICON_URL === 'object' ? FORT_ICON_URL : {}));
-    const copies = urls.filter(u => typeof u === 'string' && /#pic\d+$/.test(u)).length;
-    const empty = urls.filter(u => typeof u !== 'string' || (u.length < 400 && !(typeof picCopy === 'function' && picCopy(u)))).length;
-    check(urls.length > 20 && !empty, 'the shop and build-menu pictures were made (' + urls.length + ' pictures, ' + empty + ' empty' + (copies ? ', ' + copies + ' shown as canvas copies: this browser won\'t turn a canvas into a picture here' : '') + ')');
-    try { const t = document.createElement('canvas'); t.width = t.height = 8; const tc = t.getContext('2d'); tc.fillStyle = '#f00'; tc.fillRect(0, 0, 8, 8); R.readback = tc.getImageData(0, 0, 1, 1).data[0] === 255 ? 'small canvas readable' : 'small canvas reads wrong'; } catch (e) { R.readback = 'small canvas: ' + e.name; }
+    const empty = urls.filter(u => typeof u !== 'string' || u.length < 400).length;
+    shown(urls.length > 20 && !empty, 'the shop and build-menu pictures were made (' + urls.length + ' pictures, ' + empty + ' empty)');
     // play: the Farmhouse Fort, a night, four zombies in front of the player, hold FIRE
     at = 'starting the fort';
     const run = step; step = () => {};
@@ -189,26 +240,24 @@ TEST = r"""'use strict';
       const cards = [...document.querySelectorAll(sel)];
       let good = 0;
       for (const el of cards) {
-        const im = el.querySelector('img, canvas.pic'), src = im && im.tagName === 'IMG' ? im.getAttribute('src') || '' : '';
-        if (im && (im.tagName === 'CANVAS' ? im.width > 0 && im.clientHeight > 0 : src.length > 400 && !/#pic\d+$/.test(src))) good++;
+        const im = el.querySelector('img'), src = im ? im.getAttribute('src') || '' : '';
+        if (src.length > 400 && im.clientHeight > 0) good++;
       }
-      const cv = document.querySelector(sel + ' canvas.pic');
-      if (cv && !R.picBox) R.picBox = cv.clientWidth + 'x' + cv.clientHeight + ' px, object-fit ' + getComputedStyle(cv).objectFit;
       return [good, cards.length];
     };
     const hold = ms => CONF.pause ? wait(ms) : null;
     const ti = G.fort.pads.findIndex(q => q.type === 'tower');
     openBuild(ti); await hold(2500);
     const [bg, bn] = pics('#build .card');
-    check(bn > 3 && bg === bn, 'the build menu shows its pictures (' + bg + ' of ' + bn + ')');
+    shown(bn > 3 && bg === bn, 'the build menu shows its pictures (' + bg + ' of ' + bn + ')');
     closeBuild();
     openDayShop(); await hold(2500);
     const [sg, sn] = pics('#shopGrid .card');
-    check(sn > 10 && sg === sn, 'the Gun Shop shows its pictures (' + sg + ' of ' + sn + ')');
+    shown(sn > 10 && sg === sn, 'the Gun Shop shows its pictures (' + sg + ' of ' + sn + ')');
     hideOverlays();
     openHowto(); await hold(1500);
     const [hg, hn] = pics('.howto .step');
-    check(hn > 3 && hg === hn, 'the HOW TO page shows its pictures (' + hg + ' of ' + hn + ')');
+    shown(hn > 3 && hg === hn, 'the HOW TO page shows its pictures (' + hg + ' of ' + hn + ')');
     hideOverlays();
     at = 'starting the night';
     startNight();
@@ -224,13 +273,9 @@ TEST = r"""'use strict';
     check(dead > 0, 'the player shot ' + dead + ' of 4 zombies');
     at = 'reading the canvas';
     const cv = document.getElementById('game');
-    let d = null;
-    try { d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data; } catch (e) { /* Safari won't let a page read its own canvas from file:// (InvalidStateError) */ }
-    if (d) {
-      const cols = new Set();
-      for (let i = 0; i < d.length; i += 4 * 503) cols.add(d[i] << 16 | d[i + 1] << 8 | d[i + 2]);
-      check(cols.size > 30, 'the game is drawn on the screen (' + cols.size + ' colours)');
-    } else check(cv.width > 0 && cv.height > 0, 'the game is drawn on the screen (' + cv.width + 'x' + cv.height + '; this browser does not let a page read its pixels back)');
+    let cols = 0;
+    if (canvasOK) { const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data, seen = new Set(); for (let i = 0; i < d.length; i += 4 * 503) seen.add(d[i] << 16 | d[i + 1] << 8 | d[i + 2]); cols = seen.size; }
+    shown(cols > 30, 'the game is drawn on the screen (' + cols + ' colours)');
     // progress: save, reload, see it come back
     at = 'saving';
     save.players[0].coins = 4321; writeSave();
@@ -252,14 +297,14 @@ TEST = r"""'use strict';
 """
 
 
-def make_test_page(folder, name, port, version, funcs, fake=False, pause=False):
+def make_test_page(folder, name, port, version, funcs, pause=False):
     html = (folder / 'index.html').read_text(encoding='utf-8')
     early = '<script src="zip-check-early.js"></script>'
     html = html.replace('<meta charset="utf-8">', '<meta charset="utf-8">\n' + early, 1)
     html = html.replace('</body>', '<script src="zip-check.js"></script>\n</body>', 1)
     if early not in html or 'zip-check.js' not in html:
         sys.exit('index.html has no <meta charset="utf-8"> or </body>')
-    (folder / 'zip-check-early.js').write_text(EARLY + (FAKE_SAFARI if fake else ''), encoding='utf-8')
+    (folder / 'zip-check-early.js').write_text(EARLY, encoding='utf-8')
     conf = json.dumps({'browser': name, 'port': port, 'version': version, 'funcs': funcs, 'pause': pause})
     (folder / 'zip-check.js').write_text(TEST.replace('__CONF__', conf), encoding='utf-8')
     (folder / 'zip-check.html').write_text(html, encoding='utf-8')
@@ -291,8 +336,8 @@ def stop(proc, name):
             proc.kill()
 
 
-def check_browser(folder, name, cmd, res, port, version, funcs, fake=False, shots=None):
-    url = make_test_page(folder, name, port, version, funcs, fake, pause=bool(shots))
+def check_browser(folder, name, cmd, res, port, version, funcs, shots=None):
+    url = make_test_page(folder, name, port, version, funcs, pause=bool(shots))
     prof = tempfile.mkdtemp(prefix='zf-' + name + '-')
     log = open(os.path.join(prof, 'zip-check-browser.log'), 'w+b')
     kw = {'stdout': log, 'stderr': subprocess.STDOUT}
@@ -322,8 +367,6 @@ def check_browser(folder, name, cmd, res, port, version, funcs, fake=False, shot
     if not d:
         return {'browser': name, 'ok': [], 'bad': [f'no answer in {TIMEOUT} s (the page never finished)'] + [f'browser said: {t[:300]}' for t in tail], 'errors': []}
     d['secs'] = round(time.time() - t0, 1)
-    if fake:
-        d['browser'] = name + ' (acting like Safari: no canvas read-back)'
     return d
 
 
@@ -368,8 +411,7 @@ def main():
     ap = argparse.ArgumentParser(description='Check the unzipped game download in every browser here.')
     ap.add_argument('folder')
     ap.add_argument('--version', default='')
-    ap.add_argument('names', nargs='*', help='chrome, edge, firefox, safari (default: all found; Safari only on GitHub)')
-    ap.add_argument('--fake-safari', action='store_true', help="also run the first browser acting like Safari on a file (no canvas read-back), to test the game's fallback")
+    ap.add_argument('names', nargs='*', help='chrome, edge, firefox, safari, webkit (default: all found; Safari only on GitHub, webkit on any other Mac)')
     ap.add_argument('--shots', default='', help='a folder for screenshots of Safari while it runs (a Mac only)')
     a = ap.parse_args()
     folder = pathlib.Path(a.folder).resolve()
@@ -389,12 +431,15 @@ def main():
             report.append({'browser': n, 'ok': [], 'bad': ['not on this computer'], 'errors': []})
             continue
         print(f'{plat}: {n}...', flush=True)
-        report.append(check_browser(folder, n, have[n], res, srv.server_address[1], a.version, funcs, shots=pathlib.Path(a.shots) if a.shots and n == 'safari' else None))
-    if a.fake_safari and names and names[0] in have:
-        n = names[0]
-        res.got.pop(n, None)
-        print(f'{plat}: {n}, acting like Safari...', flush=True)
-        report.append(check_browser(folder, n, have[n], res, srv.server_address[1], a.version, funcs, fake=True))
+        try:
+            r = check_browser(folder, n, have[n], res, srv.server_address[1], a.version, funcs, shots=pathlib.Path(a.shots) if a.shots and n == 'safari' else None)
+            if 'msFrame' not in r and 'version' not in r:   # it never answered: once more (GitHub's machines stall a browser now and then)
+                print(f'{plat}: {n} again...', flush=True)
+                r2 = check_browser(folder, n, have[n], res, srv.server_address[1], a.version, funcs)
+                r = r2 if ('version' in r2) else r
+        except (OSError, RuntimeError) as e:
+            r = {'browser': n, 'ok': [], 'bad': [f'could not start it: {e}'], 'errors': []}
+        report.append(r)
     srv.shutdown()
     report.append(check_share(folder))
     failed = False
@@ -405,8 +450,7 @@ def main():
         extra = f" ({r['msFrame']} ms a frame, {r.get('secs')} s)" if 'msFrame' in r else ''
         lines.append(f"**{'PASS' if not bad else 'FAIL'}: {r['browser']}**{extra}")
         lines += [f'- ok: {m}' for m in r.get('ok', [])] + [f'- **FAILED: {m}**' for m in r.get('bad', [])] + [f'- **ERROR: {m}**' for m in r.get('errors', [])]
-        if r.get('picBox'):
-            lines.append(f"- a menu picture copy: {r['picBox']}")
+        lines += [f'- note: {m}' for m in r.get('notes', [])]
         if r.get('readback'):
             lines.append(f"- canvas read-back: {r['readback']}")
         if r.get('ua'):

@@ -281,50 +281,6 @@ function cleanPadSave(pd) {
   const troops = Array.isArray(pd[3]) ? pd[3].slice(0, 8).filter(t => Array.isArray(t) && typeof t[0] === 'string' && /^[a-z]{1,8}$/.test(t[0]) && typeof t[1] === 'string' && /^[lg][0-9a-z.]{1,13}$/.test(t[1])).slice(0, 2).map(t => [t[0], t[1]]) : [];   // the soldiers on a wall (v0.41)
   return [kind, Number.isFinite(pd[1]) ? clamp(Math.floor(pd[1]), 0, 4) : 0, paid, troops];   // (4: the generator's levels, v0.24)
 }
-// ---- Pictures for the menus (v0.46) -------------------------------------------------------------------------------------
-// The shop, the build menu and the how-to page show pictures drawn on little canvases, as <img src="data:..."> made by
-// canvas.toDataURL(). Safari won't give a canvas's picture away on a page opened from a file (the downloaded ZIP):
-// toDataURL answers an empty 'data:,' (and getImageData throws), so all 48 pictures were blank there. Then picURL keeps the
-// canvas and hands out a see-through stand-in ending in '#pic<n>', and a watcher swaps every such <img> for a copy of the
-// canvas (class 'pic', styled like the img in css/style.css) as soon as it's put in the page: the menus' code stays the same.
-const PIC_STANDIN = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
-const PICS = [];
-let picWatch = null;
-function picURL(cv) {
-  let u = '';
-  try { u = cv.toDataURL(); } catch (e) { /* the same as Safari's empty answer */ }
-  if (u.length > 64) return u;   // a real PNG
-  PICS.push(cv);
-  if (!picWatch) picStart();
-  return PIC_STANDIN + '#pic' + (PICS.length - 1);
-}
-function picCopy(url) {   // a copy of the canvas behind a stand-in (null for a real picture)
-  const m = /#pic(\d+)$/.exec(url || ''), cv = m && PICS[+m[1]];
-  if (!cv) return null;
-  const c = document.createElement('canvas');
-  c.width = cv.width; c.height = cv.height;
-  c.getContext('2d').drawImage(cv, 0, 0);
-  c.className = 'pic';
-  return c;
-}
-function picSwap(img) {
-  const c = picCopy(img.getAttribute('src'));
-  if (!c) return;
-  if (img.className) c.className += ' ' + img.className;
-  if (img.getAttribute('style')) c.setAttribute('style', img.getAttribute('style'));
-  img.replaceWith(c);
-}
-function picStart() {
-  const scan = n => { if (n.nodeType !== 1) return; if (n.tagName === 'IMG') picSwap(n); else n.querySelectorAll('img[src*="#pic"]').forEach(picSwap); };
-  picWatch = new MutationObserver(list => { for (const m of list) m.addedNodes.forEach(scan); });
-  const go = () => { picWatch.observe(document.body, { childList: true, subtree: true }); scan(document.body); };
-  if (document.body) go(); else addEventListener('DOMContentLoaded', go);
-}
-function picBackground(el, url) {   // a picture as an element's background (the touch grenade button)
-  const c = picCopy(url);
-  el.style.backgroundImage = c ? '' : `url(${url})`;
-  el.replaceChildren(...(c ? [c] : []));
-}
 function writeSave() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* can't save: keep playing */ } }
 function resetSave() {
   save.players = [newProfile(), newProfile()]; save.unlocked = 1; save.beaten = []; save.fort = null; save.gifts = []; save.v = SAVE_V;

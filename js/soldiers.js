@@ -56,7 +56,7 @@ function makeSoldierIcon(kind) {   // the build card's picture (240x96, like the
   drawSoldier(c, -14, 0, { kind, facing: 1, aim: -0.12, firing: kind !== 'rocket', recoil: 1, hurt: 0, hpK: 1, v: 0, t: 0, walkT: 0 });
   drawSoldier(c, 14, 0, { kind, facing: 1, aim: 0.25, firing: false, recoil: 0, hurt: 0, hpK: 1, v: 1, t: 0.4, walkT: 0 });
   const icon = SOLDIER_ICON(kind);
-  FORT_ICON[icon] = cv; FORT_ICON_URL[icon] = picURL(cv);
+  FORT_ICON[icon] = cv; FORT_ICON_URL[icon] = cv.toDataURL();
 }
 function hireSoldier(p, prof, owner, kind) {   // fortAct (host), in the day
   const K = SOLDIER_KINDS[kind] || SOLDIER_KINDS.rifle;

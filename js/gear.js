@@ -117,12 +117,12 @@ function makeGearIcons() {
     const dummy = { id: 0, x: 0, y: 0, look: LOOKS[0], facing: 1, weapon: 'rifle', onGround: true, vx: 0, walkT: 0, aim: -0.35, recoil: 0, flashT: 0, cd: 1, dead: false, inv: 0, armorId: a.id };
     c.translate(120, 92); c.scale(1.2, 1.2);
     drawPlayer(c, dummy);
-    ARMOR_URL[a.id] = picURL(cv);
+    ARMOR_URL[a.id] = cv.toDataURL();
   }
   const cv = document.createElement('canvas'); cv.width = 240; cv.height = 96;
   const c = cv.getContext('2d');
   c.fillStyle = '#ff5a6e'; heartPath(c, 120, 18, 64); c.fill();
   c.fillStyle = 'rgba(255,255,255,0.35)'; heartPath(c, 108, 26, 20); c.fill();
   c.fillStyle = '#ffffff'; c.fillRect(113, 38, 14, 34); c.fillRect(103, 48, 34, 14);
-  BOOST_URL = picURL(cv);
+  BOOST_URL = cv.toDataURL();
 }
