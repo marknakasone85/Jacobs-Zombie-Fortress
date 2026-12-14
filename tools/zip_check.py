@@ -168,6 +168,12 @@ TEST = r"""'use strict';
       check(n > 0, 'font ' + f + (n ? ' loaded' : ' did NOT load'));
     }
     check(typeof (window.AudioContext || window.webkitAudioContext) === 'function', 'sound (Web Audio) is there');
+    at = 'the pictures in the shop and build menu';
+    // the game draws its shop and build-menu pictures on little canvases and turns them into images (toDataURL)
+    const urls = [].concat(Object.values(typeof ICON_URL === 'object' ? ICON_URL : {}), Object.values(typeof FORT_ICON_URL === 'object' ? FORT_ICON_URL : {}));
+    const short = urls.filter(u => typeof u !== 'string' || u.length < 400).length;
+    check(urls.length > 20 && !short, 'the shop and build-menu pictures were made (' + urls.length + ' pictures, ' + short + ' empty)');
+    try { const t = document.createElement('canvas'); t.width = t.height = 8; const tc = t.getContext('2d'); tc.fillStyle = '#f00'; tc.fillRect(0, 0, 8, 8); R.readback = tc.getImageData(0, 0, 1, 1).data[0] === 255 ? 'small canvas readable' : 'small canvas reads wrong'; } catch (e) { R.readback = 'small canvas: ' + e.name; }
     // play: the Farmhouse Fort, a night, four zombies in front of the player, hold FIRE
     at = 'starting the fort';
     const run = step; step = () => {};
@@ -348,6 +354,8 @@ def main():
         extra = f" ({r['msFrame']} ms a frame, {r.get('secs')} s)" if 'msFrame' in r else ''
         lines.append(f"**{'PASS' if not bad else 'FAIL'}: {r['browser']}**{extra}")
         lines += [f'- ok: {m}' for m in r.get('ok', [])] + [f'- **FAILED: {m}**' for m in r.get('bad', [])] + [f'- **ERROR: {m}**' for m in r.get('errors', [])]
+        if r.get('readback'):
+            lines.append(f"- canvas read-back: {r['readback']}")
         if r.get('ua'):
             lines.append(f"- browser: `{r['ua']}`")
         lines.append('')
