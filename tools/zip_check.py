@@ -445,6 +445,11 @@ def main():
     failed = False
     lines = [f'## The game ZIP on {plat}', '']
     for r in report:
+        if r.get('readback') and r['readback'] != 'works':   # no canvas graphics: its pictures come out as 'data:,' and fail to load (part of the note)
+            blank = [e for e in r.get('errors', []) if e.endswith('could not load data:,')]
+            if blank:
+                r['errors'] = [e for e in r['errors'] if e not in blank]
+                r.setdefault('notes', []).append(f'{len(blank)} blank pictures (data:,) did not load: the same missing canvas graphics')
         bad = r.get('bad', []) + r.get('errors', [])
         failed |= bool(bad)
         extra = f" ({r['msFrame']} ms a frame, {r.get('secs')} s)" if 'msFrame' in r else ''
