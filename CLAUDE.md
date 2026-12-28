@@ -1,6 +1,6 @@
 # Jacob's Zombie Fortress - project guide
 
-**Part 2 of Jacob's Zombie Survival**: a side-view fortress survival game for Jacob (age 9; he designs the games with his dad, the owner) and his friends. By day you build a fort (walls, watchtowers with fixed weapons, traps, barrels), by night you hold it against a wave of zombies; if they wreck the generator in the middle, the fort falls. Original game in the fortress-defense genre: inspired by games like Kingshot, never copying their names, art, UI or levels.
+**Part 2 of Jacob's Zombie Survival**: a side-view fortress survival game for Jacob (age 8; he designs the games with his dad, the owner) and his friends. By day you build a fort (walls, watchtowers with fixed weapons, traps, barrels), by night you hold it against a wave of zombies; if they wreck the generator in the middle, the fort falls. Original game in the fortress-defense genre: inspired by games like Kingshot, never copying their names, art, UI or levels.
 
 Plain HTML5 canvas + JavaScript, **no build step, no dependencies**: every picture and sound is made in code. Double-clicking `index.html` works; it also runs on phones/tablets and over home Wi-Fi via `share-on-network.command`. The README is the player-facing guide and lists what each file does. Part 1 lives in its own folder next to this one, `Jacob-ZombieSurvival` (finished, v1.0): never change that folder or its repo from here. Its CLAUDE.md has the history of the shared code (Wi-Fi, sound on phones, zombies...).
 

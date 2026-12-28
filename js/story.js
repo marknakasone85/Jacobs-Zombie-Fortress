@@ -781,7 +781,7 @@ const CRED_STYLE = {   // size, font, colour, height of the line
 function credLines() {
   if (credLines.cache) return credLines.cache;
   const L = [['title', "JACOB'S ZOMBIE FORTRESS"], ['sub', `PART 2 OF JACOB'S ZOMBIE SURVIVAL  ·  VERSION ${VERSION}`], ['gap'],
-    ['head', 'GAME BY'], ['name', 'Jacob (age 9)'], ['small', 'with his Dad'], ['gap'],
+    ['head', 'GAME BY'], ['name', 'Jacob (age 8)'], ['small', 'with his Dad'], ['gap'],
     ['head', 'MADE WITH'], ['name', 'Claude Code'], ['gap'],
     ['head', 'TESTED BY'], ['name', 'Family and friends, on home Wi-Fi'], ['gap'],
     ['head', 'THE ROAD TO THE SUPER FORTRESS']];
